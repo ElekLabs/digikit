@@ -1,35 +1,14 @@
-//! One sine with fixed values through a module, checked as the rig's cases are (`crate::cases`).
+//! A play case of a test plan through a module, rendered and checked as the rig's cases are (`crate::cases`).
 
-use std::path::Path;
+mod declaration;
 
-use serde_json::{Value, json};
+#[cfg(test)]
+mod tests;
 
 use crate::{
-    QualityModule,
-    cases::Cases,
-    placement::FxBuild,
-    plan::{PlayCase, Sound},
-    progress::Observer,
+    QualityModule, cases::Cases, placement::FxBuild, plan::PlayCase, progress::Observer,
     source::core,
 };
-
-/// The case as a rig case file states it.
-fn declaration(case: &PlayCase) -> Result<Value, String> {
-    let input = match case.play {
-        Sound::Sine { hz, dbfs, amp } => {
-            let amp = amp.or_else(|| dbfs.map(|db| 10f64.powf(db / 20.0)));
-            json!({"kind": "sine", "freq": hz, "amp": amp})
-        }
-        _ => return Err("A play with fixed values takes a sine.".into()),
-    };
-    let blocks = (case.seconds * 1500.0).round() as u64;
-    Ok(json!({
-        "name": case.name,
-        "input": input,
-        "step": [{"blocks": blocks, "params_f32": case.values}],
-        "check": case.checks,
-    }))
-}
 
 /// The checks of `case` that failed; an error when it did not run.
 pub(super) fn run(
@@ -41,12 +20,10 @@ pub(super) fn run(
         return Err("Plays with fixed values are not run on a machine yet.".into());
     }
     let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
-    let file = toml::Value::try_from(json!({"case": [declaration(case)?]}))
-        .and_then(|value| toml::to_string(&value))
-        .map_err(|e| e.to_string())?;
-    let results = Cases::parse(&file)?.run(
+    let results = Cases::one(&case.name, declaration::of(case)).run(
         "test plan",
-        Path::new(""),
+        // the files that a test file names are beside it
+        &module.dir().join("tests/dsp"),
         &built,
         core(device)?,
         module,

@@ -18,7 +18,9 @@ const DT2: Profile = Profile {
     level_code: 0xd1,
     level_knob: 7,
     nslots: 6,
+    mirror: (25, 4, 2),
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
+    words: &[],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],
 };
 const NO_LFO: u16 = dkrt_sdk::declaration::PARAMETER_FLAG_NO_LFO as u16;

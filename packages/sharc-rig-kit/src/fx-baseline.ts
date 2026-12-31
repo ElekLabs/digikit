@@ -34,6 +34,7 @@ function readBaseline() {
   const parameters = table(config.parameters);
   const modulation = table(config.modulation);
   const long = table(config.long);
+  const start = table(config.start);
   if (!Array.isArray(config.switching) || !config.switching.length)
     throw new Error('Expected switching cases in fx-baseline.toml.');
   return {
@@ -57,6 +58,7 @@ function readBaseline() {
       };
     }),
     long: { input: signal(long.input), blocks: integer(long.blocks, 'long.blocks') },
+    start: { input: signal(start.input), blocks: integer(start.blocks, 'start.blocks') },
   };
 }
 

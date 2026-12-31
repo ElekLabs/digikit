@@ -132,9 +132,9 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
         note_rect(x, y, advance_width(s), 6, s);
     if (range_draw && y == 47) {
         if (!strcmp(s, "START"))
-            assert(x == 5);
+            assert(x == 3);
         if (!strcmp(s, "END"))
-            assert(x == 87);
+            assert(x == 86);
     }
     if (!strcmp(s, "NO DETAIL"))
         no_detail++;
@@ -146,7 +146,7 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
         end_x = x;
     if (y == 41 && !strcmp(s, "10"))
         two_digit_x = x;
-    if (y == 39 && s[0] == 'x') {
+    if (y < 9 && s[0] == 'x') {
         assert(strlen(s) < sizeof(zoom_label));
         strcpy(zoom_label, s);
     }
@@ -197,7 +197,7 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
 {
     (void)self;
     if (range_draw && b != 47)
-        assert(a >= 0 && c <= 94 && b >= 6 && d <= 36);
+        assert(a >= 0 && c <= 94 && b >= 9 && d <= 39);
     for (int y = b; y <= d; y++)
         for (int x = a; x <= c; x++)
             if (x >= 0 && x < 107 && y >= 0 && y < 53)
@@ -235,8 +235,8 @@ static void check_no_overlap(const dk_canvas *canvas, const dk_page_state *state
     for (unsigned i = 0; i < rect_count; i++) {
         assert(rects[i].x >= 0 && rects[i].x + rects[i].w <= 107);
         if (!strcmp(rects[i].name,
-                    "NO DETAIL")) /* inside the plot's box, rows 6..36 and columns 0..94 */
-            assert(rects[i].y >= 6 && rects[i].y + rects[i].h <= 37 &&
+                    "NO DETAIL")) /* inside the plot's box, rows 9..39 and columns 0..94 */
+            assert(rects[i].y >= 9 && rects[i].y + rects[i].h <= 40 &&
                    rects[i].x + rects[i].w <= 95);
         for (unsigned j = i + 1; j < rect_count; j++)
             if (meets(&rects[i], &rects[j])) {
@@ -248,13 +248,13 @@ static void check_no_overlap(const dk_canvas *canvas, const dk_page_state *state
     }
 }
 
-/* The columns of the plot (rows 6..36, x 0..94) that differ between the picture now and the one `base` holds: the playhead's and nothing else. */
+/* The columns of the plot (rows 9..39, x 0..94) that differ between the picture now and the one `base` holds: the playhead's and nothing else. */
 static unsigned differing(unsigned char base[53][107], int *first_x)
 {
     unsigned n = 0;
     *first_x = -1;
     for (int x = 0; x < 95; x++)
-        for (int y = 6; y <= 36; y++)
+        for (int y = 9; y <= 39; y++)
             if (bitmap[y][x] != base[y][x]) {
                 if (*first_x < 0)
                     *first_x = x;
@@ -271,7 +271,7 @@ static void check_playhead(const dk_canvas *canvas)
     dk_page_state f = {.version = 1,
                        .size = sizeof(f),
                        .track = 15,
-                       .word_count = 5,
+                       .word_count = 7,
                        .word_values = {[SHOT_P_START] = 0, [SHOT_P_END] = 127 << 8}};
     int x0, x1;
     current_state = DK_SAMPLE_READY;
@@ -325,11 +325,11 @@ static void check_playhead(const dk_canvas *canvas)
     play_state = 0;
     shot_range_draw(canvas, &f);
     unsigned char rail[95];
-    memcpy(rail, bitmap[36], sizeof(rail));
+    memcpy(rail, bitmap[39], sizeof(rail));
     f.word_values[SHOT_P_START] = 64 << 8;
     f.word_values[SHOT_P_END] = 0;
     shot_range_draw(canvas, &f);
-    assert(rail[20] == 1 && memcmp(rail, bitmap[36], sizeof(rail)) == 0);
+    assert(rail[20] == 1 && memcmp(rail, bitmap[39], sizeof(rail)) == 0);
     memcpy(quiet, bitmap, sizeof(quiet));
     play_state = 1;
     play_frame = 36000;
@@ -339,6 +339,40 @@ static void check_playhead(const dk_canvas *canvas)
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x0) == 1);
     play_state = 0;
+}
+
+/* A loop that uses LOOP and XFD draws them; an old loop draws as if both were 0. */
+static void check_loop_points(const dk_canvas *canvas)
+{
+    static unsigned char plain[53][107];
+    dk_page_state f = {.version = 1,
+                       .size = sizeof(f),
+                       .track = 14,
+                       .word_count = 7,
+                       .word_values = {[SHOT_P_END] = 127 << 8, [SHOT_P_PLAY] = 2 << 8}};
+    int x;
+    current_state = DK_SAMPLE_UNUSED;
+    shot_range_draw(canvas, &f);
+    memcpy(plain, bitmap, sizeof(plain));
+    f.word_values[SHOT_P_LOOP] = 64 << 8;
+    f.word_values[SHOT_P_XFD] = 127 << 8;
+    shot_range_draw(canvas, &f);
+    assert(memcmp(plain, bitmap, sizeof(plain)) == 0);
+    /* the same words with the new FWD loop: the loop start stands in the middle, and its name and XFD's are on the label row */
+    f.word_values[SHOT_P_PLAY] = 7 << 8;
+    rect_count = 0;
+    record = 1;
+    shot_range_draw(canvas, &f);
+    record = 0;
+    (void)
+        x; /* the loop start at unit 64 of 127 is column 47: a line that the old loop did not draw, and the rail begins there */
+    assert(!plain[20][47] && !plain[21][47] && (bitmap[20][47] || bitmap[21][47]));
+    assert(plain[39][20] && !bitmap[39][20] && bitmap[39][70]);
+    unsigned named = 0;
+    for (unsigned i = 0; i < rect_count; i++)
+        named += !strcmp(rects[i].name, "LOOP") || !strcmp(rects[i].name, "XFD");
+    assert(named == 2);
+    check_no_overlap(canvas, &f, "loop points");
 }
 
 int main(void)
@@ -380,24 +414,27 @@ int main(void)
                        .size = sizeof(f),
                        .track = 0,
                        .params = {[7] = 127 << 8},
-                       .word_count = 5,
+                       .word_count = 7,
                        .word_values = {[2] = 127 << 8}};
     sample_view_init(&shot_samples, (dk_sample_pool *)&pool_token);
     range_draw = 1;
+    check_loop_points(&canvas);
+    current_state = DK_SAMPLE_READY;
+    queries = 0;
     shot_range_draw(&canvas, &f);
     shot_range_draw(&canvas, &f);
-    assert(queries == 1 && bitmap[21][50] == 1); /* no peaks: the zero line */
-    /* Values are centred on the labels (canvas 15.5 and 93.5): "0" is 4 wide, "127" is 13 wide. */
-    assert(start_x == 14 && end_x == 87);
+    assert(queries == 1 && bitmap[24][50] == 1); /* no peaks: the zero line */
+    /* Values are centred under their knobs (canvas 13.5 and 92.5): "0" is 4 wide, "127" is 13 wide. */
+    assert(start_x == 12 && end_x == 86);
     /* Wide origin x17 preserves global E/H value positions x33/x105. */
     for (int y = 0; y < 53; y++)
         for (int x = 0; x < 107; x++)
-            if ((y < 6 || y > 36 || x > 94) && y != 47)
+            if ((y < 9 || y > 39 || x > 94) && y != 47)
                 assert(bitmap[y][x] == 0);
-    /* "10" is 3 + 4 + 1 = 8 wide, centred on 15.5: floor((31 - 7) / 2) = 12. */
+    /* "10" is 3 + 4 + 1 = 8 wide, centred on 13.5: floor((27 - 7) / 2) = 10. */
     f.word_values[SHOT_P_START] = 10 << 8;
     shot_range_draw(&canvas, &f);
-    assert(two_digit_x == 12);
+    assert(two_digit_x == 10);
     f.word_values[SHOT_P_START] = 0;
     /* Another slot cannot cause this failed generation to be retried. */
     f.word_values[0] = 1 << 8;
@@ -459,12 +496,12 @@ int main(void)
         &f); /* the controls draws above left their own bitmap: draw the range page again, still with no sample (UNUSED) */
     /* The last draw had no sample (UNUSED): the zero line and no peaks. */
     assert(empty == 0 && sample_view_peaks(&shot_samples, &bins) == 0 && bins == 0 &&
-           bitmap[21][50] == 1);
+           bitmap[24][50] == 1);
     current_state = DK_SAMPLE_READY;
     current_token = 4;
     shot_range_draw(&canvas, &f);
     assert(queries == 4);
-    /* Zoom is observed in the readout beside the zoom icon (text at y 39). */
+    /* Zoom is observed in the readout beside the zoom icon (text at the top). */
     dk_input_event event = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 1, .coarse = 0};
     /* One detent is one step of 2^(1/8); a delta clamps to 16 steps per event. */
     shot_range_input(&event, &f);
@@ -494,7 +531,8 @@ int main(void)
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x1.0"));
     /* whole sample: a column is 342 raw words, so the step stays a whole unit (256) */
-    assert(turn_scale[SHOT_WAVE_SLOT_START] == 256 && turn_scale[SHOT_WAVE_SLOT_END] == 256);
+    assert(turn_scale[SHOT_WAVE_SLOT_START] == 256 && turn_scale[SHOT_WAVE_SLOT_LOOP] == 256 &&
+           turn_scale[SHOT_WAVE_SLOT_END] == 256);
     /* the first page sets none */
     turn_calls = 0;
     range_draw = 0;
@@ -514,16 +552,16 @@ int main(void)
     /* the knobs of START (position 4) and END (7) step about one column: 0x7f00 over 32 and 95 columns is 10 raw words, so a click moves the marker by about a column and keeps the low byte */
     assert(turn_scale[SHOT_WAVE_SLOT_START] == 10 && turn_scale[SHOT_WAVE_SLOT_END] == 10);
     assert(window_columns == 95 && window_first == 0 && window_span == 1500);
-    assert(bitmap[15][50] == 0); /* pending: the zeroed overview is stretched */
+    assert(bitmap[18][50] == 0); /* pending: the zeroed overview is stretched */
     shot_range_draw(&canvas, &f);
-    assert(window_calls == 2 && bitmap[15][50] == 1 && bitmap[27][50] == 1);
+    assert(window_calls == 2 && bitmap[18][50] == 1 && bitmap[30][50] == 1);
     /* One more detent whose window stays pending: the previous detail (not the zeroed overview) is drawn. */
     window_hold = 1;
     event.delta = 1;
     shot_range_input(&event, &f);
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
-    assert(window_span < 1500 && bitmap[15][50] == 1 && bitmap[27][50] == 1);
+    assert(window_span < 1500 && bitmap[18][50] == 1 && bitmap[30][50] == 1);
     event.delta = -1;
     shot_range_input(&event, &f);
     window_hold = 0;
@@ -579,7 +617,7 @@ int main(void)
     f.word_values[SHOT_P_END] = 63 << 8;
     shot_range_draw(&canvas, &f);
     /* Entering page 2 after page 1 was drawn: END changed meanwhile is no turn. START is the active marker and is brought into the view (it is outside it: the view sits at END), so the
-       view is centred on START; START's value is underlined (canvas row 47, between the value row and the label row). "10" is 8 wide at x12..19; "127" is 13 wide at x87..99. */
+       view is centred on START; START's value is underlined (canvas row 47, between the value row and the label row). "10" is 8 wide at x10..17; "127" is 13 wide at x86..98. */
     range_draw = 0;
     shot_controls_draw(&canvas, &f);
     range_draw = 1;
@@ -587,17 +625,17 @@ int main(void)
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
     assert(window_first == 3091);
-    for (int x = 12; x <= 19; x++)
+    for (int x = 10; x <= 17; x++)
         assert(bitmap[47][x] == 1);
-    for (int x = 87; x <= 99; x++)
+    for (int x = 86; x <= 98; x++)
         assert(bitmap[47][x] == 0);
-    /* END turned between two consecutive page-2 draws makes END active: its value "64" (9 wide, x89..97) is underlined. */
+    /* END turned between two consecutive page-2 draws makes END active: its value "64" (9 wide, x88..96) is underlined. */
     f.word_values[SHOT_P_END] = 64 << 8;
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
-    for (int x = 89; x <= 97; x++)
+    for (int x = 88; x <= 96; x++)
         assert(bitmap[47][x] == 1);
-    for (int x = 12; x <= 19; x++)
+    for (int x = 10; x <= 17; x++)
         assert(bitmap[47][x] == 0);
     /* A hardware photo at 95 columns, zoom x8, START unit 36 (frame 48000 * 9216 / 32512 = 13606) and END unit 127 (frame 48000) showed the END arrow at the right and no START line or
        arrow. The cause was the entry: the old page kept the last view, so after END was turned last (the view at the right end) and START was set on page 1, entering page 2 made START the
@@ -625,8 +663,8 @@ int main(void)
             shot_range_draw(&canvas, &g);
             assert(window_first <= 13606 && 13606 - window_first <= 6000);
             unsigned x = (13606 - window_first) * 94 / 6000;
-            assert(bitmap[21][x] == 1 && bitmap[21][x - 1] == 0 && bitmap[21][x + 1] == 0);
-            assert(bitmap[34][92] == 1 && bitmap[34][94] == 1); /* the END arrow's middle row */
+            assert(bitmap[24][x] == 1 && bitmap[24][x - 1] == 0 && bitmap[24][x + 1] == 0);
+            assert(bitmap[37][92] == 1 && bitmap[37][94] == 1); /* the END arrow's middle row */
         } else {
             /* END turned last: the view is at the right end, END's line is at the right edge and START (left of the view) is an arrow at the top-left corner. */
             g.word_values[SHOT_P_END] = 126 << 8;
@@ -635,7 +673,7 @@ int main(void)
             memset(bitmap, 0, sizeof(bitmap));
             shot_range_draw(&canvas, &g);
             assert(window_first == 42000);
-            assert(bitmap[21][94] == 1 && bitmap[21][93] == 0);
+            assert(bitmap[24][94] == 1 && bitmap[24][93] == 0);
             g.word_values[SHOT_P_START] = 36 << 8;
             /* Page 1 and back: START is the active marker again and in view; its line is drawn, END is an arrow. */
             range_draw = 0;
@@ -645,7 +683,7 @@ int main(void)
             shot_range_draw(&canvas, &g);
             assert(window_first <= 13606 && 13606 - window_first <= 6000);
             unsigned x = (13606 - window_first) * 94 / 6000;
-            assert(bitmap[21][x] == 1 && bitmap[21][x - 1] == 0 && bitmap[21][x + 1] == 0);
+            assert(bitmap[24][x] == 1 && bitmap[24][x - 1] == 0 && bitmap[24][x + 1] == 0);
         }
     }
     /* A window the backing cannot serve is said on the page (the samples service logs it), not drawn as a flat line; one that answers again clears it. */

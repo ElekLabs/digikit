@@ -6,7 +6,8 @@
 //! DSP_ALIGN?, claims?: [{owner, pool, units}]}], empty?: bool}`. A pool is a CAPACITY entry (hashes as numbers) with its shape from the generated catalogue: `scale` is the
 //! factor of a pool that counts its largest claim for every unit (the DSP voices; none: a sum) and `parentOwner`, `parentName` the pool it draws from. `title` is what a person
 //! calls it. A pool with `notOffered` stands for a resource that its loaded service does not have: no claim on it fits. A claim names a pool by owner and name hashes (the `USES` of a header, as `pk_needs` reports them). With `empty` the pools first become those of a runtime that has
-//! loaded nothing (the next boot). A pool the request lacks is not judged.
+//! loaded nothing (the next boot). A pool the request lacks is not judged. A device report is judged by the voice terms of the package that answered it
+//! ([`device_rule`]), which also gives the scale of the voices' pool (`machines.voice_cost`).
 //!
 //! Response: `{each, set, line}`.
 //! - `each`: per need, null or the short pool when that need alone does not fit.
@@ -15,12 +16,15 @@
 //!
 //! A short pool is `{owner, pool, need, free, text, brief, describe, describe_by}`: `text` and `brief` are the device's texts (popup and list
 //! row), `describe` is `DSP memory 400 KiB needed, 254 KiB free` and `describe_by` is `DSP memory 146 KiB short`. A short pool that is not offered has `notOffered: true`,
-//! and `no service offers <title>` for both descriptions.
+//! and `no service offers <title>` for both descriptions. When the device's package is older and the need would fit after
+//! an update, both descriptions end in `updating digikit gives more room`. A machine of a report of an unknown device is a short pool with
+//! `unchecked: true`: it is not said to fit.
 
 use crate::Result;
+use device_rule::DeviceRule;
 use dkrt_fit::{
-    LINE_MAX, Needs, Pool, Shape, Short, empty, empty_claimed, fits_now, fits_set, load_line,
-    short_text, take,
+    LINE_MAX, Needs, Pool, Shape, Short, VoiceTerms, empty, empty_claimed, fits_now, fits_set,
+    load_line, short_text, take,
 };
 use dkrt_sdk::DkrtPool;
 use dkrt_sdk::proto::*;
@@ -83,7 +87,7 @@ fn pools_of(v: &Value) -> Result<Vec<Titled>> {
     Ok(out)
 }
 
-fn needs_of(v: &Value) -> Result<Needs> {
+fn needs_of(v: &Value, terms: VoiceTerms) -> Result<Needs> {
     let g = |k: &str| u32_of(&v[k], k);
     let mut n = Needs::default();
     n.file_size = g("file_size")?;
@@ -93,12 +97,13 @@ fn needs_of(v: &Value) -> Result<Needs> {
     n.dsp_align = g("DSP_ALIGN")?;
     if let Some(claims) = v["claims"].as_array() {
         for c in claims {
-            n.claim(
-                u32_of(&c["owner"], "owner")?,
-                u32_of(&c["pool"], "pool")?,
-                u32_of(&c["units"], "units")?,
-            )
-            .map_err(|_| err!("fit: a need lists more claims than a header can"))?;
+            let (owner, pool) = (u32_of(&c["owner"], "owner")?, u32_of(&c["pool"], "pool")?);
+            let mut units = u32_of(&c["units"], "units")?;
+            if (owner, pool) == dkheader::POOL_DSP_COST_VOICE {
+                units = terms.claim(units);
+            }
+            n.claim(owner, pool, units)
+                .map_err(|_| err!("fit: a need lists more claims than a header can"))?;
         }
     }
     Ok(n)
@@ -210,46 +215,128 @@ fn short_json(s: &Short, pools: &[Titled]) -> Map<String, Value> {
     o
 }
 
+/// What the rule says of the needs of a request: each alone, the first that does not fit in turn, and the pools once those that fit are taken.
+struct Verdicts {
+    each: Vec<Option<Short>>,
+    set: Option<(usize, Short)>,
+    taken: Vec<Pool>,
+}
+
+fn verdicts(mut pools: Vec<Pool>, set: &[Needs], empty_first: bool) -> Verdicts {
+    if empty_first {
+        empty(&mut pools);
+        for n in set {
+            empty_claimed(&mut pools, n);
+        }
+    }
+    let each = set.iter().map(|n| fits_now(n, &pools)).collect();
+    let in_turn = fits_set(set, &mut pools.clone());
+    for n in set {
+        if fits_now(n, &pools).is_none() {
+            take(n, &mut pools);
+        }
+    }
+    Verdicts {
+        each,
+        set: in_turn,
+        taken: pools,
+    }
+}
+
+/// The added words of a refusal that only the device's older package makes.
+const UPDATE: &str = "updating digikit gives more room";
+
+fn with_update(mut o: Map<String, Value>) -> Map<String, Value> {
+    for key in ["describe", "describe_by"] {
+        let said = o[key].as_str().unwrap_or("").to_string();
+        o.insert(key.into(), format!("{said}; {UPDATE}").into());
+    }
+    o
+}
+
+/// The answer for a machine that cannot be judged because the device is not known.
+fn unchecked() -> Map<String, Value> {
+    let (owner, pool) = dkheader::POOL_DSP_COST_VOICE;
+    let Value::Object(o) = json!({
+        "owner": owner, "pool": pool, "need": 0, "free": 0, "unchecked": true,
+        "text": "DSP LOAD ?", "brief": "DSP LOAD ?",
+        "describe": "this Workbench does not know the device, so it cannot check the DSP load",
+        "describe_by": "DSP load not checked: unknown device",
+    }) else {
+        unreachable!("an object literal")
+    };
+    o
+}
+
+fn claims_voices(n: &Needs) -> bool {
+    n.claims()
+        .iter()
+        .any(|c| (c.owner, c.resource) == dkheader::POOL_DSP_COST_VOICE)
+}
+
 /// Answer one request (see the module docs).
 pub fn fit_json(req: &[u8]) -> Result<Value> {
     let req: Value = serde_json::from_slice(req)?;
     let titled = pools_of(&req["pools"])?;
+    let rule = DeviceRule::of(&req["pools"]);
     let mut pools: Vec<Pool> = titled.iter().map(|t| t.pool).collect();
-    let set: Vec<Needs> = match req["needs"].as_array() {
-        Some(a) => a.iter().map(needs_of).collect::<Result<_>>()?,
-        None => return Err(err!("fit: needs is not an array")),
+    rule.scale(&mut pools);
+    let Some(asked) = req["needs"].as_array() else {
+        return Err(err!("fit: needs is not an array"));
     };
-    if req["empty"].as_bool().unwrap_or(false) {
-        empty(&mut pools);
-        for n in &set {
-            empty_claimed(&mut pools, n);
+    let needs = |rule: &DeviceRule| -> Result<Vec<Needs>> {
+        asked.iter().map(|n| needs_of(n, rule.terms())).collect()
+    };
+    let set = needs(&rule)?;
+    let empty_first = req["empty"].as_bool().unwrap_or(false);
+    let now = verdicts(pools.clone(), &set, empty_first);
+    let updated = match rule.updated() {
+        Some(newer) => {
+            newer.restate(&mut pools);
+            Some(verdicts(pools, &needs(&newer)?, empty_first))
         }
-    }
-    let each: Vec<Value> = set
+        None => None,
+    };
+    let each: Vec<Value> = now
+        .each
         .iter()
-        .map(|n| {
-            fits_now(n, &pools).map_or(Value::Null, |s| Value::Object(short_json(&s, &titled)))
+        .enumerate()
+        .map(|(i, short)| match short {
+            Some(s) => {
+                let o = short_json(s, &titled);
+                let only_old = updated.as_ref().is_some_and(|u| u.each[i].is_none());
+                Value::Object(if only_old { with_update(o) } else { o })
+            }
+            None if rule.is_unknown() && claims_voices(&set[i]) => Value::Object(unchecked()),
+            None => Value::Null,
         })
         .collect();
-    let mut left = pools.clone();
-    let in_turn = match fits_set(&set, &mut left) {
-        None => Value::Null,
+    let in_turn = match now.set {
         Some((index, s)) => {
             let mut o = short_json(&s, &titled);
+            if updated.as_ref().is_some_and(|u| u.set.is_none()) {
+                o = with_update(o);
+            }
             o.insert("index".into(), index.into());
             Value::Object(o)
         }
+        None => match set
+            .iter()
+            .position(|n| rule.is_unknown() && claims_voices(n))
+        {
+            Some(index) => {
+                let mut o = unchecked();
+                o.insert("index".into(), index.into());
+                Value::Object(o)
+            }
+            None => Value::Null,
+        },
     };
-    let mut taken = pools;
-    for n in &set {
-        if fits_now(n, &taken).is_none() {
-            take(n, &mut taken);
-        }
-    }
     let mut buf = [0u8; LINE_MAX];
-    let len = load_line(&taken, &mut buf);
+    let len = load_line(&now.taken, &mut buf);
     Ok(json!({ "each": each, "set": in_turn, "line": text(&buf[..len]) }))
 }
 
+mod device_rule;
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,7 @@
 // The cases of tests/rig/shot.toml and shot-playback.toml (the one case table of both voices) on the peer voice, src/voice/peer/shot.c, compiled for the host and played by
 // tests/voice-host.c. The SHARC voice runs the same table on the rig (rig.rig.test.ts). The peer voice is mono: the case planes serve as its mono entry (the left plane;
-// the peer store folds stereo to (L + R) / 2 itself) and the output is compared with the left reference tables. Not run here: the cursor and instruction checks (SHARC state words and instruction counts),
+// the peer store folds stereo to (L + R) / 2 itself) and the output is compared with the left reference tables; where the SHARC voice's finer reader makes a table differ, the linear reader's table of
+// the same name in ref/peer/ is the peer's. Not run here: the cursor and instruction checks (SHARC state words and instruction counts),
 // the right channel, and a case that pokes the SHARC control words of the pool (`ctl`).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -46,7 +47,13 @@ beforeAll(() => {
 afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 
 const isRight = (c: Check) => c.channel === 'right';
-const checksOf = (c: RigCase): Check[] => (c.check ?? []).filter((k) => !SHARC_ONLY_CHECKS.has(k.kind) && !isRight(k));
+/** The linear reader's table of the same name, where the SHARC voice's finer reader makes the two differ. */
+const peerTable = (k: Check): Check => {
+  if (typeof k.file !== 'string') return k;
+  const linear = `ref/peer/${path.basename(k.file)}`;
+  return fs.existsSync(path.join(rigDir, linear)) ? { ...k, file: linear } : k;
+};
+const checksOf = (c: RigCase): Check[] => (c.check ?? []).filter((k) => !SHARC_ONLY_CHECKS.has(k.kind) && !isRight(k)).map(peerTable);
 const pokesControl = (c: RigCase) => (c.step ?? []).some((s) => (s.pokes ?? []).some(([target]) => target === 'ctl'));
 
 /** Plays a case on the peer voice; the trace is in the blocks of the case (a trigger block of the DN2 case is silent: the note-on runs in the next block). */
@@ -58,7 +65,7 @@ function play(c: RigCase): Trace {
     lines.push(`pcm ${p.index} ${p.frames} ${p.rate} ${p.token ?? 7} ${path.join(rigDir, p.planes)}`);
   }
   const params: Record<string, number> = {};
-  const order = ['smp', 'start', 'end', 'play', 'pitch'];
+  const order = ['smp', 'start', 'end', 'play', 'pitch', 'loop', 'xfd'];
   const shape: { lead: boolean; blocks: number }[] = [];
   let first = true;
   for (const step of c.step ?? [{}]) {
@@ -85,9 +92,9 @@ function play(c: RigCase): Trace {
       const bytes = new Uint8Array(new Uint32Array(words.map((w) => parseInt(w, 16))).buffer);
       return { status: Number(status), samples: Array.from(new Float32Array(bytes.buffer)) };
     });
-  const trace: Trace = { kind: 'machine', out: [], right: [], cursor: [], input: [], master: [], instructions: [], active: [], failure: null, stepOf: [] };
+  const trace: Trace = { out: [], right: [], cursor: [], instructions: [], active: [], failure: null };
   let k = 0;
-  shape.forEach((s, si) => {
+  shape.forEach((s) => {
     for (let b = 0; b < s.blocks; b++) {
       if (b === 0 && s.lead) {
         trace.out.push(Array.from({ length: 32 }, () => 0));
@@ -97,7 +104,6 @@ function play(c: RigCase): Trace {
         trace.out.push(r.samples);
         trace.active.push(r.status & 1 ? 0 : 1);
       }
-      trace.stepOf.push(si);
     }
   });
   expect(k).toBe(rendered.length);
@@ -130,4 +136,25 @@ describe('the peer voice runs the case table of the SHARC voice', () => {
     console.log(`peer voice: ${cases.length} cases, largest table difference ${worst}`);
     expect(worst).toBeLessThanOrEqual(ATOL);
   });
+});
+
+// A guard against an accidental change of the sound, not a proof that the sound is right: the outputs of the voice as it was before it used the SDK's fixed-point verbs and
+// reader (finding 254), for the scripts of peer-voice-old-scripts.txt. A change of sound that is meant replaces them.
+it('plays the pinned scripts with the output bits of the old voice', () => {
+  const pcm = path.join(directory, 'guard.bin');
+  const frames = new Int16Array(600);
+  let x = 1n;
+  for (let i = 0; i < frames.length; i++) {
+    x = (x * 1103515245n + 12345n) % 2n ** 31n;
+    frames[i] = Number((x >> 8n) & 0xffffn);
+  }
+  frames.fill(-32768, 100, 110);
+  fs.writeFileSync(pcm, new Uint8Array(frames.buffer));
+  const scripts = fs.readFileSync(path.join(module, 'tests/peer-voice-old-scripts.txt'), 'utf8').replaceAll('PCM', pcm);
+  const got = scripts
+    .trim()
+    .split('\n\n')
+    .map((script) => execFileSync(binary, { timeout: 120_000, input: `${script.split('\n').filter((l) => !l.startsWith('#')).join('\n')}\n`, encoding: 'utf8' }))
+    .join('');
+  expect(got).toBe(fs.readFileSync(path.join(module, 'tests/peer-voice-old-outputs.txt'), 'utf8'));
 });

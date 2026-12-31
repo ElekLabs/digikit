@@ -63,7 +63,7 @@ fn each_case_of_a_module_test_passes_fails_or_is_not_judged_by_itself() {
     use Status::{Fail, NotJudged, Pass};
     let play = |name: &str| {
         json!({"kind": "play", "name": name, "play": {"kind": "sine", "hz": 440.0, "amp": 0.5},
-            "values": [], "seconds": 1.0, "checks": []})
+            "steps": [{"blocks": 1, "values": []}], "checks": []})
     };
     let tests = plans(&[
         plan(true, json!([play("of the baseline")])),

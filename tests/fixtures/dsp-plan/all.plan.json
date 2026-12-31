@@ -246,24 +246,31 @@
           "hz": 440,
           "amp": 0.5
         },
-        "values": [
-          1,
-          2
+        "steps": [
+          {
+            "blocks": 1500,
+            "values": [
+              1,
+              2
+            ]
+          }
         ],
-        "seconds": 1,
         "checks": [
           {
-            "kind": "tone",
+            "kind": "tone-fit",
             "freq": 536,
             "amp": 0.5,
             "tol": 0.01,
             "image_freq": 343,
             "image_db_min": 40,
-            "skip_blocks": 300
+            "blocks": [
+              300,
+              1500
+            ]
           },
           {
-            "kind": "no-clip",
-            "limit": 1
+            "kind": "peak",
+            "max": 1
           },
           {
             "kind": "peak",
@@ -273,6 +280,116 @@
               300,
               1500
             ]
+          },
+          {
+            "kind": "tone-stable",
+            "freq": 100,
+            "amp": 0.5,
+            "tol": 0.01,
+            "amp_spread": 0.001,
+            "phase_drift": 0.01
+          }
+        ]
+      },
+      {
+        "kind": "play",
+        "name": "steps",
+        "play": {
+          "kind": "recording",
+          "file": "ref/in.f32"
+        },
+        "steps": [
+          {
+            "blocks": 8,
+            "values": [
+              2
+            ],
+            "mix": 0.5
+          },
+          {
+            "blocks": 2,
+            "values": [
+              100
+            ],
+            "mix": 0
+          },
+          {
+            "blocks": 2,
+            "values": [
+              100,
+              0
+            ],
+            "each": {
+              "index": 1,
+              "values": [
+                0,
+                3
+              ]
+            }
+          }
+        ],
+        "checks": [
+          {
+            "kind": "matches-table",
+            "file": "ref/out.f32",
+            "atol": 0.001,
+            "blocks": [
+              1,
+              8
+            ],
+            "channel": "left"
+          },
+          {
+            "kind": "scales-input",
+            "gain": 1,
+            "rel_peak": 0
+          },
+          {
+            "kind": "same-channels"
+          },
+          {
+            "kind": "instructions",
+            "of": "idle",
+            "max": 100
+          }
+        ]
+      },
+      {
+        "kind": "play",
+        "name": "noise",
+        "play": {
+          "kind": "squareNoise",
+          "amp": 8
+        },
+        "steps": [
+          {
+            "blocks": 1,
+            "values": []
+          }
+        ],
+        "checks": [
+          {
+            "kind": "peak",
+            "max": 8
+          }
+        ]
+      },
+      {
+        "kind": "play",
+        "name": "unrepeating",
+        "play": {
+          "kind": "unrepeating"
+        },
+        "steps": [
+          {
+            "blocks": 1,
+            "values": []
+          }
+        ],
+        "checks": [
+          {
+            "kind": "peak",
+            "max": 1
           }
         ]
       }

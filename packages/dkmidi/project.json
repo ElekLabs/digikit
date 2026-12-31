@@ -1,0 +1,6 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkmidi",
+  "tags": ["test-local"],
+  "description": "test-local: its virtual-port tests are ignored on a runner, and CI is Linux."
+}

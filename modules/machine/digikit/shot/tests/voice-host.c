@@ -3,7 +3,7 @@
      pcm INDEX FRAMES RATE TOKEN FILE   publish pool entry INDEX: the first FRAMES int16 values of FILE (the left plane), mono
      poke WORD VALUE                    write a word of the record of the first published entry
      note NOTE VEL                      the pitch (NOTE << 8) and velocity of the next note
-     params SMP START END PLAY PITCH    the parameter words
+     params SMP START END PLAY PITCH [LOOP XFD]    the parameter words
      trig                               note_on (the state is cleared as the host adapter does, the pool records stay)
      render N                           N blocks; prints `B STATUS HEX...` (32 words of float bits) for each and stops the voice at DK_DONE
    A block after the end is printed with status 1 and zeros. A read of PCM through a handle that no entry published aborts the run. */
@@ -68,8 +68,9 @@ int main(void)
             in.pitch = (int32_t)(a << 8);
             in.velocity = (int32_t)(b << 8);
         } else if (!strcmp(cmd, "params")) {
-            int32_t w[SHOT_P_COUNT];
-            assert(sscanf(line, "%*s %d %d %d %d %d", &w[0], &w[1], &w[2], &w[3], &w[4]) == 5);
+            int32_t w[SHOT_P_COUNT] = {0};
+            assert(sscanf(line, "%*s %d %d %d %d %d %d %d", &w[0], &w[1], &w[2], &w[3], &w[4],
+                          &w[5], &w[6]) >= 5);
             memcpy(params, w, sizeof w);
         } else if (!strcmp(cmd, "trig")) {
             memset(&state, 0, offsetof(shot_state, pool));

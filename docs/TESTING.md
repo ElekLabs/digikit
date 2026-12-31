@@ -8,7 +8,7 @@ Testing guides that live with their tool: [SHARC-only rig](../packages/sharc-rig
 
 ## Test levels
 
-A level says what a test proves. Firmware inputs, device version, cost and exclusive resources are execution requirements, not levels. A successful boot proves only what the run asserts. The level of every Nx target is one table, `tools/nx/test-levels.mjs`; the ledger prints the level of every case. The merge gate (`mise run test:all`) runs the union of the three levels: every table entry with a level and no `gate` field, plus the builds and checks that have no level. An entry the merge gate does not run carries `gate` with its reason; the allowed reasons are `GATE_REASONS` in `tools/nx/test-levels.mjs`. A new test target gets a level in the table and is in the gate with no further edit.
+A level says what a test proves. Firmware inputs, device version, cost and exclusive resources are execution requirements, not levels. A successful boot proves only what the run asserts. The level of every Nx target is one table, `tools/nx/test-levels.mjs`; the ledger prints the level of every case. The merge gate (CI, then `mise run test:all`) runs the union of the three levels: every table entry with a level and no `gate` field, plus the builds and checks that have no level. An entry the merge gate does not run carries `gate` with its reason; the allowed reasons are `GATE_REASONS` in `tools/nx/test-levels.mjs`. A new test target gets a level in the table and is in the gate with no further edit.
 
 | Level | Rule | Command |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ A level says what a test proves. Firmware inputs, device version, cost and exclu
 
 Timeouts follow the level: a `test` project keeps Vitest's 5 s default (a unit test that needs more does too much), and an `integration` project sets a hang-guard `testTimeout` of a few minutes in its `vitest.host/NAME.json` (hooks get the same), because real work under machine load is not a speed assertion.
 
-`mise run test:all` is the merge gate: the union of the three plus the builds and checks of no level (pack, check, UI build). The commands are `node tools/nx/gate.mjs --level test|integration|e2e|all`; `--tier` keeps working. `mise run test:plan -- --level e2e` explains one level. Every level that lints (`test`, `all`) also runs `nx run workspace:lint` whatever is affected, because the repo-wide checks hang off it and the root project owns only the files no project owns; so the gate is a superset of CI's `mise run test`. A Rust crate that `tools/nx/cargo.mjs` does not mark hermetic is level `test?` (counted as `test`); `mise run test` runs only the cached crates.
+`mise run test:all` is the merge gate's local half: of the union of the three plus the builds and checks of no level (pack, check, UI build), what CI did not run. The commands are `node tools/nx/gate.mjs --level test|integration|e2e|all`; `--tier` keeps working. `mise run test:plan -- --level e2e` explains one level. Every level that lints (`test`, `all`) also runs `nx run workspace:lint` whatever is affected, because the repo-wide checks hang off it and the root project owns only the files no project owns; where CI ran them, level `all` does not repeat them ([What test:all leaves to CI](#what-testall-leaves-to-ci)). A Rust crate that `tools/nx/cargo.mjs` does not mark hermetic is level `test?` (counted as `test`); `mise run test` runs only the cached crates.
 
 The `test` level runs on a clean Linux runner (with `cc`) with no `firmware/`, no `out/` data, no `dist/` artifact, no toolchain, no emulator daemon and no generated SHARC core: `.github/workflows/ci.yml` runs it on every pull request and push to main (`DIGI_GATE_BASE` is the base commit; `DIGI_NX_REMOTE=0` and `BENCHLOCK=0` there, since no cache server or other build exists; `CI=true` makes the gate skip the cache server by itself). A test that needs one of those inputs is never in `test` behind a skip: it moves to an `integration` target (a Rust crate that says `"cache": false`, or its `tests/artifact_*.rs` and `tests/stock_*.rs` into `rust-tests-integration`; a Python test with `pytest.mark.integration`, run by `tools:python-tests-integration`; a Vitest file in a `*-integration` project of `vitest.host/`, run by `test-host-integration`; a host test that packs or simulates is an `integration` target; a host test that compiles C with `cc` is a `*.hostc.test.ts` file in the `module-host-c` project (each module's `test-host-c` target, level `test`: `cc` builds the code under test, no pack), 300 s hang guard, never a longer unit timeout or a retry).
 
@@ -42,6 +42,7 @@ A test says by its name what keeps it on a developer's machine:
 | `tests/stock_*.rs` (patchkit) | a test in the file needs a stock image; never in CI |
 | `tests/artifact_*.rs` (patchkit) | needs something we build (objects, the ColdFire toolchain, the wasm), no firmware |
 | project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, or stock images that the tests skip without, or no value there; `description` says which (`control-client`, which builds the emulator daemon, is excluded by name in `ci.yml`: device tests hash every file of its folder) |
+| project tag `test-local` | unlike `integration-local`, CI still runs what it runs for the project; `mise run test:all` runs all of the project's tests again here, because CI's pass does not cover them: they skip on a runner, or the code is for macOS |
 
 CI runs these, when their project is affected:
 
@@ -50,7 +51,26 @@ CI runs these, when their project is affected:
 | `host` | `workbench-ts-check`, `repo-check`, `catalog-check`, `test-host-integration` |
 | `rust` | every Rust crate with integration tests: `tests/*.rs` and the binaries' tests without `stock_*`, and the uncached `rust-tests` |
 
-A new crate is in the `rust` part by default. A crate whose integration tests cannot run on a runner has the tag `integration-local` in its `project.json`, with the reason in `description`. The job summary says how many tests ran. All other integration targets run on the Mac with `mise run test:integration`.
+A new crate is in the `rust` part by default. A crate whose integration tests cannot run on a runner has the tag `integration-local` in its `project.json`, with the reason in `description`. The job summary says how many tests ran. All other integration targets run on the Mac with `mise run test:integration`. CI builds the `rust` part at opt-level 1.
+
+## What test:all leaves to CI
+
+`mise run test:all` needs green CI on HEAD and does not run again what CI ran. It refuses, whatever the number of device runs, unless the conditions of [A big device run](#a-big-device-run) hold and the checks `test`, `integration (host)` and `integration (rust)` each passed (a skipped one, as on a change of the toolchain image, is not a pass). `tools/nx/ci-coverage.mjs` is the one place that says which task CI runs; it uses the job, target and tag names of `ci.yml`, so change both together.
+
+| Left to CI | Stays local |
+| --- | --- |
+| `workspace:lint`, lint, format, clippy, types, `python-checks`, `check-wasm` | the crates tagged `rust-local` (CI runs nothing of them) |
+| `test-host`, `test-host-c`, `rust-tests` | `python-tests`; projects tagged `test-local`; uncached `rust-tests` of an `integration-local` crate or of a folder that is no workspace crate |
+| `workbench-ts-check`, `repo-check`, `catalog-check`, `test-host-integration` | projects tagged `integration-local` or `test-local`, and `control-client` |
+| `rust-tests-integration` | the same, and folders that are no workspace crate (`core/runtime`) |
+
+Everything else runs here as before: the device runs, `objects-check`, `port-verify`, the builds and packs, assembly, wasm, DSP and Python integration tests. CI has no stock images, so a crate with `tests/stock_*.rs` has a target `rust-tests-stock` that runs only those; `test:all` runs it when a changed file, test files included, matches `shared` in `config/gate.json` (runtime, devices, ports, SDK contract, the emulator and the crates that read ports or firmware). `rust-tests-integration` runs both kinds.
+
+`test:all` also refuses a tree with untracked files that git does not ignore: CI never saw them. One known limit: a PR that gets a new base without a push keeps its old checks; the merge queue tests it again.
+
+`test:all` leaves nothing out when CI's run says nothing about this one: `DIGI_DEVICE_RUN_OK` is set (CI is not asked), `DIGI_GATE_BASE` or `DIGI_GATE_HEAD` is set, the PR's base is not `main`, or it runs on a CI runner. A change of `Cargo.lock`, the root `Cargo.toml` or the dependencies in `package.json` keeps the integration tests local, because the CI job `integration` selects by `affected --base`, which can miss such a change. The first and last lines of a run say what was left out; `test:plan` shows at its end what a green CI would leave out.
+
+A test that lacks an input fails; it does not skip. The old exceptions keep their project local through `test-local`: `tests/regression/host/card-kit.test.ts` and `card-disk.test.ts` (plusdrive binary), `apps/desktop/ui/tests/preview/titlebar-clicks.test.ts`, `packages/emulator/live/src/sharc_capture_tests.rs` (native core or live pack), and the firmware tests in `packages/emulator/engine` and `boot` (both `integration-local`). The Python tests that skip keep `python-tests` local. `test-local` is also the tag of a project with macOS code or tests that CI, on Linux only, cannot run (`apps/desktop`, `dkmidi`, `live-audio`, `patchkit-build`). Its reason is in the `description` of its `project.json`.
 
 ## Which check for which change
 
@@ -132,7 +152,7 @@ A launch that starts 10 or more device tests (`test-device*` targets) is refused
 3. no first-parent commit of `origin/main` older than 24 hours is missing (checked after a fetch);
 4. the required checks passed on that head.
 
-A commit already in `origin/main` needs only condition 1. Fewer than 10 always start, and a GitHub that cannot be reached refuses.
+A commit already in `origin/main` needs only condition 1. Fewer than 10 always start, and a GitHub that cannot be reached refuses. `mise run test:all` asks these conditions for any number of runs ([What test:all leaves to CI](#what-testall-leaves-to-ci)).
 
 So the order is: iterate with `mise run test:changed` and at most 9 named device tests; finish the code, merge main, push, wait for green CI; run the device gate once; after a failure rerun the failed tests, fix, then run one last gate.
 
@@ -177,6 +197,8 @@ The Rust service and runtime tests see device addresses through `DevAddr` and th
 Device tests share their steps through the harness helpers instead of local copies: `expectRuntimeReady`; `rt.ui` for panel inputs and the waits after them (`until: { event | state | drained | ms }`); `rt.listen()` and `events.until(kind, match, { withinMs })` for waits on the runtime log; `pollUntil` for polls; `captureNote`; `drainInputs`; `runtime/fixtures.ts`. Clocks, `poll` and the restart wait live once in `packages/dk-session/src/waits.ts`, `emu-clock.ts` and `DkSession.waitForBoot/waitForRestart` (a session built with `emulatedOptions` or `wb`'s `connectEmu` waits and probes in emulated time). A wait ends on a firmware event or an authoritative readback of the exact state; never on a settle (a frame or a read that stops changing, a first non-empty read), a proxy (inputs drained, a view-stack depth or any change of the stack instead of the view's identity) or a duration. A fixed emulated time stays only when it is the workload (play 2 s of audio). Wall time only guards against a hang ("Waiting on runtime events"). The ast-grep rule `tools/lint/rules/device-wait-ends-on-state.yml` fails the settle and proxy patterns that show in the syntax and `node tools/nx/fixed-waits.mjs` ratchets the fixed times; both lists only shrink, and [the ledger](plans/ledgers/device-test-waits.md) holds every wait that remains, with its replacement.
 
 **What a test tests.** Our functionality only: never tooling, task wiring, file or folder layout, generated-file freshness, CLI text, exact command argv, constants or data compared against themselves, or third-party behaviour. Such checks are gate commands, not test files. Python tests test Python tools. The Python scenario `tests/digikit/scenarios/upload-rust.toml` remains; `equiv-dyn-pluck` (same folder) is no test, only the input of `tools/devtools/sharc_matrix.py`; the patchkit smoke matrix stays Python (`gate-smoke`, `tools/patchkit/pk_harness.py`). A Python scenario is deleted once its TypeScript port passes on both devices ([ledgers](plans/ledgers/)).
+
+**A reference never copies the code it judges.** It states the expected result from the definition alone: a model of the loop reader that repeated its modes and wrap rule shared three of its bugs.
 
 **Fixtures and fakes.** Fixtures (`tests/fixtures/modules`, [Fixture table](#fixture-table)) are DRY: each contract feature has one canonical fixture, shared parts live in one source, and a variant exists only where a test needs a distinct module identity (a thin wrapper or a temporary-root build). Every test layer uses the same fixtures, so a real module needs no device test of its own when fixtures cover its features. Device-level fakes (a fake that answers the bytes a device would send, such as the preview's simulated runtime) model the real device: one simulated runtime answers for every host test and every preview target that needs a device, it answers every capability it advertises the way the runtime does (formats from `sdk/decl`), and the desktop preview uses the same fakes as the tests. A unit test's stub of one dependency (a session object with fixed `info` or `caps`) is not a device-level fake.
 
@@ -247,7 +269,7 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 
 ### Nx gate
 
-- `mise run test:all` runs the gate targets against `DIGI_GATE_BASE` (default `origin/main`) through `node tools/nx/gate.mjs --level all`; the Nx launcher runs at nice 10 and holds no benchlock slot (the tasks that need one take it, see "Benchlock slots"). `nx affected` selects every target but the e2e ones (lint, types, host and Rust tests, packs, ...); the device tests, conformance and the [emulator suites](#suites) are selected by folder (below).
+- `mise run test:all` runs the gate targets that [CI did not run](#what-testall-leaves-to-ci) against `DIGI_GATE_BASE` (default `origin/main`) through `node tools/nx/gate.mjs --level all`; the Nx launcher runs at nice 10 and holds no benchlock slot (the tasks that need one take it, see "Benchlock slots"). `nx affected` selects every target but the e2e ones (lint, types, host and Rust tests, packs, ...); the device tests, conformance and the [emulator suites](#suites) are selected by folder (below).
 **Primary device.** A device test that a folder or an area picks runs on its primary device only (`primaryDevice` in `config/gate.json`, today DN2). It runs on every device it has when the test file itself changed, when the test does not run on the primary device, or when its record sets `everyDevice: true` (it asserts behaviour that differs between devices). `gate-device-check-basic` keeps all its devices. `--all-devices` (`mise run test:all -- --all-devices`) restores every device run; `test:full` and the full-input targets keep every device.
 
 The gate selects by the diff, so it refuses an argument it would not honour (a verb such as `run-many` without a level, or `-p`/`--projects` outside a `run-many` tier) and prints the command that runs the named tasks: `node tools/nx/nx.mjs run-many -t lint -p patchkit`.
@@ -1390,6 +1412,7 @@ tests. A new crate needs no edit in `tools/nx`. What differs is said in the crat
 | needs packs for those tests | `targets.rust-tests.metadata.packs` (`kind` of module, `also` extra projects) |
 | builds tests with features, or links the generated core | `targets.rust-tests.metadata.features`, `.gen` |
 | caches only its library tests | `targets.rust-tests.metadata.lib` (patchkit; `tests/*.rs` is then `rust-tests-integration`) |
+| has tests that skip or cannot run on a CI runner, or macOS code | `"tags": ["test-local"]`, and why in `description` ([What test:all leaves to CI](#what-testall-leaves-to-ci)) |
 | has integration tests that cannot run in CI | `"tags": ["integration-local"]`, and why in `description` ([Integration tests in CI](#integration-tests-in-ci)) |
 | has any other target (`cli`, `check-wasm`, daemons) | the target itself |
 

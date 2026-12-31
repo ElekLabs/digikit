@@ -50,6 +50,7 @@ mod relay;
 mod sample_clients;
 mod settings_page;
 mod settings_scopes;
+mod voice_rule;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -145,7 +146,12 @@ pub(super) fn damage_count(file: &mut Vec<u8>, count: &str) {
         .b as usize;
     let image = be(file, dkheader::H_IMAGE_OFF) as usize;
     file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
-    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
+    // the damage is in what the sha vouches for, not in the sha
+    reseal(file);
+}
+
+/// Writes the file's own sha256 (over the file with the field read as zeros), as the packer does, after a case changed its bytes.
+pub(super) fn reseal(file: &mut [u8]) {
     let n = file.len() as u32;
     let mut sha = dkrt_abi::sha256::Sha::new();
     let mut got = [0u8; 32];
@@ -4859,8 +4865,8 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // the machines service takes the machine list's sites and the fx service its pages': a table with none would prove nothing
         assert!(sites >= 20, "{}: {sites} claims", dev.name);
         // the machines service's sites (docs/plans/extensibility.md section 5): one hook on the list getter replaced the patches of the list builder, the rank hook and the copy. A device
-        // without page rows has 8 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
-        // draw hook for 7) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
+        // without page rows has 10 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
+        // draw hook for 7; the two places where the frame builder splits and rebuilds the sample number) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
         // getter) and 1 slot. The patch of the Sound class's knob method adds one site on every device (it covers the Digitone II's multi-source page too). Every entry is a hook, a slot or that patch. A device whose service has no hook (a peer-CPU device) has none of them.
         let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
         let claims = sheet
@@ -4872,7 +4878,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         if claims != 0 {
             assert_eq!(
                 claims,
-                if page_rows { 12 + 1 + 1 } else { 8 + 2 + 1 },
+                if page_rows { 12 + 1 + 1 } else { 10 + 2 + 1 },
                 "{}: the machines service's sites and slots",
                 dev.name
             );

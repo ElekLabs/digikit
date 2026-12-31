@@ -85,7 +85,8 @@ pub struct DeclaredParameter {
     pub role: u8,
     pub display: u8,
     pub scope: u8,
-    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect's knob, as the bits of an `f32`.
+    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect's knob, as the bits of an `f32`. A knob of a machine has none: there these are `offered`, `retired` and the
+    /// place in the parameter table of the list it `depends` on (`NONE`); all 0 from a system package that does not read them.
     pub dsp: [u32; 3],
     /// The place in the parameter table of the earlier parameter of the same unit that this one stays above, or `NONE`.
     pub above: u32,

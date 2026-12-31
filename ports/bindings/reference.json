@@ -4246,6 +4246,82 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x4002e96e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Track d6: as cf.machine.hook.sample_split, before word 28 is rebuilt.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.sample_join",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d6",
+          "a3"
+        ]
+      },
+      "site": "cf.machine.site.sample_join",
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e8d8"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Track d7, a3 the stock test: d0 = 0 for a machine with parameters on words 29 and 30 (no split), else the stock answer.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.sample_split",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d7",
+          "a3"
+        ]
+      },
+      "site": "cf.machine.site.sample_split",
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40016ebc"
           }
         ]
@@ -6235,6 +6311,68 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e96e",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 block interrupt handler: `move.l D6,-(sp); jsr (A3); addq.l #4,sp`, the same test before word 28 is rebuilt from words 29 and 30.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.sample_join",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 3170
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e8d8",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 block interrupt handler: `move.l D7,-(sp); jsr (A3); addq.l #4,sp`, the test (is the track no MIDI track) before the sample number (word 28) is split into words 29 and 30 of the working copy.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.sample_split",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 3020
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400dd286",
@@ -6925,6 +7063,41 @@
       "subsystem": "machine",
       "users": [
         "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x80004704",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_frame_kit",
+        "rust": "dkfw::machine::FRAME_KIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2: the frame builder's pointer to the live kit, the literal of the sound-pointer test in the per-word mirror setter (0x80004704). Behind it at +8, one pointer a track: the sound whose words the frame builder's copy holds (0 when the copy is not one sound's); a track's sound of the kit lies at kit + 0x34 + 0x450 per track, its machine type at +0xa2. Stock copies the type into the frame builder's rows only for its own types (`FUN_400da514`: below 7).",
+      "file": "devices/fw/machine.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "cf.machine.value.frame_kit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 76
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
       ],
       "was": []
     },
@@ -32198,7 +32371,7 @@
       "name": "link"
     },
     {
-      "count": 102,
+      "count": 107,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",

@@ -25,14 +25,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "shot_params.h"
+#include "shot_play.h"
 
 #define SHOT_POOL_ENTRIES 16
 #define SHOT_WORD_SPAN 0x7f00u /* START and END: the word of the last frame boundary */
 #define SHOT_PITCH_NEUTRAL 0x4000
-#define SHOT_PLAY_REV 0
-#define SHOT_PLAY_REV_LOOP 1
-#define SHOT_PLAY_FWD_LOOP 2
-#define SHOT_PLAY_FWD 3
 #define SHOT_RATE_MAX (64u << 16)       /* 64 frames per sample */
 #define SHOT_GAIN_BITS 0x3ECF1AA0u      /* DK_SAMPLE_STOCK_GAIN as float32 (0.4045) */
 #define SHOT_RAMP_STEP_BITS 0x3C55C8E7u /* gain / 31 as float32 */
@@ -51,6 +48,14 @@ const int16_t *shot_host_pcm(uint32_t base);
 #define SHOT_PCM(base) shot_host_pcm(base)
 #endif
 
+/* The cursor rate that the peer voice holds, with what it was computed from. `rate` 0: none. */
+typedef struct shot_rate {
+    int32_t pitch; /* dk_voice_in.pitch */
+    int32_t knob;  /* the PITCH word */
+    uint32_t hz;   /* the rate of the sample */
+    uint32_t rate; /* Q16.16 */
+} shot_rate;
+
 /* The state of a peer voice. Everything before `pool` is cleared at note-on; the pool records are written by the host and stay. */
 typedef struct shot_state {
     uint32_t token; /* the token of the record at note-on; 0: nothing to play */
@@ -60,7 +65,13 @@ typedef struct shot_state {
     uint32_t frac; /* ... and fraction, 0 .. 65535 */
     uint32_t
         playhead; /* the word the voice host hands to the page (<dk/host/playhead.h>): the cursor while the voice sounds, else 0 */
+    shot_rate held; /* cleared at note-on, so the first block computes it */
+    uint32_t fade_first, fade_end,
+        fade; /* the loop and the fade in force (frames); cleared at note-on */
     dk_sample_pool_entry pool[SHOT_POOL_ENTRIES];
+    int32_t block
+        [2]
+        [DK_BLOCK]; /* the two reads of one block: nothing is kept in them; here, not on the stack of the peer's audio interrupt */
 } shot_state;
 
 SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t *params);

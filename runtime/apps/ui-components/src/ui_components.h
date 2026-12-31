@@ -8,6 +8,9 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_row.h>
 #include <dk/ui/components/browser_list.h>
+#include <dk/sample/frame_window.h>
+/* The column of `frame` by the rule of <dk/sample/frame_window.h>, also left or right of the window; the window has at least 2 columns. */
+int32_t dk_frame_window_place(const dk_frame_window *w, uint32_t frame);
 #if __STDC_HOSTED__
 #include <stdlib.h>
 #else

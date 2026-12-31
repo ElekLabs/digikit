@@ -1,33 +1,42 @@
 #include "shot.h"
 #include "shot_piece.h"
+#include "shot_play.h"
 #include <dk_glyphs.h>
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
-#include <dk/ui/layout/split.h>
 #include <dk/ui/components/waveform.h>
 #include <dk/ui/controls/sample_viewport.h>
 #include <dk/platform/playhead.h>
+#include <dk/sample/loop_piece.h>
 
-/* UI-only state. The existing START/END words continue through native editing;
+/* UI-only state. The words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
 enum {
-    PLOT_TOP = 6, /* the plot box: 95 x 31 from row 6 (the waveform component draws only in it) */
+    PLOT_TOP =
+        9, /* the plot box: 95 x 31 from row 9, under the zoom readout (the waveform component draws only in it) */
     PLOT_H = 31,
-    LABEL_ROW =
-        47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52): page 2's plot and zoom strip end just above it */
-    PLOT_GAP = 1,
-    ZOOM_ROWS = 9,
-    PLOT_ROWS = LABEL_ROW - ZOOM_ROWS - PLOT_GAP, /* the plot's rows (6 above it free) */
+    LABEL_ROW = 47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52) */
+    ZOOM_ROWS = 8,
     ZOOM_CENTRE_X =
-        67, /* the zoom readout is an odd box centred on this column of the canvas (the stock rounding of the centred pair) */
+        67, /* the zoom readout is an odd box centred on this column of the canvas, under knob C */
     ZOOM_W = 49,
-    ZOOM_X = ZOOM_CENTRE_X - ZOOM_W / 2
+    ZOOM_X = ZOOM_CENTRE_X - ZOOM_W / 2,
+    /* the four values under the plot: the centre of each, doubled, under knobs E to H */
+    VALUE_START = 27,
+    VALUE_LOOP = 79,
+    VALUE_XFD = 131,
+    VALUE_END = 185
 };
-static dk_sample_viewport viewport
-    [16]; /* per track: the zoom, the scroll and the active marker (the runtime's dk_sample_viewport_*) */
-static uint8_t left_range
-    [16]; /* page 1 was drawn since the last page-2 draw: the next page-2 draw is an entry */
+/* Per track: the runtime's zoom and scroll, and what the last draw saw. */
+typedef struct wave_track {
+    dk_sample_viewport viewport; /* the zoom, the scroll and the active marker */
+    uint32_t frame[3];           /* the frames of the markers, in the order of dk_range_mark */
+    uint8_t left;        /* page 1 was drawn since the last page-2 draw: the next is an entry */
+    uint8_t xfd;         /* XFD in units */
+    uint8_t fade_turned; /* XFD was turned after the last marker */
+} wave_track;
+static wave_track tracks[16];
 /* Pixel width of a string in the firmware's proportional font. Measured from the DN2 1.12
    framebuffer: 1 px between glyphs. Replace it with a firmware-centred text call on the
    canvas (planned SDK change). */
@@ -78,14 +87,26 @@ static unsigned smp_slot(int32_t raw)
     return value > 15 ? 15 : value;
 }
 
-static void region_values(const dk_canvas *c, const dk_page_state *f, int end_active)
+static void value(const dk_canvas *canvas, int centre2, const char *name, unsigned v, int underline)
 {
-    /* Names sit on page 1's label row; values one row above, centred on the names.
-       The active marker's value is underlined. */
-    c->text(c, 5, 47, "START");
-    c->text(c, 87, 47, "END");
-    page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active);
-    page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
+    text_centered(canvas, centre2, LABEL_ROW, name);
+    page_number(canvas, centre2, 41, v, underline);
+}
+
+/* Names sit on page 1's label row, values one row above, each under its knob. The value of the knob turned last is underlined. LOOP and XFD are shown for a loop that uses
+   them. */
+static void region_values(const dk_canvas *c, const dk_page_state *f, int loop, int active,
+                          int fade_turned)
+{
+    value(c, VALUE_START, "START", unit(f->word_values[SHOT_P_START]),
+          !fade_turned && active == DK_RANGE_START);
+    if (loop) {
+        value(c, VALUE_LOOP, "LOOP", unit(f->word_values[SHOT_P_LOOP]),
+              !fade_turned && active == DK_RANGE_LOOP);
+        value(c, VALUE_XFD, "XFD", unit(f->word_values[SHOT_P_XFD]), fade_turned);
+    }
+    value(c, VALUE_END, "END", unit(f->word_values[SHOT_P_END]),
+          !fade_turned && active == DK_RANGE_END);
 }
 
 static dk_slot_state sample_visual(int ready, int status)
@@ -135,9 +156,9 @@ static void clear_cell(const dk_canvas *grid, const dk_sub_canvas *cell, int x, 
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
 {
-    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
+    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_XFD)
         return;
-    left_range[f->track] = 1;
+    tracks[f->track].left = 1;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
@@ -161,7 +182,7 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     }
     clear_cell(&grid.canvas, &cell[CELL_PLAY], PLAY_CLEAR_X, PLAY_CLEAR_W);
     dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y,
-                              unit(f->word_values[SHOT_P_PLAY]));
+                              shot_play_shown(shot_play_of(unit(f->word_values[SHOT_P_PLAY]))));
     clear_cell(&grid.canvas, &cell[CELL_SLOT], SLOT_CLEAR_X, SLOT_CLEAR_W);
     {
         dk_sub_canvas slot_box =
@@ -180,12 +201,12 @@ static uint32_t word_of(int32_t raw)
 void shot_range_init(void)
 {
     for (unsigned track = 0; track < 16; track++)
-        dk_sample_viewport_init(&viewport[track]);
+        dk_sample_viewport_init(&tracks[track].viewport);
 }
 
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
 {
-    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
+    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_XFD)
         return;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
@@ -198,26 +219,58 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     unsigned bins = 0;
     const dk_sample_peak *peaks = ready == 0 ? sample_view_peaks(&shot_samples, &bins) : 0;
     /* The markers are frames of the whole stored word, so a fine word (a click of a zoomed knob) moves them. Entering the page (after page 1 was drawn) makes START the active
-       marker and brings it into view; then the active marker is the one turned last (START when both changed). */
+       marker and brings it into view; then the active marker is the one turned last. */
+    wave_track *track = &tracks[f->track];
     dk_sample_viewport_in in = {
         .frames = frames,
         .width = PLOT_WIDTH,
         .start_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_START])),
         .end_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_END]))};
+    /* The markers frame the piece that plays: an END before START swaps them, and the knob that turns then moves the other line. */
+    uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
+    int crossed = end_frame < start_frame;
+    shot_piece(&start_frame, &end_frame, frames);
+    unsigned play = shot_play_of(unit(f->word_values[SHOT_P_PLAY]));
+    int loop = shot_play_uses_loop_points(play);
+    unsigned xfd = unit(f->word_values[SHOT_P_XFD]);
+    shot_loop_words words = shot_loop_words_of(play, word_of(f->word_values[SHOT_P_LOOP]),
+                                               word_of(f->word_values[SHOT_P_XFD]));
+    dk_loop_input input = {.start = start_frame,
+                           .end = end_frame,
+                           .loop = dk_frame_window_frame_of_word(frames, words.loop),
+                           .frames = frames,
+                           .least = shot_least(frames),
+                           .amount = words.fade,
+                           .reverse = shot_play_reverses(play)};
+    dk_loop_piece piece = dk_loop_piece_of(&input);
+    uint32_t loop_frame = loop ? piece.first : start_frame;
+    /* the loop start before the other two: a change of START or END in the same draw goes first */
+    dk_sample_viewport_loop(&track->viewport, loop_frame);
     dk_sample_viewport_out view;
-    if (left_range[f->track]) {
-        left_range[f->track] = 0;
-        dk_sample_viewport_enter(&viewport[f->track], &in);
+    int entry = track->left;
+    if (entry) {
+        track->left = 0;
+        dk_sample_viewport_enter(&track->viewport, &in);
     }
     /* A refusal (a state that was not initialised) is logged once by the runtime and leaves a zero view: the page draws the whole sample. */
-    dk_sample_viewport_sync(&viewport[f->track], &in, &view);
-    uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
+    dk_sample_viewport_sync(&track->viewport, &in, &view);
+    /* XFD is underlined from its turn until a marker moves */
+    if (entry || in.start_frame != track->frame[DK_RANGE_START] ||
+        in.end_frame != track->frame[DK_RANGE_END] || loop_frame != track->frame[DK_RANGE_LOOP])
+        track->fade_turned = 0;
+    else if (loop && xfd != track->xfd)
+        track->fade_turned = 1;
+    track->frame[DK_RANGE_START] = in.start_frame;
+    track->frame[DK_RANGE_END] = in.end_frame;
+    track->frame[DK_RANGE_LOOP] = loop_frame;
+    track->xfd = (uint8_t)xfd;
     unsigned ratio = view.ratio_q8;
     /* The knob of each marker steps about one column of the plot (never more than a whole unit, never less than one raw word), so zoomed in a click moves the line by about a column. The
        page sets it on every draw: the machines service forgets it with the page. The first page sets none and keeps whole units. */
     {
         uint32_t step = view.word_per_column > SHOT_UNIT_RAW ? SHOT_UNIT_RAW : view.word_per_column;
         dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_START, step);
+        dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_LOOP, step);
         dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_END, step);
     }
     const dk_sample_peak *window = 0;
@@ -243,12 +296,23 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
                       : DK_WAVEFORM_READY;
     wave.frames = frames;
     wave.window = view.window;
-    /* The markers frame the piece that plays: an END before START swaps them, and the knob that turns then moves the other line. */
-    int crossed = end_frame < start_frame;
-    shot_piece(&start_frame, &end_frame, frames);
     wave.start_frame = start_frame;
     wave.end_frame = end_frame;
-    wave.active = (view.end_active != 0) != crossed ? DK_RANGE_END : DK_RANGE_START;
+    wave.active = view.end_active == DK_RANGE_LOOP    ? DK_RANGE_LOOP
+                  : (view.end_active != 0) != crossed ? DK_RANGE_END
+                                                      : DK_RANGE_START;
+    /* a loop that begins at START looks as two markers */
+    if (loop_frame > start_frame)
+        wave.loop_frame = &loop_frame;
+    /* the two pieces of the fade, each at its full height beside the marker it belongs to */
+    dk_peaks_hatch hatches[2];
+    if (loop && piece.fade) {
+        int32_t side = input.reverse ? DK_PEAKS_SIDE_FIRST : DK_PEAKS_SIDE_END;
+        hatches[0] = (dk_peaks_hatch){piece.in_first, piece.in_first + piece.fade, side};
+        hatches[1] = (dk_peaks_hatch){piece.out_first, piece.out_first + piece.fade, side};
+        wave.hatches = hatches;
+        wave.hatch_count = 2;
+    }
     wave.overview = peaks;
     wave.bins = bins;
     wave.exact = window;
@@ -264,13 +328,9 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
         sounding_slot == slot && sounding_at >= start_frame && sounding_at <= end_frame)
         wave.playhead = &sounding_at;
     dk_waveform_draw(&plot.canvas, &wave, 0);
-    region_values(c, f, view.end_active);
+    region_values(c, f, loop, wave.active, track->fade_turned);
     {
-        /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
-        const int32_t sizes[2] = {PLOT_ROWS, ZOOM_ROWS};
-        dk_sub_canvas part[2];
-        dk_layout_rows_sized(c, 2, PLOT_GAP, sizes, part);
-        dk_sub_canvas zoom_box = dk_canvas_sub(&part[1].canvas, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS);
+        dk_sub_canvas zoom_box = dk_canvas_sub(c, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS);
         dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
     }
 }
@@ -284,5 +344,5 @@ void shot_range_input(const dk_input_event *event, const dk_page_state *state)
         delta = -16;
     if (delta > 16)
         delta = 16;
-    dk_sample_viewport_zoom(&viewport[state->track], delta);
+    dk_sample_viewport_zoom(&tracks[state->track].viewport, delta);
 }

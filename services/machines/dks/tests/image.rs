@@ -223,6 +223,7 @@ fn the_firmware_aliases_of_the_assembler_are_the_externs_of_the_module() {
                 || w.starts_with("mf_ret_")
                 || w.starts_with("mf_stock_")
                 || w == &"mf_spt"
+                || w == &"mf_frame_kit"
                 || (w.starts_with("mf_rc") && w.len() == 6)
         })
         .collect();

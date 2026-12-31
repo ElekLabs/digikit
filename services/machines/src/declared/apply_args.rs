@@ -21,6 +21,10 @@ pub struct ApplyArgs {
     pub bound: [(u8, u8); limits::PARAM_ROWS],
     /// whether no LFO may move each PARAM record, in file order
     pub no_lfo: [bool; limits::PARAM_ROWS],
+    /// the offered and retired options of each PARAM record that is a list, in file order (0 and 0: no list)
+    pub options: [(u32, u32); limits::PARAM_ROWS],
+    /// of each PARAM record that depends on a list, in file order: (the list's file index + 1, 0: none; its default word)
+    pub depends: [(u8, i16); limits::PARAM_ROWS],
 }
 
 pub fn apply_args(b: &Collection, p: &Profile, plan: &Plan) -> ApplyArgs {
@@ -31,6 +35,8 @@ pub fn apply_args(b: &Collection, p: &Profile, plan: &Plan) -> ApplyArgs {
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
         no_lfo: [false; limits::PARAM_ROWS],
+        options: [(0, 0); limits::PARAM_ROWS],
+        depends: [(0, 0); limits::PARAM_ROWS],
     };
     let mut n = 0;
     let mut i = 0;
@@ -50,6 +56,11 @@ pub fn apply_args(b: &Collection, p: &Profile, plan: &Plan) -> ApplyArgs {
         a.glyph[k] = q.glyph;
         a.tune[k] = tune_step(q, p);
         a.no_lfo[k] = q.no_lfo;
+        a.options[k] = (q.offered, q.retired);
+        if q.depends != 0 {
+            let list = plan.file[q.depends as usize - 1].wrapping_add(1);
+            a.depends[k] = (list, q.def as i16);
+        }
         // the lower row of a pair carries the bound: its partner's file index + 1 (a partner that is not in the file wraps to none)
         if q.bound > plan.of_file[k] + 1 {
             a.bound[k] = (plan.file[q.bound as usize - 1].wrapping_add(1), q.bound_gap);

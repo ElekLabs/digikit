@@ -122,8 +122,15 @@ impl Machines {
         module: usize,
         c: &dkrt_abi::service::ModuleCommitCtx,
     ) -> i32 {
-        self.open_collection
-            .commit(core, &self.reg, &self.numbers, module, c, &mut self.voices)
+        let lists = self.steps.free_lists();
+        self.open_collection.commit(
+            core,
+            &self.reg,
+            &self.numbers,
+            module,
+            c,
+            (&mut self.voices, lists),
+        )
     }
 
     /// The owner has opened `params` (`RowTable::open` inside `start_in`): the host test of the service file, whose stub image has no registry for a real start, gives the owner made by hand the table.
@@ -228,6 +235,33 @@ impl Machines {
             value,
             partner,
         )
+    }
+
+    /// Before a turn of the module parameter row with code `code`: the row of the list the turn wakes, as a code (`KnobTurns::woken_list`). None for any other row.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_list<C: CoreApi>(&self, core: &C, code: u32) -> Option<u32> {
+        let k = self.steps.woken_list(self.row_of(core, code)?)?;
+        Some(crate::registry::param_first(core).wrapping_add(k as u32))
+    }
+
+    /// `KnobTurns::wake` by parameter codes: the list of code `list` holds `listed`.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn wake<C: CoreApi>(
+        &self,
+        core: &C,
+        list: u32,
+        listed: i32,
+        mut write: impl FnMut(u32, i32),
+    ) {
+        let first = crate::registry::param_first(core);
+        if let Some(k) = self.row_of(core, list) {
+            self.steps
+                .wake(k, listed, |row, raw| write(first + row as u32, raw));
+        }
     }
 
     /// A page is drawn on the machine page: every turn scale is back to the default, and the page sets its own while it draws.
@@ -467,7 +501,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 (&self.numbers, &self.voices),
                 consumer.get(),
                 |k, hold| self.parking.row_removed(k, hold),
-                (&mut self.clicks, &mut self.glyphs),
+                (&mut self.clicks, &mut self.glyphs, &mut self.steps),
                 &mut self.pages,
             )
         }

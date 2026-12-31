@@ -408,13 +408,25 @@ const HOOKS_MR: &str = "services/machines/dks/src/hooks-dt2.s";
 const ABSENT: &str = "tests/fixtures/native-page-absent.s";
 const SLOTMAP: u32 = W + 0x10_2000;
 const TYPE_FN: u32 = W + 0x12_1000;
+/// `DKRT_NATIVE_WORDS` of the service (zero: no type has a parameter on words 29 and 30).
+const NATIVE: u32 = W + 0x10_3000;
+/// The frame builder's kit pointer (`cf.machine.value.frame_kit`).
+const KIT: u32 = W + 0x10_4000;
 const TAIL_TYPEARG: &str = "dk_tail_09514a38";
 
 fn unit_mr() -> Option<Unit> {
     unit(
         &[HOOKS_MR, ABSENT],
-        &[("DKRT_MF_TAB", TAB), ("mf_spt", TYPE_FN)],
         &[
+            ("DKRT_MF_TAB", TAB),
+            ("mf_spt", TYPE_FN),
+            ("DKRT_NATIVE_WORDS", NATIVE),
+            ("mf_frame_kit", KIT),
+        ],
+        &[
+            "stock_test",
+            "mf_x_split",
+            "mf_x_join",
             TAIL_TYPEARG,
             "mf_x_typearg",
             "mf_x_c5_ne",
@@ -433,6 +445,82 @@ fn mem_mr() -> Vec<(u32, Vec<u8>)> {
     let map: [i32; 10] = [8, 12, 16, 20, -1, -1, 24, 28, 32, 36];
     m.push((SLOTMAP, map.iter().flat_map(|x| be(*x as u32)).collect()));
     m
+}
+
+/// Where the stock test (a3) of the gates ends the case: the first stub.
+const STOCK_TEST: u32 = W + 0x100;
+
+/// `DKRT_NATIVE_WORDS` with the entry of type `first + 1`: codes 0x118 and 0x119 on words 29 and 30.
+fn native_table(first: u32) -> (u32, Vec<u8>) {
+    let words = [first, 8, 29, 0, 0x0118_0119];
+    (NATIVE, words.iter().flat_map(|x| be(*x)).collect())
+}
+
+#[test]
+fn a_track_of_a_type_with_parameters_on_words_29_and_30_keeps_them_and_every_other_runs_the_stock_test()
+ {
+    let Some(u) = unit_mr() else { return };
+    const KIT_OBJECT: u32 = W + 0x10_5000;
+    const LOCKED: u32 = W + 0x10_9000;
+    let count = ENTRIES_MR.len() as u32;
+    // track 1's sound of the kit has `kit_type`; `locked` is the type of the sound the frame builder's copy names, if it names one
+    let run = |routine: &str, register: usize, kit_type: u8, locked: Option<u8>| {
+        let sound = KIT_OBJECT + 0x34 + 0x450;
+        let mut mem = vec![
+            table(FIRST_MR, count, SLOTMAP, 0, 0),
+            native_table(FIRST_MR),
+            (KIT, be(KIT_OBJECT).to_vec()),
+            (sound + 0xa2, vec![kit_type]),
+        ];
+        if let Some(t) = locked {
+            mem.push((KIT + 8 + 4, be(LOCKED).to_vec()));
+            mem.push((LOCKED + 0xa2, vec![t]));
+        }
+        let mut d = [0x55; 8];
+        d[register] = 1;
+        u.run(
+            routine,
+            &Case {
+                d,
+                a: [0, 0, 0, STOCK_TEST, 0, 0, 0, 0],
+                mem,
+                ..Case::default()
+            },
+        )
+    };
+    let native = FIRST_MR as u8 + 1;
+    for (routine, register, exit) in [
+        ("mf_sample_split", 7, "mf_x_split"),
+        ("mf_sample_join", 6, "mf_x_join"),
+    ] {
+        let kept = run(routine, register, native, None);
+        assert_eq!((kept.stub.as_str(), kept.d[0]), (exit, 0), "{routine}");
+        // a stock type, a type of a module with no parameter there, and a locked stock sound on such a track
+        for (kit_type, locked) in [(0, None), (FIRST_MR as u8, None), (native, Some(0))] {
+            let o = run(routine, register, kit_type, locked);
+            assert_eq!(o.stub, "stock_test", "{routine} {kit_type} {locked:?}");
+            assert_eq!(o.stack[1], 1, "the track is the argument");
+        }
+    }
+}
+
+#[test]
+fn words_29_and_30_of_a_type_with_parameters_there_map_to_their_codes() {
+    let Some(u) = unit_mr() else { return };
+    for (index, code) in [(29, 0x118), (30, 0x119)] {
+        let mut mem = mem_mr();
+        mem.push(native_table(FIRST_MR));
+        let o = u.run(
+            "mf_typearg",
+            &Case {
+                a: [index, 0, 0, 0, 0, 0, 0, 0],
+                stack: vec![0, 0, 0, 0, FIRST_MR + 1, 0],
+                mem,
+                ..Case::default()
+            },
+        );
+        assert_eq!((o.stub.as_str(), o.d[0]), ("mf_x_typearg", code), "{index}");
+    }
 }
 
 #[test]

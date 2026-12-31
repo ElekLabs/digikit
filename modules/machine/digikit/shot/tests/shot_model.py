@@ -3,8 +3,11 @@ the generator of the reference tables of `tests/rig/shot.toml` (`uv run python -
 the routine equals the model before it writes a table. The checks themselves run on the SHARC-only rig."""
 
 import numpy as np
+from support import fine_reader_ref
 from support.machine_rig import MachineRig, nw
 from support.sample_pool import PLANE_L, PLANE_R, pack, pcm, publish
+
+from tools.patchkit.dsp_sample_ref import Cursor
 
 MODULE = "digikit/shot"
 
@@ -121,7 +124,8 @@ def model(
     loop=False,
     moved=None,
 ):
-    """The reader's output for one plane: split cursor, linear interpolation in float32, a zero tail after the end.
+    """The voice's output for one plane: the SDK reader's model (tests/support/fine_reader_ref.py: exact frames at the original
+    pitch, else the fine way) over the range that holds in each block, a zero tail after the end.
     Every block is multiplied by the stock gain G; the block in which the cursor passes the end by the running float32 gain G - k * G / 31.
     When looping, a cursor behind the region (below it forward, above it in reverse) plays on into it, unless the block can reach the far end.
     `schedule` maps a block index to the (reverse, start, end), with loop after it, in frames that hold from that block on; the
@@ -130,10 +134,12 @@ def model(
     `moved` (a list) collects the frames of output at which a looping cursor was moved: by the region length, or into the region at a block's start.
     A looping cursor wraps by the region length (once; still outside: the voice ends); a forward cursor at END - 1 interpolates toward START."""
     out = np.zeros(32 * blocks, dtype=np.float32)
+    state = fine_reader_ref.State()
     mag = abs(rate)
     pos = (end - 1 if reverse else start) * 65536
     done = start >= end
     ending = 0 if done else None
+    last_lo, last_hi = start, end  # the range of the block before
     for blk in range(blocks):
         if schedule and blk in schedule:
             reverse, start, end, *rest = schedule[blk]
@@ -145,10 +151,15 @@ def model(
         if loop:
             travel = (mag >> 11) + 1
             index = pos // 65536
-            if not reverse and index < lo and index + travel + 1 < hi:
-                lo = index
-            elif reverse and index >= hi and index - travel >= lo:
-                hi = min(index + 2, len(plane))
+            behind, ahead = fine_reader_ref.FRAMES_BEHIND, fine_reader_ref.FRAMES_AHEAD
+            if not reverse:
+                near = lo + behind if lo > last_lo else lo
+                if index < near and index + travel + 1 < hi:
+                    lo = max(index - behind, 0)
+            else:
+                near = hi - ahead if hi < last_hi else hi
+                if index >= near and index - travel >= lo:
+                    hi = min(index + 1 + ahead, len(plane))
         forced = not lo <= pos // 65536 < hi
         if forced and loop and lo < hi:
             if moved is not None:
@@ -157,18 +168,21 @@ def model(
             forced = False
         elif forced:
             lo, hi = 0, len(plane)
+        last_lo, last_hi = lo, hi
+        cursor = Cursor(
+            lo,
+            hi,
+            pos // 65536,
+            pos % 65536,
+            step,
+            2 if loop and not forced else 0,
+        )
+        both, _, state = fine_reader_ref.block([plane, plane], cursor, state)
+        out[blk * 32 : blk * 32 + 32] = both[0]
         for n in range(blk * 32, blk * 32 + 32):
-            index, frac = divmod(pos, 65536)
-            if not lo <= index < hi:
+            if not lo <= pos // 65536 < hi:
                 done = True
                 break
-            a = np.float32(plane[index] / 32768)
-            wraps = loop and not forced and not reverse
-            nxt = lo if wraps and index + 1 >= hi else min(index + 1, hi - 1)
-            b = np.float32(plane[nxt] / 32768)
-            out[n] = np.float32(
-                a + np.float32(np.float32(frac / 65536) * np.float32(b - a))
-            )
             pos += step
             if not lo * 65536 <= pos < hi * 65536:
                 if loop and hi - lo >= 2 and not forced:

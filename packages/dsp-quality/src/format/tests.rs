@@ -50,3 +50,15 @@ fn links_both_wavs_and_excludes_invalid_media_targets() {
     assert!(document.contains(&format!("[WAV]({candidate})")));
     assert!(!document.contains(malicious));
 }
+
+#[test]
+fn a_check_that_was_not_judged_is_no_failure_and_no_pass() {
+    let report = json!({"module": "test/fx", "outcome": "fail", "sampleRate": 48000,
+    "baseline": {"status": "fail", "cases": [{
+        "case": "start", "device": "dt2", "tap": "fx-master", "status": "fail",
+        "checks": [{"kind": "master peak", "ok": null, "message": "Not judged: stopped."}],
+    }]}});
+
+    assert!(markdown(&report).contains("**NOT JUDGED** · master peak · Not judged: stopped."));
+    assert!(html(&report, Path::new(".")).contains(">Not judged</span>"));
+}

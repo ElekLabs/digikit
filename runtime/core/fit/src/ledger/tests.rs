@@ -1,7 +1,7 @@
 extern crate std;
 
 use super::*;
-use crate::check_selection;
+use crate::{check_selection, VoiceTerms};
 use std::vec::Vec;
 
 fn pkg(n: u8) -> OwnerId {
@@ -265,7 +265,7 @@ fn voice_rule_matches_check_selection_over_a_grid() {
             let fx: Vec<u32> = f.to_vec();
             assert_eq!(
                 fits,
-                check_selection(voices, headroom, &machines, &fx).fits,
+                check_selection(voices, headroom, VoiceTerms::NONE, &machines, &fx).fits,
                 "{m:?} {f:?} {voices} voices {headroom}"
             );
             asked += 1;

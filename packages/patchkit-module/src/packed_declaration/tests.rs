@@ -15,8 +15,8 @@ fn declared() -> PackedDeclaration {
         machines: vec![unit("pluck", 0)],
         effects: vec![unit("ascend", 2)],
         parameters: vec![
-            ("pluck".into(), "decay".into()),
-            ("ascend".into(), "rate".into()),
+            ("pluck".into(), "decay".into(), false),
+            ("ascend".into(), "rate".into(), false),
         ],
         pages: 0,
         exports: vec![],
@@ -113,7 +113,7 @@ fn a_module_that_lists_a_machine_and_declares_no_table_for_it_is_refused_as_buil
     );
     // a module that lists no machine or effect needs no table of them
     let settings = PackedDeclaration {
-        parameters: vec![("-".into(), "mode".into())],
+        parameters: vec![("-".into(), "mode".into(), false)],
         ..Default::default()
     };
     let head = HEAD.split("[[machine]]").next().unwrap();
@@ -125,13 +125,14 @@ fn a_module_that_lists_a_machine_and_declares_no_table_for_it_is_refused_as_buil
 
 #[test]
 fn a_machine_with_more_parameters_than_the_device_has_knobs_is_refused() {
-    let mut seven = declared();
-    seven.parameters = (0..7).map(|n| ("pluck".into(), format!("p{n}"))).collect();
-    let why = seven
+    // the Digitakt: six knobs and two words of the sound with no knob
+    let mut nine = declared();
+    nine.parameters = (0..9).map(|n| ("pluck".into(), format!("p{n}"), false)).collect();
+    let why = nine
         .agrees_with(&module(DN2, None), Some("dt2"), true)
         .unwrap_err()
         .0;
-    assert!(why.contains("has 6 at most"), "{why}");
+    assert!(why.contains("\"p8\" has no free place on dt2"), "{why}");
 }
 
 #[test]

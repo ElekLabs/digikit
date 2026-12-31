@@ -33,7 +33,17 @@ export interface Case {
   setup?: string;
   /** (frames, source rate in Hz, channels) of the sample the "sample-pool" setup publishes */
   sample?: [number, number, number];
+  /** play it again over other words in `.PKBSS`: the output must be the same */
+  anyStart?: true;
 }
+
+/** The seed of the second start of a case that runs from two. */
+export const START_SEED = 0x5eed1234;
+/**
+ * The blocks that the effect chain counted before each start of the any-start case. On a device a load, or off and on, almost
+ * never comes at block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start.
+ */
+export const BLOCKS_BEFORE = 100_000;
 
 export const wordsAt = (c: Case, k: number): Words => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
 
@@ -148,11 +158,18 @@ export function machineCases(sp: MachineSpec): Case[] {
       );
     out.push(...sampleCases(sp, dflt));
   }
+  // one case plays a second time over other words in .PKBSS, which the device does not clear: the one that plays the sound
+  const sound = sp.fixtures.includes('sample-pool') ? 'sample' : 'long';
+  out.find((c) => c.group === sound)!.anyStart = true;
   return out;
 }
 
 /** The parameters the sample cases play with. */
 const SAMPLE_PARAMS = ['smp', 'start', 'end', 'play', 'pitch'];
+
+/** One row of words a block: `words`, with `pitch` set to `to` from block `at` on. */
+const bend = (words: Words, at: number, blocks: number, to: number): Words[] =>
+  Array.from({ length: blocks }, (_, k) => (k < at ? words : withWord(words, 'pitch', to)));
 
 // The `sample` group. PLAY words are mode * 256 (the module README): REV 0, REV.L 1, FWD.L 2, FWD 3.
 export const SAMPLE_RATE_HZ = sample.source_rate;
@@ -195,13 +212,18 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   const fwd = { start: 0, end, play: sample.play_fwd, pitch: sample.pitch };
   const pitch = byId.get('pitch')!;
   for (const run of sample.runs) {
+    const faded = run.loop !== undefined;
+    if (faded && !byId.has('loop')) continue;
     const words = one({
+      ...(faded ? { loop: run.loop!, xfd: run.xfd ?? 0 } : {}),
       start: run.start ?? fwd.start,
       end: run.end ?? fwd.end,
       play: run.play ?? fwd.play,
       pitch: run.pitch_bound === 'min' ? pitch.lo : run.pitch_bound === 'max' ? pitch.hi : fwd.pitch,
     });
-    add(`${run.name}/note${run.note}`, run.note, words, run.blocks, { channels: run.channels });
+    // a bend: the note starts at the neutral pitch and leaves it at the block `bend_at`
+    const bent = run.bend_at === undefined ? words : bend(words[0]!, run.bend_at, run.blocks, run.bend_to!);
+    add(`${run.name}/note${run.note}`, run.note, bent, run.blocks, { channels: run.channels });
   }
   for (const vel of retrigger.velocities)
     add(`retrigger-every-${RETRIG_EVERY}/vel${vel}`, retrigger.note, one(fwd), RETRIG_BLOCKS, {
@@ -226,6 +248,8 @@ export interface FxCase {
   blocks: number;
   words: number[][];
   toggle: number;
+  /** run twice from two different starts, and the outputs must be the same */
+  anyStart?: true;
 }
 
 export const fxWordsAt = (c: FxCase, k: number): number[] => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
@@ -239,7 +263,7 @@ export function fxCases(nParams: number): FxCase[] {
   const add = (group: string, name: string, signal: FxSignal, blocks: number, words: number[][], toggle = 0): void => {
     out.push({ group, name, signal, blocks, words, toggle });
   };
-  const { signals, parameters, modulation, switching, long } = FX_BASELINE;
+  const { signals, parameters, modulation, switching, long, start } = FX_BASELINE;
   for (const input of signals.inputs) add('signals', input, input, signals.blocks, [zero]);
   for (const [tag, w] of [
     ['min', zero],
@@ -267,5 +291,7 @@ export function fxCases(nParams: number): FxCase[] {
   for (const { input, blocks, interval } of switching)
     add('switching', `toggle-every-${interval}/${input}`, input, blocks, [mid], interval);
   add('long', `long/${long.input}`, long.input, long.blocks, [mid]);
+  add('start', `any-start-state/${start.input}`, start.input, start.blocks, [mid]);
+  out.at(-1)!.anyStart = true;
   return out;
 }

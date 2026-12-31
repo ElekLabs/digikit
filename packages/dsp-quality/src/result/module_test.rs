@@ -19,6 +19,9 @@ pub(crate) struct TestResult {
     pub(crate) status: Status,
     /// Why it failed or was not judged.
     pub(crate) notes: Vec<String>,
+    /// A `check()` case: it judges what the baseline measures, so without a baseline it stays unjudged.
+    #[serde(skip)]
+    pub(crate) needs_baseline: bool,
 }
 
 impl TestResult {

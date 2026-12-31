@@ -45,8 +45,10 @@ export class ConformError extends Error {}
 
 export interface Param {
   id: string;
-  /** position in the machine's knob list */
+  /** position in the machine's knob list; -1 for a parameter on a word of the sound */
   knob: number;
+  /** a parameter with no knob position: the word of the track's sound it is stored in (finding 253) */
+  word?: number;
   lo: number;
   hi: number;
   default: number;
@@ -69,6 +71,28 @@ export interface Frame {
   stride: number;
   group: number;
   gap: number;
+  /** the parameter table index of knob position 0 */
+  mirrorBase: number;
+}
+
+/** Halfword of the DSP's frame copy that holds parameter `p` of voice v: the knob's, or the one of its word of the sound. */
+export const paramHw = (f: Frame, v: number, p: Param): number =>
+  p.word === undefined ? frameHw(f, v, p.knob) : f.base + f.stride * v + p.word - f.mirrorBase;
+
+/**
+ * The places of the voice row (word 14) of a machine with a parameter on a word of the sound, as the machines service records them (`voice_places`): nibble i is
+ * parameter i's knob position, or 8 and up for the words between the first knob halfwords, 0xf past the last. 0 when every parameter is on a knob: the adapter's
+ * own slots read those.
+ */
+export function rowPlaces(f: Frame, params: readonly Param[]): number {
+  const own = params.filter((p) => !p.stock);
+  if (!own.some((p) => p.word !== undefined)) return 0;
+  return (
+    own.reduce((places, p, i) => {
+      const at = p.voiceKnob ?? (p.word === undefined ? p.knob : 8 + p.word - f.mirrorBase - f.group);
+      return (places & ~(0xf << (4 * i))) | (at << (4 * i));
+    }, -1) >>> 0
+  );
 }
 
 /** Halfword of the DSP's frame copy that holds knob j of voice v: base + stride * v + j + (j // group) * gap. */
@@ -280,7 +304,26 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
       out.push({ id: name, knob: j, lo, hi, default: dflt, stock: true, latchedWord: null });
     }
   });
-  return out;
+  // a parameter on a word of the sound has no knob: its record names the word (the machines service's `NativeSlot`)
+  for (const id of ids) {
+    const p = decl.get(id);
+    const slot = Number(p?.slot ?? 0);
+    if (p && slot >= 0x80000000)
+      out.push({
+        id,
+        knob: -1,
+        word: slot & 0xff,
+        lo: Number(p.min),
+        hi: Number(p.max),
+        default: Number(p.default),
+        stock: false,
+        latchedWord: null,
+      });
+  }
+  // the row's places name the words in the order the voice reads them
+  if (!out.some((p) => p.word !== undefined)) return out;
+  const at = (p: Param): number => (p.stock ? -1 : ids.indexOf(p.id));
+  return out.toSorted((a, b) => at(a) - at(b));
 }
 
 function facts(short: string): DeviceFacts {
@@ -290,6 +333,13 @@ function facts(short: string): DeviceFacts {
 }
 
 /** The spec of module MID on DEVICE, or null when the module is no machine with a DSP object for that device. */
+/** `[uses.DEVICE] "machines.voice_cost"` of module `mid`: what its conformance run measured as the worst steady block. */
+export function claimedVoiceCost(mid: string, device: Device): number | undefined {
+  const uses = manifest(moduleDir(mid)).uses as Record<string, Record<string, unknown>> | undefined;
+  const cost = uses?.[device]?.['machines.voice_cost'];
+  return typeof cost === 'number' ? cost : undefined;
+}
+
 /**
  * Problems of a machine module's `build/gen/gallery.json` for a device, as `device: text` lines. A device of `[targets]` or `ports` of
  * module.toml (or of an object's `devices`) that a machine of the gallery does not list, or lists with no parameter (unless `[uses.DEVICE] "machines.param_rows" = 0` declares none), has no knob slots
@@ -416,16 +466,20 @@ export interface Budget {
 }
 
 let budgets:
-  | { devices: Record<string, { voice_block: number; note_on_block: number; headroom: number }>; fx_budget: number }
+  | { devices: Record<string, { voice_blocks: number[]; note_on_block: number; headroom: number }>; fx_budget: number }
   | undefined;
 function deviceBudgets(): NonNullable<typeof budgets> {
   return (budgets ??= JSON.parse(patchkit(['budget', '--fx-max', String(fxMax())])));
 }
 
-/** The instruction budget of a voice-block (headroom / voices) and of a note-on block (the headroom) of a device. */
-export function budget(device: Device): Budget {
+/**
+ * The instruction budget of a voice-block and of a note-on block (the headroom) of a device. `declared`: the voices a machine declares, when fewer
+ * than the device has; the voice rule gives the ceiling for each number (`patchkit budget`).
+ */
+export function budget(device: Device, declared = 0): Budget {
   const d = deviceBudgets().devices[device]!;
-  return { voiceBlock: d.voice_block, noteOnBlock: d.note_on_block, headroom: d.headroom };
+  const voiceBlock = d.voice_blocks[declared - 1] ?? d.voice_blocks.at(-1)!;
+  return { voiceBlock, noteOnBlock: d.note_on_block, headroom: d.headroom };
 }
 
 /** Instructions of one process call: the headroom of the tighter device shared by the chain's effects. */

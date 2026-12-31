@@ -1,7 +1,8 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "regression",
-  "tags": ["integration-local"],
+  "tags": ["integration-local", "test-local"],
+  "description": "integration-local: its tests boot firmware or read stock images. test-local: host/card-kit and host/card-disk tests skip without the plusdrive binary.",
   "implicitDependencies": [
     "control-client",
     "@digi/test-support",

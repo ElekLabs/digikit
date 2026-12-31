@@ -1,8 +1,8 @@
 /**
  * @file dk/ui/components/waveform.h
- * The waveform view draws a sample with its START and END markers, and a playhead.
+ * The waveform view draws a sample with its START and END markers, a loop start marker, hatched parts and a playhead.
  *
- * Use it on a screen that edits a part of a sample. Give `dk_waveform_draw` the box of the plot and a view: the peaks of the sample, the visible frames and the two markers. It only draws. You own all arrays, and they must stay valid during the call.
+ * Use it on a screen that edits a part of a sample. Give `dk_waveform_draw` the box of the plot and a view: the peaks of the sample, the visible frames and the markers. It only draws. You own all arrays, and they must stay valid during the call.
  *
  * Set the columns of `view.window` to the width of the box. Limits: the box must be at least 2 columns wide and 8 rows high.
  */
@@ -50,6 +50,11 @@ typedef struct dk_waveform_view {
     uint32_t held_cols;  /**< the number of `held` peaks */
     const uint32_t *
         playhead; /**< the frame of the playhead; NULL for no playhead. It is drawn only inside the window */
+    const uint32_t *
+        loop_frame; /**< the frame of the loop start marker; NULL for none. @since runtime 0.21.8 */
+    const dk_peaks_hatch *
+        hatches; /**< the parts of the wave to hatch, `hatch_count` of them; NULL for none. @since runtime 0.21.8 */
+    uint32_t hatch_count; /**< the number of `hatches`. @since runtime 0.21.8 */
 } dk_waveform_view;
 
 /** The smallest `size` that a `dk_waveform_view` can have. It never changes. */

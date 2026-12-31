@@ -24,6 +24,7 @@ pub mod machines;
 pub mod module_records;
 pub mod module_report;
 pub mod native_page;
+pub mod native_words;
 mod parameter_store;
 pub mod published;
 pub mod registry;

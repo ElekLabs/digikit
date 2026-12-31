@@ -36,6 +36,8 @@ export type Short = {
   describe: string;
   describe_by: string;
   notOffered?: boolean;
+  /** The DSP load could not be checked (an unknown device): the descriptions say why. */
+  unchecked?: boolean;
 };
 
 /** A request to the rule (`pk_fit`). With `empty` the pools first become those of a runtime that has loaded nothing (the next boot). */
@@ -70,17 +72,17 @@ export function fit(req: FitRequest): FitAnswer {
 }
 
 /** The pools of one question: the live ones and those that stand for what `needs` claim and nobody offers. */
-const poolsFor = (needs: readonly Needs[], pools: readonly PoolEntry[], voices?: number): FitPool[] => [
-  ...fitPools(pools, voices),
+const poolsFor = (needs: readonly Needs[], pools: readonly PoolEntry[]): FitPool[] => [
+  ...fitPools(pools),
   ...notOfferedPools(
     needs.flatMap((n) => n.claims ?? []),
     pools,
   ),
 ];
 
-/** null when the module fits the `pools` the device reports, else the first short pool. `voices`: the device's DSP voices when known (see `fitPools`). */
-export function fitsNow(n: Needs, pools: readonly PoolEntry[], empty = false, voices?: number): Short | null {
-  return fit({ pools: poolsFor([n], pools, voices), needs: [n], empty }).each[0] ?? null;
+/** null when the module fits the `pools` the device reports, else the first short pool. */
+export function fitsNow(n: Needs, pools: readonly PoolEntry[], empty = false): Short | null {
+  return fit({ pools: poolsFor([n], pools), needs: [n], empty }).each[0] ?? null;
 }
 
 /** null when all the modules fit in turn into the empty runtime of the next boot (`empty`) or into `pools`, else the first that does not. */
@@ -88,9 +90,8 @@ export function fitsSet(
   needs: Needs[],
   pools: readonly PoolEntry[],
   empty = false,
-  voices?: number,
 ): (Short & { index: number }) | null {
-  return fit({ pools: poolsFor(needs, pools, voices), needs, empty }).set;
+  return fit({ pools: poolsFor(needs, pools), needs, empty }).set;
 }
 
 /** The key rules of the module file `bytes` against `other` (see `KeysCheck`); throws when the reader is not loaded or a file is not a module. */
