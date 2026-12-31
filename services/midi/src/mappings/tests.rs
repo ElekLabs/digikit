@@ -1,5 +1,7 @@
 use super::store::SAVED_LEN;
 use super::*;
+use dkrt_abi::binding::TargetId;
+use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::profiles;
 use dkrt_sdk::{E_RUNTIME, E_TABLE_FULL};
 use dkrt_test_support::FakeCore;
@@ -147,7 +149,7 @@ fn an_empty_slot_answers_no_message() {
     let core = FakeCore::new();
     let mappings = loaded(&core);
     // control change 0 on channel 1
-    assert_eq!(mappings.next_of(0, 0, 0), None);
+    assert_eq!(mappings.next_of(0, CC << 4, 0), None);
 }
 
 #[test]

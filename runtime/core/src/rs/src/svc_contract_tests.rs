@@ -9,8 +9,8 @@ use dkrt_abi::provider::{Provider, Records, Status};
 use dkrt_abi::service::{Declare, SVC_ABI};
 use dkrt_svc_rt::ImportCore;
 
-fn lock() -> std::sync::MutexGuard<'static, ()> {
-    LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner())
+fn lock() -> crate::test_lock::TestGuard {
+    LOCK.lock_with_package()
 }
 
 #[test]

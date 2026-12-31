@@ -4,7 +4,7 @@ use crate::test_lock::LOCK;
 /// The core's own rule of invariant 3: an unused record has no DSP range.
 #[test]
 fn a_record_that_is_not_used_has_no_dsp_range() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         *st() = core::mem::zeroed();
         *dsp::ds() = core::mem::zeroed();
@@ -22,7 +22,7 @@ fn a_record_that_is_not_used_has_no_dsp_range() {
 /// The module records of the index (invariant 5): a record in a slot must lie in the arena, hold its magic and name its slot.
 #[test]
 fn the_module_records_of_the_index_are_checked() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         *st() = core::mem::zeroed();
         *dsp::ds() = core::mem::zeroed();
@@ -51,7 +51,7 @@ fn the_module_records_of_the_index_are_checked() {
 #[test]
 fn a_placeholder_voice_row_has_no_record_and_is_consistent_and_another_owner_of_a_free_record_is_not(
 ) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::package::provider_rows::test_machines();
         *st() = core::mem::zeroed();
@@ -74,7 +74,7 @@ fn a_placeholder_voice_row_has_no_record_and_is_consistent_and_another_owner_of_
 /// invariant 3 with the numbers the fx service reports; with no service file loaded the effect rows are not the core's to check.
 #[test]
 fn the_core_runs_the_table_checks_of_the_services_and_logs_what_they_report() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let reset = || unsafe {
         *st() = core::mem::zeroed();
         *dsp::ds() = core::mem::zeroed();

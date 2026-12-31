@@ -48,7 +48,7 @@ fn the_block_is_asked_for_from_the_need_the_header_names_and_the_body_is_placed_
     let ram = Ram::at(BASE, ARENA_SPAN + (1 << 20));
     let (b, need) = body(48, 4000);
     let rounded = (need + 15) & !15;
-    let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = LOCK.lock();
     let mut memory = memory(&ram, Some(rounded));
     ram.with(|| unsafe {
         let mut placer = PackagePlacer::new();
@@ -77,7 +77,7 @@ fn the_block_is_asked_for_from_the_need_the_header_names_and_the_body_is_placed_
 fn a_memory_with_no_block_refuses_with_the_memory_cause_and_places_nothing() {
     let ram = Ram::at(BASE, ARENA_SPAN + (1 << 20));
     let (b, _) = body(48, 4000);
-    let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = LOCK.lock();
     let mut memory = memory(&ram, None);
     ram.with(|| {
         let mut placer = PackagePlacer::new();

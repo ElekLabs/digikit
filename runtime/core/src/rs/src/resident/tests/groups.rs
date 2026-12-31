@@ -190,7 +190,7 @@ impl Drop for RestoreTable {
 /// The facade of the api, transport, intro, store writer and boot groups passes each argument to its entry, in order, widened or narrowed as the table says.
 #[test]
 fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let mut t: ResidentTable = unsafe { core::ptr::read(&TABLE) };
     t.api = &FAKE_API;
     t.transport = &FAKE_TRANSPORT;
@@ -302,7 +302,7 @@ fn log_tail() -> (u32, Option<(u16, [u32; 5])>) {
 /// bytes and the same log events.
 #[test]
 fn the_boot_group_gives_what_the_boot_gives() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let r = real().boot;
     let path = b"modules/dk/ping.dkm\0";
     let missing = [7u8; NEEDS_LEN];
@@ -380,7 +380,7 @@ fn the_boot_group_gives_what_the_boot_gives() {
 /// the polls in its range.
 #[test]
 fn the_api_group_gives_what_the_api_gives() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     static mut TOLD: std::vec::Vec<u32> = std::vec::Vec::new();
     unsafe extern "C" fn observer(owner: u32) {
         (*addr_of_mut!(TOLD)).push(owner)
@@ -416,7 +416,7 @@ fn the_api_group_gives_what_the_api_gives() {
 /// The transport thunks: the body buffer is the owner's, and a reply writes the status into byte 0 and records it as the owner's reply does.
 #[test]
 fn the_transport_group_gives_what_the_transport_gives() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let r = real().transport;
     unsafe {
         assert_eq!(
@@ -527,7 +527,7 @@ fn the_import_rows_name_the_owners_functions() {
 /// The host directory group: what the package publishes through the table is what a tool reads in `DKRT_HOST_DIR` by id.
 #[test]
 fn the_host_dir_group_fills_the_directory_the_tools_read() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::host_dir::clear();
         let r = real();

@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn a_settle_takes_its_block_for_the_call_and_leaves_the_arena_as_it_was() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         assert_eq!(l.load(PATH.as_ptr()), OK);
@@ -25,7 +25,7 @@ fn a_settle_takes_its_block_for_the_call_and_leaves_the_arena_as_it_was() {
 
 #[test]
 fn a_settle_with_no_room_for_its_block_is_not_made_and_nothing_leaks() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         assert_eq!(l.load(PATH.as_ptr()), OK);
@@ -38,7 +38,7 @@ fn a_settle_with_no_room_for_its_block_is_not_made_and_nothing_leaks() {
 
 #[test]
 fn the_boots_settle_uses_the_block_reserved_before_its_modules_and_frees_it() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         let (held, allocs) = (l.m.held(), l.m.allocs);
@@ -59,7 +59,7 @@ fn the_boots_settle_uses_the_block_reserved_before_its_modules_and_frees_it() {
 
 #[test]
 fn a_boot_that_cannot_reserve_its_settle_block_tries_again_for_one_at_the_settle() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         let held = l.m.held();

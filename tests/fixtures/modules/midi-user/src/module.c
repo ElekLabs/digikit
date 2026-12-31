@@ -1,7 +1,7 @@
 /* test/midi-user: makes the calls of the midi service (<dk/platform/midi.h>) when a test asks, for the service's device test. The calls are for the UI task and a SysEx command
    runs in the MIDI task, so the command only stores the request and the module's tick makes the call.
 
-     0x0e  request: body = op (u8) and its argument. 'a' starts LEARN and 'z' stops it. 'g' only reads: the `dk_midi_learn` of the last UI pass (24 bytes), the result of
+     0x0e  request: body = op (u8) and its argument. 'a' starts LEARN, 'n' starts it for an action (a `dk_param_id`, 8 bytes, big-endian) and 'z' stops it. 'g' only reads: the `dk_midi_learn` of the last UI pass (28 bytes), the result of
                     `dk_midi_names` for its mapping (BE32) and the names (three pointers). 's' a `dk_midi_mapping` (16 bytes, big-endian), added; for a module knob the fixture
                     finds the knob `level` of test/sine itself. 'd' nothing: deletes the row last listed. 'l' a slot (u8), to read the first used row from it on. 'q' nothing: only read the
                     answer.
@@ -20,6 +20,7 @@
 static volatile uint32_t asked, served;
 static uint8_t op, slot;
 static dk_midi_mapping wanted;
+static dk_param_id action;
 /* the answer: written by the UI task before `served` */
 static int32_t result;
 static uint32_t revision;
@@ -33,7 +34,7 @@ static void tick(dk_module_ctx *ctx)
 {
     (void)ctx;
     revision = dk_midi_revision();
-    if (dk_midi_learn_state(&learn) == DK_OK)
+    if (dk_midi_learn_show(&learn) == DK_OK)
         named = dk_midi_names(&learn.mapping, &names);
     uint32_t n = asked;
     if (n == served)
@@ -47,6 +48,8 @@ static void tick(dk_module_ctx *ctx)
             result = dk_midi_add(&wanted);
     } else if (op == 'a') {
         result = dk_midi_learn_start();
+    } else if (op == 'n') {
+        result = dk_midi_learn_action(&action);
     } else if (op == 'z') {
         result = dk_midi_learn_stop();
     } else if (op == 'd') {
@@ -89,12 +92,19 @@ static int32_t command(uint32_t cmd, uint32_t seqno, const void *body, uint32_t 
     if (asked != served)
         return DK_E_BUSY;
     const uint32_t bare = in[0] == 'a' || in[0] == 'z' || in[0] == 'd';
-    if (len != 1u + (in[0] == 's' ? sizeof wanted : bare ? 0u : 1u))
+    const uint32_t args = in[0] == 's'   ? sizeof wanted
+                          : in[0] == 'n' ? sizeof action
+                          : bare         ? 0u
+                                         : 1u;
+    if (len != 1u + args)
         return DK_E_FORMAT;
     op = in[0];
     if (op == 's') {
         for (uint32_t i = 0; i < sizeof wanted; i++)
             ((uint8_t *)&wanted)[i] = in[1 + i];
+    } else if (op == 'n') {
+        for (uint32_t i = 0; i < sizeof action; i++)
+            ((uint8_t *)&action)[i] = in[1 + i];
     } else if (len == 2u) {
         slot = in[1];
     }

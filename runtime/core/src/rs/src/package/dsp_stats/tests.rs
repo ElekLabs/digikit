@@ -22,7 +22,7 @@ unsafe extern "C" fn emit(_: *const dlog::Span) {}
 
 #[test]
 fn only_the_owner_of_the_span_channel_writes_the_control_words() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         assert_eq!(dk_dsp_stats_ctl(1, 3), E_CONTEXT, "no module code running");
@@ -56,7 +56,7 @@ fn only_the_owner_of_the_span_channel_writes_the_control_words() {
 
 #[test]
 fn the_mirror_reaches_the_reader_as_whole_sweeps() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let mut out = [0u32; WINDOW_WORDS];
@@ -85,7 +85,7 @@ fn the_mirror_reaches_the_reader_as_whole_sweeps() {
 
 #[test]
 fn a_new_clear_generation_drops_the_published_sweep_and_the_counts() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         in_module(1, || {
@@ -127,7 +127,7 @@ fn hook() -> usize {
 
 #[test]
 fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generation_is_ignored() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         in_module(1, || {
@@ -156,7 +156,7 @@ fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generati
 
 #[test]
 fn the_dsp_counters_stop_when_the_owner_of_the_span_channel_is_released() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         in_module(1, || {
@@ -187,7 +187,7 @@ unsafe extern "C" fn log_sink(e: *const dlog::Ev) {
 
 #[test]
 fn a_complete_sweep_logs_one_dsp_sweep_event_with_its_number_generation_and_blocks() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         in_module(1, || {

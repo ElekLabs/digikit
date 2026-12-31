@@ -233,7 +233,7 @@ mod package_block {
     ) -> R {
         use crate::memory::fake_source::{asked_of_heap, fake_heap, Ram};
         use crate::test_lock::LOCK;
-        let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _lock = LOCK.lock_with_package();
         let heap = Ram::at(HEAP, ARENA_SPAN + (3 << 19));
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];

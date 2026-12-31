@@ -112,9 +112,7 @@ fn handler(reply: &[u8]) -> i32 {
 
 #[test]
 fn a_call_queues_runs_on_the_ui_pass_and_its_reply_waits_for_the_poll() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -135,9 +133,7 @@ fn a_call_queues_runs_on_the_ui_pass_and_its_reply_waits_for_the_poll() {
 
 #[test]
 fn a_second_ticket_is_busy_and_a_repeat_is_not() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -159,9 +155,7 @@ fn a_second_ticket_is_busy_and_a_repeat_is_not() {
 
 #[test]
 fn the_envelope_is_checked_before_queueing() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -187,9 +181,7 @@ fn the_envelope_is_checked_before_queueing() {
 
 #[test]
 fn an_unknown_method_has_its_own_error() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -212,9 +204,7 @@ fn an_unknown_method_has_its_own_error() {
 
 #[test]
 fn the_handler_error_code_passes_through_and_an_oversize_reply_is_too_big() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -232,9 +222,7 @@ fn the_handler_error_code_passes_through_and_an_oversize_reply_is_too_big() {
 
 #[test]
 fn a_call_for_an_instance_that_is_gone_finishes_without_running() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -249,9 +237,7 @@ fn a_call_for_an_instance_that_is_gone_finishes_without_running() {
 
 #[test]
 fn a_draining_module_keeps_its_call_queued_and_unloading_cancels_it() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -265,9 +251,7 @@ fn a_draining_module_keeps_its_call_queued_and_unloading_cancels_it() {
 
 #[test]
 fn unloading_frees_the_call_of_that_module_only() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -287,9 +271,7 @@ fn unloading_frees_the_call_of_that_module_only() {
 
 #[test]
 fn one_call_is_in_flight_for_the_whole_device() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     enroll_module(&mut reg, 1);
@@ -329,9 +311,7 @@ fn one_call_is_in_flight_for_the_whole_device() {
 
 #[test]
 fn an_unread_outcome_is_freed_after_the_timeout() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let instance = ui(0).instance;
@@ -355,9 +335,7 @@ fn an_unread_outcome_is_freed_after_the_timeout() {
 
 #[test]
 fn a_reload_into_the_same_slot_cannot_take_the_old_calls_result() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = registry();
     let old = ui(0).instance;
@@ -382,9 +360,7 @@ fn a_reload_into_the_same_slot_cannot_take_the_old_calls_result() {
 #[test]
 fn a_table_on_a_two_byte_boundary_is_read() {
     use query_table::Query;
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let size = core::mem::size_of::<Query>();
     let mut bytes = std::vec![0u8; 3 * size + 4];
@@ -445,9 +421,7 @@ fn calls_and_settings_requests_are_served_in_turn() {
 #[test]
 fn registration_refuses_a_missing_descriptor_a_second_table_and_a_bad_table() {
     use query_table::Query;
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = Registry::EMPTY;
     let good = table().as_ptr() as *const u8;
@@ -483,9 +457,7 @@ fn registration_refuses_a_missing_descriptor_a_second_table_and_a_bad_table() {
 
 #[test]
 fn registration_outside_a_module_context_is_refused() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let status = unsafe {
         dk_workbench_register_queries(core::ptr::null_mut(), table().as_ptr() as *const u8, 3)

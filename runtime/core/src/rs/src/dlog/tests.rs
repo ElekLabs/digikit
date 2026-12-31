@@ -13,7 +13,7 @@ unsafe extern "C" fn fake_log(e: *const Ev) {
 /// An event with the keep flag is in the small ring after the first UI frame, at any level and of any kind; one without it is not (an info-level event of an ordinary kind).
 #[test]
 fn the_small_ring_keeps_an_event_with_the_keep_flag() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     crate::boot::info().ui_reached = 1;
     assert!(keeps(logk::HEALTH, logk::F_KEEP));
     assert!(keeps(
@@ -30,7 +30,7 @@ unsafe extern "C" fn fake_span(s: *const Span) {
 }
 
 /// Holds the test lock; the channels a test set are cleared when it ends, so the next test of any file starts without an owner.
-struct Fresh(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+struct Fresh(#[allow(dead_code)] crate::test_lock::TestGuard);
 
 impl Drop for Fresh {
     fn drop(&mut self) {
@@ -40,7 +40,7 @@ impl Drop for Fresh {
 
 /// A clean channel table and counters; the guard serializes the tests that share the statics.
 unsafe fn fresh() -> Fresh {
-    let g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let g = LOCK.lock_with_package();
     test_reset_sinks();
     LOGGED = 0;
     SPANS = 0;

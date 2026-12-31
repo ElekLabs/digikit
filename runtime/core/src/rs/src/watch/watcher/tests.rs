@@ -4,10 +4,8 @@ use core::cell::{Cell, RefCell};
 use dkrt_abi::profiles;
 use dkrt_sdk::fault::DIAG_MAGIC;
 
-fn locked() -> std::sync::MutexGuard<'static, ()> {
-    let g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+fn locked() -> crate::test_lock::TestGuard {
+    let g = crate::test_lock::LOCK.lock_with_package();
     unsafe { write_volatile(addr_of_mut!(DKRT_DSP_STOPPED), 0) };
     g
 }

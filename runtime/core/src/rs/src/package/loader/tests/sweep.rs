@@ -4,7 +4,7 @@ use super::*;
 /// A service whose start is refused while a worker job of it runs cannot be taken off the arena yet.
 #[test]
 fn step_frees_the_memory_of_a_service_that_could_not_leave_at_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::worker::test_reset();
         let mut l = staged_boot(service_file(&svc_table(), 0), consumer_file(&user_table()));
