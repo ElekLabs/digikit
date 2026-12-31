@@ -79,5 +79,12 @@
     "packages/dksharc/**",
     "packages/{dkports,dkheader,dkdecl}/**",
     "Cargo.lock"
+  ],
+  "deviceData": [
+    "ports/**",
+    "devices/**",
+    "{runtime,services}/**/{dt2,dn2,st}{,.*,/**}",
+    "{runtime,services}/**/*-{dt2,dn2,st}{,.*,-*}",
+    "runtime/core/abi/src/profiles.rs"
   ]
 }

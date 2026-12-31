@@ -347,6 +347,9 @@ fn one_deferral_is_logged_once_by_every_kind_of_work_until_a_write_succeeds() {
     settle_over(&mut r, 33);
     assert_eq!(r.f().count(PROJECT_DEFERRED), 1);
     assert_eq!(r.p.status() & ST_DEFERRED, ST_DEFERRED);
+    // the clear that gave up is told
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED]);
+    r.f().toasts.clear();
     // a load that gives up in the same deferral logs nothing more, but it warns
     r.hook_slot(6);
     r.settle();

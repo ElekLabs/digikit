@@ -124,11 +124,7 @@ impl Identity {
             return Err(Error("the target device or firmware changed".into()));
         }
         if info.runtime() != self.runtime {
-            return Err(Error(format!(
-                "the system package needs runtime {}, the target reports {}",
-                patchkit::dkm::fmt_runtime(self.runtime),
-                patchkit::dkm::fmt_runtime(info.runtime())
-            )));
+            return Err(Error("the target firmware changed".into()));
         }
         if !info.has_cap(CAP_MODULES) {
             return Err(Error(
@@ -224,19 +220,32 @@ fn install<T: PackageTransport>(
             .image_id
             .filter(|id| *id != [0; 8])
             .ok_or_else(|| Error("the target INFO has no stamped image id".into()))?,
-        runtime: package.metadata().runtime_version(),
+        runtime: initial.runtime(),
     };
+    let name = initial.core_name.map(patchkit::core_name::text);
+    let image = initial.image_id.map(|i| patchkit::error::hex(&i));
+    let built = initial.core_built.map(patchkit::built_from::text);
+    let core = syspkg::Core {
+        image: image.as_deref(),
+        name: name.as_deref(),
+        built: built.as_deref(),
+    };
+    let flash = syspkg::flash_advice(core, package.facts(), &initial.port)?;
     identity.confirm(&initial)?;
     let repair = prepared.is_none();
     let module_support = upload(module_support(&mut session, &initial), "checking MODULES")?;
     // Manual recovery must refuse an already healthy target before reading its card.
-    syspkg::install_plan(repair, module_support, false).map_err(refusal)?;
+    if repair {
+        syspkg::install_plan(flash, repair, module_support, false)
+            .map_err(|r| refusal(r, image.as_deref()))?;
+    }
     writable(&initial)?;
     println!("checking {STORE_PATH} on {}", identity.device);
     let bytes = package.bytes();
     let hash = file_hash(bytes);
     let same = installed_bytes_match(&mut session, bytes.len(), hash, &initial)?;
-    let actions = syspkg::install_plan(repair, module_support, same).map_err(refusal)?;
+    let actions = syspkg::install_plan(flash, repair, module_support, same)
+        .map_err(|r| refusal(r, image.as_deref()))?;
     if actions.is_empty() {
         println!("OK: the system package is already verified and active");
         return Ok(());
@@ -295,8 +304,11 @@ fn install<T: PackageTransport>(
     Ok(())
 }
 
-fn refusal(refusal: InstallRefusal) -> Error {
-    Error(refusal.to_string())
+fn refusal(refusal: InstallRefusal, image: Option<&str>) -> Error {
+    match (refusal, image) {
+        (InstallRefusal::FlashNeeded, Some(id)) => Error(format!("{refusal} Image id of this device: {id}.")),
+        _ => Error(refusal.to_string()),
+    }
 }
 
 trait PackageTransport: Transport + Sized {

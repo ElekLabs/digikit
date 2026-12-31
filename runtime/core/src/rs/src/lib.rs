@@ -43,6 +43,7 @@ mod resident;
 mod menu_exports;
 pub mod settings;
 mod hash32;
+mod build_identity;
 // The file is not aux.rs: Windows does not allow a file named AUX, with any extension.
 #[path = "aux_task.rs"]
 pub mod aux;

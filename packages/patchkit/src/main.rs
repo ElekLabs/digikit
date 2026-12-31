@@ -353,6 +353,7 @@ fn run(a: Args) -> Result<()> {
                 }
             } else {
                 let opts = apply::Options {
+                    core_name: true,
                     record: !rest.iter().any(|a| a == "--no-record"),
                     flash_cap: !rest.iter().any(|a| a == "--no-flash-cap"),
                 };

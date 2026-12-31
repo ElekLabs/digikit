@@ -18,7 +18,11 @@ pub static DKPKG_TABLE: u32 = (RESIDENT_MAJOR as u32) << 16 | RESIDENT_MINOR as 
 #[no_mangle]
 pub unsafe extern "C" fn dkpkg_entry(table: *const ResidentTable) -> *const PackageHooks {
     match attach(&*table) {
-        Ok(hooks) => hooks,
+        Ok(hooks) => {
+            // stage 1 has just placed this package: the file on the card is the one that runs
+            crate::package::package_identity::note_file();
+            hooks
+        }
         Err(_) => core::ptr::null(),
     }
 }

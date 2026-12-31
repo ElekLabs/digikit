@@ -158,7 +158,7 @@ export function createWebEnv(
     deviceName: async (device) => deviceNameOf(device),
     libraryDevices: [...siteDevices()],
     extras: {
-      systemPackage: webSystemPackage(wasm, kit),
+      systemUpdate: { package: webSystemPackage(wasm, kit) },
       ...(samples ? { samples } : {}),
     },
     // only where the browser has WebUSB; devices the user already allowed are used, `requestAccess` (from a click) asks for another

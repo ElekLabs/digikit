@@ -36,7 +36,11 @@ impl ProjectWork {
                 self.store_busy(env, status);
                 return None;
             }
-            self.run.next_task();
+            if let Prepared::Failed(status) = prepared {
+                self.run.abort(status);
+            } else {
+                self.run.next_task();
+            }
         };
         if !job.post(env, spec) {
             // the job table was full: try the post again in a tenth of the retry time

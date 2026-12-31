@@ -46,7 +46,7 @@ function serviceAbi(deps: InstallDeps): number | null {
 }
 
 /** Whether a read back of the card gives the file's bytes. */
-const storedAs = (s: DkSession, file: CardWrite): Promise<boolean> =>
+export const storedAs = (s: DkSession, file: Pick<CardWrite, 'path' | 'bytes'>): Promise<boolean> =>
   s.verify(file.path).then(
     (hash) => hash === fileHashHex(file.bytes),
     (e: unknown) => {
@@ -60,11 +60,13 @@ export async function updateCardFiles(input: {
   reader: HeaderReader;
   load: CardUpdateLibrary;
   brought: BroughtPackage;
+  /** Called before the first write with the paths of the files that will be replaced (the copy for the way back). */
+  replacing?: (paths: string[]) => Promise<void>;
   /** Throws to stop between two writes. */
   check?: () => void;
   emit?: Emit;
 }): Promise<CardUpdateResult> {
-  const { session: s, reader, load, brought, check = () => {}, emit = () => {} } = input;
+  const { session: s, reader, load, brought, replacing, check = () => {}, emit = () => {} } = input;
   const info = await s.info();
   requireRuntime(info);
   const modules: CardModule[] = [];
@@ -94,8 +96,23 @@ export async function updateCardFiles(input: {
   if (need > free)
     throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed`);
 
-  // every file is checked before the first one is sent
+  // the lost files are damaged: there is nothing of theirs to keep
+  await replacing?.(plan.writes.filter((w) => w.replaces > 0).map((w) => w.path));
+  const written = await writeCardFiles({ session: s, reader, writes, check, emit });
+  return { written, updated: plan.updated, notUpdated: plan.notUpdated };
+}
+
+/** Write each file in order and verify it. Every file is checked before the first one is sent. Returns the paths written. */
+export async function writeCardFiles(input: {
+  session: DkSession;
+  reader: HeaderReader;
+  writes: readonly { id: string; path: string; bytes: Uint8Array }[];
+  check?: () => void;
+  emit?: Emit;
+}): Promise<string[]> {
+  const { session: s, reader, writes, check = () => {}, emit = () => {} } = input;
   for (const w of writes) requireCardFile(reader, w.path, w.bytes);
+  const info = await s.info();
   const written: string[] = [];
   for (const w of writes) {
     check();
@@ -104,7 +121,7 @@ export async function updateCardFiles(input: {
     await verifyStored(s, info, { id: w.id, path: w.path, hash: fileHashHex(w.bytes) }, emit);
     written.push(w.path);
   }
-  return { written, updated: plan.updated, notUpdated: plan.notUpdated };
+  return written;
 }
 
 /** The result for a person, the same on the Firmware page, the Transfer page and `wb flash`. */

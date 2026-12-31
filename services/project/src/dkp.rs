@@ -10,7 +10,7 @@
 //! 10  16  name, zero padded, as the slot listing read it
 //! 26  4   stock save stamp (the listing record's word at +0x18)
 //! 30  4   write counter: 1 for a new file, +1 for each write (the `seq` of the codec)
-//! 34  4   `used`, 42 to 16384
+//! 34  4   `used`, 42 to `AREA`
 //! 38  4   crc32 (zlib) over 0..38 and 42..used
 //! 42  ..  sections: u8 tag | u16 length | body; a tag this version does not know is skipped
 //!           tag 1, the module list: u8 id length | id | u32 hash, repeated

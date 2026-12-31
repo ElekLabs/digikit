@@ -102,6 +102,7 @@ pub const CAP_MODULE_QUERIES: u32 = 1 << 22;
 pub const CAP_POOLS: u32 = 1 << 23;
 pub const CAP_SERVICE_LIST: u32 = 1 << 24;
 pub const CAP_PAGED_LISTS: u32 = 1 << 25;
+pub const CAP_CORE_IDENTITY: u32 = 1 << 26;
 /// The core pools of `[[core_pool]]`, in file order: (`name_hash` of the pool name, `dkheader::limit_kind`, the 4 menu characters padded with spaces, or 4 zero bytes for none).
 pub const CORE_POOLS: [(u32, u8, [u8; 4]); 11] = [
     (0x5e3126aa, 4, [77, 79, 68, 83]), // core.modules

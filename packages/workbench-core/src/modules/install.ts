@@ -6,6 +6,8 @@ import {
   moduleFacts,
   nameHash,
   resolveServices,
+  serviceFits,
+  portsFit,
   tableProblem,
   type Need,
   type PortFile,
@@ -32,6 +34,7 @@ import { planMigration, applyMigration, type Migration } from './migration.ts';
 import { cardFacts } from './card-facts.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { loadsName } from './loads-name.ts';
+import { deviceRuntime } from './device-runtime.ts';
 
 /** The most `progress` events one file's upload emits, plus the one at 100 %. */
 export const PROGRESS_EVENTS = 10;
@@ -269,7 +272,7 @@ export async function install(
         return { id, needs: [], tableProblem: problem };
       }),
       [],
-      { version: info.runtime, fingerprint: null, fw: null },
+      { ...deviceRuntime(info), fingerprint: null, fw: null },
       new Set(),
     ).refused;
   }
@@ -329,6 +332,8 @@ export async function install(
 /**
  * The Flash job's share (`firmware-state.ts`, after the runtime answers): each `.dks` and `.dkport` on the card that the workbench has a file for is replaced when the card holds other bytes
  * (a flashed runtime can carry another service ABI). A file the workbench has none for stays; a failed upload or verify stops the run.
+ * A service is replaced only when the workbench's file fits the package that runs from the card (`serviceFits`, and `portsFit` for a port file): an old package keeps its services,
+ * as after Put Old System Package Back. When the device does not say which package that is, no service is replaced.
  * Then each `.dks` and `.dkport` that no module on the card needs is deleted. Returns the paths replaced.
  */
 export async function refreshServices(
@@ -340,9 +345,13 @@ export async function refreshServices(
 ): Promise<string[]> {
   const info = await s.info();
   requireRuntime(info);
+  const runtime = deps.runtimeIdentity(info);
+  const fitting = runtime.version === null ? [] : deps.services.filter((f) => serviceFits(f, runtime));
   const mine = new Map<string, { id: string; bytes: Uint8Array }>([
-    ...deps.services.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
-    ...deps.ports.map((f) => [f.path, { id: f.stem, bytes: f.bytes }] as const),
+    ...fitting.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
+    ...(runtime.version !== null && portsFit(deps.services, runtime) ? deps.ports : []).map(
+      (f) => [f.path, { id: f.stem, bytes: f.bytes }] as const,
+    ),
   ]);
   const replaced: string[] = [];
   for (const c of [...(await listServices(s, info)), ...(await listPorts(s, info))]) {

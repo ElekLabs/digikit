@@ -6,6 +6,7 @@
 
 pub mod cli_args;
 pub use patchkit_apply::apply;
+pub use patchkit_apply::core_name;
 pub use patchkit_apply::dspscan;
 pub use patchkit_apply::explain;
 pub use patchkit_apply::fit;
@@ -48,6 +49,7 @@ pub use patchkit_gen::interruptgen;
 pub use patchkit_gen::modgen;
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::versiongen;
+pub use patchkit_module::built_from;
 pub use patchkit_module::dkm;
 pub use patchkit_module::dkm_identity;
 pub use patchkit_module::dkmdsp;
@@ -64,6 +66,7 @@ pub use patchkit_module::pack;
 pub use patchkit_module::packed_declaration;
 pub use patchkit_module::peer_voice;
 pub use patchkit_module::prim;
+pub use patchkit_module::resident;
 pub use patchkit_module::service_takes;
 pub use patchkit_object::addrmap;
 pub use patchkit_object::dko;

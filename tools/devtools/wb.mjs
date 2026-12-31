@@ -12,6 +12,7 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm [LOCATION/]FOLDER...
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] store info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST   (wb_store.mjs; `mise run dk:store`)
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer update [--back | --remove-old | --again] (the update without a flash, the way back and the removal of old files; tools/devtools/wb_update.mjs)
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer restart
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]   (build, install, select, restart, check, log; wb_run.mjs; `mise run dk:run`)
 //     node tools/devtools/wb.mjs [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]   (docs/PATCHING.md "Flash from the command line"; tools/devtools/wb_flash.mjs)
@@ -100,7 +101,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | (--port SUB | --emu) transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | (--port SUB | --emu) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE] | flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run] [--modules ID,...] [--library DIR] (the patchkit flash, then the same setup as the workbench: the services of this build and the default modules, one restart, the new boot and the modules confirmed) | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | (--port SUB | --emu) log follow|crash|level [L]|peek ADDR LEN|card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | (--port SUB | --emu) transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer update [--back | --remove-old | --again] | transfer restart | transfer delete PATH... | (--port SUB | --emu) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE] | flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run] [--modules ID,...] [--library DIR] (the patchkit flash, then the same setup as the workbench: the services of this build and the default modules, one restart, the new boot and the modules confirmed) | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | (--port SUB | --emu) log follow|crash|level [L]|peek ADDR LEN|card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -205,8 +206,17 @@ for (let i = 0; i < args.length; i++) {
   } else if (a === '--help' || a === '-h') opts.help = true;
   else if (a === '--trace') opts.trace = true;
   else if (a === '--ret') opts.ret = true;
-  else if (a === '--emu' || a === '--restart' || a === '--reload' || a === '--replace-selection' || a === '--prepared')
+  else if (
+    a === '--emu' ||
+    a === '--restart' ||
+    a === '--reload' ||
+    a === '--replace-selection' ||
+    a === '--prepared' ||
+    a === '--back'
+  )
     opts[a.slice(2)] = true;
+  else if (a === '--remove-old') opts.removeOld = true;
+  else if (a === '--again') opts.again = true;
   else if (a === '--force-upload') opts['force-upload'] = true;
   else if (a === '--dry-run' || a === '--yes' || a === '--restore') opts[a.slice(2)] = true;
   else if (a === '--discard-current') opts['discard-current'] = true;
@@ -256,7 +266,7 @@ const host = createNodeHost({
   // a flash reads the modules packed from this checkout (`mise run flash`: dist/modules), not the older out/modules
   libraryDir: opts.library
     ? path.resolve(opts.library)
-    : words[0] === 'flash'
+    : words[0] === 'flash' || (words[0] === 'transfer' && words[1] === 'update')
       ? path.resolve(root, 'dist/modules')
       : undefined,
   // the native fixture core of `module fixture-test` and the native checks of `module target-test`: built and started at its first use

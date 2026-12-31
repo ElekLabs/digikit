@@ -34,16 +34,26 @@ export function systemPackageReads(info: DkInfoFull, { requireCurrentLayout = fa
   };
 }
 
+/** Whether the package on the target answers package commands. Without it the target is core-only. */
+export async function moduleSupport(
+  info: DkInfoFull,
+  modules: () => Promise<unknown>,
+  options?: { requireCurrentLayout: boolean },
+): Promise<boolean> {
+  const reads = systemPackageReads(info, options);
+  await reads.command('MODULES', modules);
+  return !reads.coreOnly;
+}
+
 /**
- * Whether the card holds another system package than `pkg`, on a runtime that `pkg` is for: also while the old package still runs, so that it can be
- * installed without a flash. From the LIST hash; nothing is read from the file. A runtime of another version needs a flash first: not offered.
+ * Whether the card holds another system package than `pkg`, also while the old package still runs. From the LIST hash; nothing is read from the file.
+ * No version is compared: the install rule answers whether the flashed core runs the package.
  */
 export async function packageNotCurrent(
   session: Pick<DkSession, 'list'>,
   info: DkInfoFull,
-  pkg: { runtime: number; bytes: Uint8Array },
+  pkg: { bytes: Uint8Array },
 ): Promise<boolean> {
-  if (info.runtime !== pkg.runtime) return false;
   const files = await session.list(hasCap(info, 'FOLDERS') ? SYSTEM_PACKAGE_PATH : undefined);
   const held = files.find((e) => e.path === SYSTEM_PACKAGE_PATH);
   return !held || held.size !== pkg.bytes.length || held.hash !== fileHashHex(pkg.bytes);

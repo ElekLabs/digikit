@@ -2,7 +2,7 @@
 //! browser build does it in patchkit.wasm) and the system's save dialog for the image. The MIDI side is `midi_port.rs`; the page paces the
 //! messages with the Rust sender through patchkit.wasm, like the site. `prepare` also keeps the ship map and the load-table symbol addresses of the
 //! image (`library::store_ship`), so the Log pane can name addresses of a device that runs it.
-use patchkit_module::syspkg::{self, InstallAction};
+use patchkit_module::syspkg::{self};
 use std::path::Path;
 
 /// The answer of `firmware_prepare`: the length of the summary JSON as 4 bytes big endian, the JSON (`Prepared::summary_json`), the image.
@@ -130,20 +130,43 @@ pub async fn system_package() -> Result<tauri::ipc::Response, String> {
 
 /// The checkout's built system package without its version prefix: the file a card holds as `digikit/system.dksp`.
 pub(crate) fn package_bytes() -> Result<Vec<u8>, String> {
-    let mut envelope = package_envelope()?;
-    envelope.drain(..4);
-    Ok(envelope)
+    let envelope = package_envelope()?;
+    syspkg::package_of(&envelope)
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| "the system package envelope is truncated".to_string())
+}
+
+/// The observed target and card state that the package actions are planned from (`SystemPackagePlanInput` of the workbench).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanInput {
+    repair: bool,
+    module_support: bool,
+    verified_package_on_card: bool,
+    device: String,
+    image: String,
+    name: String,
+    built: String,
+    facts: String,
 }
 
 /// The package actions for the observed target and card state.
 #[tauri::command]
-pub fn system_package_plan(
-    repair: bool,
-    module_support: bool,
-    verified_package_on_card: bool,
-) -> Result<&'static [InstallAction], String> {
-    syspkg::install_plan(repair, module_support, verified_package_on_card)
-        .map_err(|refusal| refusal.to_string())
+pub fn system_package_plan(input: PlanInput) -> Result<syspkg::Answer, String> {
+    let core = syspkg::Core {
+        image: Some(input.image.as_str()).filter(|i| !i.is_empty()),
+        name: Some(input.name.as_str()).filter(|n| !n.is_empty()),
+        built: Some(input.built.as_str()).filter(|b| !b.is_empty()),
+    };
+    let facts = Some(input.facts.as_str()).filter(|f| !f.is_empty());
+    let flash = syspkg::flash_advice(core, facts, &input.device).map_err(|e| e.to_string())?;
+    syspkg::answer(syspkg::install_plan(
+        flash,
+        input.repair,
+        input.module_support,
+        input.verified_package_on_card,
+    ))
+    .map_err(|refusal| refusal.to_string())
 }
 
 /// The save dialog for the image in the raw body; `x-name` (percent-encoded) is the suggested file name. The path written, or `None` when the

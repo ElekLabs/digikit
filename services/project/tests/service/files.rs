@@ -30,6 +30,17 @@ pub(crate) fn file_bytes(
     i.0[..used].to_vec()
 }
 
+/// A project file close to the size limit: as many settings of 1000 bytes as fit beside `k` = `v`.
+pub(crate) fn large_file(slot: u8, name: &[u8], stamp: u32, counter: u32, v: &[u8]) -> Vec<u8> {
+    let filler = [5u8; 1000];
+    let keys: Vec<String> = (0..(dkp::AREA - 1024) / 1024)
+        .map(|n| format!("test/owner/f{n:02}"))
+        .collect();
+    let mut data: Vec<(&[u8], &[u8])> = vec![(b"test/owner/k", v)];
+    data.extend(keys.iter().map(|k| (k.as_bytes(), &filler[..])));
+    file_bytes(slot, name, stamp, counter, &data)
+}
+
 pub(crate) fn path(slot: u32, name: &[u8]) -> Vec<u8> {
     store_name::file_path(slot, &n16(name)).as_bytes().to_vec()
 }

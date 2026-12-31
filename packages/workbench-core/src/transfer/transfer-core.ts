@@ -162,7 +162,7 @@ export function serviceRefusalText(r: ServiceRefusal): string {
           : '';
       return (
         `${r.module} not installed. It needs the ${r.service} service, and this workbench has no ${r.service} service for the runtime on your device${versions}. ` +
-        `Nothing was uploaded for ${r.module}. Update the workbench, or flash a matching runtime from the Firmware page.`
+        `Nothing was uploaded for ${r.module}. The device needs the update: install the system package. If this workbench is older than the device, update the workbench.`
       );
     }
     case 'runtime-build':
