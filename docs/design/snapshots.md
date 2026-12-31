@@ -58,6 +58,22 @@ same path as the keys.
   frees them then. EDIT is refused in live recording.
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
 
+## EDIT takes YES and NO: a mode of the module (to build)
+
+The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, gets a
+**mode**: a module declares actions and bindings that count only in a named mode, in the same tables as all others (the action's `scope` is the mode's name), and
+begins and ends the mode.
+
+- One mode at a time; a second begin by another module is refused. It ends when its module unloads or is loaded anew.
+- While it is on, its bindings come before all global ones for the same keys, and take the press and the release.
+- It takes no key unless the firmware's parameter page is on top (the view under the help bubble, as LEARN of the midi service asks): a menu, a popup, a question
+  and every module page keep YES and NO.
+- YES saves at its release, and only if no TRIG was pressed while it was down; a snapshot's action is refused while EDIT is on. So YES + TRIG saves nothing.
+- A list of actions shows a mode's action as it shows a page's: it acts only in one place.
+- Open: the 16 snapshot actions and the two of EDIT are 18, and a module has at most 16.
+
+Follow-up: LEARN's own handling of NO can move to such a mode.
+
 ## Saving while a snapshot is on
 
 The firmware saves what is in the kit, also into its autosave (finding 236). So the kit saves what you hear, and the project saves the way back with it. After a
