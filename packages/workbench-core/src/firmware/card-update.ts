@@ -3,11 +3,12 @@
 // the bytes is not written. It reads no selection and deletes nothing. It does not know whether a flash came before it.
 import { fileHashHex, hasCap, storeSpace, type DkSession } from '@digi/dk-session';
 import {
-  headerWithKeys,
+  isDamagedRead,
   listModules,
   listPorts,
   listServices,
   putCardFile,
+  readCardHeader,
   requireCardFile,
   requireRuntime,
 } from '../modules/card-store.ts';
@@ -17,7 +18,7 @@ import { headerInfo } from '../modules/library-module.ts';
 import type { Emit, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import { freeText } from '../transfer/transfer-core.ts';
-import { planCardUpdate, roomNeeded, type CardModule, type NotUpdated } from './card-update-plan.ts';
+import { planCardUpdate, roomNeeded, type CardModule, type CardWrite, type NotUpdated } from './card-update-plan.ts';
 
 /** The package that is brought: what the card files must fit. */
 export interface BroughtPackage {
@@ -44,6 +45,16 @@ function serviceAbi(deps: InstallDeps): number | null {
   return abis[0] ?? null;
 }
 
+/** Whether a read back of the card gives the file's bytes. */
+const storedAs = (s: DkSession, file: CardWrite): Promise<boolean> =>
+  s.verify(file.path).then(
+    (hash) => hash === fileHashHex(file.bytes),
+    (e: unknown) => {
+      if (!isDamagedRead(e)) throw e;
+      return false;
+    },
+  );
+
 export async function updateCardFiles(input: {
   session: DkSession;
   reader: HeaderReader;
@@ -58,8 +69,7 @@ export async function updateCardFiles(input: {
   requireRuntime(info);
   const modules: CardModule[] = [];
   for (const entry of await listModules(s, info))
-    // the runtime refuses a read of an empty file
-    modules.push({ ...entry, header: entry.size ? await headerWithKeys(s, entry.path) : new Uint8Array(0) });
+    modules.push({ ...entry, ...(await readCardHeader(s, entry.path, entry.size)) });
   const providers = [...(await listServices(s, info)), ...(await listPorts(s, info))];
   const ids = [...new Set(modules.flatMap((m) => headerInfo(reader, m.header)?.name ?? []))];
   const { library, failed, deps } = await load(ids);
@@ -67,18 +77,27 @@ export async function updateCardFiles(input: {
   const target = { version: brought.runtime, fingerprint: serviceAbi(deps), fw: info.fw_id };
   const plan = planCardUpdate({ modules, providers, library, failed, deps, reader, target });
 
+  // a write that VERIFY failed leaves a file with the right hash in LIST: each kept file is read back, and written again when it differs
+  const lost: CardWrite[] = [];
+  if (hasCap(info, 'VERIFY'))
+    for (const f of plan.kept) {
+      check();
+      if (!(await storedAs(s, f))) lost.push(f);
+    }
+  const writes = [...lost, ...plan.writes];
+
   const held = (await s.list(hasCap(info, 'FOLDERS') ? SYSTEM_PACKAGE_PATH : undefined)).find(
     (e) => e.path === SYSTEM_PACKAGE_PATH,
   );
-  const need = roomNeeded([...plan.writes, { bytes: brought.bytes, replaces: held?.size ?? 0 }]);
+  const need = roomNeeded([...writes, { bytes: brought.bytes, replaces: held?.size ?? 0 }]);
   const { free } = await storeSpace(s, info);
   if (need > free)
     throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed`);
 
   // every file is checked before the first one is sent
-  for (const w of plan.writes) requireCardFile(reader, w.path, w.bytes);
+  for (const w of writes) requireCardFile(reader, w.path, w.bytes);
   const written: string[] = [];
-  for (const w of plan.writes) {
+  for (const w of writes) {
     check();
     emit({ event: 'upload', id: w.id, path: w.path, bytes: w.bytes.length });
     await putCardFile(s, reader, w.path, w.bytes, uploadProgress(emit, w.id, w.bytes.length));

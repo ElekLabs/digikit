@@ -1,7 +1,7 @@
 // The card files step of an update (packages/workbench-core/src/firmware/card-update.ts) over the fake device: what a stopped run leaves and the next
 // run does, and the room check.
 import assert from 'node:assert/strict';
-import { DkSession } from '@digi/dk-session';
+import { DkError, DkSession } from '@digi/dk-session';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import { expect, test } from 'vitest';
 import { cardUpdateLines, updateCardFiles } from '@digi/workbench-core/firmware/card-update.ts';
@@ -105,6 +105,7 @@ test('an empty module file on the card does not stop the run', async () => {
 test.each([
   ['empty', new Uint8Array(0)],
   ['without a header', new Uint8Array(800).fill(7)],
+  ['cut short', service('fx').bytes.subarray(0, 700)],
 ])('a library file that is %s replaces no card file: nothing is sent', async (_what, bytes) => {
   const { dev, session, fx, modules } = await rig();
   const before = new Map(dev.files);
@@ -118,6 +119,61 @@ test.each([
   ).rejects.toThrow(/services\/fx\.dks: not written/);
   assert.deepEqual(dev.files, before);
   expect(dev.seen.filter((c) => c === 'BEGIN')).toEqual([]);
+});
+
+/** Cut after the header, so its keys table is gone, and cut inside the image. */
+const CUTS = [
+  ['before its keys table', 0xa0],
+  ['inside its image', 600],
+] as const;
+
+test.each(CUTS)('a module of ours cut %s gets the good build; another one is left and named', async (_what, at) => {
+  const { dev, run, want, modules } = await rig();
+  const ours = modules[0].path;
+  // newer than the library: a whole file would be left
+  const newer = dkm('digikit/one', { machine: 1, version: 0x000900, salt: 11 });
+  dev.files.set(ours, newer.subarray(0, at));
+  const theirs = 'modules/machine/em-other.dkm';
+  dev.files.set(theirs, needing('em/other', ['fx']).subarray(0, at));
+  const r = await run();
+  assert.deepEqual(r.written, [...want.keys()]);
+  assert.deepEqual(r.notUpdated, [{ name: 'em/other', reason: 'unreadable' }]);
+  assert.equal(dev.files.get(theirs)!.length, at);
+});
+
+const deviceError = (status: 'E_READ' | 'E_BUSY') => new DkError({ error: status, kind: 'device', status });
+
+test.each([
+  ['a bad sector is an unreadable file', deviceError('E_READ'), true],
+  ['a busy device stops the step', deviceError('E_BUSY'), false],
+  ['a lost connection stops the step', new DkError({ error: 'no reply', kind: 'timeout' }), false],
+])('the keys table cannot be read: %s', async (_what, error, goesOn) => {
+  const { session, run, modules } = await rig();
+  const read = session.read.bind(session);
+  session.read = async (path, off, len) => {
+    if (path === modules[0].path && off > 0) throw error;
+    return read(path, off, len);
+  };
+  const outcome: unknown = await run().then(
+    (r) => r.written.includes(modules[0].path),
+    (e: unknown) => e,
+  );
+  assert.equal(outcome, goesOn ? true : error);
+});
+
+test('a file that LIST calls current and VERIFY does not is written again', async () => {
+  const { dev, session, run, modules } = await rig();
+  await run();
+  const bad = modules[1].path;
+  const verify = session.verify.bind(session);
+  let failed = false;
+  session.verify = async (path, ...range) => {
+    if (path !== bad || failed) return verify(path, ...range);
+    failed = true;
+    throw deviceError('E_READ');
+  };
+  assert.deepEqual((await run()).written, [bad]);
+  assert.deepEqual(dev.files.get(bad), modules[1].bytes);
 });
 
 test('the runtime and the service ABI that count are those of the package, not those INFO reports', async () => {
