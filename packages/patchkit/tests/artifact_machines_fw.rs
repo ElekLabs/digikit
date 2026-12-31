@@ -422,6 +422,7 @@ fn unit_mr() -> Option<Unit> {
             ("mf_spt", TYPE_FN),
             ("DKRT_NATIVE_WORDS", NATIVE),
             ("mf_frame_kit", KIT),
+            ("dks_kit_type", KIT_TYPE_FN),
         ],
         &[
             "stock_test",
@@ -435,6 +436,21 @@ fn unit_mr() -> Option<Unit> {
             "mf_x_sp_alt",
         ],
     )
+}
+
+/// Where the stand-in of `dks_kit_type` is, and where it keeps its two arguments.
+const KIT_TYPE_FN: u32 = W + 0x12_7300;
+const KIT_TYPE_ARGS: u32 = W + 0x12_7340;
+
+/// The stand-in of `dks_kit_type(kit, track)`: keeps its arguments and answers `kit_type`. The rule itself is `TrackType` of the machines service (its unit tests).
+fn kit_type_of(kit_type: u8) -> (u32, Vec<u8>) {
+    let mut f = vec![];
+    for (from, to) in [(4u8, KIT_TYPE_ARGS), (8, KIT_TYPE_ARGS + 4)] {
+        f.extend_from_slice(&[0x20, 0x2f, 0x00, from, 0x23, 0xc0]); // move.l from(sp),d0; move.l d0,(to).l
+        f.extend_from_slice(&be(to));
+    }
+    f.extend_from_slice(&[0x70, kit_type, 0x4e, 0x75]); // moveq #kit_type,d0; rts
+    (KIT_TYPE_FN, f)
 }
 
 /// The memory of a slot-map case: the rows, the table, and the slot map of the image.
@@ -460,22 +476,8 @@ fn native_table(first: u32) -> (u32, Vec<u8>) {
 fn a_track_of_a_type_with_parameters_on_words_29_and_30_keeps_them_and_every_other_runs_the_stock_test()
  {
     let Some(u) = unit_mr() else { return };
-    const KIT_OBJECT: u32 = W + 0x10_5000;
-    const LOCKED: u32 = W + 0x10_9000;
     let count = ENTRIES_MR.len() as u32;
-    // track 1's sound of the kit has `kit_type`; `locked` is the type of the sound the frame builder's copy names, if it names one
-    let run = |routine: &str, register: usize, kit_type: u8, locked: Option<u8>| {
-        let sound = KIT_OBJECT + 0x34 + 0x450;
-        let mut mem = vec![
-            table(FIRST_MR, count, SLOTMAP, 0, 0),
-            native_table(FIRST_MR),
-            (KIT, be(KIT_OBJECT).to_vec()),
-            (sound + 0xa2, vec![kit_type]),
-        ];
-        if let Some(t) = locked {
-            mem.push((KIT + 8 + 4, be(LOCKED).to_vec()));
-            mem.push((LOCKED + 0xa2, vec![t]));
-        }
+    let run = |routine: &str, register: usize, kit_type: u8| {
         let mut d = [0x55; 8];
         d[register] = 1;
         u.run(
@@ -483,7 +485,12 @@ fn a_track_of_a_type_with_parameters_on_words_29_and_30_keeps_them_and_every_oth
             &Case {
                 d,
                 a: [0, 0, 0, STOCK_TEST, 0, 0, 0, 0],
-                mem,
+                mem: vec![
+                    table(FIRST_MR, count, SLOTMAP, 0, 0),
+                    native_table(FIRST_MR),
+                    kit_type_of(kit_type),
+                    (KIT_TYPE_ARGS, vec![0; 8]),
+                ],
                 ..Case::default()
             },
         )
@@ -493,15 +500,77 @@ fn a_track_of_a_type_with_parameters_on_words_29_and_30_keeps_them_and_every_oth
         ("mf_sample_split", 7, "mf_x_split"),
         ("mf_sample_join", 6, "mf_x_join"),
     ] {
-        let kept = run(routine, register, native, None);
+        let kept = run(routine, register, native);
         assert_eq!((kept.stub.as_str(), kept.d[0]), (exit, 0), "{routine}");
-        // a stock type, a type of a module with no parameter there, and a locked stock sound on such a track
-        for (kit_type, locked) in [(0, None), (FIRST_MR as u8, None), (native, Some(0))] {
-            let o = run(routine, register, kit_type, locked);
-            assert_eq!(o.stub, "stock_test", "{routine} {kit_type} {locked:?}");
+        assert_eq!(
+            [
+                kept.ram.word(KIT_TYPE_ARGS),
+                kept.ram.word(KIT_TYPE_ARGS + 4)
+            ],
+            [KIT, 1],
+            "{routine}: the type is asked of the kit pointer and the track"
+        );
+        // a stock type and a type of a module with no parameter there
+        for kit_type in [0, FIRST_MR as u8] {
+            let o = run(routine, register, kit_type);
+            assert_eq!(o.stub, "stock_test", "{routine} {kit_type}");
             assert_eq!(o.stack[1], 1, "the track is the argument");
         }
     }
+}
+
+/// `hooks-choices.s`: the hook at the end of the smoother.
+const HOOKS_CHOICES: &str = "services/machines/dks/src/hooks-choices.s";
+
+#[test]
+fn the_smoother_hook_gives_the_copy_the_four_arrays_and_returns_the_output() {
+    const COPY_FN: u32 = W + 0x12_7400;
+    const ARGS: u32 = W + 0x12_7440;
+    const OUTPUT: u32 = 0x8000_5b50;
+    const STATE: u32 = 0x8000_dd40;
+    const TYPES: u32 = 0x8000_4704;
+    const INPUT: u32 = 0x8000_3340;
+    let Some(u) = unit(
+        &[HOOKS_CHOICES, ABSENT],
+        &[
+            ("dks_copy_choices", COPY_FN),
+            ("mf_sm_out", OUTPUT),
+            ("mf_sm_state", STATE),
+            ("mf_sm_types", TYPES),
+        ],
+        &["mf_x_choices"],
+    ) else {
+        return;
+    };
+    // the stand-in of `dks_copy_choices(input, output, state, types)`: keeps its arguments
+    let mut f = vec![];
+    for i in 0..4u8 {
+        f.extend_from_slice(&[0x20, 0x2f, 0x00, 4 + 4 * i, 0x23, 0xc0]); // move.l n(sp),d0; move.l d0,(to).l
+        f.extend_from_slice(&be(ARGS + 4 * u32::from(i)));
+    }
+    f.extend_from_slice(&[0x4e, 0x75]);
+    // the smoother's frame at the site: 0x1c bytes of saved registers, its return address, its argument
+    let mut stack = vec![0; 7];
+    stack.extend([RTS, INPUT]);
+    let o = u.run(
+        "mf_choices",
+        &Case {
+            stack,
+            mem: vec![(COPY_FN, f), (ARGS, vec![0; 16])],
+            ..Case::default()
+        },
+    );
+    assert_eq!(o.stub, "mf_x_choices");
+    assert_eq!(
+        [0, 4, 8, 12].map(|at| o.ram.word(ARGS + at)),
+        [INPUT, OUTPUT, STATE, TYPES]
+    );
+    assert_eq!(o.d[0], OUTPUT, "the value of the instruction at the site");
+    assert_eq!(
+        o.a[7],
+        STACK_TOP - 4 * 9,
+        "the stack is as the site left it"
+    );
 }
 
 #[test]

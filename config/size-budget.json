@@ -42,8 +42,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/machines": {
-      "limit": 119808,
-      "reason": "2026-12-31: parameters on two more words of a track, their places in the voice row and retired options of a list add about 6.3 KB, loaded only with a machine of ours"
+      "limit": 121856,
+      "reason": "2026-12-31: the choices of a machine of ours go whole to the voice, about 2.1 KB, loaded only with a machine of ours"
     },
     "service/midi": {
       "limit": 21504,
