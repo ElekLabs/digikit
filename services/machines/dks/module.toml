@@ -45,6 +45,11 @@ devices = ["dt2", "st"]
 name = "cf.machine.site.clone.5.alt"
 devices = ["dt2"]
 
+# Only the Syntakt has it (the machine types of the tracks as an array).
+[[firmware]]
+name = "cf.machine.value.track_types"
+devices = ["st"]
+
 # Only the Digitakt II has it (the words of a sound that the frame builder splits the sample number into).
 [[firmware]]
 name = "cf.machine.value.frame_kit"

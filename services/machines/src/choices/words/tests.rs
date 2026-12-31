@@ -4,7 +4,7 @@ use crate::choices::{MirrorRows, TrackType};
 const ROW: usize = 8;
 /// Two tracks, a header of two words, the machine types behind the second row.
 static ROWS: MirrorRows = MirrorRows {
-    tracks: 2,
+    rows: 2,
     row_words: ROW as u32,
     header_words: 2,
     types: TrackType::Byte { at: 0, stride: 1 },

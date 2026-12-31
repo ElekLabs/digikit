@@ -40,6 +40,10 @@ native_words/    words 29 and 30 of a sound as two more places of a machine's pa
   places.rs        `Places`, the one rule for where each parameter of a machine is: a knob position or a word
   record_slot.rs   the `slot` word of a parameter record on a word, with its machine
   table.rs         `NativeWords`, the owner of the table the hooks of the frame builder's interrupt read (DKRT_NATIVE_WORDS)
+choices/         the parameters that are a list or a picker: the voice takes them whole
+  rule.rs          `is_choice`, told from the declaration
+  words.rs         `ChoiceWords`, the owner of the table of each type's choice words (DKRT_CHOICE_WORDS); words/copy.rs is the copy of the frame builder's interrupt
+  rows.rs          `MirrorRows`, the smoothed rows of a device and where a track's type is
 voices/          what the DSP or the peer CPU plays
   voices.rs        `Voices`, the owner of the voice rows and the declared ranges
   voice_rows.rs    the voice rows and their verbs (fields private)
@@ -85,6 +89,7 @@ Four tables stay named statics of the crate, each with its reader:
 | `DKRT_GUARD` (`voice_faults.rs`) | the MODULES reply (`Describe`), on another task than the poll that writes it |
 | `DKRT_MF_TAB` (`image_table.rs`) | the assembler hooks (the `T_*` offsets of `hooks-*.s`) |
 | `DKRT_NATIVE_WORDS` (`native_words/table.rs`) | the hooks of `hooks-dt2.s`: the two gates of the frame builder and the parameter code of words 29 and 30 |
+| `DKRT_CHOICE_WORDS` (`choices/words.rs`) | `dks_copy_choices`, the hook at the end of the frame builder's smoother (`hooks-choices.s`) |
 
 `Describe::describe` (`module_report::describe`) gives the five words of the MODULES reply for a module record. It has no `&self` and never enters the owner, because the command handler may ask
 while the UI task is inside a call of the owner. It reads the view that the owner publishes (`published::publish`) and `DKRT_GUARD`. A module with no voice row, no type and no fault gets no word.

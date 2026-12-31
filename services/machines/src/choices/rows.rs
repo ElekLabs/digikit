@@ -1,9 +1,9 @@
 //! The firmware's copy of each track's words, which its frame builder smooths once a block: the layout of one device (`[machines.mirror]` of its device file).
 
-/// The layout of the rows. A row holds `header_words` words and then the words of the sound, by their index.
+/// The layout of the rows: one for each track (the Digitone II: for each voice). A row holds `header_words` words and then the words of the sound, by their index.
 pub struct MirrorRows {
-    /// How many tracks, from the first, can hold one of our machines.
-    pub tracks: u32,
+    /// How many rows, from the first, can hold the sound of one of our machines.
+    pub rows: u32,
     pub row_words: u32,
     pub header_words: u32,
     pub types: TrackType,
@@ -13,7 +13,7 @@ pub struct MirrorRows {
 pub enum TrackType {
     /// The sounds behind the kit pointer (the Digitakt II, whose rows hold stock types only): the sound that the copy of the track names, else the kit's.
     KitSound,
-    /// One byte for each track, `stride` bytes apart, `at` bytes into the array that the hook gives (without one: into the input of the smoother).
+    /// One byte for each row, `stride` bytes apart, `at` bytes into the array that the hook gives (without one: into the input of the smoother).
     Byte { at: u32, stride: u32 },
 }
 
@@ -24,7 +24,7 @@ const SOUND_STRIDE: usize = 0x450;
 const SOUND_TYPE: usize = 0xa2;
 
 impl TrackType {
-    /// The machine type of `track`, None for a track without a sound. `input` is the smoother's input, `array` what the hook gives for the device (null: nothing).
+    /// The machine type of the sound in row `track`, None for a track without a sound. `input` is the smoother's input, `array` what the hook gives for the device (null: nothing).
     ///
     /// # Safety
     /// `array` (or `input`) holds the types as the device's layout says.

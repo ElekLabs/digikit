@@ -13,7 +13,7 @@ pub(super) static DEVICES: [ServiceDevice; 3] = [
         first_encoder: 41,
         native_words: &[],
         mirror: Some(MirrorRows {
-            tracks: 16,
+            rows: 16,
             row_words: 101,
             header_words: 17,
             types: TrackType::Byte {
@@ -27,7 +27,7 @@ pub(super) static DEVICES: [ServiceDevice; 3] = [
         first_encoder: 41,
         native_words: &[29, 30],
         mirror: Some(MirrorRows {
-            tracks: 16,
+            rows: 16,
             row_words: 71,
             header_words: 17,
             types: TrackType::KitSound,
@@ -38,9 +38,9 @@ pub(super) static DEVICES: [ServiceDevice; 3] = [
         first_encoder: 40,
         native_words: &[],
         mirror: Some(MirrorRows {
-            tracks: 8,
+            rows: 8,
             row_words: 71,
-            header_words: 17,
+            header_words: 14,
             types: TrackType::Byte {
                 at: 0x0,
                 stride: 0x1,

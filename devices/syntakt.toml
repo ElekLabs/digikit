@@ -403,7 +403,7 @@ mirror_base = 18
 # The rows of words that the frame builder smooths once a block (finding 04, "The smoother"): one row a track, `header_words` words and then the words of the sound.
 # The service copies the choice words over the smoothed row. The machine types of the tracks are an array of one byte each, which the hook gives.
 [machines]
-mirror = { row_words = 71, header_words = 17, type_stride = 1 }
+mirror = { row_words = 71, header_words = 14, type_stride = 1 }
 
 [adapter.peer_audio]
 renderer_base = 0x44200800

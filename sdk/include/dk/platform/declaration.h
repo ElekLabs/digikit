@@ -23,6 +23,9 @@
  *
  * The order of the parameters of a machine or an effect is the order of its DSP words.
  *
+ * The firmware smooths a new value of a number over about 150 ms. A choice of a machine goes to your voice at once: a parameter with `offered`, with the row
+ * DK_ROW_ONOFF, DK_ROW_PLAY or DK_ROW_SLOT, or with a glyph that has one picture for each state. You do not set a flag for this.
+ *
  * An id is 1 to 31 characters: lower-case letters, digits, "-" and "_". A saved project names your machine, effect or parameter by its id. Thus you cannot remove, rename or reorder an id. You can add an id after the others.
  *
  * Each parameter in your module has its own id, in all your machines and effects. Settings are included. The label can be the same: two machines can each show "Decay", with the ids

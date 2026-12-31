@@ -20,7 +20,7 @@ impl ChoiceWords<'_> {
             return;
         };
         let first = self.0.first.load(Relaxed);
-        for track in 0..rows.tracks {
+        for track in 0..rows.rows {
             let Some(machine) = rows.types.of(track, input.cast(), types) else {
                 continue;
             };

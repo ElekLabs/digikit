@@ -8,9 +8,8 @@ import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { knobIndex, landOnPage, soundWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { MS, encoder, resolveInputs, scheduledTurns } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 import { storeSampleCard } from './store-sample-card.ts';
@@ -25,15 +24,17 @@ const BLOCK = 88_000;
 const [REV, FWD, FWD_LOOP] = [0, 3, 7];
 const SMP_TO = 3;
 const STOCK_TRACK = 2;
+const LOCK_TRACK = 3;
+const LFO_SPEED_CC = 102;
 
 type Device = 'dt2' | 'dn2' | 'st';
 type Rt = ReturnType<ReturnType<typeof runtimeRig>['fresh']>['runtime'];
 
-/** The firmware's smoothed copy of the tracks' knob words (finding 04, "The smoother"): where track 1 begins and the bytes of a track. */
-const SMOOTHED: Record<Device, { at: number; row: number }> = {
-  dt2: { at: 0x80005b50, row: 0x8e },
-  dn2: { at: 0x800068e4, row: 0xca },
-  st: { at: 0x80006348, row: 0x8e },
+/** The firmware's smoothed copy of the tracks' knob words (finding 04, "The smoother"): where track 1 begins, the bytes of a track and the bytes before its words. */
+const ROWS: Record<Device, { smoothed: number; row: number; header: number }> = {
+  dt2: { smoothed: 0x80005b50, row: 0x8e, header: 0x22 },
+  dn2: { smoothed: 0x800068e4, row: 0xca, header: 0x22 },
+  st: { smoothed: 0x80006348, row: 0x8e, header: 0x1c },
 };
 
 const hex = (values: number[]) => {
@@ -77,7 +78,7 @@ function rigFor(device: Device, name: string, withShot: boolean) {
   });
 }
 
-/** One knob step list on the SRC page of `track`, and the SRC page up. */
+/** `body` with the SRC page of the selected track up. */
 async function onSrcPage(rt: Rt, events: Awaited<ReturnType<Rt['listen']>>, body: () => Promise<void>) {
   await withViewObserver(rt.dk, events, async (base, generation) => {
     await landOnPage(rt, viewWatch(rt.dk, generation), 'SRC', base);
@@ -93,35 +94,35 @@ async function selectTrack(rt: Rt, track: number) {
   for (const key of keys.toReversed()) await client.inputButton(key, false);
 }
 
-/** The words at `addresses` once a block, `count` blocks long. */
-async function blocks(rt: Rt, addresses: number[], count: number): Promise<number[][]> {
-  const r = await rt.session.client.memSample(
-    addresses.map((a) => (a & ~3) >>> 0),
-    BLOCK,
-    count,
-  );
-  return r.samples.map((s) => addresses.map((a, i) => (a & 2 ? s.values[i]! & 0xffff : s.values[i]! >>> 16) & 0xffff));
+/** The words at `addresses` every `every` instructions, `count` times. The daemon reads longs, so two words of one long are read together. */
+async function blocks(rt: Rt, addresses: number[], count: number, every = BLOCK): Promise<number[][]> {
+  const longs = [...new Set(addresses.map((a) => (a & ~3) >>> 0))];
+  const r = await rt.session.client.memSample(longs, every, count);
+  const at = addresses.map((a) => longs.indexOf((a & ~3) >>> 0));
+  return r.samples.map((s) => addresses.map((a, i) => (a & 2 ? s.values[at[i]!]! & 0xffff : s.values[at[i]!]! >>> 16) & 0xffff));
 }
 
-/** The SRC knobs of the stock track as the smoother's output holds them, block by block, over one turn of knob B. */
+/**
+ * The first words of the stock track's LFO 1 (its speed among them) as the smoother's output holds them after a new speed over MIDI: for each word, the values it
+ * takes in turn. The sample's place in the block differs from boot to boot, so the run compares the values a word takes, not the block that shows them.
+ */
 async function stockGlide(device: Device, rt: Rt): Promise<number[][]> {
   await expectRuntimeBoot(rt);
-  const events = await rt.listen({ fromBoot: true });
-  const { at, row } = SMOOTHED[device];
-  const addresses = Array.from({ length: (row - 0x22) / 2 }, (_, i) => at + row * (STOCK_TRACK - 1) + 0x22 + 2 * i);
-  await selectTrack(rt, STOCK_TRACK);
-  const rows: number[][] = [];
-  await onSrcPage(rt, events, async () => {
-    // a second of rest, so the filter holds its value
-    await blocks(rt, addresses, 750);
-    const before = (await blocks(rt, addresses, 1))[0]!;
-    await rt.session.client.inputSchedule([{ at_instr: MS, turn: encoder('ENC B'), detents: 4 }], true);
-    const after = await blocks(rt, addresses, 400);
-    const first = after.findIndex((words) => words.some((w, i) => w !== before[i]));
-    expect(first, 'the turn moves a word of the stock track').toBeGreaterThanOrEqual(0);
-    rows.push(before, ...after.slice(first, first + 300));
-  });
-  return rows;
+  const { smoothed, row, header } = ROWS[device];
+  // the Digitone II has a row for each voice, not for each track, and a new note takes the next one: every row is read
+  const rowsOfTrack = device === 'dn2' ? Array.from({ length: 16 }, (_, r) => r) : [STOCK_TRACK - 1];
+  const addresses = rowsOfTrack.flatMap((r) => [0, 1, 2, 3].map((i) => smoothed + row * r + header + 2 * i));
+  const midi = emuMidiSink((method, params) => rpc(rt.session, method, params));
+  const send = (status: number, a: number, b: number) => midi.send(Uint8Array.from([status + STOCK_TRACK - 1, a, b]));
+  // a note, so that the frame builder's copy holds the track's sound; then two seconds of rest, so the filter holds it
+  await send(0x90, 60, 100);
+  await blocks(rt, addresses, 300);
+  await send(0x80, 60, 0);
+  await blocks(rt, addresses, 3000);
+  await send(0xb0, LFO_SPEED_CC, 20);
+  // the filter comes to rest well within a second; read twice a block, so that no value of a word is missed
+  const rows = await blocks(rt, addresses, 3000, BLOCK / 2);
+  return addresses.map((_, i) => rows.map((r) => r[i]!).filter((v, n, all) => n === 0 || v !== all[n - 1]));
 }
 
 for (const device of ['dt2', 'dn2', 'st'] as const) {
@@ -143,6 +144,8 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
       const assigned = await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'), { withinMs: 1000 });
       const setup = trackSetup(rt.dk, events, { ready: { clock: rt.clock, withinMs: 30_000 }, runTime: { first: dynamicRange(device)[0], modules: () => rt.dk.modules() } });
       await setup.setMachine(0, assigned.args[1]!);
+      // before any note or turn, so that both runs reach the stock turn with the same history (the keys and the encoders remember theirs)
+      withService = await stockGlide(device, rt);
       const { session, ui } = rt;
       const { client } = session;
       const slots = profile.adapter?.machine?.param_slots ?? profile.modules.knobs.param_slots;
@@ -183,7 +186,7 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
       const turnTo = async (index: number, to: number, tail = 20): Promise<Sample[]> => {
         const out: Sample[] = [];
         for (let n = 0; (await stored(index)) !== to; n++) {
-          if (n > 40) throw new Error(`the knob does not reach ${to}`);
+          if (n > 40) throw new Error(`the knob does not reach ${to} (stored ${await stored(index)})`);
           out.push(...(await turnOnce(index, to)));
         }
         out.push(...(await sample(index, tail)));
@@ -214,7 +217,7 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
         await turnTo(index, from, 320);
         for (let n = 0; (await stored(index)) !== to; n++) {
           if (n > 40) throw new Error(`the knob does not reach ${to}`);
-          await turnOnce(index, to).then(() => undefined);
+          await turnOnce(index, to);
         }
         await noteOn();
         const s = await sample(index, 40);
@@ -226,8 +229,51 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
         await sample(index, 75);
       };
 
+      /**
+       * A step lock arrives whole as before: the sample slot locked on step 1 of track 3 (which has no trig in the stock project), the sound stays at 0. PLAY takes no
+       * step lock.
+       */
+      async function lockStep() {
+        await setup.setMachine(LOCK_TRACK - 1, assigned.args[1]!);
+        await selectTrack(rt, LOCK_TRACK);
+        const smpOf = async () => (await soundWord(rt, device, LOCK_TRACK, SMP)) >> 8;
+        const turns = scheduledTurns(session, rt.clock);
+        await onSrcPage(rt, events, async () => {
+          await toKnobPage();
+          const before = JSON.stringify(await grid(session));
+          await tapMode(rt, 'RECORD');
+          await ui.tap('TRIG 1', { holdMs: 40, until: { state: () => grid(session), done: (x) => JSON.stringify(x) !== before, what: 'the trig press changes the screen', withinMs: 5000 } });
+          const step = session.key('TRIG 1');
+          await client.inputButton(step, true);
+          for (let i = 0; i < 8; i++) await turns.burst('ENC D', 1, 4);
+          await client.inputButton(step, false);
+          await tapMode(rt, 'RECORD');
+        });
+        expect(await smpOf(), 'the sound keeps SMP under the lock').toBe(0);
+        // a note on the track: the frame takes the track's sound (SMP 0)
+        await midi.send(Uint8Array.from([0x90 + LOCK_TRACK - 1, 60, 100]));
+        await blocks(rt, [frameAt(SMP, LOCK_TRACK - 1)], 300);
+        await midi.send(Uint8Array.from([0x80 + LOCK_TRACK - 1, 60, 0]));
+        // PLAY pressed while the frame is sampled: the word holds the sound's value until the locked step plays, and the lock's until the next trig
+        const play = session.key('PLAY');
+        await client.inputSchedule([{ at_instr: 100 * BLOCK, button: play, down: true }, { at_instr: 140 * BLOCK, button: play, down: false }], true);
+        const words = (await blocks(rt, [frameAt(SMP, LOCK_TRACK - 1)], 3000)).map((x) => x[0]!);
+        await client.inputTap(session.key('STOP'), 40 * MS);
+        console.info(`choice-words ${device}: step lock: ${hex(words)}`);
+        expect.soft(words[0], 'the frame holds the sound before the step').toBe(0);
+        expect.soft(words.at(-1), 'the locked step reaches the frame').toBeGreaterThan(0);
+        expect.soft(words.filter((w) => w !== 0 && w !== words.at(-1)), `a lock of a choice has no word between: ${hex(words)}`).toEqual([]);
+      }
+      /** PLAY and SMP are on the first of SHOT's two pages (its slot picture shows there), on encoders B and D. */
+      async function toKnobPage() {
+        for (let press = 0; press < 3 && placeOf(await grid(session), 'play/slot', true) === undefined; press++) {
+          const shown = JSON.stringify(await grid(session));
+          await ui.tap('SRC', { holdMs: 40, until: { state: () => grid(session), done: (x) => JSON.stringify(x) !== shown, what: 'the SRC key changes the screen', withinMs: 5000 } });
+        }
+      }
+
       await onSrcPage(rt, events, async () => {
-        // PLAY is on the first of SHOT's two pages, and both have it on encoder B
+        await toKnobPage();
         await held(PLAY, FWD, FWD_LOOP);
         await held(PLAY, FWD_LOOP, FWD);
         await fresh(PLAY, FWD, FWD_LOOP);
@@ -235,38 +281,17 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
         await held(SMP, 0, SMP_TO);
         await fresh(SMP, 0, SMP_TO);
       });
-
-      // a step lock arrives whole as before: PLAY locked to the forward loop on step 1, the sound stays FWD
-      if (device === 'dt2') {
-          await onSrcPage(rt, events, async () => {
-            await turnTo(PLAY, FWD, 320);
-            const turns = scheduledTurns(session, rt.clock);
-            const before = JSON.stringify(await grid(session));
-            await tapMode(rt, 'RECORD');
-            await ui.tap('TRIG 1', { holdMs: 40, until: { state: () => grid(session), done: (s) => JSON.stringify(s) !== before, what: 'the trig press changes the screen', withinMs: 5000 } });
-            const step = session.key('TRIG 1');
-            await client.inputButton(step, true);
-            await turns.burst('ENC B', 1, -4);
-            await client.inputButton(step, false);
-            await tapMode(rt, 'RECORD');
-          });
-          expect(await stored(PLAY), 'the sound keeps PLAY under the lock').toBe(FWD);
-          await tapMode(rt, 'PLAY');
-          await pollEmulated(session, () => sample(PLAY, 1), (s) => s[0]!.words[0] === FWD_LOOP << 8, { emulatedMs: 8000, intervalMs: 5, message: () => 'the locked step never reaches the frame' });
-          const locked = (await sample(PLAY, 3000)).map((x) => x.words[0]!);
-          await client.inputTap(session.key('STOP'), 40 * MS);
-          console.info(`choice-words ${device}: step lock: ${hex(locked)}`);
-          expect.soft(locked.filter((w) => w !== FWD << 8 && w !== FWD_LOOP << 8), 'a lock of a choice has no word between').toEqual([]);
-      }
-
-      withService = await stockGlide(device, rt);
+      // the frame builder of the Digitakt II is the one whose step lock was not measured before
+      if (device === 'dt2') await lockStep();
     }, 900_000);
 
     test(`a stock track glides bit for bit as without the service on the ${device}`, async () => {
       const without = await stockGlide(device, stockHandle.runtime);
-      expect(without.length, 'the stock firmware smooths the turn over many blocks').toBeGreaterThan(100);
-      expect(new Set(without.map((w) => w.join())).size, 'the turned word glides').toBeGreaterThan(20);
-      expect(withService).toEqual(without);
+      // only the words that moved (on the Digitone II the row is the voice's, not the track's), and their last 200 values: the first block of the new value can fall
+      // before the first sample
+      const moved = (words: number[][]) => words.filter((values) => values.length > 1).map((values) => values.slice(-200));
+      expect(Math.max(...moved(without).map((values) => values.length)), 'the turned word glides over many values').toBe(200);
+      expect(moved(withService)).toEqual(moved(without));
     }, 900_000);
   });
 }

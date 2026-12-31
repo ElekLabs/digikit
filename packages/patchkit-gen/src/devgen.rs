@@ -3329,7 +3329,7 @@ fn rust_mirror_rows(mirror: Option<MirrorDoc>, tracks: u64) -> String {
         ),
     };
     format!(
-        "Some(MirrorRows {{\n            tracks: {tracks},\n            row_words: {},\n            header_words: {},\n            types: {types},\n        }})",
+        "Some(MirrorRows {{\n            rows: {tracks},\n            row_words: {},\n            header_words: {},\n            types: {types},\n        }})",
         m.row_words, m.header_words
     )
 }
