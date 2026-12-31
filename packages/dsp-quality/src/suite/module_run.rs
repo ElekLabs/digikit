@@ -153,7 +153,7 @@ pub(super) fn run(
                 .map(|(_, _, subject)| subject.as_ref())
                 .ok_or(first_failed.as_str()),
             measured: &measured,
-            play: &|case| play::run(module, device, case).map(|outcome| outcome.failures),
+            play: &|case| play::run(module, device, case).map(|outcome| outcome.judged.result()),
             path: options.path,
             threads: options.jobs,
             control,

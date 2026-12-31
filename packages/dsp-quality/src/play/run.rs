@@ -8,6 +8,7 @@ use super::{
     Trace,
     check::{Check, Heard, on_channels},
     effect,
+    judged::{Judged, Shows},
     machine::Machine,
 };
 use crate::{
@@ -22,8 +23,7 @@ use crate::{
 const FILL_SEED: u32 = 0x5eed_1234;
 
 pub(crate) struct Outcome {
-    /// The checks that failed.
-    pub(crate) failures: Vec<String>,
+    pub(crate) judged: Judged,
     /// The samples that the case's pin is of, when it has one.
     pub(crate) pinned: Option<Vec<f32>>,
 }
@@ -36,8 +36,17 @@ pub(crate) fn run(
 ) -> Result<Outcome, String> {
     // the files that a test file names are beside it
     let dir = module.dir().join("tests/dsp");
+    let mut shows = Shows {
+        words: true,
+        end: true,
+        right: true,
+        why_not: "",
+    };
     let (trace, checks) = if module.is_machine() {
-        machine(module, device, case, &dir)?
+        let (trace, checks, has_record) = machine(module, device, case, &dir)?;
+        shows.end = has_record;
+        shows.why_not = "Not run, the voice of this device cannot report its end";
+        (trace, checks)
     } else {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
         let checks = case
@@ -50,7 +59,15 @@ pub(crate) fn run(
             checks,
         )
     };
-    judge(module.id(), device, &case.name, &trace, &dir, checks)
+    judge(
+        module.id(),
+        device,
+        &case.name,
+        &trace,
+        &dir,
+        checks,
+        &shows,
+    )
 }
 
 /// A machine plays twice: what comes out must not depend on what was in the memory before.
@@ -59,7 +76,7 @@ fn machine(
     device: &str,
     case: &PlayCase,
     dir: &Path,
-) -> Result<(Trace, Vec<Value>), String> {
+) -> Result<(Trace, Vec<Value>, bool), String> {
     let spec = MachineSpec::load(module.root(), module.dir(), module.id(), device)?
         .ok_or_else(|| format!("{} has no render entry for {device}.", module.id()))?;
     let built = MachineBuild::load(module.root(), &spec)?;
@@ -85,12 +102,25 @@ fn machine(
             format!("block {block}: the output depends on what was in memory before the note")
         });
     }
+    if trace.implicit_failure.is_none() {
+        for (before, refill) in trace.before.iter().zip(&again.before) {
+            let rest = if before.step == 0 || before.silent() {
+                None
+            } else {
+                Some(machine.rest(case, dir, right, before)?)
+            };
+            trace.implicit_failure = before.fault(refill, rest.as_deref());
+            if trace.implicit_failure.is_some() {
+                break;
+            }
+        }
+    }
     let checks = case
         .checks
         .iter()
         .flat_map(|check| on_channels(check, right))
         .collect();
-    Ok((trace, checks))
+    Ok((trace, checks, spec.layout.has_record()))
 }
 
 fn judge(
@@ -100,6 +130,7 @@ fn judge(
     trace: &Trace,
     dir: &Path,
     checks: Vec<Value>,
+    shows: &Shows,
 ) -> Result<Outcome, String> {
     if trace.output.is_empty() {
         return Err("The rig returned no blocks.".into());
@@ -111,18 +142,14 @@ fn judge(
         trace,
         dir,
     };
-    let mut failures: Vec<String> = trace.implicit_failure.iter().cloned().collect();
     let mut pinned = None;
-    for expected in checks {
+    for expected in &checks {
         let check: Check =
             serde_json::from_value(expected.clone()).map_err(|err| err.to_string())?;
         if let Some(samples) = check.pinned(trace) {
             pinned = Some(samples);
         }
-        let result = check.evaluate(&heard, expected);
-        if result["ok"] == false {
-            failures.push(format!("{}: {}", result["kind"], result["message"]).replace('"', ""));
-        }
     }
-    Ok(Outcome { failures, pinned })
+    let judged = Judged::of(&heard, checks, shows, 0.0)?;
+    Ok(Outcome { judged, pinned })
 }
