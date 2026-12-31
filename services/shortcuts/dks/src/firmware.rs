@@ -107,25 +107,24 @@ impl KeyRoutine for FileRoutine {
 
 /// The module page on top, as core/ui answers it.
 fn module_page<C: CoreApi>(core: &C) -> Option<TopPage> {
-        // SAFETY: the info table of core/ui is link-time constants (`ui_scope_info`, runtime/platform/ui/src/rs/src/scope_info.rs: magic, version, `top_page`); the magic and the version are checked before its function is
-        // called, in the UI task, which is the task of the key walker and the only one that calls the pool.
-        unsafe {
-            let table = core.info(name_hash("ui_scope_info"));
-            if table.is_null()
-                || iw(table, W_MAGIC) != SCOPE_MAGIC
-                || iw(table, W_VERSION) < SCOPE_VERSION
-            {
-                return None;
-            }
-            let ask: unsafe extern "C" fn(*mut u32) -> i32 =
-                dkrt_abi::dev_fn!(iw(table, W_TOP_PAGE));
-            // the words of the pool's `TopPage`: owner, id hash, chords, chord count, modal
-            let mut page = [0u32; 5];
-            if ask(page.as_mut_ptr()) == 0 {
-                return None;
-            }
-            TopPage::from_words(page)
+    // SAFETY: the info table of core/ui is link-time constants (`ui_scope_info`, runtime/platform/ui/src/rs/src/scope_info.rs: magic, version, `top_page`); the magic and the version are checked before its function is
+    // called, in the UI task, which is the task of the key walker and the only one that calls the pool.
+    unsafe {
+        let table = core.info(name_hash("ui_scope_info"));
+        if table.is_null()
+            || iw(table, W_MAGIC) != SCOPE_MAGIC
+            || iw(table, W_VERSION) < SCOPE_VERSION
+        {
+            return None;
         }
+        let ask: unsafe extern "C" fn(*mut u32) -> i32 = dkrt_abi::dev_fn!(iw(table, W_TOP_PAGE));
+        // the words of the pool's `TopPage`: owner, id hash, chords, chord count, modal
+        let mut page = [0u32; 5];
+        if ask(page.as_mut_ptr()) == 0 {
+            return None;
+        }
+        TopPage::from_words(page)
+    }
 }
 
 /// The words of core/ui's `ui_scope_info`, in the order of `runtime/platform/ui/src/rs/src/scope_info.rs`.

@@ -146,6 +146,10 @@ impl KeyRoutine for NoPage {
         false
     }
 
+    fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {
+        false
+    }
+
     fn mode() -> &'static Shared<KeyMode> {
         static MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
         &MODE
@@ -314,6 +318,10 @@ impl KeyRoutine for ItsPage {
     }
 
     fn main_page<C: CoreApi>(_core: &C) -> bool {
+        false
+    }
+
+    fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {
         false
     }
 
