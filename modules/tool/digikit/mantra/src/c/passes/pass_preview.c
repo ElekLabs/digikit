@@ -11,7 +11,7 @@ static uint32_t slot_of(uint32_t pass)
 
 static int is_requested_for(const pass_preview *p, uint32_t track, const pass_inputs *inputs)
 {
-    return p->track == track && p->inputs.generator && pass_inputs_equal(&p->inputs, inputs);
+    return p->track == track && p->inputs.length && pass_inputs_equal(&p->inputs, inputs);
 }
 
 static int has_pass(const pass_preview *p, uint32_t pass)
@@ -23,7 +23,7 @@ static int has_pass(const pass_preview *p, uint32_t pass)
 void pass_preview_init(pass_preview *p)
 {
     p->track = 0;
-    p->inputs.generator = 0;
+    p->inputs.length = 0; /* no request: a track has 1 step or more */
     p->first = 0;
     p->end = 0;
     p->stored = 0;

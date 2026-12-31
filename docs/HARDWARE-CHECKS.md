@@ -30,6 +30,10 @@ The device tests prove the rested steps on the Digitakt II and Digitone II emula
     - Repeat with 16 steps at 300 BPM.
     - With wander on a few tracks while playing, load a large sample or a project with many samples. The tracks can keep their choice during the load, and must change again after it. The script runs on the sample loader's task, and the emulator did not measure this.
     - Send what you see and the workbench log. The line "mantra script failed" must not appear.
+14. **A saved script.** Upload a compiled script as `data/digikit/mantra/My steps.script` (a file upload of `packages/dk-session`; no page sends it yet), then send the `LoadScripts` query or restart. The generator knob shows it after the built-in ones. Choose it and play.
+    - Save another script under the same name while it plays, then `LoadScripts`: the new steps play from the next pass, with no gap and no restart. Listen for a click or a late note.
+    - Do the same while a large sample pool loads (load a project that uses many samples). No fault, no wrong notes; a read that fails keeps the old script and logs "mantra script not read".
+    - Delete the file, then `LoadScripts`: all trigs play, and the track keeps its values.
 
 If something is wrong, send the device, the step, a screenshot of the page and the workbench's log.
 

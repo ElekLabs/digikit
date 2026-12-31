@@ -17,6 +17,30 @@ Plan: [sequencer change](../../../../docs/plans/sequencer-change.md), sections 1
 
 `wander` is the example to copy for a new script.
 
+## Saved scripts
+
+A script file on the card is a generator too. Mantra lists the built-in generators, then the saved
+ones by name.
+
+| File in `data/digikit/mantra/` | What it is |
+| --- | --- |
+| `<name>.script` | the compiled script, the bytes of `compile` of `packages/script-lang` |
+| `<name>.gen` | its text; mantra does not read it |
+
+- The name is the generator's name and label: 1 to 20 letters, digits, spaces, `-` and `_`. Names
+  that differ in letter case only are one name: a file with the name of a built-in generator is
+  left out, and of two files the first by name stays.
+- At most 8 scripts, each at most 1024 bytes. With more, the first 8 by name are kept.
+- A script that reads `ctx.previous` is refused.
+- Mantra reads the files at the start and on the `LoadScripts` query, in the UI task, one file in
+  each tick. `GetState.scripts_revision` changes when a reading ends, also when it failed.
+- A failed listing, or a read while the store is busy, ends the reading. The kept scripts stay; save
+  the file again.
+- A new file under the same name plays from the next pass.
+- With a missing or damaged file, the track plays all its trigs and keeps its values. A read that
+  fails keeps the script that was there, and is logged; save the file again.
+- A script takes about 420 bytes and its file size from the module arena.
+
 ## How to use it
 
 Settings are stored for each voice track: on or off, the generator and its values. All voice tracks
@@ -79,7 +103,8 @@ outline when its trig rests, and dark with no trig or a muted one. A track with 
   asked again after a second.
 - A chosen generator shows no controls until the device returns its stored values.
 - On a conflict or an error the device values come back, with a note.
-- The generators are read when the page opens, and again when the module is loaded again.
+- The generators are read when the page opens, and again when the module is loaded again. The page
+  does not use `scripts_revision` yet.
 
 Preview it with no device: `mise run wb:preview`, then Mantra in the sidebar.
 
@@ -132,6 +157,10 @@ needs no device.
 - With no task to run jobs, scripts do not play (logged once). C generators go on. A failed script
   keeps the current steps and is logged once ("mantra script failed", codes in
   `packages/script-lang/decl/isa.toml`).
+- The UI task loads the script at the start of each run, and the job runs the interpreter's copy.
+  So mantra can read saved scripts while a job runs.
+- A reading is one listing and at most 8 files, one in each tick. A listing waits while two other
+  listings are open.
 - A preview query runs no script. Background jobs make the missing passes when no track waits, so
   a reply can have fewer passes than asked for.
 - At each tick mantra asks for the length of each active track, and for the trigs of a track whose
@@ -189,9 +218,12 @@ The folders of `src/c/`. The includes between them go one way:
 | `passes/pass_request.h`, `pass_inputs.c` | a request for one pass, and the values that decide it |
 | `passes/track_queue.c` | which waiting track is next |
 | `passes/script_runner.c` | runs one script in a background job |
-| `passes/script_vm.h`, `script_vm/` | the script interpreter (Rust, `packages/script-vm`) |
+| `generator/script_vm.h`, `script_vm/` | the script interpreter (Rust, `packages/script-vm`) |
 | `passes/pass_preview.c` | the stored steps of coming passes for a preview |
-| `generator/generators.c` | finds and runs generators |
+| `generator/generators.c` | the list of generators, and runs them |
+| `generator/script_reader.c` | reads the script files of the card |
+| `generator/script_store.c` | keeps the saved scripts by name |
+| `generator/saved_script.c` | checks one script file and makes its generator |
 | `generator/name_hash.c` | the FNV-1a hash of names and revisions |
 | `settings/track_settings.c` | reads and writes the settings keys `t0` to `t15` |
 | `settings/track_value.c` | the stored bytes of one track; format in `track_value.h` |
@@ -202,15 +234,15 @@ The folders of `src/c/`. The includes between them go one way:
 
 `workbench/` (in the module folder) is the Workbench page.
 
-The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `Preview` and
-`GetTrigs`; [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
-replies are 167, 512, 706, 94, 652, 654 and 320 bytes. `SetTrack` is safe to repeat.
+The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `Preview`,
+`GetTrigs` and `LoadScripts`; [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
+replies are 167, 512, 706, 94, 658, 654, 320 and 0 bytes. `SetTrack` is safe to repeat.
 
 ## Tests
 
 ```sh
 pnpm nx:pilot run digikit/mantra:test-host              # C host tests
-pnpm nx:pilot run digikit/mantra:test-host-integration  # device page on dk_focus; scripts on wasm
+pnpm nx:pilot run digikit/mantra:test-host-integration  # device page, scripts on wasm, saved scripts
 ```
 
 - The folders in `tests/` follow `src/c/`, with one driver for each owner; fakes are in
@@ -225,6 +257,8 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page on dk_focu
   `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
   (the editor with a fake interpreter), `script-preview.integration.test.ts` (the examples on the
   real wasm).
+- Saved scripts: `generator/saved-scripts.integration.test.ts` (the reader and a playing track, with
+  the Rust of `script_vm/` over a fake card), and `saved-scripts.device.test.ts`.
 - Device: `wander.device.test.ts` (the script and Freeze), `freeze.device.test.ts`, and
   `rested-steps-silent.device.test.ts` (audio: rested steps are silent).
 

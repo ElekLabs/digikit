@@ -923,8 +923,9 @@ The host stops the reads during an upload or a flash. The contract test `apps/de
 ### 5.9 Module files and `dk_intro_take`
 
 A module's own files live under `data/<module id>/` in the store, not next to the `.dkm`: the `modules/` list holds at most 32 entries. `dk_data_path` (`<dk/platform/data.h>`)
-builds the path and refuses a name that is empty or holds `/` or `..`. Read a file with `dk_files_read` in `init`, or list the folder with the `dk_files_*` calls (root
-`DK_FILES_STORE`). Only the host writes these files for now. `dk_files_read` runs one at a time and in `init` only. It returns the file size or a negative code: `E_NOT_FOUND` (missing file, or a folder), `E_SEL_PATH` (empty path, or a NUL inside it) and `E_TOO_BIG` (a path over 159 bytes, or a file larger than `cap`); the path checks are those of `Storage::read_all`, which it calls.
+builds the path and refuses a name that is empty or holds `/` or `..`. Read a file with `dk_files_read` in `init` or in the UI task, or list the folder with the `dk_files_*` calls (root
+`DK_FILES_STORE`). The host writes these files, also from a Workbench page. `dk_files_read` waits for the card and shares one buffer with all its users in the UI task,
+so do not call it from another task; in `tick`, read at most one file in each call ([finding 252](findings/252-card-reads-while-playing.md)). It returns the file size or a negative code: `E_NOT_FOUND` (missing file, or a folder), `E_BUSY` (the store is in use), `E_SHA` (the data is damaged), `E_SEL_PATH` (empty path, or a NUL inside it) and `E_TOO_BIG` (a path over 159 bytes, or a file larger than `cap`); the path checks are those of `Storage::read_all`, which it calls.
 
 `dk_intro_take` (`<dk/platform/intro.h>`) replaces the boot animation. It runs after the REC, safe-mode and boot-counter checks and does no storage I/O: read the frames
 in `init`, then call it.

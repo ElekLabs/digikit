@@ -4,7 +4,8 @@
 #include "generator.h"
 
 typedef struct pass_inputs {
-    const dk_generator_info *generator;
+    /* `generators_id` of the generator. */
+    uint32_t generator;
     int32_t values[GENERATOR_MAX_PARAMS];
     uint32_t length;
     /* The trigs that are not muted. All 0 when the generator does not read trigs. */

@@ -11,6 +11,30 @@ import type { Message } from "@bufbuild/protobuf";
 export declare const file_mantra: GenFile;
 
 /**
+ * @generated from message mantra.LoadScriptsRequest
+ */
+export declare type LoadScriptsRequest = Message<"mantra.LoadScriptsRequest"> & {
+};
+
+/**
+ * Describes the message mantra.LoadScriptsRequest.
+ * Use `create(LoadScriptsRequestSchema)` to create a new message.
+ */
+export declare const LoadScriptsRequestSchema: GenMessage<LoadScriptsRequest>;
+
+/**
+ * @generated from message mantra.LoadScriptsReply
+ */
+export declare type LoadScriptsReply = Message<"mantra.LoadScriptsReply"> & {
+};
+
+/**
+ * Describes the message mantra.LoadScriptsReply.
+ * Use `create(LoadScriptsReplySchema)` to create a new message.
+ */
+export declare const LoadScriptsReplySchema: GenMessage<LoadScriptsReply>;
+
+/**
  * @generated from message mantra.GetGeneratorRequest
  */
 export declare type GetGeneratorRequest = Message<"mantra.GetGeneratorRequest"> & {
@@ -422,6 +446,13 @@ export declare type GetStateReply = Message<"mantra.GetStateReply"> & {
    * @generated from field: uint32 blocked = 3;
    */
   blocked: number;
+
+  /**
+   * Changes when a reading of the saved scripts is complete.
+   *
+   * @generated from field: uint32 scripts_revision = 4;
+   */
+  scriptsRevision: number;
 };
 
 /**
@@ -633,6 +664,18 @@ export declare const Mantra: GenService<{
     methodKind: "unary";
     input: typeof GetTrigsRequestSchema;
     output: typeof GetTrigsReplySchema;
+  },
+  /**
+   * Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
+   * ticks. GetState.scripts_revision changes when it is complete; then read the generators again.
+   * Safe to repeat.
+   *
+   * @generated from rpc mantra.Mantra.LoadScripts
+   */
+  loadScripts: {
+    methodKind: "unary";
+    input: typeof LoadScriptsRequestSchema;
+    output: typeof LoadScriptsReplySchema;
   },
 }>;
 

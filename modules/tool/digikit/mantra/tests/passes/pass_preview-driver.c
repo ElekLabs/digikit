@@ -13,7 +13,8 @@ static const uint8_t played[GENERATOR_MASK_BYTES] = {5};
 
 static pass_inputs inputs_of_length(uint32_t length)
 {
-    return (pass_inputs){.generator = generators_find_name("wander"), .length = length};
+    return (pass_inputs){.generator = generators_id(generators_find_name("wander")),
+                         .length = length};
 }
 
 static void store(const pass_inputs *inputs, uint32_t track, uint32_t pass)

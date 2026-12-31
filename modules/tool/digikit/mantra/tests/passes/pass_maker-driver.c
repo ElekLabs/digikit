@@ -44,11 +44,16 @@ static void begin(void)
     pass_maker_init(on_made, read_current);
 }
 
+static uint32_t id_of(const char *generator)
+{
+    return generators_id(generators_find_name(generator));
+}
+
 /* A request for wander (2 hits) or gravity, with trigs on steps 0 to 7. */
 static pass_request wanted(const char *generator, uint32_t track, uint32_t pass)
 {
     pass_request r = {.track = track, .pass = pass, .slot = pass ? NEXT_PASS : FIRST_PASS};
-    r.inputs = (pass_inputs){.generator = generators_find_name(generator), .length = 16};
+    r.inputs = (pass_inputs){.generator = id_of(generator), .length = 16};
     r.inputs.values[0] = 2;
     r.inputs.trigs[0] = 0xff;
     return r;
@@ -58,7 +63,7 @@ static void ask(const char *generator, uint32_t track, uint32_t pass)
 {
     const pass_request r = wanted(generator, track, pass);
     uint8_t steps[GENERATOR_MASK_BYTES];
-    assert(pass_maker_request(&r, steps) == !r.inputs.generator->script);
+    assert(pass_maker_request(&r, steps) == !generators_find_id(r.inputs.generator)->script);
 }
 
 static void a_c_generator_makes_the_steps_at_once_with_no_job(void)
@@ -67,7 +72,7 @@ static void a_c_generator_makes_the_steps_at_once_with_no_job(void)
     const pass_request r = wanted("gravity", 0, 3);
     uint8_t steps[GENERATOR_MASK_BYTES], want[GENERATOR_MASK_BYTES];
     assert(pass_maker_request(&r, steps) == 1);
-    generators_make_steps(r.inputs.generator, r.inputs.values, 3, 16, 0, want);
+    generators_make_steps(generators_find_name("gravity"), r.inputs.values, 3, 16, 0, want);
     assert(memcmp(steps, want, sizeof want) == 0);
     pass_maker_run_next();
     assert(posts == 0 && made_count == 0);
@@ -214,8 +219,21 @@ static void a_preview_pass_whose_script_fails_has_the_current_steps(void)
     assert(made_count == 0);
 }
 
+static void a_script_that_does_not_load_gives_its_error_with_no_job(void)
+{
+    begin();
+    ask("wander", 0, 1);
+    ask("wander", 3, 1);
+    script_load_result = -2;
+    pass_maker_run_next();
+    assert(made_count == 2 && made.track == 3 && posts == 0 && "both end, and no job");
+    pass_maker_run_next();
+    assert(made_count == 2 && "not tried again");
+}
+
 int main(void)
 {
+    a_script_that_does_not_load_gives_its_error_with_no_job();
     a_c_generator_makes_the_steps_at_once_with_no_job();
     scripts_run_one_job_at_a_time_and_in_turn();
     a_new_request_replaces_the_waiting_one_and_a_cancel_removes_it();

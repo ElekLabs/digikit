@@ -48,7 +48,7 @@ static void decode(const uint8_t *v, uint32_t len, track_setting *out)
 {
     out->on = 0;
     out->gone = 0;
-    out->generator = dk_generators_count ? &dk_generators[0] : 0;
+    out->generator = generators_at(0);
     if (len) {
         out->on = track_value_on(v);
         out->generator = generators_find_hash(track_value_generator(v));

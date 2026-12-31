@@ -9,14 +9,15 @@
 /* The most passes of one preview: the size of the reply's list. */
 #define MANTRA_PREVIEW_MAX 32u
 
-/* Opens the settings and sequencer services and asks for pass events. */
+/* Opens the files, settings and sequencer services, asks for pass events and for a reading of
+ * the saved scripts. */
 int32_t mantra_start(dk_module_ctx *ctx);
 
 /* Claims the tracks that are on, releases the others, and updates their steps.
  * An edit just after a pass starts plays one pass later, as the sequencer drops late steps. */
 void mantra_sync(void);
 
-/* The module's tick: syncs, then lets a waiting script run. */
+/* The module's tick: reads saved scripts, syncs, then lets a waiting script run. */
 void mantra_tick(void);
 
 /* The tracks mantra controls, bit t for track t. */

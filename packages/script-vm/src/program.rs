@@ -109,6 +109,17 @@ impl<'a> Program<'a> {
         self.layout.nparams
     }
 
+    /// The names section: for each param, a length byte and the name.
+    pub(crate) fn names(&self) -> &'a [u8] {
+        let names_at = self.layout.code_at + 4 * self.layout.ncode;
+        self.bytes.get(names_at..).unwrap_or(&[])
+    }
+
+    /// Does any instruction have the opcode `op`?
+    pub(crate) fn uses(&self, op: u8) -> bool {
+        (0..self.layout.ncode).any(|i| self.instruction(i).op() == op)
+    }
+
     pub(crate) fn entry(&self) -> usize {
         self.layout.entry
     }

@@ -2,30 +2,61 @@
 #include "generators.h"
 
 #include "name_hash.h"
+#include "script_name.h"
+#include "script_store.h"
 
-static int same(const char *a, const char *b)
+uint32_t generators_count(void)
 {
-    while (*a && *a == *b) {
-        ++a;
-        ++b;
+    return dk_generators_count + script_store_count();
+}
+
+const dk_generator_info *generators_at(uint32_t index)
+{
+    return index < dk_generators_count ? &dk_generators[index]
+                                       : script_store_at(index - dk_generators_count);
+}
+
+int generators_is_built_in(const char *name)
+{
+    for (uint32_t i = 0; i < dk_generators_count; ++i) {
+        if (script_name_clashes(dk_generators[i].name, name))
+            return 1;
     }
-    return *a == *b;
+    return 0;
+}
+
+uint32_t generators_id(const dk_generator_info *g)
+{
+    const uint32_t content = script_store_content(g);
+    return content ? content : name_hash(g->name);
+}
+
+const dk_generator_info *generators_find_id(uint32_t id)
+{
+    for (uint32_t i = 0; i < generators_count(); ++i) {
+        const dk_generator_info *g = generators_at(i);
+        if (generators_id(g) == id)
+            return g;
+    }
+    return 0;
 }
 
 const dk_generator_info *generators_find_name(const char *name)
 {
-    for (uint32_t i = 0; i < dk_generators_count; ++i) {
-        if (same(dk_generators[i].name, name))
-            return &dk_generators[i];
+    for (uint32_t i = 0; i < generators_count(); ++i) {
+        const dk_generator_info *g = generators_at(i);
+        if (script_name_order(g->name, name) == 0)
+            return g;
     }
     return 0;
 }
 
 const dk_generator_info *generators_find_hash(uint32_t hash)
 {
-    for (uint32_t i = 0; i < dk_generators_count; ++i) {
-        if (name_hash(dk_generators[i].name) == hash)
-            return &dk_generators[i];
+    for (uint32_t i = 0; i < generators_count(); ++i) {
+        const dk_generator_info *g = generators_at(i);
+        if (name_hash(g->name) == hash)
+            return g;
     }
     return 0;
 }

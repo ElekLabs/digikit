@@ -17,6 +17,8 @@ int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request,
                        mantra_PreviewReply *reply);
 int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request,
                          mantra_GetTrigsReply *reply);
+int32_t mantra_load_scripts(dk_module_ctx *ctx, const mantra_LoadScriptsRequest *request,
+                            mantra_LoadScriptsReply *reply);
 
 static dk_module_ctx *const ctx = (dk_module_ctx *)1;
 
@@ -348,8 +350,35 @@ static void get_trigs_gives_the_trigs_that_are_not_muted_of_every_track(void)
         assert(reply.tracks[t].steps_len == 0);
 }
 
+static uint32_t scripts_revision(void)
+{
+    mantra_GetStateRequest request;
+    mantra_GetStateReply reply;
+    memset(&request, 0, sizeof request);
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_state(ctx, &request, &reply) == DK_OK);
+    return reply.scripts_revision;
+}
+
+static void load_scripts_reads_again_and_the_state_says_when(void)
+{
+    begin();
+    assert(scripts_revision() == 0);
+    ui_ticks(2); /* the reading of the start */
+    const uint32_t first = scripts_revision();
+    assert(first == 1);
+    mantra_LoadScriptsRequest request;
+    mantra_LoadScriptsReply reply;
+    memset(&request, 0, sizeof request);
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_load_scripts(ctx, &request, &reply) == DK_OK && scripts_revision() == first);
+    ui_ticks(2);
+    assert(scripts_revision() == first + 1u);
+}
+
 int main(void)
 {
+    load_scripts_reads_again_and_the_state_says_when();
     get_tracks_pages_by_eight_with_the_revision_and_the_first_track_of_the_next_page();
     get_generator_and_get_param_give_the_whole_declaration_and_say_not_found_past_the_end();
     a_change_of_another_track_does_not_turn_an_edit_away();

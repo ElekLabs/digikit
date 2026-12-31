@@ -4,6 +4,16 @@
 #include <dk/shared/imports.h>
 #include <dk/runtime/query.h>
 
+/* LoadScriptsRequest */
+#define mantra_LoadScriptsRequest_MAX_SIZE 0u
+typedef struct {
+} mantra_LoadScriptsRequest;
+
+/* LoadScriptsReply */
+#define mantra_LoadScriptsReply_MAX_SIZE 0u
+typedef struct {
+} mantra_LoadScriptsReply;
+
 /* GetGeneratorRequest */
 #define mantra_GetGeneratorRequest_MAX_SIZE 6u
 typedef struct {
@@ -129,12 +139,13 @@ typedef struct {
 } mantra_Driven;
 
 /* GetStateReply */
-#define mantra_GetStateReply_MAX_SIZE 652u
+#define mantra_GetStateReply_MAX_SIZE 658u
 typedef struct {
     uint32_t revision;
     mantra_Driven driven[16];
     uint32_t driven_count;
     uint32_t blocked;
+    uint32_t scripts_revision;
 } mantra_GetStateReply;
 
 /* GetTrigsRequest */
@@ -182,7 +193,8 @@ int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *reque
 int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *request, mantra_GetStateReply *reply);
 int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request, mantra_PreviewReply *reply);
 int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request, mantra_GetTrigsReply *reply);
+int32_t mantra_load_scripts(dk_module_ctx *ctx, const mantra_LoadScriptsRequest *request, mantra_LoadScriptsReply *reply);
 
 /* The query table for dk_workbench_register_queries: method numbers are positions in the service, from 1. */
-#define DK_WORKBENCH_QUERY_COUNT 7u
+#define DK_WORKBENCH_QUERY_COUNT 8u
 extern const dk_workbench_query dk_workbench_queries[DK_WORKBENCH_QUERY_COUNT];

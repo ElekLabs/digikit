@@ -54,7 +54,7 @@ static int32_t param_value(const dk_generator_param *p, const track_input *in, u
 static uint32_t generator_index(const track_input *in)
 {
     for (uint32_t i = 0; i < in->generator_count; ++i)
-        if (&in->generators[i] == in->setting->generator)
+        if (in->generator_at(i) == in->setting->generator)
             return i;
     return 0;
 }
@@ -147,7 +147,7 @@ static int edit_generator(page_edit *out, const track_input *in, int32_t value)
     const int gone = !in->setting->generator;
     if (!in->generator_count || value == (gone ? MISSING_VALUE : (int32_t)generator_index(in)))
         return 0;
-    out->generator = &in->generators[gone ? 0 : clamp(value, 0, last_generator(in))];
+    out->generator = in->generator_at((uint32_t)(gone ? 0 : clamp(value, 0, last_generator(in))));
     return 1;
 }
 

@@ -1,8 +1,8 @@
-//! The module's one interpreter, and which script it has loaded.
-//! A run loads its script only when another one is loaded, so each script is verified once.
+//! The module's one interpreter. A start loads and checks the script, so the run that follows
+//! reads only the interpreter's own copy of it.
 
 use core::cell::UnsafeCell;
-use script_vm::{Inputs, Mask, ScriptVm};
+use script_vm::{Inputs, MAX_PARAMS, Mask, ScriptVm, describe};
 
 /// The C `dk_generator_inputs` (generators/generator.h), field for field.
 #[repr(C)]
@@ -13,45 +13,82 @@ pub struct GeneratorInputs {
     trigs: *const Mask,
 }
 
-struct Interpreter {
-    vm: ScriptVm,
-    /// The address of the loaded bytes. A bundled script is a constant, so its address names it.
-    loaded: *const u8,
-}
-
-impl Interpreter {
-    fn start(
-        &mut self,
-        script: &[u8],
-        values: &[i32],
-        inputs: &GeneratorInputs,
-    ) -> Result<(), i32> {
-        if self.loaded != script.as_ptr() {
-            // A refused script keeps the old script and `loaded`.
-            self.vm.load(script).map_err(|e| e.code())?;
-            self.loaded = script.as_ptr();
-        }
-        let mut run_inputs = Inputs::new(inputs.pass, inputs.length as usize)
-            .track(inputs.track)
-            .params(values);
-        // SAFETY: `trigs` is null, or points to the SDK's 16-byte mask.
-        if let Some(trigs) = unsafe { inputs.trigs.as_ref() } {
-            run_inputs = run_inputs.trigs(trigs);
-        }
-        self.vm.start(&run_inputs).map_err(|e| e.code())
+fn start(
+    vm: &mut ScriptVm,
+    script: &[u8],
+    values: &[i32],
+    inputs: &GeneratorInputs,
+) -> Result<(), script_vm::Error> {
+    vm.load(script)?;
+    let mut run_inputs = Inputs::new(inputs.pass, inputs.length as usize)
+        .track(inputs.track)
+        .params(values);
+    // SAFETY: `trigs` is null, or points to the SDK's 16-byte mask.
+    if let Some(trigs) = unsafe { inputs.trigs.as_ref() } {
+        run_inputs = run_inputs.trigs(trigs);
     }
+    vm.start(&run_inputs)
 }
 
-/// Only the one script job (src/c/passes/script_runner.c) uses the interpreter, one call at a time.
-struct JobOnly(UnsafeCell<Interpreter>);
+/// The UI task starts a run only when no script job runs, and the one job steps it
+/// (src/c/passes/script_runner.c). So one task uses the interpreter at a time.
+struct OneUser(UnsafeCell<ScriptVm>);
 
-// SAFETY: one job at a time calls in, so no two threads access the cell together. See `JobOnly`.
-unsafe impl Sync for JobOnly {}
+// SAFETY: see `OneUser`. The post of the job orders the start before the first step.
+unsafe impl Sync for OneUser {}
 
-static INTERPRETER: JobOnly = JobOnly(UnsafeCell::new(Interpreter {
-    vm: ScriptVm::new(),
-    loaded: core::ptr::null(),
-}));
+static INTERPRETER: OneUser = OneUser(UnsafeCell::new(ScriptVm::new()));
+
+/// The C `script_vm_param` (src/c/generator/script_vm.h).
+#[repr(C)]
+pub struct Param {
+    name: *const u8,
+    name_len: u32,
+    min: i32,
+    max: i32,
+    default: i32,
+}
+
+/// The C `script_vm_description`.
+#[repr(C)]
+pub struct Described {
+    param_count: u32,
+    reads_trigs: u32,
+    reads_previous: u32,
+    params: [Param; MAX_PARAMS],
+}
+
+/// See `script_vm.h`.
+///
+/// # Safety
+/// `script` points to `len` bytes and `out` to a `script_vm_description`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn script_vm_describe(
+    script: *const u8,
+    len: u32,
+    out: *mut Described,
+) -> i32 {
+    // SAFETY: the caller keeps the contract above.
+    let (script, out) =
+        unsafe { (core::slice::from_raw_parts(script, len as usize), &mut *out) };
+    let found = match describe(script) {
+        Ok(found) => found,
+        Err(error) => return error.code(),
+    };
+    out.reads_trigs = u32::from(found.reads_trigs);
+    out.reads_previous = u32::from(found.reads_previous);
+    out.param_count = found.params().count() as u32;
+    for (to, from) in out.params.iter_mut().zip(found.params()) {
+        *to = Param {
+            name: from.name.as_ptr(),
+            name_len: from.name.len() as u32,
+            min: from.min,
+            max: from.max,
+            default: from.default,
+        };
+    }
+    0
+}
 
 /// `DK_JOB_MORE` of dk/platform/job.h.
 const MORE: i32 = 1;
@@ -60,7 +97,7 @@ const MORE: i32 = 1;
 ///
 /// # Safety
 /// `script` points to `len` bytes, `values` to four numbers and `inputs` to a
-/// `dk_generator_inputs`. Call it only from the one script job.
+/// `dk_generator_inputs`. Call it only while no script job runs.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn script_vm_start(
     script: *const u8,
@@ -71,11 +108,10 @@ pub unsafe extern "C" fn script_vm_start(
     // SAFETY: the caller keeps the contract above, so the pointers are valid and the
     // interpreter has no other user.
     unsafe {
-        let interpreter = &mut *INTERPRETER.0.get();
         let script = core::slice::from_raw_parts(script, len as usize);
-        match interpreter.start(script, &*values, &*inputs) {
+        match start(&mut *INTERPRETER.0.get(), script, &*values, &*inputs) {
             Ok(()) => 0,
-            Err(code) => code,
+            Err(error) => error.code(),
         }
     }
 }
@@ -89,7 +125,7 @@ pub unsafe extern "C" fn script_vm_step(units: u32, mask: *mut Mask) -> i32 {
     // SAFETY: the caller keeps the contract above, so `mask` is valid and the interpreter has
     // no other user.
     unsafe {
-        match (*INTERPRETER.0.get()).vm.step(units as usize) {
+        match (*INTERPRETER.0.get()).step(units as usize) {
             Ok(Some(steps)) => {
                 mask.write(steps);
                 0

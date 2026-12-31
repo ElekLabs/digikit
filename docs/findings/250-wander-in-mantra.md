@@ -35,6 +35,16 @@ No mask was late: a pass is 2 s here. Posting the next job from the `done` of th
 
 **Stack [D].** The deepest path from the job's `step`, summed from the prologues and argument pushes of the built DT2, DN2 and Syntakt objects (they are the same code): `step` 40, `script_vm_start` 32, `Interpreter::start` 292 (the loader and verifier are inlined into it), `ScriptVm::start` 316, then a leaf of at most 96 (`memcpy`): **about 800 bytes**. `ScriptVm::step` and `execute` are shallower (712 from `step`). The stock loader worker is created with a 0x4000-byte stack on DT2 (constructor `0x400f0e94`, stack `0x43176e8c`) and DN2 (`0x400f2870`, `0x42c6e278`), and the Syntakt's I/O task has 0x4000 (`runtime/core/src/rs/src/io.rs`), so the margin is about 15 KB of 16 KB, above which the runtime's flight and interrupt frames take some hundreds of bytes. A high-water read in the emulator (`DIGI_STACK_WATCH` on the DT2 worker over a run of the wander device test, so the stock's use and the script's) reached 680 bytes (stores only: a reserved but unwritten part of a frame is not seen).
 
+**[C] The load moved to the UI task.** Mantra now loads the script at each start of a run (`script_vm_start`, a copy and a check), before it posts the job; the job only steps. So the job's `step` path above no longer holds the loader. ColdFire instructions, counted on the host: the built `script_vm` object linked alone and stepped on the emulator's CPU core **[D]**:
+
+| Script | Copy and check | Copy, check and start (16 steps) |
+| --- | --- | --- |
+| 335 bytes (wander) | 5,485 | 9,299 |
+| 1005 bytes | 15,913 | 19,502 |
+
+The stack of a start is 704 bytes. A UI pass is about 3 M instructions, and the UI task has 160 KiB of stack ([finding 34](34-digikit-robustness.md)).
+
+
 ## 3. The first pass after a pattern change [D]
 
 At a pattern change on the panel while playing (DT2), the pass counter starts over, and at that first pass event (pass 0) `dk_sequencer_trigs` already gives the trigs of the **new** pattern. But the mask in force then is the pass 0 mask, made while the old pattern was live: **the start of the first pass of the new pattern is shaped from the old pattern's trigs.** Mantra sees the trigs differ, makes the pass 0 mask again (the running pass goes first), and the service applies it to the steps still to come. With the script in the UI task the new first mask was published 3.9 ms after the pass event; as a job it takes the times of section 2 [O]. So step 1, and at a very fast tempo step 2, can follow the old choice. With several scripted tracks each waits for its turn (16 tracks: up to 0.5 s, section 2).

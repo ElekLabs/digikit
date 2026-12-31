@@ -2,13 +2,23 @@
 #undef NDEBUG
 #include "fakes/fake-module.h"
 
+#include "generator/script_reader.h"
+
+/* The module starts, and its first reading of the card ends. */
+static void start(void)
+{
+    load();
+    while (!script_reader_revision())
+        script_reader_step();
+}
+
 static void a_pass_event_runs_no_script_and_the_steps_of_each_track_come_at_the_ticks(void)
 {
     reset();
     set_track(0, 1, "wander", 2);
     set_track(3, 1, "wander", 2);
     set_track(5, 1, "wander", 2);
-    load();
+    start();
     ui_ticks(3);
     assert(script_runs == 3 && first_calls == 3);
     ui_ticks(3);
@@ -29,7 +39,7 @@ static void with_sixteen_short_tracks_both_passes_of_each_are_made_in_time(void)
     for (uint32_t t = 0; t < TRACKS; ++t)
         set_track(t, 1, "wander", 2);
     track_steps = 2;
-    load();
+    start();
     ui_ticks(TRACKS);
     for (uint32_t t = 0; t < TRACKS; ++t)
         send_pass_event(1u, t);
@@ -53,7 +63,7 @@ static void a_trig_edit_a_mute_or_a_new_length_outdates_the_steps_of_a_script(vo
 {
     reset();
     set_track(0, 1, "wander", 2);
-    load();
+    start();
     ui_ticks(2);
     assert(first_calls == 1);
     assert_mask(first_seen, 0x03, 0);
@@ -81,7 +91,7 @@ static void a_script_that_fails_is_tried_once_for_each_pass(void)
 {
     reset();
     set_track(0, 1, "wander", 2);
-    load();
+    start();
     ui_ticks(1);
     send_pass_event(0u, 0u);
     ui_ticks(1);
@@ -106,7 +116,7 @@ static void the_preview_of_a_script_fills_as_the_ticks_run_jobs(void)
 {
     reset();
     set_track(0, 1, "wander", 2);
-    load();
+    start();
     ui_ticks(1);
     send_pass_event(0u, 0u);
     ui_ticks(1); /* passes 0 and 1 are sent */
@@ -126,7 +136,7 @@ static void with_the_next_pass_job_running(uint32_t pass)
 {
     reset();
     set_track(0, 1, "wander", 2);
-    load();
+    start();
     ui_ticks(1);
     send_pass_event(pass, 0u);
     mantra_tick();

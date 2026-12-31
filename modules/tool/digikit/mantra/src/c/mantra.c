@@ -3,8 +3,10 @@
 
 #include <dk/platform/settings.h>
 #include <dk/platform/trig_edit.h>
+#include <dk/runtime/gen/imports.h>
 
 #include "generator/generators.h"
+#include "generator/script_reader.h"
 #include "passes/pass_maker.h"
 #include "settings/track_settings.h"
 #include "track/mantra_track.h"
@@ -34,7 +36,7 @@ static int read_inputs(uint32_t track, const track_setting *s, uint32_t length, 
 {
     if (!length)
         return 0;
-    *inputs = (pass_inputs){.generator = s->generator, .length = length};
+    *inputs = (pass_inputs){.generator = generators_id(s->generator), .length = length};
     for (uint32_t i = 0; i < GENERATOR_MAX_PARAMS; ++i)
         inputs->values[i] = s->values[i];
     return !generators_reads_trigs(s->generator) || track_reader_trigs(track, inputs->trigs);
@@ -117,6 +119,10 @@ int32_t mantra_start(dk_module_ctx *ctx)
     int32_t r = dk_settings_open(ctx, &settings);
     if (r != DK_OK)
         return r;
+    dk_files *files = 0;
+    r = dk_files_open(ctx, &files);
+    if (r != DK_OK)
+        return r;
     r = dk_sequencer_open(ctx, &sequencer);
     if (r != DK_OK)
         return r;
@@ -126,6 +132,7 @@ int32_t mantra_start(dk_module_ctx *ctx)
         mantra_track_init(&tracks[t], t);
     track_settings_init(settings, track_count);
     track_reader_init(sequencer);
+    script_reader_init(files);
     pass_maker_init(on_script_steps, read_current_steps);
     return dk_sequencer_on_pass(sequencer, on_pass, 0);
 }
@@ -138,6 +145,7 @@ void mantra_sync(void)
 
 void mantra_tick(void)
 {
+    script_reader_step();
     mantra_sync();
     pass_maker_run_next();
 }

@@ -7,7 +7,7 @@
 #include "../settings/track_settings.h"
 
 typedef struct track_input {
-    const dk_generator_info *generators;
+    const dk_generator_info *(*generator_at)(uint32_t index);
     uint32_t generator_count;
     int32_t track;                /* the selected track, below 0 for none */
     const track_setting *setting; /* 0 when `track` is below 0 */

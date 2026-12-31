@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 publish = false
-description = "mantra's one script interpreter, behind the C header src/c/passes/script_vm.h"
+description = "mantra's one script interpreter, behind the C header src/c/generator/script_vm.h"
 
 # the interpreter's opcode `match` would be a jump table inside the code
 [package.metadata.patchkit]

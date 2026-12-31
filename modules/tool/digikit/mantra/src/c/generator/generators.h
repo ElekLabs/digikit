@@ -1,11 +1,27 @@
-/* generators: finds and runs the generators of `dk_generators`, the table patchkit writes. */
+/* generators: the list of generators, and runs them. The built-in ones come first, from
+ * `dk_generators`, the table patchkit writes; then the saved scripts, by name. */
 #ifndef GENERATORS_H
 #define GENERATORS_H
 #include <stdint.h>
 
 #include "generator.h"
 
-/* The generator called `name`, or 0 when the table has none. */
+uint32_t generators_count(void);
+
+/* 0 past the end. The reader frees saved scripts in the module's tick: do not keep the pointer
+ * after the call, keep `generators_id`. */
+const dk_generator_info *generators_at(uint32_t index);
+
+/* 1 when a built-in generator has the name, in any letter case. */
+int generators_is_built_in(const char *name);
+
+/* The number of what `g` runs: a saved script's bytes, or a built-in generator's name. */
+uint32_t generators_id(const dk_generator_info *g);
+
+/* The generator with this `generators_id`, or 0. */
+const dk_generator_info *generators_find_id(uint32_t id);
+
+/* The generator called `name`, or 0 when the list has none. */
 const dk_generator_info *generators_find_name(const char *name);
 
 /* The generator whose name has the `name_hash` `hash`, or 0. */

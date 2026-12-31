@@ -16,8 +16,12 @@ void script_runner_init(script_result_fn *on_result);
 /* 0 while a script runs, and after the firmware had no task for a job. */
 int script_runner_is_idle(void);
 
-/* Copies `request`, whose generator is a script, and runs it. UI task, when idle.
- * Returns 0, or a negative error and nothing runs (DK_E_BUSY: try later). */
-int32_t script_runner_start(const pass_request *request);
+/* `script_runner_start` found no job for the run. */
+#define SCRIPT_RUNNER_LATER 1
+
+/* Loads `script` and runs it for `request`. UI task, when idle. The job keeps a copy of
+ * `request` and reads neither `script` nor the request's pointer.
+ * Returns 0, or SCRIPT_RUNNER_LATER, or the script's negative error code; only 0 runs a job. */
+int32_t script_runner_start(const dk_generator_script *script, const pass_request *request);
 
 #endif

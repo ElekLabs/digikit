@@ -29,6 +29,11 @@ static inline void build_table(void)
     table[QUAD] = (dk_generator_info){"quad", "Quad", "", 4, four_params, 0, 0};
 }
 
+static inline const dk_generator_info *table_at(uint32_t index)
+{
+    return &table[index];
+}
+
 static inline track_setting setting_of(uint32_t index, uint32_t on, int32_t a, int32_t b, int32_t c,
                                        int32_t d)
 {
@@ -38,7 +43,7 @@ static inline track_setting setting_of(uint32_t index, uint32_t on, int32_t a, i
 
 static inline track_input input_for(const track_setting *s, uint32_t length)
 {
-    return (track_input){.generators = table,
+    return (track_input){.generator_at = table_at,
                          .generator_count = 3,
                          .track = 2,
                          .setting = s,

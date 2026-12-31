@@ -2,6 +2,7 @@
 #include <dk/core/module.h>
 
 #include "../generator/generators.h"
+#include "../generator/script_reader.h"
 #include "../mantra.h"
 #include "../settings/track_settings.h"
 #include "mantra_message_limits.h"
@@ -27,10 +28,10 @@ int32_t mantra_get_generator(dk_module_ctx *ctx, const mantra_GetGeneratorReques
                              mantra_GetGeneratorReply *reply)
 {
     (void)ctx;
-    reply->total = dk_generators_count;
-    if (request->index >= dk_generators_count)
+    reply->total = generators_count();
+    const dk_generator_info *g = generators_at(request->index);
+    if (!g)
         return 0;
-    const dk_generator_info *g = &dk_generators[request->index];
     mantra_Generator *out = &reply->generator;
     if (!put_text(out->name, sizeof out->name, &out->name_len, g->name) ||
         !put_text(out->label, sizeof out->label, &out->label_len, g->label) ||
@@ -46,10 +47,10 @@ int32_t mantra_get_param(dk_module_ctx *ctx, const mantra_GetParamRequest *reque
                          mantra_GetParamReply *reply)
 {
     (void)ctx;
-    if (request->generator >= dk_generators_count ||
-        request->param >= dk_generators[request->generator].param_count)
+    const dk_generator_info *g = generators_at(request->generator);
+    if (!g || request->param >= g->param_count)
         return 0;
-    const dk_generator_param *p = &dk_generators[request->generator].params[request->param];
+    const dk_generator_param *p = &g->params[request->param];
     mantra_Param *out = &reply->param;
     if (p->choice_count > GENERATOR_MAX_CHOICES ||
         !put_text(out->name, sizeof out->name, &out->name_len, p->name) ||
@@ -139,6 +140,7 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
     (void)ctx;
     (void)request;
     reply->revision = track_settings_revision();
+    reply->scripts_revision = script_reader_revision();
     reply->blocked = mantra_taken_tracks();
     uint32_t n = 0;
     for (uint32_t t = 0; t < mantra_voice_track_count(); ++t) {
@@ -151,6 +153,16 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
         out->length = mantra_voice_track_length(t);
     }
     reply->driven_count = n;
+    return 0;
+}
+
+int32_t mantra_load_scripts(dk_module_ctx *ctx, const mantra_LoadScriptsRequest *request,
+                            mantra_LoadScriptsReply *reply)
+{
+    (void)ctx;
+    (void)request;
+    (void)reply;
+    script_reader_request();
     return 0;
 }
 

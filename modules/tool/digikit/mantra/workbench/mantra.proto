@@ -42,7 +42,17 @@ service Mantra {
   // A step plays when it has a trig and its bit of the mask is set. It rests when it has a trig and
   // the bit is clear.
   rpc GetTrigs(GetTrigsRequest) returns (GetTrigsReply);
+  // Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
+  // ticks. GetState.scripts_revision changes when it is complete; then read the generators again.
+  // Safe to repeat.
+  rpc LoadScripts(LoadScriptsRequest) returns (LoadScriptsReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
+
+message LoadScriptsRequest {}
+
+message LoadScriptsReply {}
 
 message GetGeneratorRequest {
   uint32 index = 1;
@@ -148,6 +158,8 @@ message GetStateReply {
   repeated Driven driven = 2 [(dk.max_count) = 16];
   // The tracks that are on but that another module has, bit t for track t.
   uint32 blocked = 3;
+  // Changes when a reading of the saved scripts is complete.
+  uint32 scripts_revision = 4;
 }
 
 message GetTrigsRequest {}

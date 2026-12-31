@@ -26,7 +26,7 @@ static void claim(void)
 /* Inputs that differ by `n`. */
 static pass_inputs inputs_of(int32_t n)
 {
-    pass_inputs in = {.generator = generators_find_name("gravity"), .length = 16};
+    pass_inputs in = {.generator = generators_id(generators_find_name("gravity")), .length = 16};
     in.values[0] = n;
     return in;
 }

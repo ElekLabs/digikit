@@ -10,7 +10,7 @@
 
 #include <dk/platform/job.h>
 
-#include "passes/script_vm.h"
+#include "generator/script_vm.h"
 
 /* The answer to a post: 0 accepts the job, else a negative error. */
 int32_t post_result;
@@ -22,11 +22,14 @@ uint32_t posts;
 static dk_job_step_fn *job_step;
 static dk_job_done_fn *job_done;
 static void *job_arg;
+/* The answer to a load: 0, or the code of a script that does not load. */
+int32_t script_load_result;
 int32_t script_result;
 uint32_t script_runs;
 uint32_t script_tracks[64];
 static uint8_t script_steps[GENERATOR_MASK_BYTES];
 static uint32_t job_steps_left;
+static uint32_t started_track;
 
 int32_t dk_job_post(dk_job_step_fn *step, dk_job_done_fn *done, void *arg)
 {
@@ -60,16 +63,21 @@ void fake_jobs_reset(void)
     no_executor = 0;
     cancelled = 0;
     job_step = 0;
+    script_load_result = 0;
     script_result = 0;
     script_runs = 0;
     posts = 0;
 }
 
+#ifndef FAKE_JOBS_REAL_VM
 int32_t script_vm_start(const uint8_t *script, uint32_t len, const int32_t values[4],
                         const dk_generator_inputs *in)
 {
     assert(script && len);
-    script_tracks[script_runs++ % 64u] = in->track;
+    assert(!job_step && "no job uses the interpreter");
+    if (script_load_result)
+        return script_load_result;
+    started_track = in->track;
     memset(script_steps, 0, sizeof script_steps);
     int32_t left = values[0];
     for (uint32_t s = 0; s < 8u && left > 0; ++s) {
@@ -86,6 +94,8 @@ int32_t script_vm_start(const uint8_t *script, uint32_t len, const int32_t value
 int32_t script_vm_step(uint32_t units, uint8_t mask[GENERATOR_MASK_BYTES])
 {
     assert(units);
+    if (job_steps_left == 3) /* a run counts from its first step */
+        script_tracks[script_runs++ % 64u] = started_track;
     if (--job_steps_left)
         return DK_JOB_MORE;
     if (script_result)
@@ -93,5 +103,7 @@ int32_t script_vm_step(uint32_t units, uint8_t mask[GENERATOR_MASK_BYTES])
     memcpy(mask, script_steps, GENERATOR_MASK_BYTES);
     return 0;
 }
+
+#endif /* FAKE_JOBS_REAL_VM */
 
 #endif
