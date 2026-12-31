@@ -1,8 +1,9 @@
 //! The owner: what it holds for a record, until when, and what a call gets. What a table may hold is `module_tables::ModuleDeclaration`'s own tests.
 
 use super::*;
-use dkheader::name_hash;
-use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine};
+use dkheader::{name_hash, tag, PackageHeader, H_REG_OFF, H_REG_SIZE};
+use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine, DeclaredParameter, NONE};
+use dkrt_abi::image::{head, sections};
 use dkrt_sdk::declaration as layout;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use module_tables::Reason;
@@ -107,4 +108,62 @@ fn a_refused_module_holds_nothing_and_is_logged_once() {
             [1, 1, u32::MAX, over, 0]
         )]
     );
+}
+
+/// Module files of the release before `offered` and `retired`, as `workspace:oldest-core-image` packed them at f571a1c591
+/// (`dist/bytes/oldest-core/dt2.card.*.dkm`): their parameter entries have 72 bytes. A card keeps such a file of another author over an update.
+const RELEASED: [(&str, &[u8]); 2] = [
+    (
+        "dyn-fx-gain",
+        include_bytes!("release-f571a1c591/dyn-fx-gain.dkm"),
+    ),
+    ("sine", include_bytes!("release-f571a1c591/sine.dkm")),
+];
+
+/// The first parameter of the staged `file`, read as the loader reads it, after the check that a reload makes.
+fn first_parameter(name: &str, file: &[u8]) -> DeclaredParameter {
+    let word = |at: u32| {
+        let at = at as usize;
+        u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize
+    };
+    let table = &file[word(H_REG_OFF)..word(H_REG_OFF) + word(H_REG_SIZE)];
+    let exports = PackageHeader::parse(table)
+        .unwrap()
+        .items(tag::EXPORTS)
+        .map_or(&[][..], |(_, items)| items);
+    // SAFETY: `head` and `sections` accept the file before anything reads its image.
+    unsafe {
+        let head = head(file.as_ptr(), file.len() as u32, 4 << 20).unwrap();
+        sections(file.as_ptr(), &head).unwrap();
+        let judged = Declarations::would_admit(&FakeCore::new(), 0, file.as_ptr(), &head, exports);
+        assert_eq!(judged, Ok(()), "{name}");
+        let image = NonNull::new_unchecked(file.as_ptr().add(head.image_off as usize) as *mut u8);
+        let memory = LoadedModule::staged(
+            image,
+            head.image_size,
+            head.image_size + head.bss,
+            Unplaced::new(BaseRelocations::of(file.as_ptr(), &head)),
+        );
+        let declaration = ModuleDeclaration::read(memory, exports).unwrap().unwrap();
+        let mut parameter = DeclaredParameter::EMPTY;
+        declaration
+            .entry(0, Wanted::Parameter(&mut parameter))
+            .unwrap();
+        parameter
+    }
+}
+
+#[test]
+fn a_module_file_of_the_release_before_is_taken_and_its_knob_has_no_options() {
+    let [(fx, gain), (machine, sine)] = RELEASED;
+    let gain = first_parameter(fx, gain);
+    assert_eq!(
+        gain.dsp,
+        [0.0f32, 1.27, 0.5].map(f32::to_bits),
+        "an effect knob keeps its range and default"
+    );
+    let level = first_parameter(machine, sine);
+    assert_eq!((level.min, level.max, level.def), (0, 127 << 8, 127 << 8));
+    // offered and retired 0, depends on no list
+    assert_eq!(level.dsp, [0, 0, NONE]);
 }

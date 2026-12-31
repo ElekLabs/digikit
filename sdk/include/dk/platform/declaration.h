@@ -162,8 +162,8 @@ typedef struct dk_page_def {
     dk_page_bind binds[DK_PAGE_BINDS]; /**< one for each encoder */
 } dk_page_def;
 
-/* The layouts are fixed: the module packer reads the tables. A later field goes at the end; the least `size` read stays that of the first version (`*_V1_BYTES`). The checks
-   run only on the device build. */
+/* The layouts are fixed: the module packer and the loader read the tables, each entry by its own `size`. A later field goes at the end and 0 in it means "as before";
+   its size goes into packages/module-tables/src/record_sizes.rs, or the build fails. The checks run only on the device build. */
 _Static_assert(DK_PAGE_STOCK_OVERLAY == DK_PAGE_FLAG_STOCK_OVERLAY, "DK_PAGE_STOCK_OVERLAY");
 _Static_assert(DK_PAGE_WIDE_CANVAS == DK_PAGE_FLAG_WIDE_CANVAS, "DK_PAGE_WIDE_CANVAS");
 #if UINTPTR_MAX == 0xffffffffu

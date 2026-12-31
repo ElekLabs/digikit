@@ -47,9 +47,6 @@ fn a_declaration_of_every_kind_passes() {
     }];
     declared.parameters[0].arg = 3;
     assert_eq!(problem(&declared), None);
-    // a later, longer layout reads as this one
-    declared.longer = 8;
-    assert_eq!(problem(&declared), None);
 }
 
 #[test]

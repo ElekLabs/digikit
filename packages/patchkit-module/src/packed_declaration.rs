@@ -10,10 +10,10 @@ pub use against_manifest::ID_LIST;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::module_shortcuts::TableSizes;
-use crate::packed_table::PackedTable;
+use crate::packed_table::{EntrySizes, PackedTable};
 use dkrt_sdk::choice::{GLYPH_OFF_KIND, narrow_number};
 use dkrt_sdk::declaration as layout;
-use module_tables::{Declaration, TableKind, check};
+use module_tables::{Declaration, RecordSizes, TableKind, check};
 
 /// One machine or effect, with the routes of an effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,48 +36,42 @@ pub struct PackedDeclaration {
 
 fn tables() -> [(TableKind, PackedTable); 4] {
     let max = crate::sdkgen::limits_max();
-    let table = |table, count, entry, max| PackedTable {
-        table,
-        count,
-        entry,
-        max,
+    let table = |kind, table, count, max| {
+        let entry = EntrySizes::GivenOut(RecordSizes::of(kind));
+        (
+            kind,
+            PackedTable {
+                table,
+                count,
+                entry,
+                max,
+            },
+        )
     };
     [
-        (
+        table(
             TableKind::Machines,
-            table(
-                "dk_module_machines",
-                "dk_module_machines_count",
-                layout::MACHINE_DEF_V1_BYTES,
-                max.machine_rows as u32,
-            ),
+            "dk_module_machines",
+            "dk_module_machines_count",
+            max.machine_rows as u32,
         ),
-        (
+        table(
             TableKind::Effects,
-            table(
-                "dk_module_effects",
-                "dk_module_effects_count",
-                layout::EFFECT_DEF_V1_BYTES,
-                max.fx_slots as u32,
-            ),
+            "dk_module_effects",
+            "dk_module_effects_count",
+            max.fx_slots as u32,
         ),
-        (
+        table(
             TableKind::Parameters,
-            table(
-                "dk_module_parameters",
-                "dk_module_parameters_count",
-                layout::PARAMETER_DEF_V1_BYTES,
-                max.param_rows as u32,
-            ),
+            "dk_module_parameters",
+            "dk_module_parameters_count",
+            max.param_rows as u32,
         ),
-        (
+        table(
             TableKind::Pages,
-            table(
-                "dk_module_pages",
-                "dk_module_pages_count",
-                layout::PAGE_DEF_V1_BYTES,
-                max.machine_pages as u32,
-            ),
+            "dk_module_pages",
+            "dk_module_pages_count",
+            max.machine_pages as u32,
         ),
     ]
 }

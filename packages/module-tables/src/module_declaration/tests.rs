@@ -309,7 +309,16 @@ fn a_table_that_does_not_read_is_refused_by_name() {
     assert_eq!(table(1, 16, false), whole(Reason::NotWhole));
     assert_eq!(table(1000, 16, true), whole(Reason::OverLimit));
     assert_eq!(table(1, 4, true), whole(Reason::BadStride));
-    assert_eq!(table(2, 0xfff0, true), whole(Reason::NotWhole));
+    assert_eq!(table(2, 0xfff0, true), whole(Reason::BadStride));
+    // two entries of a given size, the second one past the image
+    let mut m = Made::new();
+    let count = m.take(4);
+    m.word(count, 2);
+    let first = BASE + SIZE - layout::MACHINE_DEF_BYTES;
+    m.word(first, layout::MACHINE_DEF_BYTES);
+    m.export("dk_module_machines", first);
+    m.export("dk_module_machines_count", count);
+    assert_eq!(m.read().unwrap_err().log_args(), whole(Reason::NotWhole));
 }
 
 /// A word is read at an even address only, so a table that starts at an odd one is none.
@@ -460,4 +469,23 @@ fn the_texts_of_a_knob_page_are_decoded_and_judged_as_the_packer_judges_them() {
     let only_input =
         |_: &mut Made, t: &mut Tables| set(&mut t.pages[0], layout::PAGE_DEF_INPUT, CODE);
     assert_eq!(refused(only_input), Some((4, 0, Reason::BadPointer as u32)));
+}
+
+#[test]
+fn a_parameter_table_is_read_at_each_size_given_out_and_at_no_other() {
+    let read = |stride| {
+        let mut m = Made::new();
+        let t = full(&mut m);
+        m.table("dk_module_machines", layout::MACHINE_DEF_BYTES, &t.machines);
+        m.table("dk_module_effects", layout::EFFECT_DEF_BYTES, &t.effects);
+        m.table("dk_module_parameters", stride, &t.parameters);
+        m.table("dk_module_pages", layout::PAGE_DEF_BYTES, &t.pages);
+        m.read().err().map(|r| r.log_args())
+    };
+    assert_eq!(read(72), None);
+    assert_eq!(read(84), None);
+    let bad = Some([3, u32::MAX, Reason::BadStride as u32]);
+    for stride in [68, 76, 88] {
+        assert_eq!(read(stride), bad, "{stride}");
+    }
 }

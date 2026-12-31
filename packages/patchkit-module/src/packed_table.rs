@@ -5,16 +5,48 @@
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::module_shortcuts::TableSizes;
-use module_tables::{Entry, Table, TableFault};
+use module_tables::{Entry, RecordSizes, Table, TableFault};
 
 /// Largest entry stride read: a later version appends fields, and `size` tells how many.
 const MAX_STRIDE: u32 = 256;
 
-/// One exported table: its symbols, what a version 1 entry takes and the most entries a module may have.
+/// The entry sizes a table takes.
+pub(crate) enum EntrySizes {
+    /// The first version's size or more, up to `MAX_STRIDE`.
+    AtLeast(u32),
+    /// Only the sizes that an SDK gave out, as the loader takes them.
+    GivenOut(RecordSizes),
+}
+
+impl EntrySizes {
+    fn take(&self, stride: u32) -> bool {
+        match self {
+            Self::AtLeast(least) => {
+                stride >= *least && stride.is_multiple_of(4) && stride <= MAX_STRIDE
+            }
+            Self::GivenOut(sizes) => sizes.has(stride),
+        }
+    }
+
+    /// What a refusal says an entry has.
+    fn says(&self) -> String {
+        match self {
+            Self::AtLeast(least) => {
+                format!("at least {least} bytes, a multiple of 4, at most {MAX_STRIDE}")
+            }
+            Self::GivenOut(sizes) => {
+                let sizes: Vec<String> = sizes.all().iter().map(u32::to_string).collect();
+                format!("{} bytes", sizes.join(" or "))
+            }
+        }
+    }
+}
+
+/// One exported table: its symbols, the entry sizes it takes and the most entries a module may have.
 pub(crate) struct PackedTable {
     pub(crate) table: &'static str,
     pub(crate) count: &'static str,
-    pub(crate) entry: u32,
+    pub(crate) entry: EntrySizes,
     pub(crate) max: u32,
 }
 
@@ -47,11 +79,11 @@ impl PackedTable {
         }
         // the rules of a packer on top of the reader's: a stride it could not have written, and a count that is stale
         let judge = |stride: u32, n: u32| -> Result<()> {
-            if stride < self.entry || !stride.is_multiple_of(4) || stride > MAX_STRIDE {
+            if !self.entry.take(stride) {
                 return Err(err!(
-                    "{}[0].size = {stride}: an entry has at least {} bytes, a multiple of 4, at most {MAX_STRIDE}",
+                    "{}[0].size = {stride}: an entry has {}",
                     self.table,
-                    self.entry
+                    self.entry.says()
                 ));
             }
             // the count is a number the module wrote beside the table: the table must be as long as it says, or the count is stale
