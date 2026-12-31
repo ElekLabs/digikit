@@ -81,7 +81,8 @@ cardRigs(
       expect(await word(2), 'track 2').toBe(other);
 
       // the analog tracks of the Syntakt are never named
-      if (run.device === 'st') expect((await ask(run, rt, 'f', 8)).result, 'an analog track').toBeLessThan(0);
+      const analog = run.device === 'st' ? (await ask(run, rt, 'f', 8)).result : -1;
+      expect(analog, 'an analog track').toBeLessThan(0);
       expect((await ask(run, rt, 'n', 0)).value, 'knobs of the device in the list of the modules').toBe(0);
       await rt.session.expectNoFault('device-knobs');
     });
@@ -92,12 +93,12 @@ cardRigs(
       const { item: name } = CUTOFF[run.device];
       const { item } = await ask(run, rt, 'l', 0, name);
       const read = () => ask(run, rt, 'r', 0, item);
-      const led = async (name: string) => {
-        const at = 2 * panelLedIndex(run.device, name);
+      const led = async (key: string) => {
+        const at = 2 * panelLedIndex(run.device, key);
         return parseInt((await rt.session.leds()).leds.slice(at, at + 2), 16);
       };
       /** A lit LED of the key `name`. */
-      const lit = (name: string) => ({ state: () => led(name), done: (v: number) => v !== LED_OFF, what: `${name} lit` });
+      const lit = (key: string) => ({ state: () => led(key), done: (v: number) => v !== LED_OFF, what: `${key} lit` });
       const choose = async (pattern: 1 | 2, until: { state: () => Promise<number>; done: (v: number) => boolean; what: string }) => {
         await rt.ui.tap('PTN', { until: lit('PTN') });
         await rt.ui.tap(`TRIG ${pattern}`, { until });
