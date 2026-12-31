@@ -4,7 +4,8 @@ use dkupload::mock::MockDevice;
 use dkupload::{decode, encode};
 use std::collections::VecDeque;
 
-const IMAGE_ID: [u8; 8] = [1; 8];
+/// An image that the list of the package's cores holds (syspkg/cores.toml, dt2): the fake core has no identity record.
+const IMAGE_ID: [u8; 8] = [0x67, 0x6b, 0x5a, 0xba, 0x79, 0x9f, 0x36, 0x14];
 
 struct Target {
     store: MockDevice,
