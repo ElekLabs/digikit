@@ -98,22 +98,28 @@ cardRigs(
       };
       /** A lit LED of the key `name`. */
       const lit = (name: string) => ({ state: () => led(name), done: (v: number) => v !== LED_OFF, what: `${name} lit` });
-      const switchTo = async (pattern: 1 | 2) => {
+      const choose = async (pattern: 1 | 2, until: { state: () => Promise<number>; done: (v: number) => boolean; what: string }) => {
         await rt.ui.tap('PTN', { until: lit('PTN') });
-        await rt.ui.tap(`TRIG ${pattern}`, { until: lit(`TRIG ${pattern}`) });
+        await rt.ui.tap(`TRIG ${pattern}`, { until });
+      };
+      /** A pattern chosen while stopped: its kit is the active one at once. */
+      const switchTo = async (pattern: 1 | 2) => {
+        const before = (await read()).kit;
+        await choose(pattern, { state: async () => (await read()).kit, done: (kit) => kit !== before, what: 'another kit is active' });
       };
       const of = async (kit: number) => pollUntil(rt.clock, read, (r) => r.kit === kit, { ...WITHIN, message: 'the kit did not become active' });
 
       const one = (await read()).kit;
       expect((await ask(run, rt, 's', 0, item, SET)).result).toBe(0);
       await switchTo(2);
-      const two = (await pollUntil(rt.clock, read, (r) => r.kit !== one, { ...WITHIN, message: 'no other kit' })).kit;
+      const two = (await read()).kit;
       expect((await ask(run, rt, 's', 0, item, SET + 0x100)).result).toBe(0);
       await switchTo(1);
       expect((await of(one)).value, 'pattern 1').toBe(SET);
 
       await rt.ui.tap('PLAY', { until: lit('PLAY') });
-      await switchTo(2);
+      // queued while the transport runs: the kit changes at the end of the pattern
+      await choose(2, lit('PLAY'));
       const seen: [number, number][] = [];
       await pollUntil(
         rt.clock,

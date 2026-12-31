@@ -17,8 +17,9 @@ const PROJECT_DATA: u32 = 0x10;
 /// The Sound's record in the Sound value object of a track.
 const SOUND_RECORD: u32 = 0x10;
 
-/// The project and its active kit, the one whose Sound objects the knobs are; `None` before there is one.
-fn active_kit() -> Option<(u32, u32)> {
+/// The record of the sound of `track` that the parameter calls read now, with the project: the active kit's Sound object holds its address, which changes with the
+/// kit that is active (the object itself stays). `None` before there is one.
+fn sound_record(track: u32) -> Option<(u32, u32)> {
     #[cfg(target_arch = "m68k")]
     // SAFETY: the stock getters of the project and its kit; the kit only of a project
     unsafe {
@@ -27,10 +28,17 @@ fn active_kit() -> Option<(u32, u32)> {
             return None;
         }
         let kit = device_knobs_active_kit(project);
-        (kit != 0).then_some((project, kit))
+        if kit == 0 {
+            return None;
+        }
+        let record = word(device_knobs_track_sound(kit, track) + SOUND_RECORD);
+        (record != 0).then_some((project, record))
     }
     #[cfg(not(target_arch = "m68k"))]
-    None
+    {
+        let _ = track;
+        None
+    }
 }
 
 /// The word at `at`.
@@ -75,28 +83,21 @@ impl Host for Fw {
 
     fn filter_of(&self, device: u32, track: u32) -> Option<u8> {
         let device = DeviceKnobs::of(device)?;
-        let (_, kit) = active_kit()?;
-        #[cfg(target_arch = "m68k")]
-        // SAFETY: the stock accessor of the kit's Sound object of a track, and the record it holds
-        unsafe {
-            let sound = device_knobs_track_sound(kit, track);
-            let record = word(sound + SOUND_RECORD);
-            let at = record + device.filter_type_off;
-            let kind = core::ptr::read_volatile(DevAddr::new(at).ptr::<i8>());
-            u8::try_from(kind).ok()
-        }
-        #[cfg(not(target_arch = "m68k"))]
-        {
-            let _ = (device, kit, track);
-            None
-        }
+        let (_, record) = sound_record(track)?;
+        // SAFETY: a byte of the sound's record
+        let kind = unsafe {
+            core::ptr::read_volatile(
+                DevAddr::new(record + device.filter_type_off).ptr::<i8>(),
+            )
+        };
+        u8::try_from(kind).ok()
     }
 
     fn live_kit(&self) -> u32 {
-        // where the kit lies in the project's data: the same for one kit after a restart
+        // where the first track's record lies in the project's data: one number for each kit, the same after a restart
         // SAFETY: a word of the project's object
-        active_kit().map_or(0, |(project, kit)| {
-            kit.wrapping_sub(unsafe { word(project + PROJECT_DATA) })
+        sound_record(0).map_or(0, |(project, record)| {
+            record.wrapping_sub(unsafe { word(project + PROJECT_DATA) })
         })
     }
 }

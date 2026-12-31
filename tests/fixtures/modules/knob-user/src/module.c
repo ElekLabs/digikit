@@ -59,11 +59,12 @@ static void serve(void)
 static void tick(dk_module_ctx *ctx)
 {
     (void)ctx;
-    kit = dk_device_knobs_live_kit();
     const uint32_t n = asked;
     if (n == served)
         return;
     BARRIER();
+    /* the kit of the pass that reads the value: a later pass may see another one */
+    kit = dk_device_knobs_live_kit();
     serve();
     /* a busy service is asked again in the next pass */
     if (result == DK_E_BUSY)
