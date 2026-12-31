@@ -1351,6 +1351,8 @@ struct Runtime {
     module_menu_row: String,
     /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
     parameters_part: String,
+    /// The runtime version that first knows the knob store part (`PART_KNOBS`) of a provider row.
+    knobs_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
@@ -1440,6 +1442,11 @@ pub fn command_part_runtime() -> u32 {
 }
 
 /// The runtime version a service file with the parameter store part declares.
+pub fn knobs_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.knobs_part).expect("sdk/decl [runtime] knobs_part")
+}
+
+/// The floor of a file that carries the parameter store part.
 pub fn parameters_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.parameters_part)
         .expect("sdk/decl [runtime] parameters_part")
@@ -1738,6 +1745,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] parameters_part must be between workbench_queries and version"
         ));
     }
+    let knobs = parse_runtime(&sdk.runtime.knobs_part)?;
+    if knobs < queries || knobs > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] knobs_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1773,6 +1786,7 @@ fn parse(text: &str) -> Result<Sdk> {
         ("processor_part", processor),
         ("command_part", command),
         ("parameters_part", parameters),
+        ("knobs_part", knobs),
         ("module_exports", exports),
         ("module_bindings", bindings),
         ("large_arena", large),

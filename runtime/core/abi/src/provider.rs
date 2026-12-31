@@ -5,6 +5,7 @@
 //! - `contract`: [`Provider`], the lifecycle of one service object.
 //! - `parts`: the optional parts [`Records`], [`DspPart`], [`ProcessorPart`], [`Ticker`], [`Query`], [`Command`], [`Describe`], [`State`], [`Payloads`].
 //! - `parameter_store`: [`ParameterStore`], the optional part of a service that owns parameters.
+//! - `knob_store`: [`KnobStore`], the optional part of a service that owns knobs of the device.
 //! - `query_list`: `Q_LIST`, the contract operation of the query part, with its request and reply codec.
 //! - `step`: [`Step`], the answer of a call that may take more than one UI pass.
 //! - `tables`: the function table of each part, version 1, built from an owner object with generic thunks.
@@ -19,6 +20,7 @@ mod contract;
 mod declarations;
 mod enter;
 mod handle;
+mod knob_store;
 mod parameter_store;
 mod parts;
 pub mod query_list;
@@ -33,13 +35,14 @@ pub use contract::Provider;
 pub use declarations::{Declarations, Limit, MAX_ENTRIES, MAX_RESOURCES};
 pub use enter::{Enter, Plain};
 pub use handle::ProviderHandle;
+pub use knob_store::KnobStore;
 pub use parameter_store::ParameterStore;
 pub use parts::{
     Command, Describe, DspPart, Payloads, ProcessorPart, Query, Records, Reentry, State, Ticker,
 };
 pub use row::{
     check, name_hash, CheckedRow, PartLookup, PartRef, ProviderRow, PART_COMMAND, PART_DESCRIBE,
-    PART_DSP, PART_LEAVE, PART_LET_GO, PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS,
+    PART_DSP, PART_KNOBS, PART_LEAVE, PART_LET_GO, PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS,
     PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK, PROVIDER_ABI,
 };
 pub(crate) use status::code;

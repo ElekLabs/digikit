@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/knobs-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/services/knobs", "core/runtime-package", "dkrt-svc-knobs"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["knobs.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "link",
+        "firmwareOnly": "the firmware's parameter table, its parameter objects and its Sound objects: the calls of a module read and set the filter frequency of a track, and the service is loaded by a call of the module (which knobs a track has, their names and the lists are host tests)",
+        "modules": ["test/knob-user", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [{ "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" }]
+      }
+    ]
+  }
+}

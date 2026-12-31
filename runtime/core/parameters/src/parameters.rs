@@ -1,11 +1,13 @@
 //! One request, start to end: the declared parameter, the gate, the row of the service that owns it, the value in the firmware and the redraw. It knows no service by name.
-use crate::declarations::{locate, Declarations, Listing};
+use crate::declarations::{Declarations, Listing};
 use crate::device::Device;
+use crate::located::Located;
 use crate::page_refresh::{PageRefresh, Screen};
 use crate::stored_value::{ParameterFirmware, StoredValue, Write};
+use crate::stores::Stores;
 use crate::write_gate::{Moment, WriteGate};
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::parameter::{ParameterInfo, Track};
+use dkrt_abi::parameter::{ParameterInfo, Track, DEVICE_KNOBS};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -41,15 +43,20 @@ impl Parameters {
         Ok(target)
     }
 
-    /// The parameter after `after`, over all modules; the first one after an all-zero id. `E_NOT_FOUND` after the last, and for an `after` that is gone. It follows the last
-    /// knob of that name: a file from elsewhere may name two alike, and the list must still end.
+    /// The parameter after `after`. From an all-zero id it goes over the parameters of all modules, and never into the device's knobs, so that a module's list does
+    /// not grow with what else is loaded; after a knob of the device it goes over those knobs. `E_NOT_FOUND` after the last, and for an `after` that is gone. It
+    /// follows the last knob of that name: a file from elsewhere may name two alike, and the list must still end.
     pub fn next(
         &self,
         declarations: &impl Declarations,
+        stores: &Stores,
         moment: &Moment<impl Fn() -> bool>,
         after: TargetId,
     ) -> Result<TargetId, Status> {
         WriteGate::caller(moment)?;
+        if after.module.0 == DEVICE_KNOBS {
+            return stores.knob_next(Some(after.item.0)).map(TargetId::device);
+        }
         let mut listing = Listing::new(declarations);
         let (mut passed, mut next) = (after == START, None);
         while let Some(read) = listing.advance() {
@@ -72,8 +79,8 @@ impl Parameters {
     ) -> Result<(), Status> {
         WriteGate::caller(moment)?;
         let mut info = ParameterInfo::EMPTY;
-        let at = locate(device.declarations, id, &mut info)?;
-        device.stores.row_code(&at, None, &mut info.range)?;
+        let at = Located::find(device.declarations, id, &mut info)?;
+        at.row(device.stores, None, &mut info)?;
         *out = info;
         Ok(())
     }
@@ -116,11 +123,9 @@ impl Parameters {
     ) -> Result<StoredValue<'f, F>, Status> {
         WriteGate::caller(moment)?;
         let mut info = ParameterInfo::EMPTY;
-        let at = locate(device.declarations, id, &mut info)?;
+        let at = Located::find(device.declarations, id, &mut info)?;
         let admitted = WriteGate::judge(moment, &info, track, write)?;
-        let code = device
-            .stores
-            .row_code(&at, Some(admitted.track()), &mut info.range)?;
+        let code = at.row(device.stores, Some(admitted.track()), &mut info)?;
         StoredValue::at(device.firmware, code, admitted)
     }
 

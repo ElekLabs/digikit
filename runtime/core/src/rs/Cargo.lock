@@ -44,6 +44,7 @@ name = "dk-service-declarations"
 version = "0.1.0"
 dependencies = [
  "dkrt-svc-fx-dks",
+ "dkrt-svc-knobs-dks",
  "dkrt-svc-lfo-dks",
  "dkrt-svc-local-count-dks",
  "dkrt-svc-machines-dks",
@@ -238,6 +239,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-knobs"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-svc-stock-knob",
+]
+
+[[package]]
+name = "dkrt-svc-knobs-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+ "dkrt-svc-knobs",
+ "dkrt-svc-rt",
+ "dkrt-svc-stock-knob",
+]
+
+[[package]]
 name = "dkrt-svc-lfo"
 version = "0.1.0"
 dependencies = [
@@ -307,6 +327,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-stock-knob",
 ]
 
 [[package]]
@@ -316,8 +337,8 @@ dependencies = [
  "dkfw",
  "dkrt-sdk",
  "dkrt-svc-midi",
- "dkrt-svc-rows",
  "dkrt-svc-rt",
+ "dkrt-svc-stock-knob",
  "dkrt-view-stack",
 ]
 
@@ -411,6 +432,14 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-shortcuts",
+]
+
+[[package]]
+name = "dkrt-svc-stock-knob"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-svc-rows",
 ]
 
 [[package]]

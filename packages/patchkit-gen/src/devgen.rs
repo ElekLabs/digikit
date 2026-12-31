@@ -48,8 +48,25 @@ struct Doc {
     panel: Option<PanelDoc>,
     fx: Option<FxDoc>,
     rows: Option<RowsDoc>,
+    sound_knobs: Option<SoundKnobsDoc>,
     #[serde(default)]
     patch_sets: BTreeMap<String, Vec<String>>,
+}
+/// `[sound_knobs]`: the knobs of the device's own sound tracks, by the owners of their stock parameter rows (the knobs service).
+#[derive(Deserialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+struct SoundKnobsDoc {
+    /// The owners below this are the machine types.
+    machine_owners: u64,
+    /// The owners that every sound track has.
+    common: Vec<u64>,
+    /// The owner of the knobs of filter type 0, the number of types with knobs and the byte of the type in a sound (all 0: no owner per filter type).
+    #[serde(default)]
+    filter_owner_first: u64,
+    #[serde(default)]
+    filter_types: u64,
+    #[serde(default)]
+    filter_type_off: u64,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
 /// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
@@ -595,6 +612,7 @@ struct Entry {
     no_led: u64,
     fx: FxF,
     rows: RowsF,
+    sound_knobs: Option<SoundKnobsDoc>,
     profile: ProfileF,
     /// DSP instructions per block left for modules (`dkprof::budget`: the block at the default margin, less the stock firmware's load). 0 where `devices/cycle-factors.json`
     /// has no entry for the device, and in the wasm build (which has no `dkprof`).
@@ -1102,6 +1120,7 @@ impl Facts {
                         panel_codes: BTreeMap::new(),
                         fx,
                         rows,
+                        sound_knobs: d.sound_knobs,
                         profile: profile_facts(&short, models.by_device.get(&short))?,
                         dsp_headroom,
                     },
@@ -3271,6 +3290,53 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
+/// The knobs service's device table: the owners of the sound's knobs, and where the filter type of a track's sound lies (the live kit's pointer and the
+/// Sound objects of `[fx]`; all 0 on a device without an owner per filter type). A device without `[sound_knobs]` has no entry.
+fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<String> {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        let Some(k) = &e.sound_knobs else {
+            continue;
+        };
+        let by_type = k.filter_types != 0;
+        let owners = [k.machine_owners, k.filter_owner_first + k.filter_types];
+        if owners.iter().chain(&k.common).any(|o| *o > 255)
+            || (by_type && (e.fx.kit_ptr == 0 || e.fx.sound_stride == 0 || k.filter_type_off == 0))
+        {
+            return Err(err!(
+                "{dev}: [sound_knobs] owners are below 256, and filter types need [fx] kit_ptr, sound_stride and filter_type_off"
+            ));
+        }
+        let first = match by_type {
+            true => format!("Some({})", k.filter_owner_first),
+            false => "None".into(),
+        };
+        let common: Vec<String> = k.common.iter().map(u64::to_string).collect();
+        let (kit_ptr, sound_off, sound_stride) = match by_type {
+            true => (e.fx.kit_ptr, e.fx.sound_off, e.fx.sound_stride),
+            false => (0, 0, 0),
+        };
+        let _ = writeln!(
+            body,
+            "    DeviceKnobs {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        kit_ptr: {},\n        sound_off: {},\n        sound_stride: {},\n        filter_type_off: {},\n    }},",
+            e.digikit.id,
+            k.machine_owners,
+            k.filter_types,
+            common.join(", "),
+            hex(kit_ptr as i64),
+            hex(sound_off as i64),
+            hex(sound_stride as i64),
+            hex(k.filter_type_off as i64)
+        );
+        n += 1;
+    }
+    Ok(format!(
+        "// {module}: {NOTE}.\n// The facts of each device file that the knobs service reads ([sound_knobs] and [fx]).\n\nuse super::DeviceKnobs;\nuse dkrt_svc_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceKnobs; {n}] = [\n{body}];\n"
+    ))
+}
+
 /// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (the LED table of the
 /// device; 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
 fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
@@ -3746,6 +3812,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_service_device(module, facts, &devs)));
+            }
+            "rust-knob-facts" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-knob-facts` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_knob_facts(module, facts, &devs)?));
             }
             "rust-midi-panel" => {
                 if g.path.contains("{dev}") {

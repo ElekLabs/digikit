@@ -30,12 +30,16 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 531456,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 532752,
+      "reason": "2026-12-31: the parameter directory forwards a knob of the device to the service that owns it, so every module reads and sets such a knob by the same calls (+1,296 B)"
     },
     "service/fx": {
       "limit": 96256,
       "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/knobs": {
+      "limit": 10496,
+      "reason": "2026-12-31: new: the device's own knobs of a sound track for the parameter directory; loaded only while a module needs it"
     },
     "service/lfo": {
       "limit": 23552,

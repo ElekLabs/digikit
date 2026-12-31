@@ -38,3 +38,6 @@ pub type DkProjectPartSpliceFn = unsafe extern "C" fn(tag: u32, at: u32, remove:
 
 /// `dk_project_part_reserve`: Keeps free space in the 16 KiB image for the part `tag`. The module list and the settings cannot use this space. A change to them that needs the space returns DK_E_SET_FULL. The calls of `dk_project_part_splice` for this part can use it. A change that does not make the image larger always works. The service removes nothing from an image that is already fuller. This call does not change which calls to `fn` are due. Call it each time the need of the part changes. A repeat is safe.
 pub type DkProjectPartReserveFn = unsafe extern "C" fn(tag: u32, bytes: u32) -> i32;
+
+/// `dk_project_setting_put`: Saves a value under a key of your module in the current project only, never on the card, so that a new project does not start with it. The value is in the file of the project after the next save of the project; `dk_settings_get` gives it and `dk_settings_remove` removes it. The Workbench does not show the change in its list of settings. A module that calls it needs the `project` service.
+pub type DkProjectSettingPutFn = unsafe extern "C" fn(key: *const u8, value: *const u8, len: u32) -> i32;

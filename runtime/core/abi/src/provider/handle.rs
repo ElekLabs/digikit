@@ -2,13 +2,13 @@ use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
 use super::{callback_status, Step};
 use super::{
-    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LEAVE, PART_LET_GO,
-    PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS,
-    PART_STATE, PART_TICK,
+    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_KNOBS, PART_LEAVE,
+    PART_LET_GO, PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY,
+    PART_RECORDS, PART_STATE, PART_TICK,
 };
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
-use crate::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
+use crate::parameter::{ParameterInfo, ParameterPlace, ParameterRange, RowCode, Track};
 use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
@@ -36,6 +36,7 @@ pub struct ProviderHandle {
     state: *const StateV1,
     payloads: *const PayloadsV1,
     parameters: *const ParameterStoreV1,
+    knobs: *const KnobStoreV1,
     leave: *const LeaveV1,
     let_go: *const LetGoV1,
 }
@@ -74,6 +75,7 @@ impl ProviderHandle {
         state: core::ptr::null(),
         payloads: core::ptr::null(),
         parameters: core::ptr::null(),
+        knobs: core::ptr::null(),
         leave: core::ptr::null(),
         let_go: core::ptr::null(),
     };
@@ -136,6 +138,7 @@ impl ProviderHandle {
             state: table_of(row.part(PART_STATE, STATE_NEWEST), &extent)?,
             payloads: table_of(row.part(PART_PAYLOADS, PAYLOADS_NEWEST), &extent)?,
             parameters: table_of(row.part(PART_PARAMETERS, PARAMETERS_NEWEST), &extent)?,
+            knobs: table_of(row.part(PART_KNOBS, KNOBS_NEWEST), &extent)?,
             leave: table_of(row.part(PART_LEAVE, LEAVE_NEWEST), &extent)?,
             let_go: table_of(row.part(PART_LET_GO, LET_GO_NEWEST), &extent)?,
         })
@@ -567,6 +570,48 @@ impl ProviderHandle {
         let track = track.map_or(u32::MAX, |t| t.0);
         let mut code = 0;
         match (t.row_code)(self.instance, core, at, track, range, &mut code) {
+            OK => Ok(RowCode(code)),
+            status => Err(status),
+        }
+    }
+
+    // ---- the knob store part
+
+    /// Does the service own knobs of the device?
+    pub fn has_knobs(&self) -> bool {
+        !self.knobs.is_null()
+    }
+
+    /// `KnobStore::next`; `E_MISSING` without the part.
+    ///
+    /// # Safety
+    /// As `parameter_row_code`.
+    #[inline]
+    pub unsafe fn knob_next(&self, core: *const c_void, after: Option<u32>) -> Result<u32, Status> {
+        let t = self.knobs.as_ref().ok_or(E_MISSING)?;
+        let mut item = 0;
+        match (t.next)(self.instance, core, after.unwrap_or(u32::MAX), &mut item) {
+            OK => Ok(item),
+            status => Err(status),
+        }
+    }
+
+    /// `KnobStore::knob`; `E_MISSING` without the part.
+    ///
+    /// # Safety
+    /// As `parameter_row_code`.
+    #[inline]
+    pub unsafe fn knob(
+        &self,
+        core: *const c_void,
+        item: u32,
+        track: Option<Track>,
+        info: &mut ParameterInfo,
+    ) -> Result<RowCode, Status> {
+        let t = self.knobs.as_ref().ok_or(E_MISSING)?;
+        let track = track.map_or(u32::MAX, |t| t.0);
+        let mut code = 0;
+        match (t.knob)(self.instance, core, item, track, info, &mut code) {
             OK => Ok(RowCode(code)),
             status => Err(status),
         }

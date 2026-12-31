@@ -3,7 +3,7 @@ use crate::declarations::fake::{Module, Tables, EFFECT, MACHINE};
 use crate::device::Device;
 use crate::stored_value::fake::{Call, FakeFirmware};
 use crate::stored_value::Write;
-use crate::stores::fixture::{stores, Made, OTHER_MACHINE, ROW_DEF};
+use crate::stores::fixture::{stores, with, Made, OTHER_MACHINE, ROW_DEF};
 use dkrt_abi::parameter::{ParameterRange, TrackLimits};
 use dkrt_abi::profiles;
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE};
@@ -229,15 +229,15 @@ fn a_parameter_is_found_by_the_ids_of_its_module_and_itself() {
 
 #[test]
 fn next_lists_every_declared_parameter_once() {
-    let parameters = Parameters::new();
+    let (parameters, stores) = (Parameters::new(), stores(&[]));
     let mut listed = vec![];
     let mut at = START;
-    while let Ok(id) = parameters.next(&TABLES, &here(), at) {
+    while let Ok(id) = parameters.next(&TABLES, &stores, &here(), at) {
         listed.push(id);
         at = id;
     }
     assert_eq!(listed, [KNOB, TargetId::new(1, 3), EFFECT_KNOB]);
-    let gone = parameters.next(&TABLES, &here(), TargetId::new(7, 7));
+    let gone = parameters.next(&TABLES, &stores, &here(), TargetId::new(7, 7));
     assert_eq!(gone, Err(E_NOT_FOUND));
 }
 
@@ -254,10 +254,10 @@ fn next_ends_when_two_knobs_of_a_module_have_one_name() {
             (MACHINE, 1, 4),
         ],
     }]);
-    let parameters = Parameters::new();
+    let (parameters, stores) = (Parameters::new(), stores(&[]));
     let mut listed = vec![];
     let mut at = START;
-    while let Ok(id) = parameters.next(&TWICE, &here(), at) {
+    while let Ok(id) = parameters.next(&TWICE, &stores, &here(), at) {
         assert!(listed.len() < 8, "the list does not end: {listed:?}");
         listed.push(id);
         at = id;
@@ -300,7 +300,10 @@ fn every_call_is_refused_off_the_ui_task() {
     let off = moment(profiles::DT2.id, false, false);
     let firmware = FakeFirmware::default();
     assert_eq!(parameters.find(&TABLES, &off, b"a", b"b"), Err(E_CONTEXT));
-    assert_eq!(parameters.next(&TABLES, &off, START), Err(E_CONTEXT));
+    assert_eq!(
+        parameters.next(&TABLES, &stores, &off, START),
+        Err(E_CONTEXT)
+    );
     let mut info = ParameterInfo::EMPTY;
     let told = parameters.info(
         &Device::new(&TABLES, &stores, &FakeFirmware::default()),
@@ -318,4 +321,45 @@ fn every_call_is_refused_off_the_ui_task() {
     );
     assert_eq!(got, Err(E_CONTEXT));
     assert_eq!(firmware.calls(), []);
+}
+
+#[test]
+fn a_device_knob_is_read_and_set_by_the_row_that_its_store_names() {
+    let parameters = Parameters::new();
+    let stores = with(&[KNOBS], true);
+    let firmware = FakeFirmware::default();
+    let device = Device::new(&TABLES, &stores, &firmware);
+    let knob = TargetId::device(3);
+    parameters
+        .set(&device, &here(), knob, Track(0), 640, Write::Base)
+        .unwrap();
+    assert_eq!(parameters.get(&device, &here(), knob, Track(0)), Ok(640));
+    assert_eq!(
+        parameters.get(&device, &here(), knob, Track(OTHER_MACHINE)),
+        Err(E_NOT_FOUND)
+    );
+    assert_eq!(
+        parameters.get(&device, &here(), TargetId::device(4), Track(0)),
+        Err(E_NOT_FOUND)
+    );
+}
+
+#[test]
+fn the_list_of_the_modules_is_the_same_with_the_knobs_service_and_without() {
+    let parameters = Parameters::new();
+    let list = |stores: &Stores, mut at: TargetId| {
+        let mut all = vec![];
+        while let Ok(id) = parameters.next(&TABLES, stores, &here(), at) {
+            all.push(id);
+            at = id;
+        }
+        all
+    };
+    let (without, with_knobs) = (with(&[KNOBS], false), with(&[KNOBS], true));
+    assert_eq!(list(&with_knobs, START), list(&without, START));
+    assert_eq!(
+        list(&with_knobs, TargetId::device(3)),
+        [TargetId::device(8)]
+    );
+    assert_eq!(list(&without, TargetId::device(3)), []);
 }

@@ -128,3 +128,15 @@ sig = "i32 (u32 tag, u32 at, u32 remove, u32 insert, u8 **out)"
 doc = "Replaces `remove` bytes at `at` in part `tag` with `insert` bytes. The sections behind the part move. `out` receives the address of the `insert` bytes. These bytes keep their old values where the part did not grow. Bytes that the part gained are zero. Fill them in place, and write all of them before the next call. The pointer is valid only until the next call into the project service. When you get it in `fn`, it is also valid only until `fn` returns. The address can be odd, so write the data one byte at a time. The call marks the image as changed, so do not call it when the part has nothing new. A part of 0 bytes has no section."
 params = { tag = "the tag of the registered part", at = "the position in the part", remove = "the number of bytes to remove", insert = "the number of bytes to insert", out = "receives the address of the inserted bytes" }
 returns = "0, or a negative error. DK_E_SET_FULL: the image would be larger than 16 KiB. Nothing changes. DK_E_RANGE: the range is not in the part, the part would be larger than 65535 bytes, or `out` is NULL. DK_E_SET_OFF: no project is current. DK_E_NOT_FOUND: `tag` is not registered."
+
+[[import]]
+name = "dk_project_setting_put"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.9"
+context = "ui"
+sig = "i32 (const char *key, const void *value, u32 len)"
+doc = "Saves a value under a key of your module in the current project only, never on the card, so that a new project does not start with it. The value is in the file of the project after the next save of the project; `dk_settings_get` gives it and `dk_settings_remove` removes it. The Workbench does not show the change in its list of settings. A module that calls it needs the `project` service."
+params = { key = "the key, ended by NUL", value = "the value", len = "the length of the value, 0 to 1024 bytes" }
+returns = "0, or a negative error. DK_E_SET_OFF: there is no saved project. DK_E_SET_FULL: the project is full. DK_E_SET_KEY or DK_E_SET_VALUE: a wrong key or a value too long. DK_E_CONTEXT: no module runs. DK_E_BUSY: the service is busy. Call again."

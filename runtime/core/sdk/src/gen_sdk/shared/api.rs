@@ -6,6 +6,8 @@
 mod dsp_link;
 #[path = "../input/api.rs"]
 mod input;
+#[path = "../knobs/api.rs"]
+mod knobs;
 #[path = "../machines/api.rs"]
 mod machines;
 #[path = "../midi/api.rs"]
@@ -29,6 +31,7 @@ mod usb_bulk;
 
 pub use dsp_link::*;
 pub use input::*;
+pub use knobs::*;
 pub use machines::*;
 pub use midi::*;
 pub use project::*;
@@ -53,7 +56,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i3
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 259] = [
+pub const IMPORT_NAMES: [&str; 262] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -302,6 +305,8 @@ pub const IMPORT_NAMES: [&str; 259] = [
     "dk_focus_list_top",
     "dk_shortcuts_check",
     "dk_param_receive",
+    "dk_knobs_first",
+    "dk_knobs_live_kit",
     "dk_midi_add",
     "dk_midi_change",
     "dk_midi_delete",
@@ -313,6 +318,7 @@ pub const IMPORT_NAMES: [&str; 259] = [
     "dk_midi_list",
     "dk_midi_names",
     "dk_midi_revision",
+    "dk_project_setting_put",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -479,7 +485,7 @@ pub const BUILTIN_NAMES: [&str; 159] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 52] = [
+pub const PROVIDED: [(&str, &str); 55] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -521,6 +527,8 @@ pub const PROVIDED: [(&str, &str); 52] = [
     ("shortcuts", "dk_shortcuts_capture_result"),
     ("shortcuts", "dk_shortcuts_capture_cancel"),
     ("shortcuts", "dk_shortcuts_check"),
+    ("knobs", "dk_knobs_first"),
+    ("knobs", "dk_knobs_live_kit"),
     ("midi", "dk_midi_add"),
     ("midi", "dk_midi_change"),
     ("midi", "dk_midi_delete"),
@@ -532,4 +540,5 @@ pub const PROVIDED: [(&str, &str); 52] = [
     ("midi", "dk_midi_list"),
     ("midi", "dk_midi_names"),
     ("midi", "dk_midi_revision"),
+    ("project", "dk_project_setting_put"),
 ];

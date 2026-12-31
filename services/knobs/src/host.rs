@@ -1,0 +1,17 @@
+//! [`Host`]: the firmware as the service reads it. A test puts a fake in its place.
+use crate::track_knobs::KnobFacts;
+use dkrt_abi::core_api::CoreApi;
+use dkrt_svc_stock_knob::StockRow;
+
+pub trait Host {
+    /// The facts of the device `id`; `None` for a device without them.
+    fn facts(id: u32) -> Option<KnobFacts>;
+    /// The stock row of `code`; `None` past the last one.
+    fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
+    /// Copy the firmware's text at `address` into `out`, up to its NUL; the bytes copied.
+    fn text(&self, address: u32, out: &mut [u8]) -> usize;
+    /// The filter type of the sound of `track` in the live kit; `None` before there is a kit.
+    fn filter_of(&self, track: u32) -> Option<u8>;
+    /// A number of the live kit, which changes when another kit becomes live; 0 before there is one. It is the same for one kit after a restart.
+    fn live_kit(&self) -> u32;
+}

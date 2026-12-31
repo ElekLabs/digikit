@@ -17026,7 +17026,8 @@
       "sig": "u32 (u32 project)",
       "subsystem": "pattern",
       "users": [
-        "core/services/sequencer"
+        "core/services/sequencer",
+        "core/services/knobs"
       ],
       "was": []
     },

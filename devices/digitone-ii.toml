@@ -741,3 +741,11 @@ slot_floor = 0
 ddr_base   = 0x80531000
 ddr_bytes  = 0x0ff80000
 ring_r_base = 0x904b1000
+
+# The knobs of a sound track, by the owner word of their stock parameter rows (services/stock-knobs; finding 148 for the filter type).
+[sound_knobs]
+machine_owners = 4
+filter_owner_first = 5
+filter_types = 6
+common = [11, 13, 14, 15, 26, 27, 28]  # amp, base-width filter, portamento, FX sends, LFO 1 to 3
+filter_type_off = 0xdf

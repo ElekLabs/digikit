@@ -2,8 +2,10 @@
 use super::Stores;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
-use dkrt_abi::provider::{ConsumerId, ParameterStore, Provider, ProviderHandle, Status};
+use dkrt_abi::parameter::{
+    ParameterInfo, ParameterPlace, ParameterRange, RowCode, Track, SCOPE_TRACK,
+};
+use dkrt_abi::provider::{ConsumerId, KnobStore, ParameterStore, Provider, ProviderHandle, Status};
 use dkrt_abi::service::ServiceTable;
 use dkrt_sdk::E_NOT_FOUND;
 use dkrt_test_support::{FakeCore, RowBuilder};
@@ -54,8 +56,52 @@ impl<C: CoreApi> ParameterStore<C> for Store {
     }
 }
 
+/// The device knobs of the made-up store: these items, at code `KNOB_CODE` plus the item, and none of them on `OTHER_MACHINE`.
+pub(crate) const KNOB_ITEMS: [u32; 2] = [3, 8];
+pub(crate) const KNOB_CODE: u32 = 300;
+
+struct DeviceKnobs;
+
+impl<C: CoreApi> Provider<C> for DeviceKnobs {
+    fn start_in(_: &C, slot: &mut MaybeUninit<DeviceKnobs>) -> Result<(), Status> {
+        slot.write(DeviceKnobs);
+        Ok(())
+    }
+    fn detach(&mut self, _: &C, _: ConsumerId) {}
+    fn stop(&mut self, _: &C) {}
+}
+
+impl<C: CoreApi> KnobStore<C> for DeviceKnobs {
+    fn next(&mut self, _: &C, after: Option<u32>) -> Result<u32, Status> {
+        let next = KNOB_ITEMS
+            .iter()
+            .find(|&&item| after.is_none_or(|a| item > a));
+        next.copied().ok_or(E_NOT_FOUND)
+    }
+
+    fn knob(
+        &mut self,
+        _: &C,
+        item: u32,
+        track: Option<Track>,
+        info: &mut ParameterInfo,
+    ) -> Result<RowCode, Status> {
+        if !KNOB_ITEMS.contains(&item) || track.is_some_and(|t| t.0 == OTHER_MACHINE) {
+            return Err(E_NOT_FOUND);
+        }
+        info.scope = SCOPE_TRACK;
+        info.range.def = ROW_DEF;
+        Ok(RowCode(KNOB_CODE + item))
+    }
+}
+
 /// The table of the running services `made`; a service without the part stands first.
 pub(crate) fn stores(made: &[Made]) -> Stores {
+    with(made, false)
+}
+
+/// As `stores`, with the service of the device's knobs when `knobs`.
+pub(crate) fn with(made: &[Made], knobs: bool) -> Stores {
     // the made-up store has no statics: the lock is for the start alone
     let _start = dkrt_test_support::contract::locked();
     let core: &'static FakeCore = Box::leak(Box::new(FakeCore::new()));
@@ -71,5 +117,9 @@ pub(crate) fn stores(made: &[Made]) -> Stores {
             .expect("a row")
             .handle()
     }));
+    if knobs {
+        let row = RowBuilder::<DeviceKnobs>::new("knobs").knobs().start(core);
+        rows.push(row.expect("a row").handle());
+    }
     Stores::new(ServiceTable::new(rows.leak(), core))
 }

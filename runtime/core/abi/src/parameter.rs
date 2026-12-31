@@ -4,6 +4,9 @@
 use crate::platform::DeviceProfile;
 use crate::profiles;
 
+/// The module part of the id of a knob of the device itself: no module's, whose ids hold a `/`. The service that owns those knobs answers for it.
+pub const DEVICE_KNOBS: u32 = dkheader::name_hash("device");
+
 /// The bytes of a label, with its NUL padding: the longest label of the parameter declarations (docs/design/parameter-table.md).
 pub const LABEL_BYTES: usize = 32;
 /// The bytes of a short label, as `LABEL_BYTES`.

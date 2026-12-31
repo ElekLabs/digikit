@@ -4,6 +4,7 @@
 mod command;
 mod describe;
 mod dsp;
+mod knob_store;
 mod leave;
 mod let_go;
 mod lifecycle;
@@ -18,6 +19,7 @@ mod tick;
 pub use command::{CommandV1, COMMAND_NEWEST};
 pub use describe::{DescribeV1, DESCRIBE_NEWEST};
 pub use dsp::{DspV1, DSP_NEWEST};
+pub use knob_store::{KnobStoreV1, KNOBS_NEWEST};
 pub use leave::{LeaveV1, LEAVE_NEWEST};
 pub use let_go::{LetGoV1, LET_GO_NEWEST};
 pub use lifecycle::{LifecycleV1, LIFECYCLE_NEWEST};

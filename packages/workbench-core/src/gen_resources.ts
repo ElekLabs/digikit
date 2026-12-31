@@ -428,6 +428,7 @@ export function poolByHash(ownerHash: number, hash: number): PoolInfo | undefine
 /** The name of every service of the repository by its `name_hash`: the words of a refusal that names a service the workbench holds no file of. */
 export const SERVICE_NAMES: ReadonlyMap<number, string> = new Map([
   [0x4d22c733, 'fx'],
+  [0x7268af16, 'knobs'],
   [0x5768d068, 'lfo'],
   [0x55408fa7, 'machines'],
   [0x667abd64, 'midi'],

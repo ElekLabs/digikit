@@ -1468,6 +1468,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-knobs"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-service-suite",
+ "dkrt-svc-rt",
+ "dkrt-svc-stock-knob",
+ "dkrt-test-support",
+]
+
+[[package]]
 name = "dkrt-svc-lfo"
 version = "0.1.0"
 dependencies = [
