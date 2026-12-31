@@ -45,11 +45,17 @@ Keys that count only for a time, such as YES and NO while a module edits over th
 
 - One mode at a time; a second module is refused (`DK_E_BUSY`). The service ends it when its module unloads or is loaded anew.
 - While it is on, the service takes each key of the table from press to release, before every binding, and only while the firmware's main page is on top (the parameter
-  page under the help bubble, `dkrt_view_stack::view_under`, the rule of LEARN of the midi service): a menu, a popup, a question and a module page keep the key. A
-  module's overlay (not opaque) does not count. All other keys go their way.
+  page under the help bubble, `dkrt_view_stack::view_under`, the rule of LEARN of the midi service) and no key outside the table is held: a menu, a popup, a
+  question, a module page, FUNC + YES and TRIG + YES keep the key. A module's overlay (not opaque) does not count. All other keys go their way.
 - A taken key is still held for the bindings, so it can be the hold key of a combination: with YES in the mode, YES + TRIG fires its action.
 - The calls wait for the UI pass in the same queue as the actions, so the module hears keys and actions in order.
 - The mode is a cell of its own (`Shared<KeyMode>`), not a field of the owner: a module begins and ends it also from a call that the service fired.
+
+## A question of the firmware
+
+While the firmware's confirm or choice window is on top, no binding that holds or presses YES or NO fires (`Precedence::keeps`): the question gets its answer. What
+is on top is read at the press of the hold key and kept for the chord, as the module page is. The window is known by the vtable of its `make_shared` block, which
+stands before the view under the help bubble (`dks/src/firmware.rs`).
 
 ## Limits
 
@@ -61,7 +67,8 @@ load, and the service's table and list hold that many. 16 calls wait for the UI 
 
 No hook and no patch. The routine the platform's key walk calls (`dks/src/hooks.rs`) reads the words of the firmware's `KeyEvent` (`cf.input.site.key_event_walk`,
 `ports/fw/input.toml`), and `dks/src/firmware.rs` asks core/ui for the module page on top (`ui_scope_info`), and for the key
-mode it reads the view stack of the Brain with the classes of the help bubble and the parameter page (`[object.externs]` of `dks/module.toml`).
+mode it reads the view stack of the Brain with the classes of the help bubble and the parameter page, the block vtables of the two question windows and the key state
+(`[object.externs]` of `dks/module.toml`).
 
 ## Needs
 

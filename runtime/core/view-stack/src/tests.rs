@@ -189,3 +189,14 @@ fn a_list_that_runs_in_a_circle_ends() {
     m.0.insert(0x2200 + PREV, 0x2100);
     assert_eq!(view_under(BRAIN, &m, COVER, PAGE), 0);
 }
+
+#[test]
+fn the_view_that_the_user_sees_is_the_one_right_below_the_cover() {
+    let brain = |classes: &[u32]| view_below_cover(BRAIN, &pages(classes), COVER);
+    // the views of `pages` are the same from the top down: the one below the cover is the second
+    assert_ne!(brain(&[COVER, OTHER, PAGE]), 0);
+    assert_eq!(brain(&[COVER, OTHER, PAGE]), brain(&[COVER, OTHER]));
+    assert_eq!(brain(&[OTHER, COVER, PAGE]), 0, "something over the cover");
+    assert_eq!(brain(&[COVER]), 0, "nothing below it");
+    assert_eq!(view_below_cover(0, &pages(&[COVER, PAGE]), COVER), 0);
+}

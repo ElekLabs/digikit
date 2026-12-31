@@ -1,4 +1,5 @@
-//! `TopPage`: the module page that is on top of the firmware's view stack now (docs/plans/shortcuts.md 8.6a).
+//! `TopPage`: what is on top of the firmware's view stack now, as far as a shortcut asks (docs/plans/shortcuts.md 8.6a): a module's page, or a question of the
+//! firmware.
 
 use dkrt_sdk::module_owner::ModuleOwner;
 
@@ -11,6 +12,7 @@ pub struct TopPage {
     chords: u32,
     count: u32,
     modal: bool,
+    question: bool,
 }
 
 impl TopPage {
@@ -21,6 +23,13 @@ impl TopPage {
         chords: 0,
         count: 0,
         modal: false,
+        question: false,
+    };
+
+    /// A question of the firmware is on top: it waits for YES or NO.
+    pub const QUESTION: TopPage = TopPage {
+        question: true,
+        ..TopPage::VACANT
     };
 
     pub const fn new(
@@ -36,6 +45,7 @@ impl TopPage {
             chords,
             count,
             modal,
+            question: false,
         }
     }
 
@@ -56,6 +66,11 @@ impl TopPage {
     /// The address of the first `dk_chord` of the focused control's list (0 with none) and how many there are.
     pub const fn chords(&self) -> (u32, u32) {
         (self.chords, self.count)
+    }
+
+    /// Whether this is a question of the firmware.
+    pub const fn question(&self) -> bool {
+        self.question
     }
 
     /// While the page is on top no page or global shortcut fires.

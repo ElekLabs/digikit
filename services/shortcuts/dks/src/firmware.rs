@@ -23,6 +23,43 @@ extern "C" {
     /// The vtables of `HelpBubbleView` and `ParameterPageView`.
     static shortcuts_cover_vptr: u8;
     static shortcuts_page_vptr: u8;
+    /// The vtables of the control blocks of `ConfirmWindow` and `MultiChoiceWindow`: each stands before its window.
+    static shortcuts_confirm_block_vptr: u8;
+    static shortcuts_choice_block_vptr: u8;
+    fn shortcuts_key_down(key: u32) -> u32;
+}
+
+/// The bytes of a `make_shared` block before its object.
+#[cfg(target_arch = "m68k")]
+const CONTROL_BLOCK_BYTES: u32 = 0x10;
+
+/// Whether a question of the firmware is on top: a window that asks YES or NO, or one of several choices.
+fn question_on_top<C: CoreApi>(core: &C) -> bool {
+    #[cfg(target_arch = "m68k")]
+    {
+        let Some(p) = dkrt_abi::platform::DeviceProfile::by_id(core.device_id()) else {
+            return false;
+        };
+        let words = dkrt_view_stack::DdrWords::new(p.ddr_base, p.ddr_bytes);
+        // SAFETY: a getter of the firmware's Brain and the vtables of three stock classes, resolved by the port file; in the UI task
+        unsafe {
+            let cover = DevAddr::of_static(&shortcuts_cover_vptr).get();
+            let view = dkrt_view_stack::view_below_cover(shortcuts_brain(), &words, cover);
+            let block = view.wrapping_sub(CONTROL_BLOCK_BYTES);
+            let class = dkrt_view_stack::Words::word_or_zero(&words, block);
+            view != 0
+                && [
+                    DevAddr::of_static(&shortcuts_confirm_block_vptr).get(),
+                    DevAddr::of_static(&shortcuts_choice_block_vptr).get(),
+                ]
+                .contains(&class)
+        }
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        let _ = core;
+        false
+    }
 }
 
 /// The file's key function as the address the service puts in the table `key_subscribers`.
@@ -35,6 +72,17 @@ impl KeyRoutine for FileRoutine {
 
     fn mode() -> &'static Shared<KeyMode> {
         &DK_MODE
+    }
+
+    fn key_down<C: CoreApi>(_core: &C, id: u32) -> bool {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the stock key state by the firmware's key id
+        return unsafe { shortcuts_key_down(id) } & 0xff != 0;
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = id;
+            false
+        }
     }
 
     fn main_page<C: CoreApi>(core: &C) -> bool {
@@ -59,6 +107,12 @@ impl KeyRoutine for FileRoutine {
     }
 
     fn top_page<C: CoreApi>(core: &C) -> Option<TopPage> {
+        module_page(core).or_else(|| question_on_top(core).then_some(TopPage::QUESTION))
+    }
+}
+
+/// The module page on top, as core/ui answers it.
+fn module_page<C: CoreApi>(core: &C) -> Option<TopPage> {
         // SAFETY: the info table of core/ui is link-time constants (`ui_scope_info`, runtime/platform/ui/src/rs/src/scope_info.rs: magic, version, `top_page`); the magic and the version are checked before its function is
         // called, in the UI task, which is the task of the key walker and the only one that calls the pool.
         unsafe {
@@ -78,7 +132,6 @@ impl KeyRoutine for FileRoutine {
             }
             TopPage::from_words(page)
         }
-    }
 }
 
 /// The words of core/ui's `ui_scope_info`, in the order of `runtime/platform/ui/src/rs/src/scope_info.rs`.

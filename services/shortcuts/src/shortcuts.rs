@@ -154,8 +154,8 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if self.chords.capturing() || !mode.with(core, |m| m.has(key)) {
             return false;
         }
-        let main_page = R::main_page(core);
-        let ModePress::Taken(call) = mode.with(core, |m| m.press(key, main_page)) else {
+        let free = R::main_page(core) && !Self::other_key_held(core, key);
+        let ModePress::Taken(call) = mode.with(core, |m| m.press(key, free)) else {
             return false;
         };
         self.chords.hold(key, &self.bindings, || R::top_page(core));
@@ -163,6 +163,17 @@ impl<R: KeyRoutine> Shortcuts<R> {
             self.pending.defer_key(call);
         }
         true
+    }
+
+    /// Whether the firmware sees a key held besides `key` and the keys of the mode.
+    fn other_key_held<C: CoreApi>(core: &C, key: u32) -> bool {
+        let Some(p) = DeviceProfile::by_id(core.device_id()) else {
+            return false;
+        };
+        (1..p.key_codes.len() as u32)
+            .filter(|&other| other != key && !R::mode().with(core, |m| m.has(other)))
+            .map(|other| p.key_code(other))
+            .any(|id| id != 0 && R::key_down(core, id))
     }
 
     /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.

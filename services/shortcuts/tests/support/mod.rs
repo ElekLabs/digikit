@@ -35,6 +35,8 @@ thread_local! {
     static ASKED: Cell<u32> = const { Cell::new(0) };
     /// Whether the firmware's main page is on top (`KeyRoutine::main_page`), and the mode's cell of this test thread.
     static MAIN_PAGE: Cell<bool> = const { Cell::new(true) };
+    /// The firmware's ids of the keys that are held.
+    static DOWN: core::cell::RefCell<Vec<u32>> = const { core::cell::RefCell::new(Vec::new()) };
     static MODE: &'static Shared<KeyMode> = Box::leak(Box::new(Shared::new(KeyMode::new())));
 }
 
@@ -43,6 +45,14 @@ impl FakeRoutine {
     pub fn answer(page: Option<TopPage>) {
         TOP.set(page);
         ASKED.set(0);
+    }
+
+    /// The firmware sees the keys of these ids held.
+    pub fn hold_keys(ids: &[u32]) {
+        DOWN.with_borrow_mut(|down| {
+            down.clear();
+            down.extend_from_slice(ids);
+        });
     }
 
     /// A menu, a popup or a question is over the main page (`false`), or nothing is (`true`, the start).
@@ -68,6 +78,10 @@ impl KeyRoutine for FakeRoutine {
 
     fn main_page<C: CoreApi>(_core: &C) -> bool {
         MAIN_PAGE.get()
+    }
+
+    fn key_down<C: CoreApi>(_core: &C, id: u32) -> bool {
+        DOWN.with_borrow(|down| down.contains(&id))
     }
 
     fn mode() -> &'static Shared<KeyMode> {

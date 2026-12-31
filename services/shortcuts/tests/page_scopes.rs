@@ -4,7 +4,7 @@ use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::name_hash;
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_FLAG_DOWN, INPUT_FLAG_FUNC, INPUT_KEY};
-use dkrt_sdk::keys::{DOWN, FUNC, PAGE, TRIG1, TRK, YES};
+use dkrt_sdk::keys::{DOWN, FUNC, NO, PAGE, TRIG1, TRK, YES};
 use dkrt_sdk::logk;
 use dkrt_svc_shortcuts::chords::KeyFlags;
 use dkrt_svc_shortcuts::page::TopPage;
@@ -172,6 +172,37 @@ fn a_page_that_is_modal_lets_no_shortcut_fire() {
         Verdict::Pass,
         "the page's own handling sees the key"
     );
+}
+
+#[test]
+fn a_question_of_the_firmware_keeps_yes_and_no_from_every_shortcut() {
+    let device = device();
+    for held in [YES, NO] {
+        let core = support::session::core(&device);
+        let mut modules = Modules::default();
+        let acts = [
+            act("answer", held, TRIG1),
+            act("answered", TRK, held),
+            act("other", TRK, TRIG1),
+        ];
+        modules.load(&core, 1, &acts);
+        let mut s = Shortcuts::new();
+        s.refresh(&core);
+        FakeRoutine::answer(Some(TopPage::QUESTION));
+        // the question closes at the press of the hold key: the chord keeps what was on top then
+        key(&mut s, &device, &core, held, 0);
+        FakeRoutine::answer(None);
+        assert_eq!(key(&mut s, &device, &core, TRIG1, 0), Verdict::Pass);
+        assert!(core.fired().is_empty());
+        key(&mut s, &device, &core, TRIG1, KeyFlags::RELEASE);
+        key(&mut s, &device, &core, held, KeyFlags::RELEASE);
+
+        FakeRoutine::answer(Some(TopPage::QUESTION));
+        key(&mut s, &device, &core, TRK, 0);
+        assert_eq!(key(&mut s, &device, &core, held, 0), Verdict::Pass);
+        assert_eq!(key(&mut s, &device, &core, TRIG1, 0), Verdict::Swallow);
+        assert_eq!(pressed(&core), [target(1, "other")]);
+    }
 }
 
 #[test]

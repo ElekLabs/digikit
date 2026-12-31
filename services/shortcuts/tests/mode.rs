@@ -130,6 +130,21 @@ fn with_something_over_the_main_page_the_keys_do_what_they_always_do() {
 }
 
 #[test]
+fn with_another_key_held_a_key_of_the_mode_is_the_firmwares() {
+    let (mut s, core) = editing();
+    for held in [keys::FUNC, keys::TRIG1] {
+        FakeRoutine::hold_keys(&[PANEL.key_code(held), PANEL.key_code(keys::NO)]);
+        assert_eq!(press(&mut s, &core, keys::NO, DOWN), Verdict::Pass);
+        press(&mut s, &core, keys::NO, UP);
+    }
+    assert!(calls(&core).is_empty());
+    // the keys of the mode do not count: NO with YES held is still the mode's
+    FakeRoutine::hold_keys(&[PANEL.key_code(keys::YES), PANEL.key_code(keys::NO)]);
+    assert_eq!(press(&mut s, &core, keys::NO, DOWN), Verdict::Swallow);
+    FakeRoutine::hold_keys(&[]);
+}
+
+#[test]
 fn the_mode_ends_with_its_end_call_and_when_its_module_goes() {
     let (mut s, core) = editing();
     assert_eq!(begin(&core, 2, &[decl(keys::NO)]), Err(E_BUSY));

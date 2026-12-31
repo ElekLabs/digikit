@@ -27,9 +27,9 @@ impl ChordScope {
         self.page()
     }
 
-    /// The kept page; `None` when none was on top at the start or no chord is in progress.
+    /// What was on top; `None` when neither a module's page nor a question was at the start or no chord is in progress.
     pub fn page(&self) -> Option<TopPage> {
-        (self.page.owner() != 0).then_some(self.page)
+        (self.page.owner() != 0 || self.page.question()).then_some(self.page)
     }
 
     /// The chord is over (all its keys are up, or it starts again): the next `decide` asks.

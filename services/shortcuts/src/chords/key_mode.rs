@@ -131,10 +131,11 @@ impl KeyMode {
         })
     }
 
-    /// A new press of `key`. The mode takes it only over the firmware's main page (`main_page`): a menu, a popup, a question and a page of a module keep the key.
-    pub fn press(&mut self, key: u32, main_page: bool) -> ModePress {
+    /// A new press of `key`. The mode takes it only when it is `free`: over the firmware's main page (a menu, a popup, a question and a page of a module keep the
+    /// key) and with no other key held (FUNC + YES, or a TRIG held, are the firmware's).
+    pub fn press(&mut self, key: u32, free: bool) -> ModePress {
         match self.place(key) {
-            Some(at) if main_page => {
+            Some(at) if free => {
                 self.taken.press(key);
                 ModePress::Taken(self.call(at, self.keys[at].on))
             }

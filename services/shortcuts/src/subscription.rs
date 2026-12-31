@@ -16,12 +16,15 @@ pub const TABLE: &str = "key_subscribers";
 pub trait KeyRoutine {
     fn address() -> u32;
 
-    /// The module page on top of the firmware's view stack now, as core/ui answers it (its info table `ui_scope_info`); `None` when a stock view covers the pages, none is open, or the image has no such table.
+    /// What is on top of the firmware's view stack now: the module page, as core/ui answers it (its info table `ui_scope_info`), or `TopPage::QUESTION`; `None` for a stock view that is no question, for none, and where the image cannot tell.
     fn top_page<C: CoreApi>(core: &C) -> Option<TopPage>;
 
     /// Whether the firmware's main page is on top: no menu, popup or question of the firmware and no page of a module is over it. A module's overlay does not count
     /// (`dkrt_view_stack::view_under`, the same rule as for LEARN of the midi service).
     fn main_page<C: CoreApi>(core: &C) -> bool;
+
+    /// Whether the firmware sees the key of its id `id` held.
+    fn key_down<C: CoreApi>(core: &C, id: u32) -> bool;
 
     /// The key mode. A cell of its own, not a field of the owner: a module begins and ends its mode also while the owner runs a call of the module.
     fn mode() -> &'static Shared<KeyMode>;

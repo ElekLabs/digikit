@@ -7,6 +7,8 @@ use dkrt_sdk::input::{
     INPUT_FLAG_DOUBLE, INPUT_FLAG_DOWN, INPUT_FLAG_FUNC, INPUT_FLAG_HOLD, INPUT_FLAG_LONG_HOLD,
     INPUT_FLAG_REPEAT, INPUT_FLAG_TAP, INPUT_KEY,
 };
+use dkrt_sdk::key_pair::KeyPair;
+use dkrt_sdk::keys::{NO, YES};
 
 /// The bits of a key event's flags word that a chord names (the `DK_INPUT_FLAG_*` of `<dk/platform/input_event.h>`, the same on every device).
 const EVENT_BITS: u32 = INPUT_FLAG_DOWN
@@ -41,6 +43,8 @@ pub struct Precedence {
     page: Option<(u8, u32)>,
     /// No shortcut fires: the page is modal, or its focused control has a chord for this press.
     silent: bool,
+    /// A question of the firmware is on top: YES and NO are its.
+    question: bool,
 }
 
 impl Precedence {
@@ -52,6 +56,7 @@ impl Precedence {
         Precedence {
             page: None,
             silent: false,
+            question: false,
         }
     }
 
@@ -67,12 +72,27 @@ impl Precedence {
         let Some(page) = page else {
             return Precedence::global_only();
         };
+        if page.question() {
+            return Precedence {
+                question: true,
+                ..Precedence::global_only()
+            };
+        }
         let silent =
             page.modal() || Self::chord_takes(core, profile, &page, key, flags & EVENT_BITS);
         Precedence {
             page: Some((page.owner(), page.scope())),
             silent,
+            question: false,
         }
+    }
+
+    /// Whether a binding with `keys` may not fire for them: while the firmware asks a question, none that holds or presses YES or NO.
+    pub fn keeps(&self, keys: &KeyPair) -> bool {
+        self.question
+            && [YES, NO]
+                .iter()
+                .any(|&k| u32::from(keys.hold()) == k || keys.press().contains(k).is_some())
     }
 
     /// Whether no shortcut may fire.

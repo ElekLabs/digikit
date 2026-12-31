@@ -142,6 +142,42 @@ const MOST_VIEWS: usize = 32;
 /// The most base classes [`view_under`] follows from a class.
 const BASES: usize = 6;
 
+/// The view that the user sees: the one right below the view of the class `cover`, when that is on top; 0 for none. The overlays of modules
+/// ([`is_module_overlay`]) at the top of the stack do not count. A question of the firmware that is open is this view.
+pub fn view_below_cover(brain: u32, words: &impl Words, cover: u32) -> u32 {
+    let (mut node, sentinel) = under_overlays(brain, words);
+    let held = offset_of!(ViewStackNode, view) as u32;
+    let class_of =
+        |view: u32| words.word_or_zero(view.wrapping_add(offset_of!(View, vptr) as u32));
+    if brain == 0 || class_of(words.word_or_zero(node.wrapping_add(held))) != cover {
+        return 0;
+    }
+    node = words.word_or_zero(node.wrapping_add(offset_of!(ViewStackNode, prev) as u32));
+    if node == sentinel {
+        return 0;
+    }
+    words.word_or_zero(node.wrapping_add(held))
+}
+
+/// The node of the first view from the top that is no module's overlay, and the list's sentinel.
+fn under_overlays(brain: u32, words: &impl Words) -> (u32, u32) {
+    let sentinel = brain
+        .wrapping_add(offset_of!(ViewStackBrain, controller) as u32)
+        .wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
+    let prev = offset_of!(ViewStackNode, prev) as u32;
+    let held = offset_of!(ViewStackNode, view) as u32;
+    let mut node = words.word_or_zero(sentinel.wrapping_add(prev));
+    for _ in 1..MOST_VIEWS {
+        if node == sentinel
+            || !is_module_overlay(words.word_or_zero(node.wrapping_add(held)), words)
+        {
+            break;
+        }
+        node = words.word_or_zero(node.wrapping_add(prev));
+    }
+    (node, sentinel)
+}
+
 /// The first view below the top that is, or derives from, the class of `base`, when the view on top has the class `cover`; 0 for none. The overlays of modules
 /// ([`is_module_overlay`]) at the top of the stack do not count: the top is the first view below them. That is every view of a module that is not opaque, also one
 /// that takes input, such as a side panel.
@@ -154,23 +190,14 @@ const BASES: usize = 6;
 /// view under it is what the user sees (finding 250).
 pub fn view_under(brain: u32, words: &impl Words, cover: u32, base: u32) -> u32 {
     let read = |at: u32| words.word_or_zero(at);
-    let sentinel = brain
-        .wrapping_add(offset_of!(ViewStackBrain, controller) as u32)
-        .wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
     let prev = offset_of!(ViewStackNode, prev) as u32;
     let held = offset_of!(ViewStackNode, view) as u32;
     let class_of = |view: u32| read(view.wrapping_add(offset_of!(View, vptr) as u32));
     let wanted = read(base.wrapping_sub(4));
-    let mut node = read(sentinel.wrapping_add(prev));
     if brain == 0 || wanted == 0 {
         return 0;
     }
-    for _ in 1..MOST_VIEWS {
-        if node == sentinel || !is_module_overlay(read(node.wrapping_add(held)), words) {
-            break;
-        }
-        node = read(node.wrapping_add(prev));
-    }
+    let (mut node, sentinel) = under_overlays(brain, words);
     if class_of(read(node.wrapping_add(held))) != cover {
         return 0;
     }
