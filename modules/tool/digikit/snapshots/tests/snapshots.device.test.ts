@@ -10,7 +10,7 @@ import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { createProject, loadPanelProject, savePanelProject, withSaveStall } from '@digi/regression/runtime/project-menus.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
-import { encoder, pollUntil } from '@digi/test-support';
+import { encoder, pollUntil, viewClassOf } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { expect, test } from 'vitest';
