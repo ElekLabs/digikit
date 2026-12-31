@@ -102,29 +102,11 @@ as the biggest module loop. These are self counts of the modeled SHARC, per bloc
 | PLUCK code | 905 → 873 | 905 → 873 |
 | Full rig call, including adapter | 1,939 → 1,907 | 2,105 → 2,073 |
 
-Compare the two-note renders on each target with the existing rig report. The script below uses the
-same reporter as `DIGI_RIG_REPORT=1` and compares the float32 WAV files. Both builds matched their
-device's original audio pin and their samples were byte-identical on the rig. This experiment
-measured no board cycles. For a board timing claim, pair the same workload on hardware and follow
-the [calibration workflow](../../docs/INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
-
-```sh
-for source in "$PWD" "$variant"; do
-  DIGI_RIG_ROOT="$source" node --input-type=module <<'JS'
-import { resolve } from 'node:path';
-import { reportRigFile } from './packages/sharc-rig-kit/src/soundcheck.ts';
-
-const file = resolve(process.env.DIGI_RIG_ROOT, 'modules/machine/digikit/pluck/tests/rig/equiv-note.toml');
-const results = await reportRigFile('digikit/pluck', file);
-console.log(results.join('\n'));
-if (results.length !== 2 || results.some((result) => !result.includes(': pin matches'))) process.exitCode = 1;
-JS
-done
-for device in dt2 dn2; do
-  key="digikit-pluck.$device.note-60-at-the-default-parameters-is-pinned-$device"
-  cmp "out/rig/$key/out.wav" "$variant/out/rig/$key/out.wav"
-done
-```
+The pins of PLUCK (`unchanged()`) say if the output of a build is still the same, within their
+tolerances: run `pnpm nx:pilot run digikit/pluck:test-dsp` in the checkout of that build. To compare
+the samples of A and B directly, [render and compare them](../../docs/INSTRUMENTATION.md#render-and-compare-audio-from-the-cli).
+This experiment measured no board cycles. For a board timing claim, pair the same workload on hardware
+and follow the [calibration workflow](../../docs/INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
 
 Use **Performance → Open capture…** with either `profile.json`. Workbench shows its functions, loops
 and PCs in Profile, even with the emulator stopped. Use the same file at the CLI with `node tools/devtools/wb.mjs --format json profile report FILE`.
@@ -160,7 +142,7 @@ clobbers with any shared kernel. Extract a kernel once more than one caller need
 | Stereo machine output | The adapter routes R through the odd stock voice of the pair. | The adapter uses a per-slot R buffer and runs the stock stages on R. Above eight stereo slots in a block, excess slots play mono. |
 | Sample backing | The runtime uses stock sample slots. | The runtime uses reserved DDR. |
 
-Check those behaviours through the [machine contract](../../docs/MODULE-AUTHORING.md#71-machine-voice-dkgenmachineh),
+Check those behaviours through the [machine contract](../../docs/MODULE-AUTHORING.md#71-machine-voice-dkmachinesgenmachineh),
 [sample API](../../docs/design/sample-api-1.5.md) and device profiles for
 [DT2](../../devices/digitakt-ii.toml) and [DN2](../../devices/digitone-ii.toml). Include note-on, tail or
 release, and stereo or sample boundaries where the module uses them.

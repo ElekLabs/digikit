@@ -1,7 +1,7 @@
 """digikit/pluck, model only: the loop period is servable for every note and TUNE word, and the string stays finite and bounded for 200 blocks.
 
 On the Digitakt II an LFO on TUNE silenced every track: the loop period P = fs / f0 left what the delay line can serve
-(docs/findings/51-pluck-tune-guard.md). The routine's corners (output against the model) run on the kit (tests/rig/pluck.toml); the finite state words after them are kept here. Kept until T1g phase 5 ports it
+(docs/findings/51-pluck-tune-guard.md). The routine's corners (output against the model) run on the kit (tests/dsp/pluck.dsp.ts); the finite state words after them are kept here. Kept until T1g phase 5 ports it
 (docs/plans/ledgers/t1g-retirement.md "Kept until phase 5")."""
 
 import numpy as np

@@ -67,6 +67,8 @@ pub(crate) fn knob(name: &str) -> Knob {
         default: 0.0,
         grid: 256.0,
         stepped: false,
+        unit: 1.0,
+        stock_tune: false,
     }
 }
 

@@ -1,4 +1,4 @@
-"""digikit/shot through core/dsp-voice: the assertion that no SHARC-rig check (tests/rig/shot.toml) replaces yet, the adapter's latch words.
+"""digikit/shot through core/dsp-voice: the assertion that no SHARC-rig check (tests/dsp/*.dsp.ts) replaces yet, the adapter's latch words.
 Kept until T1g phase 5 ports it (docs/plans/ledgers/t1g-retirement.md "Kept until phase 5"). Skips when Selache is not built."""
 
 import numpy as np

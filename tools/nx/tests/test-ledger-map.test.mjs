@@ -61,38 +61,22 @@ describe('ledger rename map', () => {
         [],
         { old: oldPins, new: newPins },
       );
-    const pin = 'm/tests/rig/fingerprint/mod.x.case.json';
+    const pin = 'm/tests/dsp/pins/mod.x.case.json';
 
     it('accepts a pin that moved with its tests', () => {
-      const r = pinRun([pin], ['n/tests/rig/fingerprint/mod.x.case.json']);
+      const r = pinRun([pin], ['n/tests/dsp/pins/mod.x.case.json']);
       expect(r.errors).toEqual([]);
       expect(r.pinsMoved).toBe(1);
     });
 
     it('rejects an orphaned pin and accepts it when the line declares the new name', () => {
       expect(pinRun([pin], []).errors).toHaveLength(1);
-      const renamed = 'n/tests/rig/fingerprint/mod.x.new-case.json';
+      const renamed = 'n/tests/dsp/pins/mod.x.new-case.json';
       expect(pinRun([pin], [renamed], `pin ${pin} -> ${renamed}`).errors).toEqual([]);
     });
 
-    it('requires the fingerprint of the new key when a rig case title changes in place', () => {
-      const file = 'm/tests/rig/a.rig.test.ts';
-      const old = `m/tests/rig/fingerprint/mod.x.old-title.json`;
-      const run = (newPins, map = '') =>
-        applyMap(
-          { cases: [{ ...f(file, 'mod a old title'), name: 'mod a old title' }] },
-          { cases: [{ ...f(file, 'mod a new title'), name: 'mod a new title' }] },
-          parseMap(`v|${file}|mod a old title -> v|${file}|mod a new title\n${map}`),
-          [],
-          { old: [old], new: newPins },
-        );
-      expect(run([old]).errors).toHaveLength(1);
-      expect(run(['m/tests/rig/fingerprint/mod.x.new-title.json']).errors).toEqual([]);
-      expect(run([old, 'm/tests/rig/fingerprint/mod.x.new-title.json']).errors).toHaveLength(1);
-    });
-
     it('rejects a pin left at the old place', () => {
-      expect(pinRun([pin], [pin, 'n/tests/rig/fingerprint/mod.x.case.json']).errors).toHaveLength(1);
+      expect(pinRun([pin], [pin, 'n/tests/dsp/pins/mod.x.case.json']).errors).toHaveLength(1);
     });
   });
 });

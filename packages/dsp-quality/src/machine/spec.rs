@@ -1,8 +1,11 @@
 //! Authored machine entry points, generated knob declarations and the DSP frame layout.
 
+mod frame;
+
 use crate::source::read;
 use patchkit_module::module::{AllocTable, EntryDef, IdRef, ModuleInfo, ModuleKind, UsesByDevice};
 use serde::Deserialize;
+pub(crate) use self::frame::{Frame, Place};
 use std::{
     collections::HashMap,
     fs,
@@ -16,32 +19,54 @@ pub(crate) enum Layout {
     Slot,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct Frame {
-    base: u32,
-    stride: u32,
-    #[serde(default)]
-    group: u32,
-    #[serde(default)]
-    gap: u32,
+/// How a machine's voice is played.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub(crate) struct Voice {
+    pub(crate) channels: u32,
+    /// Blocks that the voice puts out before the first block of a note.
+    pub(crate) delay: u32,
 }
 
-impl Frame {
-    pub(crate) fn index(&self, voice: u32, knob: u32) -> u32 {
-        self.base
-            + self.stride * voice
-            + knob
-            + knob.checked_div(self.group).unwrap_or(0) * self.gap
+impl Layout {
+    pub(crate) fn voice(self) -> Voice {
+        Voice {
+            channels: self.channels(),
+            delay: self.delay() as u32,
+        }
+    }
+
+    /// A track has a voice for each channel; a slot has one.
+    pub(crate) fn channels(self) -> u32 {
+        match self {
+            Self::Track => 2,
+            Self::Slot => 1,
+        }
+    }
+
+    /// The voice of a slot puts out its block in the call after the one that made it.
+    pub(crate) fn delay(self) -> usize {
+        match self {
+            Self::Track => 0,
+            Self::Slot => 1,
+        }
+    }
+
+    /// A track voice has a record word that says whether it sounds.
+    pub(crate) fn has_record(self) -> bool {
+        self == Self::Track
     }
 }
 
 pub(crate) struct Param {
     pub(crate) id: String,
-    pub(crate) knob: u32,
+    pub(crate) place: Place,
     pub(crate) lo: u32,
     pub(crate) hi: u32,
     pub(crate) default: u32,
     pub(crate) stock: bool,
+    /// Of a parameter on the stock TUNE knob: the voice reads this knob, which holds the neutral word, and the stock
+    /// tune is folded into the note.
+    pub(crate) voice_knob: Option<u32>,
     pub(crate) latched_word: Option<u32>,
 }
 
@@ -65,6 +90,10 @@ pub(crate) struct MachineSpec {
     pub(crate) desc: Option<String>,
     pub(crate) fixtures: Vec<String>,
     pub(crate) sample_records: Option<String>,
+    /// The data symbol of the control sets of the sample pool.
+    pub(crate) sample_control: Option<String>,
+    /// `machines.voice_cost` of the manifest for this device: the instructions a block of one voice that it claims.
+    pub(crate) voice_cost: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +125,7 @@ struct Conformance {
     #[serde(default)]
     fixtures: Vec<String>,
     sample_records: Option<String>,
+    sample_control: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -132,6 +162,8 @@ struct GalleryParam {
     max: u32,
     default: u32,
     latched_word: Option<u32>,
+    /// Where the value is kept: 0x80000000 and up names a word of the track's sound, not a knob.
+    slot: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -154,6 +186,10 @@ struct Adapter {
 #[derive(Deserialize)]
 struct MachineAdapter {
     voice_unit: Layout,
+    tune_slot: Option<u32>,
+    /// The knob position of parameter n of a machine.
+    #[serde(default)]
+    param_slots: Vec<u32>,
 }
 
 #[derive(Deserialize)]
@@ -231,9 +267,12 @@ impl MachineSpec {
             return Ok(None);
         }
 
-        let (layout, frame) = device_layout(root, device)?;
+        let (adapter, frame) = device_layout(root, device)?;
+        let layout = adapter.voice_unit;
         let machine_type = machine_type(root, base, device, &manifest, machine_id, literal)?;
-        let params = machine_params(&dir, module, device, &manifest, machine_index)?;
+        let params = machine_params(&dir, module, device, &manifest, machine_index, &adapter)?;
+        let cost = manifest.uses.for_device(device).dsp_cost_voice;
+        let voice_cost = (cost != 0).then_some(cost);
         Ok(Some(Self {
             module: module.into(),
             device: device.into(),
@@ -248,6 +287,8 @@ impl MachineSpec {
             desc,
             fixtures: manifest.conformance.fixtures,
             sample_records: manifest.conformance.sample_records,
+            sample_control: manifest.conformance.sample_control,
+            voice_cost,
         }))
     }
 }
@@ -303,6 +344,7 @@ fn machine_params(
     device: &str,
     manifest: &Manifest,
     index: usize,
+    adapter: &MachineAdapter,
 ) -> Result<Vec<Param>, String> {
     let path = dir.join("build/gen/gallery.json");
     let gallery: Gallery = serde_json::from_str(&read(&path)?)
@@ -341,7 +383,7 @@ fn machine_params(
             }
         }
     }
-    Ok(gallery
+    let mut out: Vec<Param> = gallery
         .machines
         .get(index)
         .and_then(|machine| machine.devices.get(device))
@@ -355,9 +397,18 @@ fn machine_params(
                 params.iter().rev().find(|p| p.id == *id)
             });
             if let Some(p) = declared {
+                // a knob of the module is at the tune slot only when the machines service put it there: its role is
+                // TUNE, and the voice gets its pitch from the stock TUNE
+                let on_tune = adapter.tune_slot == Some(knob);
                 Some(Param {
+                    voice_knob: on_tune
+                        .then(|| {
+                            let nth = params.iter().position(|other| other.id == p.id)?;
+                            adapter.param_slots.get(nth).copied()
+                        })
+                        .flatten(),
                     id: p.id.clone(),
-                    knob,
+                    place: Place::Knob(knob),
                     lo: p.min,
                     hi: p.max,
                     default: p.default,
@@ -368,21 +419,47 @@ fn machine_params(
                 // The stock SAMPLE tune row consumed by the rig.
                 Some(Param {
                     id: "tune".into(),
-                    knob,
+                    place: Place::Knob(knob),
                     lo: 0,
                     hi: 0x7f00,
                     default: 0x4000,
                     stock: true,
+                    voice_knob: None,
                     latched_word: None,
                 })
             } else {
                 None
             }
         })
-        .collect())
+        .collect();
+    add_word_params(&mut out, params);
+    Ok(out)
 }
 
-fn device_layout(root: &Path, device: &str) -> Result<(Layout, Frame), String> {
+/// A parameter on a word of the sound has no knob (the machines service's `NativeSlot`). The voice reads the words in
+/// the order of the declaration, so a machine that has one takes that order for all, after the stock rows.
+fn add_word_params(out: &mut Vec<Param>, params: &[GalleryParam]) {
+    let words = params.iter().filter_map(|p| {
+        let slot = p.slot.filter(|&slot| slot >= 0x8000_0000)?;
+        Some(Param {
+            id: p.id.clone(),
+            place: Place::Word(slot & 0xff),
+            lo: p.min,
+            hi: p.max,
+            default: p.default,
+            stock: false,
+            voice_knob: None,
+            latched_word: None,
+        })
+    });
+    let count = out.len();
+    out.extend(words);
+    if out.len() > count {
+        out.sort_by_key(|p| (!p.stock).then(|| params.iter().position(|d| d.id == p.id)));
+    }
+}
+
+fn device_layout(root: &Path, device: &str) -> Result<(MachineAdapter, Frame), String> {
     let dir = root.join("devices");
     let paths = fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     for path in paths {
@@ -398,9 +475,19 @@ fn device_layout(root: &Path, device: &str) -> Result<(Layout, Frame), String> {
         let layout = doc.adapter.and_then(|adapter| adapter.machine);
         let frame = doc.modules.and_then(|modules| modules.frame);
         return match (layout, frame) {
-            (Some(layout), Some(frame)) => Ok((layout.voice_unit, frame)),
+            (Some(adapter), Some(frame)) => Ok((adapter, frame)),
             _ => Err(format!("{}: missing SHARC machine layout", path.display())),
         };
     }
     Err(format!("no device file for {device}"))
 }
+
+impl MachineSpec {
+    /// The parameter word of a knob value as a test file writes it, where 64 is the middle.
+    pub(crate) fn word(&self, value: f32) -> u32 {
+        (f64::from(value) * 256.0).round() as u32
+    }
+}
+
+#[cfg(test)]
+mod tests;

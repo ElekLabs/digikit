@@ -3,46 +3,22 @@ import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FsHost, Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetFixtureOutcome } from '@digi/workbench-core/host/target-fixture.ts';
-import type { DspReportSource, SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
-import { readQualityReport, type QualityReport } from './quality-report';
-import ComparisonView from './ComparisonView';
+import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import FixtureAudio from './FixtureAudio';
-import RigCaseList from './RigCaseList';
-import LiveRigReport from './LiveRigReport';
-import { createRigProgress, type RigProgress } from './rig-progress';
 import BaselineSection from './BaselineSection';
 import type { BaselineRuns } from './baseline-runs';
 import Audition, { createAuditionState, type AuditionTarget } from './Audition';
 import { errorText } from '@digi/error-text';
 import './dsp-page.css';
 
-type OpenedReport = { root: string; folder?: string; report: QualityReport; sha256: string };
-
 const fixtureDevices = registry.devices.filter((profile) => profile.acceptance?.readyDir);
 type FixtureSelection = { module: string; device: string };
 type FixtureResult = FixtureSelection &
   ({ folder: string; outcome: 'pass' | 'fail'; detail?: string | null } | { error: string });
 
-const sourceName = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
-const reportFolder = (report: OpenedReport) => (report.folder ? `${report.root}/${report.folder}` : report.root);
-const status = {
-  open: 'Opening report…',
-  history: 'Opening report…',
-  run: 'Running SHARC rig checks…',
-  restore: 'Opening saved DSP report…',
-  save: 'Saving DSP to workspace…',
-};
-const failure = {
-  open: 'DSP report failed to open.',
-  history: 'DSP report failed to open.',
-  run: 'Rig report failed to run.',
-  restore: 'Saved DSP report failed to open.',
-  save: 'DSP save to the workspace failed.',
-};
-
 export default function DspPage(props: {
   active: boolean;
-  fs: Pick<FsHost, 'pickFolder' | 'read'> & Partial<Pick<FsHost, 'saveLog'>>;
+  fs: Pick<FsHost, 'read'>;
   rig?: Host['dspQuality'];
   /** The baseline runs and their results; absent when the host cannot run them. */
   baseline?: BaselineRuns;
@@ -59,20 +35,13 @@ export default function DspPage(props: {
   fixtureDevice?: string;
   workspace?: SavedWorkspace;
   workspaceBusy?: boolean;
-  saveDsp?(module: string, source?: DspReportSource): Promise<void>;
-  openTransfer(): void;
+  saveDsp?(module: string): Promise<void>;
 }) {
-  const [reports, setReports] = createSignal(new Map<string, OpenedReport>());
-  const [operation, setOperation] = createSignal<keyof typeof status>();
-  const [liveRun, setLiveRun] = createSignal<RigProgress>();
   const [moduleId, setModuleId] = createSignal('');
+  const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal('');
-  const [runErrors, setRunErrors] = createSignal(new Map<string, string>());
-  const [latestError, setLatestError] = createSignal('');
-  const [loadingLatest, setLoadingLatest] = createSignal(false);
   const [savedNote, setSavedNote] = createSignal('');
-  const [selection, setSelection] = createSignal(0);
-  const [catalog, { refetch: refreshCatalog }] = createResource(
+  const [catalog] = createResource(
     () => (props.active ? props.rig : undefined),
     async (rig) => {
       try {
@@ -86,36 +55,10 @@ export default function DspPage(props: {
   const settledCatalog = () => settled(catalog);
   const choices = () => settledCatalog()?.modules ?? [];
   const moduleChoice = () => choices().find((choice) => choice.id === moduleId());
-  const canRun = () => !!props.rig && !catalog.loading && !!moduleChoice() && moduleChoice()?.hasRigCases !== false;
   const otherChoices = createMemo(() => {
-    const ids = new Set([...reports().keys(), props.workspace?.document.dsp?.module, moduleId()]);
+    const ids = new Set([props.workspace?.document.dsp?.module, moduleId()]);
     return [...ids].filter((id): id is string => !!id && !choices().some((choice) => choice.id === id));
   });
-  const opened = () => reports().get(moduleId());
-  const selectedRun = () => {
-    const run = liveRun();
-    return run?.module === moduleId() ? run : undefined;
-  };
-  const visibleOperation = () => (operation() === 'run' && !selectedRun() ? undefined : operation());
-  const [history, { refetch: refreshHistory }] = createResource(
-    () => {
-      const rig = props.rig;
-      const module = moduleId();
-      return props.active && rig && module ? { rig, module, workspace: props.workspace } : undefined;
-    },
-    async ({ rig, module }) => {
-      try {
-        return { reports: await rig.listReports(module) };
-      } catch (cause) {
-        return { error: `DSP reports not found. ${errorText(cause)}` };
-      }
-    },
-  );
-  const historyReports = () => (history.loading ? [] : (history()?.reports ?? []));
-  const openedFolder = () => {
-    const current = opened();
-    return current ? reportFolder(current) : '';
-  };
   const [chosenFixtureDevice, setChosenFixtureDevice] = createSignal('');
   const [fixtureRun, setFixtureRun] = createSignal<FixtureSelection>();
   const [fixtureResult, setFixtureResult] = createSignal<FixtureResult>();
@@ -136,138 +79,25 @@ export default function DspPage(props: {
         target && typeof target !== 'string' && module ? createAuditionState(target, module, auditionBusy) : undefined,
     ),
   );
-  const report = () => (selectedRun() ? undefined : opened()?.report);
-  const reader = (folder?: string): Pick<FsHost, 'read'> =>
-    folder ? { read: (root, file, head) => props.fs.read(root, `${folder}/${file}`, head) } : props.fs;
-  const comparison = createMemo(() => {
-    const current = opened();
-    const pair = current?.report.comparisons[selection()];
-    if (current && pair) return { root: current.root, fs: reader(current.folder), pair };
-  });
-  const totals = createMemo(() => {
-    const cases = report()?.files.flatMap((file) => file.cases) ?? [];
-    const checks = cases.flatMap((entry) => entry.checks);
-    return {
-      cases: cases.length,
-      passedCases: cases.filter((entry) => entry.status === 'pass').length,
-      checks: checks.length,
-      passedChecks: checks.filter((check) => check.ok).length,
-    };
-  });
   let request = 0;
-  let savedDsp: SavedWorkspace['document']['dsp'];
   onCleanup(() => ++request);
-
-  async function perform(kind: keyof typeof status, work: (current: () => boolean) => Promise<void>) {
-    if (operation()) return;
-    const id = ++request;
-    const workspace = props.workspace;
-    const module = moduleId();
-    const current = () => id === request && workspace === props.workspace;
-    setOperation(kind);
-    setError('');
-    setSavedNote('');
-    try {
-      await work(current);
-    } catch (cause) {
-      if (current()) {
-        const message = `${failure[kind]} ${errorText(cause)}`;
-        if (kind === 'run') setRunErrors((previous) => new Map(previous).set(module, message));
-        else if (kind === 'open' || moduleId() === module) setError(message);
-      }
-    } finally {
-      if (current()) {
-        batch(() => {
-          if (kind === 'run') setLiveRun(undefined);
-          setOperation(undefined);
-        });
-      }
-    }
-  }
-
-  async function load(root: string, current: () => boolean, folder?: string, module?: string) {
-    if (!current()) return;
-    const next = await readQualityReport(reader(folder), root, folder?.slice('dsp/'.length));
-    if (!current()) return;
-    if (module && next.report.module !== module) throw new Error(`Expected a report for ${module}.`);
-    const id = next.report.module;
-    batch(() => {
-      if (!moduleId() || (!props.rig && !props.workspace)) setModuleId(id);
-      if (moduleId() === id) setSelection(0);
-      setReports((previous) => new Map(previous).set(id, { root, folder, ...next }));
-    });
-  }
 
   createEffect(
     on(
       () => props.workspace,
       (workspace) => {
         ++request;
-        const dsp = workspace?.document.dsp;
-        savedDsp = dsp;
         batch(() => {
-          setReports(new Map());
-          setModuleId(dsp?.module ?? '');
-          setSelection(0);
-          setLiveRun(undefined);
-          setOperation(undefined);
+          setModuleId(workspace?.document.dsp?.module ?? '');
+          setSaving(false);
           setError('');
-          setRunErrors(new Map());
           setSavedNote('');
         });
-        if (workspace && dsp?.reportFolder)
-          void perform('restore', (current) => load(workspace.root, current, dsp.reportFolder, dsp.module));
       },
     ),
   );
 
   onCleanup(() => fixtureAbort?.abort());
-
-  createEffect(
-    on(
-      () => [props.active, historyReports(), opened(), visibleOperation()] as const,
-      ([active, candidates, currentReport, busy]) => {
-        setLoadingLatest(false);
-        setLatestError('');
-        if (!active || !candidates.length || currentReport || busy) return;
-        const module = moduleId();
-        const workspace = props.workspace;
-        let cancelled = false;
-        onCleanup(() => {
-          cancelled = true;
-        });
-        const current = () =>
-          !cancelled &&
-          props.active &&
-          moduleId() === module &&
-          props.workspace === workspace &&
-          !opened() &&
-          !visibleOperation();
-        setLoadingLatest(true);
-        async function loadLatest() {
-          let lastError = '';
-          for (const candidate of candidates) {
-            if (!current()) return;
-            try {
-              await load(candidate.folder, current, undefined, module);
-              return;
-            } catch (cause) {
-              lastError = errorText(cause);
-            }
-          }
-          if (current()) setLatestError(`Could not open a DSP report. ${lastError}`);
-        }
-        void loadLatest().finally(() => {
-          if (!cancelled) setLoadingLatest(false);
-        });
-      },
-    ),
-  );
-
-  function openHistory(folder: string) {
-    const module = moduleId();
-    return perform('history', (current) => load(folder, () => current() && moduleId() === module, undefined, module));
-  }
 
   async function runFixture() {
     const run = props.runFixture;
@@ -297,63 +127,24 @@ export default function DspPage(props: {
     }
   }
 
-  function openReport() {
-    const visible = opened();
-    return perform('open', async (current) => {
-      const root = await props.fs.pickFolder({
-        start: visible ? reportFolder(visible) : null,
-        title: 'Choose a DSP report folder',
-      });
-      if (root) await load(root, current);
-    });
-  }
-
-  function runReport() {
-    const rig = props.rig;
-    const module = moduleId();
-    if (!rig || !module) return;
-    return perform('run', async (current) => {
-      if (runErrors().has(module)) {
-        const next = new Map(runErrors());
-        next.delete(module);
-        setRunErrors(next);
-      }
-      const run = createRigProgress(module);
-      setLiveRun(run);
-      let receiving = true;
-      let folder: string;
-      try {
-        ({ folder } = await rig.run(module, (event) => {
-          if (receiving && current()) run.receive(event);
-        }));
-      } finally {
-        receiving = false;
-      }
-      if (folder) {
-        await load(folder, current, undefined, module);
-        if (current() && moduleId() === module) void refreshHistory();
-      }
-    });
-  }
-
-  function saveToWorkspace() {
+  async function saveToWorkspace() {
     const save = props.saveDsp;
     const module = moduleId();
-    if (!save || !module || props.workspaceBusy) return;
-    const report = opened();
-    const existingFolder = savedDsp?.module === module ? savedDsp.reportFolder : undefined;
-    const source =
-      report && (!report.folder || report.folder !== existingFolder)
-        ? { folder: reportFolder(report), sha256: report.sha256 }
-        : undefined;
-    return perform('save', async (current) => {
-      await save(module, source);
-      if (current()) {
-        savedDsp = { module, reportFolder: source ? `dsp/${source.sha256}` : existingFolder };
-        if (moduleId() === module)
-          setSavedNote(report ? 'DSP report saved to the workspace.' : 'DSP selection saved to the workspace.');
-      }
+    if (!save || !module || saving() || props.workspaceBusy) return;
+    const id = ++request;
+    batch(() => {
+      setSaving(true);
+      setError('');
+      setSavedNote('');
     });
+    try {
+      await save(module);
+      if (id === request && moduleId() === module) setSavedNote('DSP selection saved to the workspace.');
+    } catch (cause) {
+      if (id === request && moduleId() === module) setError(`DSP save to the workspace failed. ${errorText(cause)}`);
+    } finally {
+      if (id === request) setSaving(false);
+    }
   }
 
   return (
@@ -361,23 +152,9 @@ export default function DspPage(props: {
       <main class="dsp-page" aria-label="DSP quality">
         <header class="dsp-heading">
           <h2>DSP quality</h2>
-          <div class="dsp-actions">
-            <button type="button" class="btn primary sm" disabled={!!operation()} onClick={() => void openReport()}>
-              Open Report Folder
-            </button>
-            <button type="button" class="btn sm" onClick={() => props.openTransfer()}>
-              Install .dkm in Transfer
-            </button>
-          </div>
         </header>
         <Show when={props.rig || props.workspace}>
-          <form
-            class="dsp-run dsp-actions"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (canRun()) void runReport();
-            }}
-          >
+          <div class="dsp-run dsp-actions">
             <label>
               Module
               <select
@@ -386,7 +163,6 @@ export default function DspPage(props: {
                   const module = event.currentTarget.value;
                   batch(() => {
                     setModuleId(module);
-                    setSelection(0);
                     setError('');
                     setSavedNote('');
                   });
@@ -412,59 +188,16 @@ export default function DspPage(props: {
                 </For>
               </select>
             </label>
-            <Show when={props.rig}>
-              <button type="submit" class="btn sm" disabled={!!operation() || !canRun()}>
-                Run Rig Report
-              </button>
-              <button type="button" class="btn sm" disabled={catalog.loading} onClick={() => void refreshCatalog()}>
-                Refresh Modules
-              </button>
-            </Show>
             <Show when={props.workspace && props.saveDsp}>
               <button
                 type="button"
                 class="btn sm"
-                disabled={!!operation() || !!props.workspaceBusy || !moduleId()}
+                disabled={saving() || !!props.workspaceBusy || !moduleId()}
                 onClick={() => void saveToWorkspace()}
               >
                 Save to Workspace
               </button>
             </Show>
-          </form>
-        </Show>
-        <Show when={historyReports().length}>
-          <div class="dsp-run dsp-actions">
-            <label>
-              Report history
-              <select
-                value={openedFolder()}
-                disabled={!!operation()}
-                onChange={(event) => {
-                  const folder = event.currentTarget.value;
-                  event.currentTarget.value = openedFolder();
-                  if (historyReports().some((entry) => entry.folder === folder)) void openHistory(folder);
-                }}
-              >
-                <Show when={!openedFolder()}>
-                  <option value="" selected disabled>
-                    Choose a report
-                  </option>
-                </Show>
-                <Show when={openedFolder() && !historyReports().some((entry) => entry.folder === openedFolder())}>
-                  <option value={openedFolder()} selected>
-                    {opened()?.folder ? 'Saved workspace report' : sourceName(openedFolder())}
-                  </option>
-                </Show>
-                <For each={historyReports()}>
-                  {(entry) => (
-                    <option value={entry.folder} selected={entry.folder === openedFolder()}>
-                      {new Date(entry.modifiedAtMs).toLocaleString()} · {entry.outcome.toUpperCase()} ·{' '}
-                      {sourceName(entry.folder)}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </label>
           </div>
         </Show>
         <Show when={props.rig}>
@@ -479,31 +212,14 @@ export default function DspPage(props: {
           <Show when={!catalog.loading && catalog()?.modules?.length === 0}>
             <p role="status">No source machines or effects found.</p>
           </Show>
-          <Show when={moduleChoice()?.hasRigCases === false}>
-            <p role="status">This module has no declarative rig cases.</p>
-          </Show>
         </Show>
-        <Show when={history.loading && moduleId()}>
-          <p role="status">Finding DSP reports…</p>
+        <Show when={saving()}>
+          <p role="status">Saving DSP to workspace…</p>
         </Show>
-        <Show when={loadingLatest()}>
-          <p role="status">Opening latest DSP report…</p>
-        </Show>
-        <Show when={(!history.loading && moduleId() && history()?.error) || latestError()}>
-          {(message) => (
-            <p class="dsp-fail" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
-        <Show when={!selectedRun()?.state.stage && visibleOperation()}>
-          {(kind) => <p role="status">{status[kind()]}</p>}
-        </Show>
-        <Show when={!selectedRun() && liveRun()}>{(run) => <p role="status">Running rig for {run().module}…</p>}</Show>
         <Show when={savedNote()}>
           <p role="status">{savedNote()}</p>
         </Show>
-        <Show when={error() || runErrors().get(moduleId())}>
+        <Show when={error()}>
           {(message) => (
             <p class="dsp-fail" role="alert">
               {message()}
@@ -618,112 +334,6 @@ export default function DspPage(props: {
               {(state) => <Audition state={state} showEmulatorTest={!fixtureVisible()} />}
             </Show>
           </section>
-        </Show>
-        <Show when={selectedRun()?.state.stage && selectedRun()} keyed>
-          {(run) => <LiveRigReport run={run} />}
-        </Show>
-        <Show
-          when={report()}
-          keyed
-          fallback={
-            <Show when={!selectedRun()}>
-              <Show when={moduleId()} fallback={<p>Choose a module or open a report folder.</p>}>
-                <section class="dsp-card" aria-label="Module report">
-                  <h3>{moduleId()}</h3>
-                  <Show when={!history.loading && !loadingLatest()}>
-                    <p>No DSP report open for this module.</p>
-                  </Show>
-                </section>
-              </Show>
-            </Show>
-          }
-        >
-          {(quality) => (
-            <>
-              <section class="dsp-card" aria-label="Report summary">
-                <div class="dsp-heading">
-                  <h3>{quality.module}</h3>
-                  <strong class={`dsp-${quality.outcome}`}>{quality.outcome.toUpperCase()}</strong>
-                </div>
-                <p>
-                  {quality.scope} · {quality.sampleRate} Hz
-                </p>
-                <Show when={quality.diagnostics.length || quality.mediaDiagnostics?.length}>
-                  <ul aria-label="Report diagnostics">
-                    <For each={quality.diagnostics}>{(line) => <li>{line}</li>}</For>
-                    <For each={quality.mediaDiagnostics}>{(line) => <li>{line}</li>}</For>
-                  </ul>
-                </Show>
-              </section>
-              <section class="dsp-card dsp-checks" aria-label="Baseline conformance">
-                <h3>Baseline conformance</h3>
-                <Show when={quality.baseline} keyed fallback={<p>Baseline conformance was not run in this report.</p>}>
-                  {(baseline) => (
-                    <>
-                      <p>
-                        <strong class={`dsp-${baseline.status}`}>{baseline.status.toUpperCase()}</strong>
-                        {' · '}
-                        {baseline.cases.filter((entry) => entry.status === 'pass').length} / {baseline.cases.length}{' '}
-                        cases passed
-                        {baseline.device ? ` · ${baseline.device.toUpperCase()} rig` : ''}
-                      </p>
-                      <Show when={baseline.message}>
-                        <p>{baseline.message}</p>
-                      </Show>
-                      <Show when={baseline.cases.length}>
-                        <details open={baseline.status !== 'pass'}>
-                          <summary>Show baseline cases</summary>
-                          <RigCaseList cases={baseline.cases} />
-                        </details>
-                      </Show>
-                    </>
-                  )}
-                </Show>
-              </section>
-              <section class="dsp-card dsp-checks" aria-label="Module-specific checks">
-                <h3>Module-specific checks</h3>
-                <Show when={quality.files.length} fallback={<p>No module-specific checks in this report.</p>}>
-                  <p>
-                    {totals().passedCases} / {totals().cases} cases passed · {totals().passedChecks} / {totals().checks}{' '}
-                    checks passed
-                  </p>
-                  <For each={quality.files}>
-                    {(file) => (
-                      <section>
-                        <h4>{file.file}</h4>
-                        <Show when={file.message}>
-                          <p class="dsp-fail">{file.message}</p>
-                        </Show>
-                        <RigCaseList cases={file.cases} />
-                      </section>
-                    )}
-                  </For>
-                </Show>
-              </section>
-              <section class="dsp-card" aria-label="Listening comparisons">
-                <h3>Listening comparisons</h3>
-                <Show when={quality.comparisons.length} fallback={<p>No listening comparison in this report.</p>}>
-                  <label class="dsp-select">
-                    Comparison
-                    <select value={selection()} onChange={(event) => setSelection(Number(event.currentTarget.value))}>
-                      <For each={quality.comparisons}>
-                        {(pair, index) => (
-                          <option value={index()}>
-                            {index() + 1}. {sourceName(pair.baseline.file)} → {sourceName(pair.candidate.file)}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  </label>
-                  <Show when={comparison()} keyed>
-                    {({ root, fs, pair }) => (
-                      <ComparisonView fs={fs} root={root} comparison={pair} saveWav={props.fs.saveLog} />
-                    )}
-                  </Show>
-                </Show>
-              </section>
-            </>
-          )}
         </Show>
       </main>
     </Show>

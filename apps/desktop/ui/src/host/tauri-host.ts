@@ -15,7 +15,7 @@ import type {
   FirmwareMatches,
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
-import type { DspQualityProgress, DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import type { DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import { mountFailure } from './mount-failure';
 import {
@@ -138,7 +138,6 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
             input: { ...input, card: card ?? null, from: from ?? null },
           }),
         ),
-      copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
       driveSelection: (device) => invoke('workspace_drive_selection', { device }),
@@ -199,7 +198,6 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
     },
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
-      listReports: (module) => invoke('dsp_quality_reports', { module }),
       listTargetScenarios: (module) => invoke('dsp_target_scenarios', { module }),
       checkTakes,
       targetFixture: {
@@ -227,11 +225,6 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
         release: (run) => invoke('dsp_fixture_release', { run }),
         checkTakes,
       },
-      run: (module, onProgress) =>
-        invoke('dsp_quality_run', {
-          module,
-          progress: new Channel<DspQualityProgress>(onProgress),
-        }),
       baseline: {
         load: (module) => invoke('dsp_baseline_load', { module }),
         digest: (module, plans) => invoke('dsp_baseline_digest', { module, plans: JSON.stringify(plans) }),

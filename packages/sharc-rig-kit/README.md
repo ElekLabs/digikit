@@ -1,6 +1,6 @@
 # sharc-rig-kit
 
-TypeScript kit on the SHARC-only rig ([`packages/sharc-rig`](../sharc-rig/README.md)): machine and effect rigs, conformance cases, sound checks and the report.
+TypeScript kit on the SHARC-only rig ([`packages/sharc-rig`](../sharc-rig/README.md)): machine and effect rigs, conformance cases and the entry that runs the test files of a module.
 
 ## Machine and FX conformance
 
@@ -83,65 +83,25 @@ is written only when a count differs. It prints `wrote PATH` or `unchanged PATH`
 
 ## Sound checks
 
-An effect keeps the checks of how it sounds in test files in TypeScript, `tests/dsp/*.dsp.ts`
-([DSP test files](../../docs/INSTRUMENTATION.md#dsp-test-files)). A machine still uses TOML cases.
-Both run from `tests/rig.rig.test.ts`.
+A machine or effect keeps the checks of how it sounds in test files in TypeScript, `tests/dsp/*.dsp.ts`
+([DSP test files](../../docs/INSTRUMENTATION.md#dsp-test-files)), with one entry file,
+`tests/rig.rig.test.ts` (`import { rigSuite } from '@digi/sharc-rig-kit/suite'; rigSuite(import.meta.dirname);`).
+Nx infers `<module id>:test-dsp` from that file (cached; no daemon, firmware or emulator). `dsp-motion`
+runs the cases. A vitest run by hand needs `pnpm nx:pilot run dsp-quality:build` first.
+[Pins](../../docs/INSTRUMENTATION.md#pins) are written only by `dsp-motion --tests --pin`.
 
-### Machine cases (`tests/rig/*.toml`)
-
-A machine keeps its cases in `modules/<kind>/<author>/<name>/tests/rig/*.toml` and one entry file, `tests/rig.rig.test.ts`
-(`import { rigSuite } from '@digi/sharc-rig-kit/suite'; rigSuite(import.meta.dirname);`). Nx infers `<module id>:test-dsp` from that file
-(cached; inputs: the module, the kit, the two adapters, the SDK, the device profiles and the hashes of `patchkit` and `sharc-rig`; no
-daemon, firmware or emulator). `pnpm exec vitest run --config vitest.host.config.ts --project module-rig <module dir>/tests/` runs one.
-
-```toml
-[[case]]
-name = "c4 sounds"
-device = ["dt2", "dn2"]           # default both; an effect has no device
-context = "friendly"              # default: a hostile context for every block
-[[case.step]]                     # a machine case plays steps; note, vel and parameters stay from step to step
-note = 60
-vel = 100
-params = { decay = 0x4000 }       # parameter words by manifest id
-blocks = 200
-trigger = true                    # default; release = true sends a note-off in the first block
-[[case.check]]
-kind = "rms"                      # see below; `blocks = [first, end)` limits a check to some blocks of the case
-min = 0.05
-max = 0.5
-```
-
-A machine that plays a sample has `[[case.pool]]` tables (`index`, `frames`, `rate`, `channels`, `token`, `planes` = a file of int16 words, left then right;
-the kit publishes the planes and the record before the first block), `pool_ctl` (the data symbol of the control sets: the count word must be 0 after every
-block), `right = true` (DT2: render the odd voice after each block; checks take `channel = "right"`) and step `pokes = [["rec", word, value]]` (`rec` or
-`ctl` of the first entry). `track` plays a track other than 0, `record_word` writes the voice record's word +0x1b8.
-
-Every case also holds the implicit rules of the conformance run (the call returns, the context registers and the runtime guard are
-fine, the module writes only its own memory, the output is finite). Check kinds: `rms`, `peak` (`min`, `max`), `dc` (`max`), `no-clip`
-(`limit`, default 1), `finite`, `silent-after` (`block`, `max`), `decay-time` (`db`, `min`/`max` seconds), `pitch-hz` (`note` or
-`expect`, `cents`, `method = "crossings"` or `"bandpass"`, `skip_periods`), `sample-at`, `differs`
-(`other = [first, end)`), `voice-ends` (`within`, `after`), `instructions` (`max`, a number or `"claim"` for the module's
-`machines.voice_cost`; `of` = `first`, `steady` or `idle`),
-`cursor` (a word of the voice's state block, `signed`, `tol`), `voice-active`, `tone-fit` (least-squares amplitude of a tone), and the references `matches-table` (`file` of float32 words next to the toml,
-`atol`, `channel`) and `same-as` (`sha256` of the float32 words). The analysis is `packages/sharc-rig-kit/src/analysis.ts`, tested on
-synthetic signals. A reference table is the output of the old float32 model of the module (or of the rig, for a new pin) as float32
-words; changing one is a re-pin and needs review like a PCM pin of `tests/scenarios`.
-
-A `same-as` pin comes from the rig itself: a case with a `same-as` check names one device, and `DIGI_RIG_PIN=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig <module dir>/tests/`
-runs no checks and writes the words hash of every `same-as` signal into its `sha256` line (`pinRigFile` in `soundcheck.ts`; the n-th `sha256` line belongs to the n-th `same-as` check of the file) and prints `pin CASE [device] HASH`.
-Every machine case runs twice with all module state filled differently: the module's `.PKBSS` and the voice state blocks (the state array is a bss run in the rig's data layout) hold NaN words in the first run and a seeded integer pattern (`FILL_SEED`) in the second (`MachineRigOptions.poison` default true, `fillSeed`). The case fails with kind `initial state` when the two outputs differ in any sample: the output does not depend on the initial state, so a read of state the machine never wrote shows, float or integer, and a NaN output fails the finite rule. That is a machine bug to report, not a value to pin. The adapter's `note_on` clears the first `clear` bytes of the voice state, as on the device. `poison = false` on a case zeroes the memory, skips the second run and needs a `poison_reason`. A `MachineRig` refuses to open a machine whose device is missing from `build/gen/gallery.json` or has no parameter there (`galleryGaps`; `module:check` writes the gallery).
-
-The effect case `any-start-state` plays on a new load, again after off and on, and on a load over seeded words in the module's `.PKBSS`; the three outputs must be equal and every rule holds in each play ([Memory of an effect](../../docs/MODULE-AUTHORING.md#memory-of-an-effect)).
-
-In the machine conformance suite, one case of each machine (the long note; for a machine that plays pool samples, the first sample case) plays a second time over seeded words in `.PKBSS`, and the two outputs must be equal.
-The machine note pins of analog, bd, pd and pluck are `tests/rig/equiv-note.toml`: note 60, velocity 100, default parameters, 375 blocks (0.25 s) in a friendly context, one case per device (pluck adds a second note, 67, for 375 blocks).
+The effect conformance case `any-start-state` plays on a new load, again after off and on, and on a load over
+seeded words in the module's `.PKBSS`; the three outputs must be equal and every rule holds in each play
+([Memory of an effect](../../docs/MODULE-AUTHORING.md#memory-of-an-effect)). In the machine conformance suite,
+one case of each machine (the long note; for a machine that plays pool samples, the first sample case) plays a
+second time over seeded words in `.PKBSS`, and the two outputs must be equal.
 
 ## Pluck test coverage
 
 | Assertion | Owner and scope |
 | --- | --- |
 | Loop period across the note and TUNE grid, bounded model output | `test_pluck_range.py` exercises the float32 model. The same file probes the real SHARC state at the corners. |
-| Sound, pitch, retriggers, idle and ending behavior | `digikit/pluck:test-dsp` runs the sound cases in `tests/rig/`. The model tables, pitch, corner and voice lifecycle checks run on DT2. The numeric two-note fingerprints and initial-state check run on DT2 and DN2. |
+| Sound, pitch, retriggers, idle and ending behavior | `digikit/pluck:test-dsp` runs `tests/dsp/pluck.dsp.ts`. The model tables, pitch, corner and voice lifecycle cases run on the two-channel voice (DT2). The two-note pins cover DT2 and DN2. |
 | DSP contract and budget | `digikit/pluck:test-dsp-conformance` uses the shared machine suite on both devices. Its limits, corners, modulation, long-note, retrigger and write-set cases check returns, context, bounded samples, memory ownership and instruction cost. |
 | Controls and registration | The four controls in `src/module.c` are declaration tables. The rig reads knob slots, defaults and ranges from the generated gallery. SDK host tests exercise the shared builder contract. Runtime fixture tests check machine rows and parameter state, and the module's device load checks its real pack, published voice row and type. The shipped DT2 pages scenario exercises the actual panel. |
 | Runtime loader integration | `core/runtime-fixture-tests:test-device` exercises the common upload and load assertions with `test/sine` on both devices and the machine with its own page, `test/dyn-dn2`, on DN2. `core/runtime:test-assembly` exercises the loader seams on the host. |
@@ -162,49 +122,10 @@ mise run module:check -- digikit/pluck                  # includes the module's 
 pnpm nx:pilot run core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2
 ```
 
-## Classifying a changed pin (fingerprint, report, plots)
-
-A `same-as` check is gated by the pin's fingerprint with its tolerances, or by the `sha256` (bit-exact) when the check has `exact = true` or the pin is a v1
-fingerprint (format and tolerances: "PCM pins"). Each pinned case has a fingerprint in `tests/rig/fingerprint/<key>.json`
-(plain numbers; v1: peak, onset sample, RMS per 32-sample block, 64 log-spaced band levels from 40 Hz to 22 kHz; no audio; v2 adds more). `<key>` is
-`<module>.<device>.<case name>` in lower case (`rigKey` in `packages/sharc-rig-kit/src/fingerprint.ts`). Writing a pin (`DIGI_RIG_PIN=1`, above) writes the
-fingerprint and the local cache `out/rig/<key>/ref.f32` (the pinned output; not committed; `out/` is shared by the worktrees, so keys name module, device and case).
-
-When the hash differs, the failure message adds a one-line verdict from `classify`:
-
-```text
-[dn2] same-as: the words hash is f2c3d9..., the pin is 00c3d9...
-  real change: difference -13.7 dB re the signal, level -2.0 dB, onset 64 -> 64, moved blocks 2-374, moved bands 62-69 Hz -2.0 dB; 84-84 Hz -2.0 dB; 102-20942 Hz -2.0 dB
-```
-
-| Verdict | Meaning |
-| --- | --- |
-| `identical` | the output equals the cached output bit for bit |
-| `time-shift` | the output is the cached output shifted by k samples (cross-correlation, -256..256); says whether the overlap is bit-identical |
-| `rounding` | the difference is at or below -100 dB re the signal and the band spectrum is unchanged (0.05 dB) |
-| `real-change` | the difference, the level change, the onset and the blocks and bands that moved by more than 1 dB |
-| `fingerprint-only` | no cached output (a fresh checkout): the new fingerprint against the stored one; it cannot tell rounding from a phase change |
-
-The report writes `out/rig/<key>/out.wav`, `ref.wav` (when the cache exists) and `plot.png` (waveform of the output over the reference, the difference, the band spectra of both) for every pinned case and prints one line per case. It runs the cases and changes nothing in the repository:
-
-```sh
-DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/
-# DIGI_RIG_REPORT_FILE=PATH appends the lines to PATH (default: the temp directory, rig-report.txt)
-```
-
-Real lines of the report (after `DIGI_RIG_PIN=1`, the cache holds the pinned output):
-
-```text
-fadedlimes-analog.dn2.note-60-at-the-default-parameters-is-pinned-dn2: pin matches; identical: the output equals the cached output bit for bit
-  .../out/rig/fadedlimes-analog.dn2.note-60-at-the-default-parameters-is-pinned-dn2/plot.png
-```
-
-On a fresh checkout there is no cache: the verdict is `fingerprint-only` (`envelope, bands and onset equal the pin` when nothing moved). A machine whose device is missing from `gallery.json` prints `not run: ...` (run `mise run module:check ID`).
-
 ## Adapter tests on the rig (`tests/*.rig.test.ts`)
 
 The tests of the SHARC image modules are Vitest files under `runtime/platform/{dsp-voice,fx,sample-pool}/tests/`.
-They use the kit classes by `import { ... } from '@digi/sharc-rig-kit'` and run with `pnpm nx:pilot run core/<name>:test-dsp` (same inputs as the sound checks above).
+They use the kit classes by `import { ... } from '@digi/sharc-rig-kit'` and run with `pnpm nx:pilot run core/<name>:test-dsp`.
 The SDK's own DSP routines are tested the same way in `sdk/tests/dsp/*.rig.test.ts` (`pnpm nx:pilot run sdk:test-dsp`): a small harness object includes the SDK files and calls the routine with `DK_CALL` (the resonator bank, its band and the `DK_EXP2` and `DK_TAN` macros).
 The kit has three rigs for them:
 

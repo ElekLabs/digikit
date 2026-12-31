@@ -6,9 +6,15 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: the host test that reads the real packed SHOT (dist/modules/st/shot.dkm); the pack needs the ColdFire toolchain, which the `test` level has not.",
-      "dependsOn": ["pack"],
-      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-pack-tests.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
+      "description": "Level integration: the host tests that read the real packed SHOT (dist/modules/st/shot.dkm; the pack needs the ColdFire toolchain, which the `test` level has not) and that judge the peer voice with dsp-motion, built without a SHARC core.",
+      "dependsOn": ["pack", { "projects": ["dsp-quality"], "target": "build-judge" }],
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        "{workspaceRoot}/packages/dsp-test/src/**/*",
+        { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/bytes/dsp-motion.sha256", "transitive": false }
+      ],
       "options": {
         "forwardAllArgs": false,
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/machine/digikit/shot/",

@@ -8,6 +8,7 @@ use super::find;
 use crate::{
     QualityModule,
     control::Control,
+    machine::spec::Voice,
     subject::{self, Subject},
 };
 
@@ -22,6 +23,12 @@ pub struct Declaration {
     kind: &'static str,
     plays_samples: bool,
     parameters: Vec<Parameter>,
+    /// Of a machine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    voice: Option<Voice>,
+    /// The instructions a block of one voice that a machine's manifest claims for the device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    voice_cost: Option<u32>,
     /// The module's folder in the repository at `root`, with `/`: where its test files are. A module from elsewhere has
     /// none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -32,6 +39,7 @@ pub struct Declaration {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Parameter {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -41,6 +49,8 @@ struct Parameter {
     default: f64,
     stepped: bool,
     pitch: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    stock_tune: bool,
 }
 
 /// The devices that a run of `module` takes.
@@ -74,13 +84,16 @@ fn described(
             .map(|knob| Parameter {
                 name: knob.name.clone(),
                 short: knob.short.clone(),
-                min: knob.lo,
-                max: knob.hi,
-                default: knob.default,
+                min: knob.lo / knob.unit,
+                max: knob.hi / knob.unit,
+                default: knob.default / knob.unit,
                 stepped: knob.stepped,
                 pitch: knob.pitch(),
+                stock_tune: knob.stock_tune,
             })
             .collect(),
+        voice: subject.as_ref().and_then(|subject| subject.voice()),
+        voice_cost: subject.as_ref().and_then(|subject| subject.voice_cost()),
         folder,
         error,
     }
@@ -135,7 +148,10 @@ pub fn stock() -> Declaration {
             default: 0.0,
             stepped: false,
             pitch: false,
+            stock_tune: false,
         }],
+        voice: None,
+        voice_cost: None,
         folder: None,
         error: None,
     }

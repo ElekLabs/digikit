@@ -25,8 +25,6 @@ export type Device = (typeof DEVICES)[number];
 const STOCK_KNOBS: Record<number, [string, number, number, number]> = {
   0xca: ['tune', 0, 0x7f00, 0x4000],
 };
-/** The row template of the stock TUNE knob (`DK_ROW_TUNE`): a parameter of the gallery with it sits on the device's tune slot. */
-const TUNE_ROW = 202;
 /** Level bound of a block: full scale is +-1.0; a bound 18 dB above it flags a runaway, not a loud but valid sound. */
 export const LEVEL_BOUND = 8.0;
 
@@ -279,7 +277,7 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
   const decl = new Map<string, Toml>((gallery.params?.[device] ?? []).map((p: Toml) => [p.id, p]));
   const out: Param[] = [];
   const adapter = facts(device).adapterMachine;
-  const declared = (gallery.params as Record<string, { id: string; template?: number }[]> | undefined)?.[device] ?? [];
+  const declared = (gallery.params as Record<string, { id: string }[]> | undefined)?.[device] ?? [];
   const ids = declared.map((p) => p.id);
   (dev.knobs ?? []).forEach((k: unknown, j: number) => {
     if (typeof k !== 'object' || k === null) return;
@@ -294,10 +292,8 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
         default: Number(p.default),
         stock: false,
         latchedWord: p.latched_word !== undefined && p.latched_word !== null ? Number(p.latched_word) : null,
-        voiceKnob:
-          j === adapter?.tune_slot && p.template === TUNE_ROW
-            ? adapter.param_slots[ids.indexOf(String(knob.param))]
-            : undefined,
+        // a knob of the module is at the tune slot only when the machines service put it there (its role is TUNE)
+        voiceKnob: j === adapter?.tune_slot ? adapter.param_slots[ids.indexOf(String(knob.param))] : undefined,
       });
     } else if (knob.stock in STOCK_KNOBS) {
       const [name, lo, hi, dflt] = STOCK_KNOBS[knob.stock]!;
@@ -333,13 +329,6 @@ function facts(short: string): DeviceFacts {
 }
 
 /** The spec of module MID on DEVICE, or null when the module is no machine with a DSP object for that device. */
-/** `[uses.DEVICE] "machines.voice_cost"` of module `mid`: what its conformance run measured as the worst steady block. */
-export function claimedVoiceCost(mid: string, device: Device): number | undefined {
-  const uses = manifest(moduleDir(mid)).uses as Record<string, Record<string, unknown>> | undefined;
-  const cost = uses?.[device]?.['machines.voice_cost'];
-  return typeof cost === 'number' ? cost : undefined;
-}
-
 /**
  * Problems of a machine module's `build/gen/gallery.json` for a device, as `device: text` lines. A device of `[targets]` or `ports` of
  * module.toml (or of an object's `devices`) that a machine of the gallery does not list, or lists with no parameter (unless `[uses.DEVICE] "machines.param_rows" = 0` declares none), has no knob slots

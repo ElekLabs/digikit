@@ -1030,60 +1030,23 @@ Band spectra describe the first analysis window. The report gives its frame coun
 measurements cover the render beyond that window.
 The plots and fingerprints summarize evidence. They do not establish that one version sounds better.
 
-### Report a module's declarative DSP checks
-
-In Workbench, choose a module under **DSP** and click **Run rig report**. The report
-streams baseline and module-specific checks as they finish, then includes a repeatable WAV
-comparison. The offline rig uses the SHARC core libraries and source module. The target selector
-controls the separate emulator or USB audition.
-
-From the checkout root, prepare the same native runner for the CLI:
-
-```sh
-mise run dsp-quality:build
-uv run python -m tools.devtools.verify_build cores --env-out out/dsp-quality-cores.json
-export DIGI_SHARC_CORE_LIB_DT2="$(jq -r .DIGI_SHARC_CORE_LIB_DT2 out/dsp-quality-cores.json)"
-export DIGI_SHARC_CORE_LIB_DN2="$(jq -r .DIGI_SHARC_CORE_LIB_DN2 out/dsp-quality-cores.json)"
-mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality \
-  --emit json,markdown,html --progress
-```
-
-The shared workloads are declared in
-`packages/sharc-rig-kit/src/fx-baseline.toml` and `packages/sharc-rig-kit/src/machine-baseline.toml`.
-A machine adds its authored cases under `tests/rig/*.toml`; an effect's tests are [test files](#dsp-test-files). Case reports identify the input,
-steps, output tap, measurements, expected values, instruction counts and linked DSP hash. The
-machine baseline covers every device profile the module supports. Machine runs need the core
-for each profile. FX covers its master and send hooks on the selected rig profile.
-
-The default comparison uses the deterministic 132 BPM percussion scene. FX compares dry and
-processed audio. Machines play a fixed note sequence against the same backing loop, with the
-voice muted in A and audible in B. Add `tests/listening.toml` to override the preview device,
-scene or repeat count. FX can also set `rig_device`, `params_f32`, `send_amount`, and choose
-`route = "master"` for an insert comparison. ASCEND uses two repeats and a configured wet send.
-Preview failures appear under media diagnostics. The verdict describes the checks.
-
-The default formats are `json,markdown`. Include `html` to view checks, plots and synchronized
-A/B playback in a browser. Keep `quality-media/` beside the report when moving it. Add
-`--comparison PATH/TO/comparison.json` to include an existing comparison. Repeat it to add
-more. The report copies available validated media alongside the automatic comparison.
-
-`--progress` prints stages and case verdicts to stderr. A terminal also shows block progress
-for long cases. With `--format json`, stdout contains the final outcome and output paths.
-A failed report exits nonzero and preserves the requested report files.
-
 ### DSP baseline of a module
 
 The baseline moves every declared knob of a machine or effect while it sounds on the rig, runs the
 checks that need no knob movement and the shared conformance cases, and gives a verdict for four
 levels. It fails nothing in CI or in module checks. The Workbench's DSP tab and `dsp-motion` run it.
-From a checkout prepared as above (core libraries exported):
+
+The rig needs the SHARC core: run `mise run setup` and `mise run gen:core` (it reads the firmware) once.
+Then build `dsp-motion`. It loads the core libraries that `dist/dsp-motion/cores.json` names:
 
 ```sh
-node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
-pnpm nx:pilot run @digi/desktop:dsp-report   # the report page that html results are made from
-nice "${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion" \
-  [--out out/runs/dsp-baseline [--emit json,html]] [--quick] [--raw] [--modules 3] [--jobs 3] [MODULE ...]
+pnpm nx:pilot run dsp-quality:build              # dist/bin/dsp-motion and the core libraries
+pnpm nx:pilot run @digi/desktop:dsp-report       # the report page that html results are made from
+env $(jq -r 'to_entries[] | "\(.key)=\(.value)"' dist/dsp-motion/cores.json) \
+  nice dist/bin/dsp-motion --out out/runs/dsp-baseline --emit json,html --quick digikit/freqshift
 ```
+
+The options are `[--out DIR [--emit json,html]] [--quick] [--raw] [--modules N] [--jobs N] [MODULE ...]`.
 
 Without module ids it takes every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
 It prints for each module the level reached, the four levels and each failure, for example
@@ -1168,7 +1131,8 @@ word is latched at note-on or its range holds 16 positions or fewer: no declarat
 
 ### DSP test files
 
-A test file is TypeScript (`*.dsp.ts`). It describes a test; it plays and measures nothing. Node
+Every machine and effect keeps its tests as test files, `tests/dsp/*.dsp.ts`. A test file is
+TypeScript. It describes a test; it plays and measures nothing. Node
 makes a plan from it for each module and device (`dk.dsp-plan/1`, plain data), and the rig plays
 and measures the plan. The builders are [`@digi/dsp-test`](../packages/dsp-test/src/index.ts).
 
@@ -1195,10 +1159,18 @@ A wrong or incomplete case stops the run with a message.
 
 #### A play with fixed values
 
-`play(input)` with a length plays one input through an effect and checks the output. The input is
-`sine`, `recording` (float32 words in a file beside the test file, 32 left then 32 right for each
-block), `squareAndNoise` or `unrepeating` (no two blocks are equal). A time is `'1 s'`, `'200 ms'`
+`play(input)` with a length plays one input through a module and checks the output. The input of an
+effect is `sine`, `recording` (float32 words in a file beside the test file, 32 left then 32 right for
+each block), `squareAndNoise` or `unrepeating` (no two blocks are equal). The input of a machine is
+`note('C4', { velocity })`; the velocity is 100 when none is given. A time is `'1 s'`, `'200 ms'`
 or `'40 blocks'` (1500 blocks in a second).
+
+For a machine, time 0 is the first block that the voice puts out for a note, on every device.
+`module.voice.channels` and `module.voice.delay` say how the voice of the device differs. Values are
+knob units (0 to 127); the parameter word is the value times 256.
+
+A voice with a delay puts out blocks before the blocks of a note. A test file does not see them.
+Each of them must be silent, or the rest of the note before.
 
 | Word | Meaning |
 | --- | --- |
@@ -1207,23 +1179,49 @@ or `'40 blocks'` (1500 blocks in a second).
 | `.for(time)` | The length of a step. |
 | `.next()` | The next step. |
 | `.eachBlock(name, values)` | One value for each block; the step is as long as the list. |
-| `.mix(amount)` | The dry/wet mix, 0 to 1. The checks then look at the output after the mix. |
+| `.mix(amount)` | The dry/wet mix of an effect, 0 to 1. The checks then look at the output after the mix. |
+| `.named(name)` | The name of the case. |
+| `.notRunIf(condition, reason)` | The case is not played where `condition` is true. It is reported `Not run` with the reason. |
+
+These words are for a machine:
+
+| Word | Meaning |
+| --- | --- |
+| `.load(slot, pcm(file, { frames, rate, channels }), { state, followedBy })` | A sample in this pool slot before the first block. `state` makes an entry that no voice can play (`'not ready'`, `'closed'`, `'bad format'`, `'empty'`). `followedBy` is a sample that the pool stores directly after it, which the voice must not read. |
+| `.onTrack(track)` | The voice is that of this track (default 0). |
+| `.playheadOn(track)` | The machine publishes the playhead of the voice of this track. |
+| `.next(event)` | The event at the start of the next step: `note(...)`, `strike()` (the same note again), `release()` (the gate goes down), `voiceOff()` (the firmware stops the voice with no release) or `replaced(slot)` (the sample is replaced under the voice). Without an event the note holds. |
 
 | Check | Meaning |
 | --- | --- |
-| `matches(file, { within })` | The output is the table. Without `within` it is equal bit for bit. |
+| `matches(file, { within })` | The output is the table. Without `within` it is equal bit for bit. A name that does not end in `.f32` is one table for each channel of a machine's voice: `name-l.f32`, and `name-r.f32` on a voice with two. |
 | `inputTimes(gain, { within })` | The output is the input times `gain`. `within` is a share of the peak (default 2^-20). |
 | `peak({ min, max })`, `silence()` | The level of the output. |
 | `tone(frequency, { level, tolerance })` | The fitted amplitude of a sine; level 0: no tone. |
 | `.imageBelow(frequency, level)` | The mirror image of the tone, fitted together with it. |
 | `.steady({ level, phase })` | The tone keeps its level and phase over the whole play, which is 800 blocks or longer. |
 | `sameChannels()` | Left and right are equal. |
-| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). |
+| `level(value, { tolerance })` | The peak and the RMS level are both this. |
+| `unchanged()` | The output agrees with the [pin](#pins) of the case, within its tolerances. |
+| `repeats(time)`, `differsFrom(time)` | The blocks of the check are equal (or not equal), bit for bit, to as many blocks from `time` on. Give `from()` or `at()`. |
+| `pitch(note or frequency, { within })` | The pitch, such as `'C4'` within `'1 cent'`. `.firstPartial({ after: '4 periods' })` measures the first partial alone. |
+| `voiceEnds({ after, by })` | The voice ends after `after` and at `by` at the latest, and clears its flags. A voice that cannot report its end does not run this check, and the result says so. |
+| `readFrame(frame)` | The next frame that the voice reads from its sample, after the block that `at()` names. |
+| `playhead().followsReading()`, `.slot(n)`, `.off()` | The position that the voice publishes for the screen: the frame it reads (of slot 0 or `n`), or none. |
+| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). `module.voiceCost` is what `module.toml` claims for one voice (`machines.voice_cost`), if it claims a cost. |
 
-A check looks at the whole play and holds on every channel. `.from(time)`, `.until(time)` and
-`.on('left')` narrow it; `steady` and `instructions` are of the whole play. Each case also asks, with no word, that the call returns, the registers
-come back, the module writes only its own memory (its state as far as it declares it), the output
-is finite and the guard does not act.
+A check looks at the whole play. `.from(time)`, `.until(time)`, `.at(time)` (one block) and
+`.on('left' | 'right' | 'both')` narrow it; `steady`, `instructions` and `voiceEnds` are of the whole
+play. On an effect a check without `on()` holds on both channels. On a machine it holds on the left
+channel, and on both when a check of the case reads the right one.
+
+Each case also asks, with no word, that:
+
+- the call returns and the registers come back;
+- the guard does not act and the output is finite;
+- the module writes only its own memory (its state as far as it declares it);
+- of a machine whose `module.toml` names `sample_control` in `[conformance]`, the count word of the pool is 0;
+- of a machine, the output is equal when the case plays again over a second content of the voice memory.
 
 Each case of a module's own test is **Pass**, **FAIL** or **Not judged** by its own bounds. It never
 changes a level: the levels come from the baseline alone. The result lists the cases under
@@ -1231,17 +1229,63 @@ changes a level: the levels come from the baseline alone. The result lists the c
 value (zipper noise of a stepped knob, stereo of a machine) makes the case `Not judged`.
 
 `<module id>:test-dsp` runs the module's test files on each of its devices, without the baseline
-(`dsp-motion --tests MODULE`); a `check()` case then stays `Not judged`. It needs
-`pnpm nx:pilot run dsp-quality:build`, which Nx does by itself.
+(`tests/rig.rig.test.ts`, which runs `dsp-motion --tests MODULE`); a `check()` case then stays
+`Not judged`. It needs `dsp-quality:build`, which Nx runs by itself.
 
-Limits of this version: in a baseline run a module's own tests run once, on the first device. A play
-with fixed values runs on effects only. Test files from other folders are not run. The app has the
-test files of this repository built in, so a run needs no Node; `dsp-motion` reads them from disk
-with `node`. Machines keep TOML cases in `tests/rig`.
+Limits: in a baseline run a module's own tests run once, on the first device. Test files from other
+folders are not run. The app has the test files of this repository built in, so a run needs no Node;
+`dsp-motion` reads them from disk with `node`.
 
 ```sh
 pnpm nx:pilot run @digi/dsp-test:test-host               # builders and plans
 pnpm nx:pilot run @digi/dsp-test:test-host-integration   # one test file through the rig
+```
+
+#### Pins
+
+The pin of an `unchanged()` case is a numeric fingerprint,
+`tests/dsp/pins/<module>.<device>.<case>.json`, beside the test file
+([PCM pins](TESTING.md#pcm-pins)). A test run never writes a pin: a case with no pin fails. Only
+`--pin` writes one:
+
+```sh
+pnpm nx:pilot run dsp-quality:build
+env $(jq -r 'to_entries[] | "\(.key)=\(.value)"' dist/dsp-motion/cores.json) \
+  dist/bin/dsp-motion --tests --pin digikit/pluck
+```
+
+It writes the pin of each `unchanged()` case of the module, on each device. For each pin it prints the
+numbers of the sound and what differs from the old pin, and writes the sound (`.wav`) and a plot
+(`.png`) to `out/dsp-pins/`. A changed pin needs review: read the report and listen before you commit
+it. For a fixture module, add `PATCHKIT_MODULES=tests/fixtures/modules` after `env`.
+
+#### Judge recorded plays
+
+`--judge` applies the checks of the cases to sound that the rig did not make, such as a host build of
+a voice. It needs no SHARC core and no firmware:
+
+```sh
+pnpm nx:pilot run dsp-quality:build-judge
+dist/bin/dsp-motion --judge CAPTURES --plans FILE
+```
+
+`FILE` is a JSON list of test plans (`dk.dsp-plan/1`), as `planFor` of `@digi/dsp-test` makes them.
+`CAPTURES` holds one folder for each recorded play, with a WAV at 48 kHz that starts at the first
+block of the first note, and `capture.json`:
+
+```json
+{ "module": "digikit/shot", "device": "st", "case": "NAME OF THE CASE", "wav": "out.wav", "tolerance": 5e-7, "ends": null }
+```
+
+`tolerance` (optional) is the difference from a table that the arithmetic of the recorder can make.
+`ends` (optional) is the block in which the voice ended, or `null` when it did not end; leave it out
+when the recorder cannot tell. Checks of the read position, the playhead and instructions are not
+judged on a recording. A case with no recording is `Not run`.
+
+The SHOT peer voice test is a complete example:
+
+```sh
+pnpm nx:pilot run digikit/shot:test-host-integration
 ```
 
 ### Stock reference for knob movements

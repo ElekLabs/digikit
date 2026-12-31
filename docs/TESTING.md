@@ -101,7 +101,7 @@ A test that lacks an input fails; it does not skip. The old exceptions keep thei
 | Framework module, runtime | `core/runtime:rust-tests` and `core/runtime:test-assembly`, then an acceptance owner's `test-device`; `test:plan` lists the affected consumers. The merge gate runs the device tests of the changed areas, the basic device check and `test-conformance` of every affected module. Every device test belongs to the full tier, at milestone merges on request |
 | SHARC core or transpiler | regenerate the cores, then `test` |
 | Emulator crates | `test`; the crates' Rust tests |
-| PCM pins (`tests/scenarios/*.json`, device-test `<case>.pcm.json` pins, rig pins and fingerprints) | from the signal report ([PCM pins](#pcm-pins)); a change in how a module sounds goes to Em |
+| PCM pins (`tests/scenarios/*.json`, device-test `<case>.pcm.json` pins, rig pins) | from the signal report ([PCM pins](#pcm-pins)); a change in how a module sounds goes to Em |
 | Debugging one device test | `mise run dk:dev -- --test FILE --device dn2` (kept daemon, no fresh boot per run; not a proof, [Debugging a device test](#debugging-a-device-test-dkdev---test)) |
 | Module, UI or runtime by eye | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` writes `out/runs/devreload/<dev>/NAME.png`; iterate on DN2, check DT2 at the end. Not a proof ([Fast iteration](#fast-iteration-dkdev-and-reload)) |
 
@@ -763,11 +763,11 @@ A `*.device.test.ts` is held tighter: it sits beside the code it proves, and of 
 
 **Pins and renames.** A pin is keyed by its own name, not by the test file's name:
 
-- Rig fingerprints (`<owner>/tests/rig/fingerprint/<module>.<device>.<slug of the case name>.json`, `rigKey` in `packages/sharc-rig-kit/src/fingerprint.ts`): keyed by the slug of the case's title. Renaming the file or the folder orphans nothing as long as the `fingerprint/` folder moves with it; changing an `it` or `describe` title that feeds the case name orphans the pin (rename the pin file to the new slug in the same commit).
+- Rig pins (`<owner>/tests/dsp/pins/<module>.<device>.<case>.json`): keyed by the slug of the case's name. Renaming the file or the folder of a test orphans nothing when the `pins/` folder moves with it. A changed case name needs the pin file renamed to the new slug in the same commit; a case with no pin fails.
 - Device PCM pins (`<test dir>/pins/<name>.pcm.json`, `pcmPinFile(import.meta.dirname, name)`): the name is a string in the test and the folder is next to the test. A move PR moves `pins/` with the test; an `it` title does not matter.
 - Scenario pins (`tests/scenarios/*.json`, run by `gate-pins`): keyed by scenario id, independent of any test file.
 
-A move PR therefore moves the fingerprint and pin folders with the tests, keeps case titles that name a rig fingerprint (or renames the pin files), and re-runs the rig tests to see no pin turn pending.
+A move PR therefore moves the pin folders with the tests, keeps the case names that key a rig pin (or renames the pin files), and re-runs the rig tests to see no pin fail.
 
 ## Selectors
 
@@ -941,7 +941,7 @@ addition; the map (committed in the PR, deleted after the merge) says which pair
 `OLD_ID -> dropped: covered by ID` for an assertion drop; `runner|old/file.ts|* -> runner|new/file.ts|*` for a whole file with its
 names kept. It prints the counts of renames, drops, level moves and added cases no line explains, and exits 1 when a removed id is
 neither mapped nor allowed, a target or covering id is absent from NEW, an attribute changed without its marker, or a line names an
-id that was not removed (stale). Pins are checked by folder (the rig key and a device pin's name are not in the ledger): every `rig/fingerprint/*.json` and `pins/*.pcm.json` under the old tests folder of a mapped case must exist at the same place under the new folder and be gone from the old one; a pin renamed with its case title is declared `pin OLD_PATH -> NEW_PATH`. A rig case renamed in place is checked with the rig kit's `rigKey`: the fingerprint of the old slug must be gone and the new slug's present. A rig run with no fingerprint writes none: the case falls back to the exact `sha256` of its TOML case and fails on any bit difference, so an orphaned tolerant pin silently loses its tolerances. The logic is `tools/nx/test-ledger-map.mjs`.
+id that was not removed (stale). Pins are checked by folder (a pin's name is not in the ledger): every `dsp/pins/*.json` and `pins/*.pcm.json` under the old tests folder of a mapped case must exist at the same place under the new folder and be gone from the old one; a pin renamed with its case title is declared `pin OLD_PATH -> NEW_PATH`. The logic is `tools/nx/test-ledger-map.mjs`.
 
 ## The gate
 
@@ -1346,6 +1346,7 @@ A cached SHARC rig target (`test-dsp`, `test-dsp-conformance`; `tools/nx/rig-tes
 
 - The linked DSP output of its module, `dist/dsp-fingerprint/<module>.json` and `_shared.json` (the budgets), in place of the patchkit binary, `sdk/include`, `sdk/decl`, `sdk/proto` and the device files. `@digi/sharc-rig-kit:dsp-fingerprint` keeps those as its inputs: it is what notices a change.
 - The hash of the rig binary.
+- Of a module with test files (`tests/dsp/*.dsp.ts`): `packages/dsp-test`, the hash of `dsp-motion` and `dist/dsp-motion/cores.json`.
 - What the test process reads itself: the module's tests, manifest, gallery, DSP sources and includes, the adapters, `sdk/dsp`, `pins.toml`, the kit and its baselines, and the hash of the stock DSP section.
 - The device facts, `dist/device-facts/rig.json` (`@digi/sharc-rig-kit:device-facts`): the fields of `devices/*.toml` that `packages/sharc-rig-kit/src/device-facts.ts` projects. The kit gets device data only from there (the target names the file in `DIGI_DEVICE_FACTS`), so a field that the kit starts to use is added to the projection, and a direct read of a device file is a read-audit gap.
 
@@ -1559,7 +1560,7 @@ import `@digi/sharc-rig-kit/pins`). A hash alone never sets a pin.
 | `rms_db` | level of each 10 ms window, dBFS |
 | `bandHz`, `bandDb` | 64 log-spaced band levels, 40 Hz to 22 kHz, of the channel mix |
 | `periodic` | only when the fundamental and harmonics 1..6 hold 90 % of the energy: `pitch` {`hz`, `midi`} from the parabolic peak of the zero-padded Hann spectrum, `crest` (peak over RMS) and `harmonics_db` (2..6, dB re the fundamental) |
-| `block`, `block_rms` | rig pins: RMS per 32-sample block (the sample classifier below reads it) |
+| `block`, `block_rms` | rig pins: RMS per 32-sample block |
 | `tolerance` | the fields below that differ from the defaults |
 | `exact` | `{ sha256 }`: the pin is exact |
 
@@ -1571,13 +1572,12 @@ import `@digi/sharc-rig-kit/pins`). A hash alone never sets a pin.
 `bands moved: 102-20942 Hz -2.0 dB`, `L and R differ now`. A test fails with that list.
 
 `exact`: the pin also needs the SHA-256 of the analysed float32 words (the fingerprint differences are listed all the same, or
-"only bits differ"). Use it only where the test proves identical output: the two `freqshift` state-independence cases
-(`exact = true` on the `same-as` check) and the device pin `equiv-dn2-set` (exact RECIPS output, finding 102; written with `--exact`). The machine note pins (`equiv-note.toml`) and `equiv-dt2-sine` are tolerant: a refactor that keeps
-the sound within tolerance passes without a re-pin.
+"only bits differ"). Use it only where the test proves identical output: the device pin `equiv-dn2-set` (exact RECIPS output,
+finding 102; written with `--exact`). `equiv-dt2-sine` and the rig pins are tolerant: a refactor that keeps the sound within
+tolerance passes without a re-pin.
 
-**Rig pins**: `tests/rig/fingerprint/<key>.json` (key: `rigKey`). A `same-as` check with a v2 file is compared with its tolerances;
-`exact = true` on the check, a v1 file or no file keeps the hash as the gate. The `sha256` line of the toml stays as the record of the last pin.
-`DIGI_RIG_PIN=1` (above) writes the v2 file; a tolerance in the old file stays, and an exact check stores the hash in it.
+**Rig pins**: `tests/dsp/pins/<module>.<device>.<case>.json`, beside the test file whose case says `unchanged()`. Only
+`dsp-motion --tests --pin` writes them ([Pins](INSTRUMENTATION.md#pins)); a tolerance in the old file stays.
 
 **Device pins**: `services/machines/tests/voice/pins/<case>.pcm.json` (`pcmPinFile`), checked by `defineEquiv` over 12000 stereo frames
 from the onset (`checkCapture`). Cases of a plain sine (`sine: { note }`) also assert properties that hold whatever the pin says:
@@ -1587,7 +1587,7 @@ pitch within 5 cents of the note, crest factor of the second device run of the w
 
 **Failure and report**: a failed or missing pin prints the differences and the full report, expected beside measured (format, onset, peak,
 stereo, level range, loudest bands, pitch, crest factor, harmonics), and writes `<case>.plot.png` (the window and the pin's band curve) and
-`<case>.window.wav` beside the capture (`out/runs/...` of the case for a device pin, `out/rig/<key>/plot.png` and `out.wav` for a rig pin) for listening.
+`<case>.window.wav` beside the capture (`out/runs/...` of the case for a device pin) for listening. For a rig pin, `--pin` writes the WAV and plot to `out/dsp-pins/`.
 
 **Approving a pin**: read the report; Claude approves a pin that states the fixture's own facts (for the DT2 sine: 261.63 Hz = MIDI 60, crest
 1.438 over the window and 1.412 in its second device run, harmonics -115 dB, peak -23.9 dBFS, level within 0.4 dB, L = R) and a change that keeps the sound; a change of the sound goes to Em. Then write it from the capture
@@ -1699,7 +1699,7 @@ These sections of this file now live with the tool they describe. Code comments 
 | --- | --- |
 | Levels | "Test levels" above |
 | SHARC-only rig | [packages/sharc-rig/README.md](../packages/sharc-rig/README.md) |
-| Machine and FX conformance; The Vitest kit; Sound checks; Pluck test coverage; Classifying a changed pin; Adapter tests on the rig | [packages/sharc-rig-kit/README.md](../packages/sharc-rig-kit/README.md) |
+| Machine and FX conformance; The Vitest kit; Sound checks; Pluck test coverage; Adapter tests on the rig | [packages/sharc-rig-kit/README.md](../packages/sharc-rig-kit/README.md) |
 | Resumable SHARC matrix | [docs/PERF-MATRIX.md](PERF-MATRIX.md) |
 | Retiring idle lane builds; Removing finished lanes; Disk hygiene of kept lanes; Run directories and stores in `out/` | [docs/LANES.md](LANES.md) |
 | Digikit boot scenarios; memory audit and capacity tests; DSP budget gate (patchkit smoke); Owner hashes (`patchkit owners`) | [docs/PATCHING.md](PATCHING.md#digikit-boot-scenarios) |
