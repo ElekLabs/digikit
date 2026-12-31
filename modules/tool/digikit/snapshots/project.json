@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/snapshots",
+  "implicitDependencies": [
+    "core/services/device-knobs",
+    "core/services/project",
+    "core/services/shortcuts"
+  ]
+}

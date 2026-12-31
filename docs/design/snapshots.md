@@ -3,7 +3,7 @@
 A snapshot keeps the knobs the user chose; a project has 16. **[D]** measured once, **[I]** inferred, **[O]** open.
 
 EDIT, turn knobs, YES: the changed knobs are kept and go back. YES + TRIG 1 to 16 sets a snapshot, the same again puts it off. MORPH moves between two and is not
-built yet. The page is the grid of 16. Screens: the stories of `modules/tool/digikit/snapshots` (to do).
+built yet. The page is the grid of 16. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
 
 ## The frame: one interface below, none above
 

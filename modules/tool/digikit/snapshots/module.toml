@@ -1,0 +1,38 @@
+[module]
+id = "digikit/snapshots"
+version = "0.1.0"
+name = "Snapshots"
+category = "tools"
+type = "tool"
+author = "digikit"
+status = "experimental"
+summary = "Snapshots of knobs: 16 in each project, set and put back with YES + TRIG."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# A run-time module (`.dkm`), built from C. Its calls make `device-knobs` and `project` needs of the module. `dk_module_menu_row` is its DIGIKIT menu row.
+# Pure parts with host tests (tests/logic.hostc.test.ts): knob_list, knob_code, way_back, recall, snapshot_store, snapshots, snapshot_page and page_line. page_screen.c draws
+# (the stories run it, sdk/stories/scenarios/snapshots.c); page_view.c joins them to the view; device_calls.c is the runtime behind calls.h.
+[[object]]
+path = "build/snapshots.dko.json"
+sources = [
+  "src/c/snapshots_module.c",
+  "src/c/device_calls.c",
+  "src/c/page_view.c",
+  "src/c/page_screen.c",
+  "src/c/page_line.c",
+  "src/c/snapshot_page.c",
+  "src/c/snapshots.c",
+  "src/c/snapshot_store.c",
+  "src/c/way_back.c",
+  "src/c/recall.c",
+  "src/c/knob_code.c",
+  "src/c/knob_list.c",
+]
+place = "cf.expansion"

@@ -2,6 +2,7 @@ import { buildCHarness } from '@digi/test-support/c-harness';
 import { expect, test } from 'vitest';
 
 const MODULE = 'modules/tool/digikit/snapshots';
+const TEXT = 'runtime/apps/ui-components/src/text.c';
 const sources = (...names: string[]) => names.map((name) => `${MODULE}/src/c/${name}.c`);
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
@@ -20,4 +21,8 @@ test('a list of knobs and its saved bytes, whole and broken', () => {
 
 test('the key of a snapshot: on, off, a turned knob, another snapshot, another kit, a refusal', () => {
   run('press-driver.c', sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots'));
+}, 120_000);
+
+test('the page of the 16: the cursor, what each place holds and the line', () => {
+  run('page-driver.c', [...sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots', 'snapshot_page', 'page_line'), TEXT]);
 }, 120_000);
