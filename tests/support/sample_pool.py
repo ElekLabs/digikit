@@ -9,9 +9,6 @@ from support.machine_rig import nw
 PLANE_L = nw(0x200F0000)  # normal-word addresses of the test PCM planes (free L2)
 PLANE_R = nw(0x200F8000)
 TOKEN = 7
-# Planes for samples too long for L2: external memory, where a device keeps its pool.
-LONG_PLANE_L = 0x10000000
-LONG_PLANE_R = 0x10400000
 # The normal-word windows a plane may lie in (L2 and external memory) and the rigs' own buffers in L2. Past a window a
 # normal-word address is taken as a byte address, so words land elsewhere than where the reader reads them.
 WINDOWS = ((nw(0x20000000), nw(0x20100000)), (0x10000000, 0x18000000))
@@ -25,7 +22,7 @@ def check_plane(at: int, words: int) -> None:
     if not inside or (at < BUFFERS[1] and end > BUFFERS[0]):
         raise ValueError(
             f"a sample plane of {words} words at normal-word address {at:#x} leaves its memory window or overlaps"
-            " the rig's buffers; put a long sample at LONG_PLANE_L and LONG_PLANE_R"
+            " the rig's buffers; put a long sample in external memory (from 0x10000000)"
         )
 
 

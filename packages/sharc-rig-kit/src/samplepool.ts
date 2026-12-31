@@ -9,9 +9,6 @@ import { PyRandom } from './prng.ts';
 export const PLANE_L = nw(0x200f0000); // normal-word addresses of the test PCM planes (free L2)
 export const PLANE_R = nw(0x200f8000);
 export const TOKEN = 7;
-/** Planes for samples too long for L2: external memory, where a device keeps its pool; each may hold 8 million frames. */
-export const LONG_PLANE_L = 0x10000000;
-export const LONG_PLANE_R = 0x10400000;
 
 /** The normal-word windows a plane may lie in: L2 (1 MB) and external memory. Past a window a normal-word address is taken as a byte address, so words land
  * elsewhere than where the reader reads them. */
@@ -24,7 +21,7 @@ const WINDOWS: readonly [number, number][] = [
 export function checkPlane(at: number, words: number): void {
   const end = at + words;
   const where = `a sample plane of ${words} words at normal-word address 0x${at.toString(16)}`;
-  const long = 'put a long sample at LONG_PLANE_L and LONG_PLANE_R';
+  const long = 'put a long sample in external memory (from 0x10000000)';
   if (!WINDOWS.some(([lo, hi]) => at >= lo && end <= hi))
     throw new Error(`${where} leaves its memory window (L2 or external); ${long}`);
   if (at < nw(DIAG + 0x1000) && end > nw(TYPE_CACHE)) throw new Error(`${where} overlaps the rig's buffers; ${long}`);
