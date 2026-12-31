@@ -19,6 +19,7 @@ import {
 } from '@digi/workbench-core/audition/target-scenario.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
+import { Button } from '@digi/module-ui/ui';
 import type { AuditionTarget } from './Audition';
 import { errorText } from '@digi/error-text';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
@@ -360,9 +361,9 @@ export default function TargetTest(props: {
             if (file) void open(file);
           }}
         />
-        <button type="button" class="btn sm" disabled={props.busy || reading()} onClick={() => input.click()}>
+        <Button disabled={props.busy || reading()} onClick={() => input.click()}>
           Open Script…
-        </button>
+        </Button>
       </div>
       <Show when={scenario()?.parsed && selected() !== 'file' && !scripts().length}>
         <p>Script: default Track 1 send.</p>
@@ -407,14 +408,12 @@ export default function TargetTest(props: {
                       .join('; ')}
                     )
                   </p>
-                  <button
-                    type="button"
-                    class="btn sm"
+                  <Button
                     disabled={props.busy || provisioning() || running() || setup.loading}
                     onClick={() => void install()}
                   >
                     {provisioning() ? 'Installing…' : 'Install and restart'}
-                  </button>
+                  </Button>
                 </div>
               </Show>
             )}
@@ -429,14 +428,9 @@ export default function TargetTest(props: {
               {left().testSlot >= 0 ? `the test project (slot ${left().testSlot + 1})` : 'its new test project'} on a{' '}
               {left().device}. Original project: {projectLabel(left().originalSlot, originalName(left()))}.
             </p>
-            <button
-              type="button"
-              class="btn sm"
-              disabled={props.busy || restoring() || pending.loading}
-              onClick={() => void restore()}
-            >
+            <Button disabled={props.busy || restoring() || pending.loading} onClick={() => void restore()}>
               Restore original project {projectLabel(left().originalSlot, originalName(left()))}
-            </button>
+            </Button>
           </div>
         )}
       </Show>
@@ -444,9 +438,7 @@ export default function TargetTest(props: {
         {(text) => (
           <div class="dsp-actions dsp-run">
             <p role="status">{text()}</p>
-            <button type="button" class="btn sm" onClick={() => cancelWait?.abort()}>
-              Stop Waiting
-            </button>
+            <Button onClick={() => cancelWait?.abort()}>Stop Waiting</Button>
           </div>
         )}
       </Show>
@@ -503,9 +495,9 @@ export default function TargetTest(props: {
             ? `Save project ${settled(original)!.slot + 1} ${settled(original)!.name ?? ''} first, then run the test`
             : 'Save the current project first'}
         </label>
-        <button type="button" class="btn sm" disabled={!canRun()} onClick={() => void run()}>
+        <Button disabled={!canRun()} onClick={() => void run()}>
           Run Target Test
-        </button>
+        </Button>
       </div>
       <Show when={scenario()?.parsed}>
         {(parsed) => (
@@ -557,14 +549,13 @@ export default function TargetTest(props: {
                   Takes and report saved in {folder()}{' '}
                   <Show when={props.target.openRunFolder}>
                     {(open) => (
-                      <button
-                        type="button"
+                      <Button
                         onClick={() =>
                           void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(errorText(cause)))
                         }
                       >
                         Open Report Folder
-                      </button>
+                      </Button>
                     )}
                   </Show>
                 </p>
@@ -587,9 +578,7 @@ export default function TargetTest(props: {
               <p role="status">
                 {current.name} · <strong class={`dsp-${current.outcome}`}>{current.outcome.toUpperCase()}</strong>
               </p>
-              <button type="button" class="btn sm" onClick={() => void save(current)}>
-                Save Target Report
-              </button>
+              <Button onClick={() => void save(current)}>Save Target Report</Button>
             </div>
             <Show when={current.project}>
               {(project) => (

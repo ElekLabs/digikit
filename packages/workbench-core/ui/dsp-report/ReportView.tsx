@@ -1,4 +1,4 @@
-// One result, the same in the Workbench's DSP tab and in the exported page: verdict first, then the failures, the parameter
+// One result, the same on the Workbench's DSP page and in the exported page: verdict first, then the failures, the parameter
 // matrix and what passed.
 import { For, Show, createSignal } from 'solid-js';
 import FailureDetail from './FailureDetail.tsx';

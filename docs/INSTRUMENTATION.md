@@ -1034,7 +1034,7 @@ The plots and fingerprints summarize evidence. They do not establish that one ve
 
 The baseline moves every declared knob of a machine or effect while it sounds on the rig, runs the
 checks that need no knob movement and the shared conformance cases, and gives a verdict for four
-levels. It fails nothing in CI or in module checks. The Workbench's DSP tab and `dsp-motion` run it.
+levels. It fails nothing in CI or in module checks. The Workbench's DSP page and `dsp-motion` run it.
 
 The rig needs the SHARC core: run `mise run setup` and `mise run gen:core` (it reads the firmware) once.
 Then build `dsp-motion`. It loads the core libraries that `dist/dsp-motion/cores.json` names:
@@ -1051,8 +1051,9 @@ The options are `[--out DIR [--emit json,html]] [--quick] [--raw] [--modules N] 
 Without module ids it takes every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
 It prints for each module the level reached, the four levels and each failure, for example
 `FAIL Click: 8 dB, limit -30 dB  [MIX (runtime)]  (dn2, sine 220 Hz -12 dBFS, jump)`.
+A failure has the sounds `Source` (the input of an effect), `Output` and `Residual` (20 dB louder), 0.6 s each.
 With `--out` it also writes `baseline.json` (the result, `dk.dsp-baseline/1`) and `baseline.html`
-(one self-contained page: verdict, failures with plot and sound, parameter matrix) and prints their
+(one self-contained page: verdict, failures with plot and sounds, module tests, parameter matrix) and prints their
 paths. Without the built page it writes the json only and says how to build the page.
 
 | Option | Meaning |
@@ -1096,17 +1097,15 @@ Sample position knobs (START, END, LOOP) have no Elektron reference: the provisi
 judges them and the result says so. The Elektron worst value on a plot is `worst` of
 `reference/stock-motion.json`.
 
-In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
-cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
-module is kept in the runs folder (`dsp-baseline/`). It is marked outdated when what was measured
-changed: the module's folder, the test plans that a run would play now, the SHARC code the rig runs for
-it (SDK and effect or machine service included), or the measuring tool (the runtime version
-included). The app makes its plans from the test files it was built with: build it again after a pull.
-A new SHARC core
-library does not mark it. **Export…** writes it as HTML or JSON; **Open result…** shows a result file
-under its name, and **Close file** returns to the module's own result. When the module cannot be declared any more
-(it does not build), the result opens and the view says that it cannot be compared with the module.
-**Cancel** stops a run at any step; a build that already runs finishes first.
+In the Workbench: the **DSP** page, choose a module, **Run** (quick) or **Run full**. While it runs, **Run** is **Cancel**
+and the line below shows the step. A failure opens in the dock (**Test result**). The last result of each module is kept
+in the runs folder (`dsp-baseline/`). It is marked **Outdated** when what was measured changed: the module's folder, the
+test plans that a run would play now, the SHARC code the rig runs for it (SDK and effect or machine service included), or
+the measuring tool (the runtime version included). The app makes its plans from the test files it was built with: build it
+again after a pull. A new SHARC core library does not mark it. **Export…** writes it as HTML or JSON; **Open…** shows a
+result file under its name, and **Close file** returns to the module's own result. When the module cannot be declared any
+more (it does not build), the result opens and the page says that it cannot be compared with the module. **Cancel** stops
+a run at any step; a build that already runs finishes first.
 
 A module that does not load gets a result with `Not run: <why>`; its own tests are not made, and the next module
 runs.

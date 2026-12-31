@@ -3,7 +3,7 @@ import { Button, Select } from '@digi/module-ui/ui';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import MenuButton from '@digi/workbench-core/ui/menu/MenuButton.tsx';
 import { metaText } from '@digi/workbench-core/ui/dsp-report/result.ts';
-import { cancelText, jobOf, progressText, type BaselineRuns } from './baseline-runs';
+import { jobOf, progressText, type BaselineRuns } from './baseline-runs';
 
 export interface ModuleOption {
   id: string;
@@ -88,7 +88,7 @@ export default function DspHeader(props: {
                     disabled={held().phase === 'cancelling'}
                     onClick={() => void runs().cancel()}
                   >
-                    {cancelText(held())}
+                    {held().phase === 'cancelling' ? 'Cancelling' : 'Cancel'}
                   </Button>
                 )}
               </Show>

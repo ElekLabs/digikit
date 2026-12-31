@@ -26,10 +26,9 @@
   font-size: 22px;
 }
 
-/* the progress changes its text: the row keeps its places */
+/* "Run" becomes "Cancel": the row keeps its places. The line below shows the progress. */
 .dsp-title-row .dsp-run-button {
-  min-width: 132px;
-  font-variant-numeric: tabular-nums;
+  min-width: 96px;
 }
 
 .dsp-space {
@@ -168,4 +167,9 @@
 .dsp-baseline-drawer {
   height: 100%;
   overflow: auto;
+}
+
+/* the dock is low: the three lanes and their legend fit */
+.dsp-baseline-drawer .dr-lane svg {
+  height: 44px;
 }
