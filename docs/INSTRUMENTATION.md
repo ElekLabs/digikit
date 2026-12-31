@@ -1169,6 +1169,9 @@ For a machine, time 0 is the first block that the voice puts out for a note, on 
 `module.voice.channels` and `module.voice.delay` say how the voice of the device differs. Values are
 knob units (0 to 127); the parameter word is the value times 256.
 
+A voice with a delay puts out blocks before the blocks of a note. A test file does not see them.
+Each of them must be silent, or the rest of the note before.
+
 | Word | Meaning |
 | --- | --- |
 | `.set({ NAME: value })` | Values by parameter name. They hold until they are set again. |
@@ -1202,7 +1205,7 @@ These words are for a machine:
 | `unchanged()` | The output agrees with the [pin](#pins) of the case, within its tolerances. |
 | `repeats(time)`, `differsFrom(time)` | The blocks of the check are equal (or not equal), bit for bit, to as many blocks from `time` on. Give `from()` or `at()`. |
 | `pitch(note or frequency, { within })` | The pitch, such as `'C4'` within `'1 cent'`. `.firstPartial({ after: '4 periods' })` measures the first partial alone. |
-| `voiceEnds({ after, by })` | The voice ends after `after` and at `by` at the latest, and clears its flags. |
+| `voiceEnds({ after, by })` | The voice ends after `after` and at `by` at the latest, and clears its flags. A voice that cannot report its end does not run this check, and the result says so. |
 | `readFrame(frame)` | The next frame that the voice reads from its sample, after the block that `at()` names. |
 | `playhead().followsReading()`, `.slot(n)`, `.off()` | The position that the voice publishes for the screen: the frame it reads (of slot 0 or `n`), or none. |
 | `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). |
