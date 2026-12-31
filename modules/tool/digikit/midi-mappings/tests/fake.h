@@ -12,8 +12,8 @@ typedef struct midi_fake_service {
     int loaded;     /* the module of the module knobs is loaded */
     int32_t refuse; /* the status that a list, a save, a delete and a start of LEARN give, or 0 */
     dk_midi_learn learn;
-    dk_shortcut_entry action[DK_MAX_SHORTCUT_ACTIONS]; /* the actions of the loaded modules */
-    uint32_t actions, action_revision;
+    dk_midi_action action[ACTION_SLOTS]; /* the actions of the loaded modules */
+    uint32_t actions;
     dk_param_id learned; /* the action of the last LEARN ACTION */
     /* what was asked */
     int lists, deletes, saves, starts, stops;

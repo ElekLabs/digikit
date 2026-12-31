@@ -58,6 +58,7 @@ int main(void)
     midi_fake_stock(1, FAKE_TIME, 82, 0, MAPPING_GROUP_FX);
     midi_fake_stock(2, FAKE_PAN, 10, 3, 1);
     midi_fake_stock(3, FAKE_CUTOFF, 74, 0, 0);
+    action_list_open(&actions, &midi_fake_effects.actions);
     mapping_list_open(&list, &midi_fake_effects.source, &actions);
     mapping_rows_of(&rows, &list, MAPPING_ALL_GROUPS);
     assert(mapping_rows_count(&rows) == 7);
@@ -104,10 +105,12 @@ int main(void)
     /* a first read that fails: no rows, the reason, one try until the revision changes or the screen opens again */
     midi_fake.refuse = DK_E_RUNTIME;
     const int before = midi_fake.lists;
+    action_list_open(&actions, &midi_fake_effects.actions);
     mapping_list_open(&list, &midi_fake_effects.source, &actions);
     assert(!list.count && list.failed == MAPPING_REFUSAL_UPDATE_DIGIKIT);
     assert(!mapping_list_poll(&list) && midi_fake.lists == before + 1);
     midi_fake.refuse = 0;
+    action_list_open(&actions, &midi_fake_effects.actions);
     mapping_list_open(&list, &midi_fake_effects.source, &actions);
     assert(list.count == 5 && !list.failed);
 

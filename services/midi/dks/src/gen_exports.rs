@@ -3,6 +3,7 @@
 //! The exports of the `midi` service file: the functions that are thin wrappers over `dkrt_svc_midi` and the list `service!` declares
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
 use dkrt_sdk::api;
+const _: api::DkMidiActionsFn = crate::exports::dk_midi_actions;
 const _: api::DkMidiAddFn = crate::exports::dk_midi_add;
 const _: api::DkMidiChangeFn = crate::exports::dk_midi_change;
 const _: api::DkMidiDeleteFn = crate::exports::dk_midi_delete;
@@ -15,8 +16,12 @@ const _: api::DkMidiListFn = crate::exports::dk_midi_list;
 const _: api::DkMidiNamesFn = crate::exports::dk_midi_names;
 const _: api::DkMidiRevisionFn = crate::exports::dk_midi_revision;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 11] {
+pub fn exports() -> [(u32, *const u8); 12] {
     [
+        (
+            const { dkrt_svc_rt::name_hash("dk_midi_actions") },
+            crate::exports::dk_midi_actions as *const u8,
+        ),
         (
             const { dkrt_svc_rt::name_hash("dk_midi_add") },
             crate::exports::dk_midi_add as *const u8,

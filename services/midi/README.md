@@ -26,7 +26,7 @@ version) stays in its slot, does nothing, and can be deleted.
 
 ## Offers
 
-The calls `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision` (`<dk/platform/midi.h>`). The mappings are saved for all projects.
+The calls `dk_midi_actions`, `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision` (`<dk/platform/midi.h>`). The mappings are saved for all projects.
 
 - A mapping sets a stock knob (its code) or the knob of a module (its `dk_param_id`). The range `from` to `to` can be inverted.
 - A mapping can run an action of a module (its `dk_param_id` is the hash of the module id and of the action id). A note on, or a control change or NRPN that goes to

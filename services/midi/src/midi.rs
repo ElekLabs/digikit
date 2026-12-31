@@ -174,7 +174,10 @@ impl<H: Host> Midi<H> {
             return;
         };
         let mappings = self.host.mappings();
-        let resolve = core::mem::replace(&mut self.stale, false) || job.serial != self.serial;
+        let changed = job.serial != self.serial;
+        // modules came or went: their actions too
+        self.revision += u32::from(changed);
+        let resolve = core::mem::replace(&mut self.stale, false) || changed;
         let mut moved = false;
         let mut slot = 0;
         while slot < SLOTS {

@@ -48,6 +48,18 @@ params = { seen = "the row that the caller saw; only its `slot` and `mapping` co
 returns = "0, or a negative error. DK_E_CHANGED: the slot holds another mapping now; nothing is written. DK_E_RANGE: `seen` is NULL, or there is no such slot. DK_E_RUNTIME, DK_E_CONTEXT and DK_E_BUSY as `dk_midi_change`."
 
 [[import]]
+name = "dk_midi_actions"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.3.0"
+context = "ui"
+sig = "i32 (u32 first, void *out, u32 max)"
+doc = "Lists the actions of the loaded modules, which a mapping can run, from the `first`th on, in module load order. `dk_midi_revision` changes when the list can be different."
+params = { first = "the first action, from 0", out = "receives an array of `dk_midi_action` (<dk/platform/midi.h>)", max = "the number of entries in `out`" }
+returns = "the number of entries written (0 after the last), or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT: not the UI task."
+
+[[import]]
 name = "dk_midi_revision"
 service = "midi"
 provided = true
@@ -55,7 +67,7 @@ wrapper = "exports"
 since = "0.3.0"
 context = "ui"
 sig = "u32 ()"
-doc = "Gives a number that changes when the list of mappings can be different."
+doc = "Gives a number that changes when the list of mappings, or of actions, can be different."
 returns = "the number; 0 before the first read, from a task that is not the UI task and while the service is busy"
 
 [[import]]

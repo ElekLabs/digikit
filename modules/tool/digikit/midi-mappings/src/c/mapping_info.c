@@ -29,7 +29,7 @@ int mapping_info_name(const dk_midi_mapping *m, const action_list *actions, mapp
             return 1;
         }
     } else if (dk_midi_target_kind(m) == DK_MIDI_ACTION) {
-        const dk_shortcut_entry *action = action_list_find(actions, m->param);
+        const dk_midi_action *action = action_list_find(actions, m->param);
         if (action) {
             dk_line_text_add(&name, action->label);
             return 1;

@@ -1,4 +1,4 @@
-use super::calls::{Row, ABSENT, UNKNOWN, WORKS};
+use super::calls::{Action, Row, ABSENT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::{control, FakeFirmware};
 use crate::mappings::{Mapping, ACTION, CC, MODULE, NOTE, NRPN, STOCK};
@@ -615,4 +615,30 @@ fn an_nrpn_sets_the_knob_with_its_fine_data_and_in_its_range() {
     // another number: the data goes to the firmware
     set([0xb0, 98, 21]);
     assert_eq!(set([0xb0, 6, 1]), None);
+}
+
+#[test]
+fn the_actions_of_the_core_are_listed_from_any_of_them_on() {
+    let core = core(profiles::DT2.id);
+    let rows: Vec<_> = (0..3)
+        .map(|item| {
+            let mut row = dkrt_abi::binding::ActionRow::EMPTY;
+            row.target = TargetId::new(7, item);
+            row.label[0] = b'a' + item as u8;
+            row
+        })
+        .collect();
+    core.set_actions(&rows);
+    let none = Action {
+        target: TargetId::new(0, 0),
+        label: [0; 24],
+        module: [0; 32],
+    };
+    let mut out = [none; 4];
+    assert_eq!(super::calls::actions(&core, 1, &mut out), Ok(2));
+    assert_eq!(
+        (out[0].target, out[1].target.item.0, out[1].label[0]),
+        (TargetId::new(7, 1), 2, b'c')
+    );
+    assert_eq!(super::calls::actions(&core, 0, &mut out[..1]), Ok(1));
 }

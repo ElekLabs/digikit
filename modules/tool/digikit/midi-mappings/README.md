@@ -1,6 +1,6 @@
 # digikit/midi-mappings
 
-The MIDI mappings in the DIGIKIT menu, and LEARN. It runs on the Digitakt II, the Digitone II and the Syntakt. A run-time module (`.dkm`); it needs `core/ui`, `core/services/midi` and `core/services/shortcuts` (the list of actions, the same as the Shortcut Manager's). It is not loaded by default. The service owns the mappings, but the loader loads a service only while a module needs it: without a module that calls it, no mapping works.
+The MIDI mappings in the DIGIKIT menu, and LEARN. It runs on the Digitakt II, the Digitone II and the Syntakt. A run-time module (`.dkm`); it needs `core/ui` and `core/services/midi`. It is not loaded by default. The service owns the mappings, but the loader loads a service only while a module needs it: without a module that calls it, no mapping works.
 
 ## On the device
 
@@ -27,7 +27,7 @@ The module saves nothing: the mappings and LEARN belong to the midi service.
 | File | Owns |
 | --- | --- |
 | `mapping_list.c` | the mappings as the service lists them, in the order of the screen |
-| `action_list.c` | the actions of the loaded modules, as the shortcuts service lists them |
+| `action_list.c` | the actions of the loaded modules, as the midi service lists them from the core |
 | `action_picker.c` | the list that LEARN ACTION opens |
 | `menu_exit.c` | the way out of the menus for LEARN |
 | `mapping_rows.c` | the rows of the detail list over the list: all of it or one group, with headings |

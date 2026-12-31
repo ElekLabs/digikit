@@ -3,10 +3,13 @@ use super::{Host, Midi};
 use crate::mappings::{Mapping, ACTION, ANY_MACHINE, MAX_CODE, SLOTS, STOCK};
 use crate::stock_call::limits;
 use crate::stock_knob::{self, StockNames, StockRow};
-use dkrt_abi::binding::TargetId;
+use dkrt_abi::binding::{ActionRow, TargetId};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::mem::copy;
+use dkrt_abi::module_label::{module_label, MODULE_LABEL_BYTES};
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
 
 /// `Row::state`: a message of the source sets the knob now; the knob is not there now; this version cannot use the record.
@@ -60,6 +63,42 @@ pub fn stock_names<H: Host, C: CoreApi>(
         return Err(E_CONTRACT);
     }
     knob_row(host, core, m).map(stock_knob::names)
+}
+
+/// One action of a loaded module (`dk_midi_action`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(C)]
+pub struct Action {
+    pub target: TargetId,
+    pub label: [u8; ACTION_LABEL_BYTES],
+    pub module: [u8; MODULE_LABEL_BYTES],
+}
+
+const _: () = assert!(core::mem::size_of::<Action>() == 64);
+
+/// The actions of the loaded modules from the `first`th on, as the core lists them, at most `out.len()`; the count written. No service state is read.
+pub fn actions<C: CoreApi>(core: &C, first: u32, out: &mut [Action]) -> Result<u32, Status> {
+    on_ui_task(core)?;
+    let mut count = 0;
+    let mut row = [ActionRow::EMPTY];
+    while let Some(to) = out.get_mut(count) {
+        if core.actions(first.saturating_add(count as u32), &mut row)? == 0 {
+            break;
+        }
+        let [action] = &row;
+        to.target = action.target;
+        // SAFETY: two arrays of the label's size
+        unsafe {
+            copy(
+                to.label.as_mut_ptr(),
+                action.label.as_ptr(),
+                ACTION_LABEL_BYTES,
+            )
+        };
+        module_label(core, action.owner.id(), &mut to.module);
+        count += 1;
+    }
+    Ok(count as u32)
 }
 
 impl<H: Host> Midi<H> {
@@ -205,7 +244,7 @@ impl<H: Host> Midi<H> {
         self.stale = true;
     }
 
-    /// A number that changes when a row of the list can be different.
+    /// A number that changes when a row of the list, or the list of actions, can be different.
     pub fn revision(&self) -> u32 {
         self.revision
     }

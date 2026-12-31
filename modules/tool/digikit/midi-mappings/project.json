@@ -3,7 +3,6 @@
   "name": "digikit/midi-mappings",
   "implicitDependencies": [
     "core/services/midi",
-    "core/services/shortcuts",
     "dkrt-svc-midi"
   ],
   "metadata": {
@@ -14,7 +13,6 @@
         ],
         "modules": [
           "core/services/midi",
-          "core/services/shortcuts",
           "digikit/debug"
         ],
         "devices": [
@@ -24,10 +22,6 @@
         ],
         "plusdrive": true,
         "incidental": [
-          {
-            "module": "core/services/shortcuts",
-            "reason": "MIDI Mappings lists the actions with it; its own behaviour is not asserted here"
-          },
           {
             "module": "digikit/debug",
             "reason": "loaded for the log; its own behaviour is not asserted here"

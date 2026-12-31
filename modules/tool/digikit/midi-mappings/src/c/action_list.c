@@ -3,8 +3,7 @@
 
 static void read(action_list *l)
 {
-    l->entry[0].size = sizeof l->entry[0];
-    const int32_t n = l->source->list(0, l->entry, DK_MAX_SHORTCUT_ACTIONS);
+    const int32_t n = l->source->list(0, l->entry, ACTION_SLOTS);
     /* after the call: the first read of the service gives the revision its first value */
     l->revision = l->source->revision();
     if (n >= 0)
@@ -26,10 +25,10 @@ int action_list_poll(action_list *l)
     return 1;
 }
 
-const dk_shortcut_entry *action_list_find(const action_list *l, dk_param_id id)
+const dk_midi_action *action_list_find(const action_list *l, dk_param_id id)
 {
     for (uint32_t i = 0; i < l->count; i++)
-        if (l->entry[i].module == id.module && l->entry[i].action == id.item)
+        if (l->entry[i].id.module == id.module && l->entry[i].id.item == id.item)
             return &l->entry[i];
     return 0;
 }
@@ -37,7 +36,7 @@ const dk_shortcut_entry *action_list_find(const action_list *l, dk_param_id id)
 const char *action_list_module(const action_list *l, uint32_t module)
 {
     for (uint32_t i = 0; i < l->count; i++)
-        if (l->entry[i].module == module)
+        if (l->entry[i].id.module == module)
             return l->entry[i].module_name;
     return 0;
 }

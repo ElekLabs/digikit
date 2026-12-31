@@ -2,6 +2,7 @@
 use super::listing::Listed;
 use dkrt_abi::binding::layer;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::module_label::{module_label, MODULE_LABEL_BYTES};
 use dkrt_abi::stock_combo;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
@@ -23,7 +24,7 @@ pub const MARK_GROUP: u8 = 64;
 pub const MARK_NO_GROUP: u8 = 128;
 
 /// The bytes of a module's name, with its NUL.
-pub const MODULE_BYTES: usize = 32;
+pub const MODULE_BYTES: usize = MODULE_LABEL_BYTES;
 
 /// `dk_shortcut_entry`: the C struct of `<dk/platform/shortcuts.h>`, which checks the same layout.
 #[repr(C)]
@@ -65,6 +66,8 @@ impl Entry {
         if bound && stock_combo::stock_action(core.device_id(), &keys).is_some() {
             marks |= MARK_STOCK;
         }
+        let mut module_name = [0; MODULE_BYTES];
+        module_label(core, row.action.owner.id(), &mut module_name);
         Entry {
             size: core::mem::size_of::<Entry>() as u32,
             module: row.action.target.module.0,
@@ -75,26 +78,7 @@ impl Entry {
             marks,
             pad: [0; 2],
             label: row.action.label,
-            module_name: module_name(core, row.action.owner.id()),
+            module_name,
         }
     }
-}
-
-/// The name of the module `owner`, NUL padded: the one a person reads, or its id for a file without one.
-fn module_name<C: CoreApi>(core: &C, owner: u8) -> [u8; MODULE_BYTES] {
-    let mut name = [0; MODULE_BYTES];
-    let mut title = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
-    if core.module_title(owner, &mut title) {
-        name[..title.len()].copy_from_slice(&title);
-        return name;
-    }
-    // SAFETY: the NUL-ended id of the record of a listed action, which stays while the module is loaded.
-    unsafe {
-        let id = core.module_name(owner);
-        if !id.is_null() {
-            let len = dkrt_abi::mem::cstr_len(id, MODULE_BYTES - 1);
-            name[..len].copy_from_slice(core::slice::from_raw_parts(id, len));
-        }
-    }
-    name
 }

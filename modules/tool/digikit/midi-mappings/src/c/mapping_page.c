@@ -138,7 +138,7 @@ static mapping_page_answer picker_key(mapping_page *p, const dk_input_event *e)
     dk_param_id picked;
     if (action_picker_key(&p->picker, e, &picked) != PICKER_PICKED)
         return MAPPING_PAGE_TAKEN;
-    const dk_shortcut_entry *action = action_list_find(&p->actions, picked);
+    const dk_midi_action *action = action_list_find(&p->actions, picked);
     if (!action)
         return MAPPING_PAGE_TAKEN;
     p->note = mapping_refusal_of(p->fx->learn_action(picked, action->label));

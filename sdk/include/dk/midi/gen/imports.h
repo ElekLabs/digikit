@@ -9,6 +9,20 @@
 #include <dk/shared/handles.h>
 
 /**
+ * Lists the actions of the loaded modules, which a mapping can run, from the `first`th on, in
+ * module load order. `dk_midi_revision` changes when the list can be different.
+ *
+ * @param first the first action, from 0
+ * @param out receives an array of `dk_midi_action` (\<dk/platform/midi.h\>)
+ * @param max the number of entries in `out`
+ * @return the number of entries written (0 after the last), or a negative error. DK_E_RANGE: `out`
+ * is NULL. DK_E_CONTEXT: not the UI task.
+ * @since midi 0.3.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_actions(uint32_t first, void *out, uint32_t max);
+
+/**
  * Adds a MIDI mapping for all projects. When a mapping with the same channel, CC number, track and
  * knob is there already, it stays as it is, with its range. No other mapping is changed.
  *
@@ -142,7 +156,7 @@ int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
 int32_t dk_midi_names(const void *mapping, void *out);
 
 /**
- * Gives a number that changes when the list of mappings can be different.
+ * Gives a number that changes when the list of mappings, or of actions, can be different.
  *
  * @return the number; 0 before the first read, from a task that is not the UI task and while the
  * service is busy

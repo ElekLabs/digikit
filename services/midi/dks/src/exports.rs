@@ -1,7 +1,9 @@
 //! The exports of the file (`dk_midi_*`): the owner and the pointers, nothing else. Without the owner (a call of the service is running) a call is refused with `E_BUSY`.
 use crate::{Fw, DK_SVC_OWNER};
 use dkrt_sdk::{E_BUSY, E_RANGE};
-use dkrt_svc_midi::{on_ui_task, stock_names, LearnState, Mapping, Row, StockNames};
+use dkrt_svc_midi::{
+    actions, on_ui_task, stock_names, Action, LearnState, Mapping, Row, StockNames,
+};
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::ImportCore;
 
@@ -76,6 +78,20 @@ pub unsafe extern "C" fn dk_midi_delete(seen: *const u8) -> i32 {
         .with(|s| s.delete(&ImportCore, seen))
         .unwrap_or(Err(E_BUSY))
         .map_or_else(|status| status, |()| 0)
+}
+
+/// `dk_midi_actions`.
+///
+/// # Safety
+/// `out` is NULL or has room for `max` actions.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_midi_actions(first: u32, out: *mut u8, max: u32) -> i32 {
+    if out.is_null() {
+        return E_RANGE;
+    }
+    // SAFETY: the caller's array of at least `max` entries
+    let out = unsafe { core::slice::from_raw_parts_mut(out.cast::<Action>(), max as usize) };
+    actions(&ImportCore, first, out).map_or_else(|status| status, |n| n as i32)
 }
 
 /// `dk_midi_revision`: 0 from another task.

@@ -2,7 +2,7 @@
 #include "action_picker.h"
 
 typedef struct place {
-    const dk_shortcut_entry *action; /* NULL for a heading */
+    const dk_midi_action *action; /* NULL for a heading */
     const char *module;
     uint32_t position; /* of the action among the actions */
 } place;
@@ -13,8 +13,8 @@ static int find_row(const action_picker *p, uint32_t row, place *out, uint32_t *
     uint32_t at = 0;
     int found = 0;
     for (uint32_t i = 0; i < p->actions->count; i++) {
-        const dk_shortcut_entry *action = &p->actions->entry[i];
-        if (i && action->module != p->actions->entry[i - 1].module) {
+        const dk_midi_action *action = &p->actions->entry[i];
+        if (i && action->id.module != p->actions->entry[i - 1].id.module) {
             if (at++ == row) {
                 *out = (place){0, action->module_name, i};
                 found = 1;
@@ -30,12 +30,12 @@ static int find_row(const action_picker *p, uint32_t row, place *out, uint32_t *
 }
 
 /* The source of the first mapping that runs `action`, or NULL. */
-static const dk_midi_mapping *source_of(const action_picker *p, const dk_shortcut_entry *action)
+static const dk_midi_mapping *source_of(const action_picker *p, const dk_midi_action *action)
 {
     for (uint32_t i = 0; i < p->mappings->count; i++) {
         const dk_midi_mapping *m = &p->mappings->row[i].mapping;
-        if (dk_midi_target_kind(m) == DK_MIDI_ACTION && m->param.module == action->module &&
-            m->param.item == action->action)
+        if (dk_midi_target_kind(m) == DK_MIDI_ACTION && m->param.module == action->id.module &&
+            m->param.item == action->id.item)
             return m;
     }
     return 0;
@@ -118,7 +118,7 @@ picker_answer action_picker_key(action_picker *p, const dk_input_event *e, dk_pa
     if (route.action != DK_FOCUS_LIST_PICKED || !find_row(p, (uint32_t)route.arg0, &at, &count) ||
         !at.action)
         return PICKER_TAKEN;
-    *picked = (dk_param_id){at.action->module, at.action->action};
+    *picked = at.action->id;
     return PICKER_PICKED;
 }
 

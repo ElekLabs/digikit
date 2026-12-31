@@ -4,7 +4,6 @@
 #include <dk/core/status.h>
 #include <dk/core/text.h>
 #include <dk/platform/midi.h>
-#include <dk/platform/shortcuts.h>
 
 #include "learn_view.h"
 #include "mappings_view.h"
@@ -40,8 +39,7 @@ _Static_assert(DK_MIDI_LEARN_OFF == MAPPINGS_Stage_STAGE_OFF &&
                "the stages of LEARN follow the enum Stage");
 
 /* The actions, read anew for each query that names one: a scratch list, not a state. */
-static const action_source actions_source = {.revision = dk_shortcuts_revision,
-                                             .list = dk_shortcuts_list};
+static const action_source actions_source = {.revision = dk_midi_revision, .list = dk_midi_actions};
 static action_list actions;
 
 /* A name into a text field of a reply; returns its length. */
