@@ -585,8 +585,9 @@ event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.d
 event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
 event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
+event {"event":"done","restarted":false,"selected":[]}
 change put modules/machine/digikit-one.dkm = one
-error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
+result {"uploaded":["digikit/one"],"onCard":["digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
 event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
@@ -621,8 +622,9 @@ event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.d
 event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
 event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
+event {"event":"done","restarted":false,"selected":[]}
 change put modules/machine/digikit-one.dkm = one
-error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
+result {"uploaded":["digikit/one"],"onCard":["digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
 event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}

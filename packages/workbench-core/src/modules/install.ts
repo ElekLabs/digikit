@@ -28,6 +28,7 @@ import { cardFacts } from './card-facts.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { loadsName } from './loads-name.ts';
 import { deviceRuntime } from './device-runtime.ts';
+import { isCancelled } from './backend.ts';
 
 /**
  * Before the upload, one `{ event: 'keys', id, text }` for each key rule a module of `ids` breaks (`keyWarnings`, fit.ts: the Rust rules of `pk_keys_check`): a key twice, a key that a module
@@ -342,7 +343,11 @@ export async function refreshServices(
   return replaced;
 }
 
-/** A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. Nothing is deleted while the needs of a file are unknown. */
+/**
+ * A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. It comes
+ * after the writes that the caller asked for, so it never fails them: nothing is deleted while the needs of a file are unknown, or when the card
+ * does not give all that is needed to know them (busy, no reply).
+ */
 async function removeUnusedServices(
   s: DkSession,
   reader: HeaderReader,
@@ -350,14 +355,31 @@ async function removeUnusedServices(
   library: LibraryModule[],
   emit: Emit,
 ): Promise<void> {
-  const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
-  const facts = await cardFacts(s, reader, card, library);
-  const wanted = neededHashes(facts.needs, facts.provides);
-  for (const c of facts.unknown.length ? [] : card) {
-    const hash = facts.provides[c.path];
-    if (hash === undefined || wanted.has(hash)) continue;
-    emit({ event: 'delete', path: c.path, why: 'unused-service' });
-    await s.delete(c.path);
+  for (const path of await unusedProviders(s, reader, info, library)) {
+    emit({ event: 'delete', path, why: 'unused-service' });
+    await s.delete(path);
+  }
+}
+
+/** The `.dks` and `.dkport` files of the card that no `.dkm` there needs; none when that can't be known. */
+async function unusedProviders(
+  s: DkSession,
+  reader: HeaderReader,
+  info: DkInfoFull,
+  library: LibraryModule[],
+): Promise<string[]> {
+  try {
+    const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
+    const facts = await cardFacts(s, reader, card, library);
+    if (facts.unknown.length) return [];
+    const wanted = neededHashes(facts.needs, facts.provides);
+    return card.flatMap(({ path }) => {
+      const hash = facts.provides[path];
+      return hash === undefined || wanted.has(hash) ? [] : [path];
+    });
+  } catch (e) {
+    if (isCancelled(e)) throw e;
+    return [];
   }
 }
 
