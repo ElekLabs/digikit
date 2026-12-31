@@ -91,7 +91,8 @@ The runtime calls sit behind one table (`device/calls.h`) that a host test repla
 | `menu`, `copy` | the rows of a side panel; what COPY keeps | |
 | `page`, `line` | the page of the 16 (with the rows of its menu) and the line over the firmware's page | |
 
-A file named `*_view.c`, `*_screen.c` or `device_calls.c` meets the device; every other one is pure.
+A file named `*_view.c` or `device_calls.c` meets the device. A `*_screen.c` only draws what it is given (`opened/opened_fill.c` makes that from the state). Every
+other one is pure.
 
 - **A turned knob wins.** Off restores only knobs that still hold the value we wrote. Another snapshot puts the first off and itself on in one pass; a shared knob
   is written once.

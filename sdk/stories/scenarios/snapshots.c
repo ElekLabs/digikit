@@ -19,6 +19,7 @@
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/knob_text.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_snapshot.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_screen.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_fill.c"
 #pragma GCC pop_options
 #pragma GCC diagnostic pop
 
@@ -172,7 +173,7 @@ static void sn_opened(const dk_canvas *c, const sn_knob *knobs, uint32_t count,
     }
     opened_snapshot_say(&opened, said);
     dk_scroll_text scroll = dk_scroll_text_make();
-    opened_screen_draw(c, &opened, &sn_calls, &scroll);
+    opened_fill_draw(c, &opened, &sn_calls, &scroll);
 }
 
 static const sn_knob sn_some[] = {{1, 0, 36},  {2, 0, 90}, {3, 0, 110},

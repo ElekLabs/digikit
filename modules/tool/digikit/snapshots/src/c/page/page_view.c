@@ -8,7 +8,7 @@
 #include "../keys/slot_key_view.h"
 #include "../line/header_view.h"
 #include "../line/snapshot_words.h"
-#include "../opened/opened_screen.h"
+#include "../opened/opened_fill.h"
 #include "../snapshot/saved_place.h"
 #include "page_changes.h"
 #include "page_menu.h"
@@ -45,7 +45,7 @@ static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
     if (g.opened.slot)
-        opened_screen_draw(canvas, &g.opened, g.calls, &g.scroll);
+        opened_fill_draw(canvas, &g.opened, g.calls, &g.scroll);
     else
         draw_page(canvas);
 }

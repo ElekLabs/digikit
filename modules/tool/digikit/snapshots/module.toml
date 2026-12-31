@@ -50,6 +50,7 @@ sources = [
   "src/c/page/page_changes.c",
   "src/c/opened/opened_snapshot.c",
   "src/c/opened/opened_screen.c",
+  "src/c/opened/opened_fill.c",
   "src/c/opened/knob_text.c",
   "src/c/opened/knob_rows.c",
   "src/c/menu/panel_menu.c",
