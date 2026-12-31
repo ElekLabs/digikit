@@ -164,11 +164,11 @@ fn the_wait_of_the_restore_counts_from_the_new_copys_clock() {
     );
 }
 
-/// The bytes of a reload (layout version 7) of project 5 "PROJ" bound to its file, no unsaved change, a restore that is idle, and a hooks' record that holds a setter call, a
+/// The bytes of a reload (layout version 8) of project 5 "PROJ" bound to its file, no unsaved change, a restore that is idle, and a hooks' record that holds a setter call, a
 /// save, a clear of slot 2 and 5 and a paste over slot 127. Fixed: a change of any of them is a change of the layout and of `CARRY_VERSION`.
-/// Fields in order: the bound project (tag 1, slot 5, deadline 0, the pair the image belongs to: known, slot 5, stamp 0x55, no start read, the image's pair (slot 5, stamp 0x55), a file of device 0x1234, slot 5, name "PROJ", stamp 0x55, counter 4, used 75, its path, clean, epoch 1), the 16 KiB image, the restore, the deferred flag and the hooks' record (with the three stamps, the save that started and the two names).
+/// Fields in order: the bound project (tag 1, slot 5, deadline 0, the pair the image belongs to: known, slot 5, stamp 0x55, no start read, the image's pair (slot 5, stamp 0x55), a file of device 0x1234, slot 5, name "PROJ", stamp 0x55, counter 4, used 75, its path, clean, epoch 1), the image, the restore, the deferred flag and the hooks' record (with the three stamps, the save that started and the two names).
 const CARRIED_BEFORE_IMAGE: &str = "01000000050000000001000000050000005500010000000500000055011234050450524f4a00000000000000000000000000000055000000040000004b1570726f6a656374732f3030362d50524f4a2e646b700000000000000000000000000000000000000000000000000000000000000000000000000000000001";
-/// The used bytes of the image (the rest of its 16 KiB is zero): a project file of slot 5 holding `test/owner` `k` = `kept`.
+/// The used bytes of the image (the rest of its `dkp::AREA` bytes is zero): a project file of slot 5 holding `test/owner` `k` = `kept`.
 const CARRIED_IMAGE: &str = "444b504a00011234050450524f4a00000000000000000000000000000055000000040000004b208f888102001e0a746573742f6f776e65720c746573742f6f776e65722f6b00046b657074";
 const CARRIED_AFTER_IMAGE: &str = "00000000000000000000000000000001000000050000000000000000000005000000010000000500000001240000000000000000000000000000000000000000000000000000000000008000000055000000550000000500000001000000550101010101010101010101010101010102020202020202020202020202020202";
 
@@ -215,8 +215,8 @@ fn carried_hooks() -> Pending {
 }
 
 #[test]
-fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_7() {
-    assert_eq!(CARRY_VERSION, 7);
+fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_8() {
+    assert_eq!(CARRY_VERSION, 8);
     let (mut r, _) = bound_5();
     r.f().hook_record().put_back(r.fr(), &carried_hooks());
     assert!(
@@ -226,7 +226,7 @@ fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_7() {
 }
 
 #[test]
-fn the_fixed_bytes_of_layout_7_decode_to_the_bound_project_and_the_hooks_record() {
+fn the_fixed_bytes_of_layout_8_decode_to_the_bound_project_and_the_hooks_record() {
     let mut r = Rig::new();
     r.rec(5, b"PROJ", 0x55);
     new_copy(&mut r, 1000, Some(&carried_bytes()));

@@ -34,9 +34,9 @@ A write the store refuses leaves the files as they were, logs the status in `PRO
 
 ### Limits
 
-128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; 6 queued loads and saves (a load after a load and a save after a save of the same slot are one); at most 9 file operations in one piece of work;
+128 slots (`store_name::SLOTS`); one image of 32 KiB (`dkp::AREA`, the one owner of the limit); 9 archive copies of one name and stamp; 6 queued loads and saves (a load after a load and a save after a save of the same slot are one); at most 9 file operations in one piece of work;
 a busy store is asked again after 100 ms and then every second for 30 s (`FIRST_RETRY_MS`, `RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
-project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A record part may reserve (`dk_project_part_reserve`, any time) a minimum of the 16 KiB for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
+project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout `CARRY_VERSION`. A record part may reserve (`dk_project_part_reserve`, any time) a minimum of the image for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
 
 ### Firmware
 

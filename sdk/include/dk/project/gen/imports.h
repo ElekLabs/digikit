@@ -174,16 +174,17 @@ int32_t dk_project_part_bytes(uint32_t tag, const uint8_t **out);
  * @param remove the number of bytes to remove
  * @param insert the number of bytes to insert
  * @param out receives the address of the inserted bytes
- * @return 0, or a negative error. DK_E_SET_FULL: the image would be larger than 16 KiB. Nothing
- * changes. DK_E_RANGE: the range is not in the part, the part would be larger than 65535 bytes, or
- * `out` is NULL. DK_E_SET_OFF: no project is current. DK_E_NOT_FOUND: `tag` is not registered.
+ * @return 0, or a negative error. DK_E_SET_FULL: the image would be larger than a project file can
+ * be. Nothing changes. DK_E_RANGE: the range is not in the part, the part would be larger than
+ * 65535 bytes, or `out` is NULL. DK_E_SET_OFF: no project is current. DK_E_NOT_FOUND: `tag` is not
+ * registered.
  * @since project 0.13.8
  * @note Context: ui.
  */
 int32_t dk_project_part_splice(uint32_t tag, uint32_t at, uint32_t remove, uint32_t insert, uint8_t **out);
 
 /**
- * Keeps free space in the 16 KiB image for the part `tag`. The module list and the settings cannot
+ * Keeps free space in the project image for the part `tag`. The module list and the settings cannot
  * use this space. A change to them that needs the space returns DK_E_SET_FULL. The calls of
  * `dk_project_part_splice` for this part can use it. A change that does not make the image larger
  * always works. The service removes nothing from an image that is already fuller. This call does

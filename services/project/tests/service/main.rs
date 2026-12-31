@@ -22,6 +22,7 @@ mod removals;
 mod rename;
 mod repeat;
 mod rig;
+mod room;
 mod save;
 mod save_order;
 mod save_race;

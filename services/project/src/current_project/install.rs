@@ -87,7 +87,7 @@ impl CurrentProject {
         let mut seen_count = 0;
         let had_project = self.is_bound();
         let CurrentProject { live, scratch, .. } = self;
-        // an image that holds nothing: a header (no 16 KiB on the stack)
+        // an image that holds nothing: a header (no whole image on the stack)
         let mut empty = [0u8; dkp::HEADER];
         dkp::reset(&mut empty, 0, 0, &[0; 16], 0);
         let old: &[u8] = if had_project { &live.0 } else { &empty };
