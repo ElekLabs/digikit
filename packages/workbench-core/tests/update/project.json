@@ -75,7 +75,6 @@
       },
       {
         "files": ["update-without-flash.device.test.ts"],
-        "devices": ["dt2", "dn2"],
         "dsp": "sharc",
         "oldestCoreImage": true,
         "patchkitWasm": true,

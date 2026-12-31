@@ -45,7 +45,6 @@ async function todaysPackage(dir: string): Promise<SystemPackage> {
 // `sharc`: the daemon's DSP link responder reads its windows from what the modules build now, which the image of an old core is not, and two of the
 // five modules have a DSP part.
 const options = {
-  devices: ['dt2', 'dn2'],
   oldestCore: true,
   dsp: 'sharc',
   uploads: true,
