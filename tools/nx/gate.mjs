@@ -4,14 +4,13 @@
 //     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [--with-ci] [other nx flags]
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, matchesGlob, relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CI_CHECKS, ciSplit } from './ci-coverage.mjs';
-import { SHARED_GLOBS } from './device-owners.mjs';
 import { ciGap, deviceGate, factsOf } from './device-ready.mjs';
 import { closingLines, detailsWriter, NARRATION, newTally, PASSED_TASK_LINE, tallyLine } from './failures.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
-import { DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
+import { changedFiles, DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
 import { parseGraph } from './heavy-tasks.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
@@ -234,7 +233,9 @@ function sharded(commands, text, durations, explain) {
 // What levels `all` and `integration` leave to CI: the calls that run the rest, and the targets left out.
 function leftToCi(commands, { projects, diff, targets }) {
   const known = { testTargets: TEST.targets, integration: diff[0] !== '--files' };
-  const { calls, left } = ciSplit(targets, projects, known);
+  // CI has no stock image: the stock tests stay here. Without CI's part, rust-tests-integration runs them.
+  const stock = known.integration ? ['rust-tests-stock'] : [];
+  const { calls, left } = ciSplit([...targets, ...stock], projects, known);
   const [command] = commands;
   const narrowed = calls.map((call) => ({
     ...command,
@@ -271,7 +272,6 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }, c
   commands = commands.filter((c) => c.targets.length);
   const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, diff, targets }) : undefined;
   if (split) commands = split.commands;
-  if (ci?.stock.length) commands.push({ verb: 'run-many', targets: ['rust-tests-stock'], flags, projects: ci.stock });
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
   if (shard) {
@@ -344,14 +344,6 @@ function printSelection({ picked, preflight: check, prebuild, calls }) {
   for (const line of lines) console.log(`gate: ${line}`);
 }
 
-// The crates whose stock tests level `all` runs: CI has no stock image. A change of shared product code (test files included) or
-// of a crate that reads ports or firmware (`shared` in config/gate.json) may change what they see.
-function stockProjects({ projects, picked }) {
-  const shared = (file) => SHARED_GLOBS.some((glob) => matchesGlob(file, glob));
-  if (!picked.basic.length && !picked.changed.some(shared)) return [];
-  return projects.filter((p) => p.targets.includes('rust-tests-stock')).map((p) => p.name);
-}
-
 // Why CI's selection cannot be the one of this run, or undefined.
 function baseGap() {
   if (process.env.CI) return 'this is a CI runner';
@@ -365,22 +357,19 @@ const gapOf = ({ explain }, facts) => (explain ? undefined : (baseGap() ?? ciGap
 
 // Why CI may not run what level `integration` would leave to it, or undefined. A lock or manifest change can be missed by the
 // selection of the CI job `integration`, and a change of the toolchain image's recipe skips that job (ci.yml).
-function unrunGap(root, changed) {
+function unrunGap(root) {
   if (diffArgs(process.env.DIGI_GATE_BASE, undefined, root)[0] === '--files') return 'a lock or manifest changed';
   const recipe = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { encoding: 'utf8' }).stdout.split('\n');
+  const changed = changedFiles(root, process.env.DIGI_GATE_BASE).files;
   if (changed.some((f) => recipe.includes(f) || f.startsWith('tools/patchkit/toolchain/')))
     return 'the toolchain image changed, and CI skips integration until it is built';
   return undefined;
 }
 
 // Level `integration` asks nobody (no PR, no green CI): it leaves to CI what CI will run on the PR.
-function ciAhead(root, { withCi, allDevices }) {
-  let gap = withCi ? '--with-ci' : baseGap();
-  if (gap) return { gap, stock: [] };
-  const projects = loadProjects(root);
-  const picked = selectTasks(root, projects, { base: process.env.DIGI_GATE_BASE, gate: true, allDevices });
-  gap = unrunGap(root, picked.changed);
-  return { projects, gap, stock: gap ? [] : stockProjects({ projects, picked }) };
+function ciAhead(root, { withCi }) {
+  const gap = (withCi ? '--with-ci' : baseGap()) ?? unrunGap(root);
+  return { gap, projects: gap ? [] : loadProjects(root) };
 }
 
 // --- the run ---
@@ -397,7 +386,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
 
   const device = tier.ownedDevice ? devicePart(root, opts) : undefined;
   let ci;
-  if (level === 'all') ci = { projects: device.projects, gap: gapOf(opts, device.facts), stock: stockProjects(device) };
+  if (level === 'all') ci = { projects: device.projects, gap: gapOf(opts, device.facts) };
   if (level === 'integration') ci = ciAhead(root, opts);
   const host = await hostCommands(opts, ci);
   const runsDevice = Boolean(device?.calls.length);

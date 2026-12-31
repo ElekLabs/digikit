@@ -64,7 +64,7 @@ A new crate is in the `rust` part by default. A crate whose integration tests ca
 | `workbench-ts-check`, `repo-check`, `catalog-check`, `test-host-integration` | projects tagged `integration-local` or `test-local`, and `control-client` |
 | `rust-tests-integration` | the same, and folders that are no workspace crate (`core/runtime`) |
 
-Everything else runs here as before: the device runs, `objects-check`, `port-verify`, the builds and packs, assembly, wasm, DSP and Python integration tests. CI has no stock images, so a crate with `tests/stock_*.rs` has a target `rust-tests-stock` that runs only those; `test:all` runs it when a changed file, test files included, matches `shared` in `config/gate.json` (runtime, devices, ports, SDK contract, the emulator and the crates that read ports or firmware). `rust-tests-integration` runs both kinds.
+Everything else runs here as before: the device runs, `objects-check`, `port-verify`, the builds and packs, assembly, wasm, DSP and Python integration tests. CI has no stock images, so a crate with `tests/stock_*.rs` has a target `rust-tests-stock` that runs only those; CI never runs it, so `test:all` runs it whenever Nx says the crate is affected. Where integration is not left to CI, `rust-tests-integration` runs both kinds and `rust-tests-stock` is not run.
 
 `test:all` also refuses a tree with untracked files that git does not ignore: CI never saw them. One known limit: a PR that gets a new base without a push keeps its old checks; the merge queue tests it again.
 
@@ -72,7 +72,7 @@ Everything else runs here as before: the device runs, `objects-check`, `port-ver
 
 A test that lacks an input fails; it does not skip. The old exceptions keep their project local through `test-local`: `tests/regression/host/card-kit.test.ts` and `card-disk.test.ts` (plusdrive binary), `apps/desktop/ui/tests/preview/titlebar-clicks.test.ts`, `packages/emulator/live/src/sharc_capture_tests.rs` (native core or live pack), and the firmware tests in `packages/emulator/engine` and `boot` (both `integration-local`). The Python tests that skip keep `python-tests` local. `test-local` is also the tag of a project with macOS code or tests that CI, on Linux only, cannot run (`apps/desktop`, `dkmidi`, `live-audio`, `patchkit-build`). Its reason is in the `description` of its `project.json`.
 
-`mise run test:integration` leaves out the same integration tasks and runs `rust-tests-stock` by the same rule. It asks nobody (no PR, no green CI, no clean tree), since people run it before they push, and its first and last lines say what CI will run on the PR, not that CI passed. It leaves nothing out with `-- --with-ci`, on a CI runner, with `DIGI_GATE_BASE` or `DIGI_GATE_HEAD` set, or for a change of `Cargo.lock`, the root `Cargo.toml`, the dependencies in `package.json` or the recipe of the toolchain image (CI then skips the job `integration`).
+`mise run test:integration` leaves out the same integration tasks and runs `rust-tests-stock` likewise. It asks nobody (no PR, no green CI, no clean tree), since people run it before they push, and its first and last lines say what CI will run on the PR, not that CI passed. It leaves nothing out with `-- --with-ci`, on a CI runner, with `DIGI_GATE_BASE` or `DIGI_GATE_HEAD` set, or for a change of `Cargo.lock`, the root `Cargo.toml`, the dependencies in `package.json` or the recipe of the toolchain image (CI then skips the job `integration`).
 
 ## Which check for which change
 
