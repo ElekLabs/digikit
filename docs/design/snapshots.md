@@ -183,8 +183,8 @@ takes no snapshot.
 One set of working lists (`snapshot/work`) serves every key and pass; the module has about 8.6 KB of static memory. EDIT holds the values of all knobs of all
 tracks in the module arena.
 
-The module file is 36.1 KB, the same on the three devices [D, 1 January]; it was 21.4 KB before the opened snapshot and the changes. Of the 14.7 KB more: code
-11.0 (the SDK's detail list and its parts 4.7, the opened snapshot 3.3, REMOVE, COPY, PASTE and CLEAR 2.8, other 0.2), relocations 2.7, texts and tables 0.7,
+The module file is 36.5 KB, the same on the three devices [D, 1 January]; it was 21.4 KB before the opened snapshot and the changes. Of the 15.1 KB more: code
+11.3 (the SDK's detail list and its parts 4.7, the opened snapshot 3.6, REMOVE, COPY, PASTE and CLEAR 2.8, other 0.2), relocations 2.7, texts and tables 0.7,
 imports 0.3. Nothing is in it twice. `config/size-budget.json` has no limit for a module, and only who uses the module loads it.
 
 **Follow-up:** the detail list, the scroll text and the key caps (4.7 KB with their parts) are compiled into two modules now, `midi-mappings` and this one. From
