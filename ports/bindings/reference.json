@@ -10673,7 +10673,8 @@
       "users": [
         "core/rows",
         "core/runtime",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -17026,8 +17027,7 @@
       "sig": "u32 (u32 project)",
       "subsystem": "pattern",
       "users": [
-        "core/services/sequencer",
-        "core/services/knobs"
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -17595,7 +17595,8 @@
       "sig": "u32 (u32 project)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.project.fn.kit_of",
@@ -17849,7 +17850,8 @@
       "users": [
         "core/runtime",
         "core/services/sequencer",
-        "core/services/midi"
+        "core/services/midi",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.project.fn.get",

@@ -35,5 +35,7 @@ sources = ["Cargo.toml"]
 place = "cf.expansion"
 
 [object.externs]
-# The selected pattern of a project: with project 0 the pattern's own offset, a number of the live kit.
-device_knobs_current_pattern = "cf.pattern.fn.current_pattern"
+# The active kit of the project, whose Sound objects the parameter calls read, and the Sound of a track in it.
+device_knobs_project = "cf.project.fn.singleton"
+device_knobs_active_kit = "cf.project.fn.active_kit"
+device_knobs_track_sound = "cf.page.fn.native_track_sound"

@@ -3290,8 +3290,8 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
-/// The device-knobs service's device table: the owners of the sound's knobs, and where the filter type of a track's sound lies (the live kit's pointer and the
-/// Sound objects of `[fx]`; all 0 on a device without an owner per filter type). A device without `[sound_knobs]` has no entry.
+/// The device-knobs service's device table: the owners of the sound's knobs, and where the filter type lies in the record of a track's sound (0 on a device without
+/// an owner per filter type). A device without `[sound_knobs]` has no entry.
 fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<String> {
     let mut body = String::new();
     let mut n = 0;
@@ -3303,10 +3303,10 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         let by_type = k.filter_types != 0;
         let owners = [k.machine_owners, k.filter_owner_first + k.filter_types];
         if owners.iter().chain(&k.common).any(|o| *o > 255)
-            || (by_type && (e.fx.kit_ptr == 0 || e.fx.sound_stride == 0 || k.filter_type_off == 0))
+            || (by_type && k.filter_type_off == 0)
         {
             return Err(err!(
-                "{dev}: [sound_knobs] owners are below 256, and filter types need [fx] kit_ptr, sound_stride and filter_type_off"
+                "{dev}: [sound_knobs] owners are below 256, and filter types need filter_type_off"
             ));
         }
         let first = match by_type {
@@ -3314,26 +3314,19 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
             false => "None".into(),
         };
         let common: Vec<String> = k.common.iter().map(u64::to_string).collect();
-        let (kit_ptr, sound_off, sound_stride) = match by_type {
-            true => (e.fx.kit_ptr, e.fx.sound_off, e.fx.sound_stride),
-            false => (0, 0, 0),
-        };
         let _ = writeln!(
             body,
-            "    DeviceKnobs {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        kit_ptr: {},\n        sound_off: {},\n        sound_stride: {},\n        filter_type_off: {},\n    }},",
+            "    DeviceKnobs {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n    }},",
             e.digikit.id,
             k.machine_owners,
             k.filter_types,
             common.join(", "),
-            hex(kit_ptr as i64),
-            hex(sound_off as i64),
-            hex(sound_stride as i64),
             hex(k.filter_type_off as i64)
         );
         n += 1;
     }
     Ok(format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs] and [fx]).\n\nuse super::DeviceKnobs;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceKnobs; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs]).\n\nuse super::DeviceKnobs;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceKnobs; {n}] = [\n{body}];\n"
     ))
 }
 

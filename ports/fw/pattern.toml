@@ -12,7 +12,7 @@ rule.dt2 = { kind = "cf_func", hash = "2cbffb70e16a6459e9657de30ece843f", offset
 rule.dn2 = { kind = "cf_func", hash = "dffba2232cec42e746b875ab458567cb", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "bcb9d7330e3ad20a15d5f760f63b1b94", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/services/sequencer", "core/services/knobs"]
+users = ["core/services/sequencer"]
 doc = "`Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3."
 
 [[fn]]

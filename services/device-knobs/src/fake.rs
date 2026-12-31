@@ -16,7 +16,7 @@ pub const FACTS: KnobFacts = KnobFacts {
 const TEXTS: [&str; 7] = ["", "Src", "Tune", "TUNE", "Filter", "Frequency", "FREQ"];
 
 pub struct FakeHost {
-    rows: Vec<StockRow>,
+    pub rows: Vec<StockRow>,
     pub filter: Cell<u8>,
     pub kit: Cell<u32>,
 }

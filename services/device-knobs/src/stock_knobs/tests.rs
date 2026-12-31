@@ -13,8 +13,11 @@ fn knobs() -> StockKnobs<FakeHost> {
     StockKnobs::new(FakeHost::new(), FACTS)
 }
 
+/// The item number of a knob of the made-up firmware.
 fn item(owner: u8, place: u8) -> u32 {
-    Knob::new(owner, place).item()
+    let rows = FakeHost::new().rows;
+    let at = |row: &&StockRow| (row[0], row[1]) == (u32::from(owner), u32::from(place));
+    Knob::new(owner, place).item(rows.iter().find(at).unwrap_or(&[0; 13]))
 }
 
 fn at(
@@ -109,4 +112,16 @@ fn the_service_starts_with_an_empty_index_and_reads_it_at_the_first_question() {
         DeviceKnobStore::next(&mut knobs, &core, None),
         Ok(item(2, 25))
     );
+}
+
+/// A later OS that numbers the rows differently: the saved name finds no knob, never another one.
+#[test]
+fn a_saved_knob_whose_row_is_another_knob_now_is_not_found() {
+    let core = core();
+    let saved = DeviceKnobStore::next(&mut knobs(), &core, None).unwrap();
+    let mut host = FakeHost::new();
+    // the same owner and place, another control change number
+    host.rows[1][6] = 99;
+    let mut later = StockKnobs::new(host, FACTS);
+    assert_eq!(at(&mut later, &core, saved, None), Err(E_NOT_FOUND));
 }

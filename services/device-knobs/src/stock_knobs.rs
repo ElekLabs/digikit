@@ -1,6 +1,6 @@
 //! [`StockKnobs`]: the device's own knobs of a sound track, as the parameter directory asks for them (`DeviceKnobStore`). It reads; the directory writes.
 use crate::host::Host;
-use crate::knob::Knob;
+use crate::knob::{tag, Knob};
 use crate::knob_index::{KnobIndex, Rows};
 use crate::label::label;
 use crate::track_knobs::{KnobFacts, TrackKnobs};
@@ -79,7 +79,9 @@ impl<H: Host> StockKnobs<H> {
         while let Some(knob) = self.index.next(&table, after) {
             let row = self.index.code(&table, knob).and_then(|c| table.row(c));
             if row.is_some_and(|row| now.admits(&self.facts, row)) {
-                return Ok(TargetId::device(knob.item()));
+                return row
+                    .map(|row| TargetId::device(knob.item(row)))
+                    .ok_or(E_NOT_FOUND);
             }
             after = Some(knob);
         }
@@ -131,10 +133,12 @@ impl<C: CoreApi, H: Host> DeviceKnobStore<C> for StockKnobs<H> {
         self.index(core);
         let after = match after {
             None => None,
-            Some(item) => Some(Knob::of_item(item).ok_or(E_NOT_FOUND)?),
+            Some(item) => Some(Knob::of_item(item).ok_or(E_NOT_FOUND)?.0),
         };
-        let next = self.index.next(&Table(&self.host, core), after);
-        next.map(Knob::item).ok_or(E_NOT_FOUND)
+        let table = Table(&self.host, core);
+        let next = self.index.next(&table, after).ok_or(E_NOT_FOUND)?;
+        let row = self.index.code(&table, next).and_then(|c| table.row(c));
+        Ok(next.item(row.ok_or(E_NOT_FOUND)?))
     }
 
     fn knob(
@@ -145,10 +149,14 @@ impl<C: CoreApi, H: Host> DeviceKnobStore<C> for StockKnobs<H> {
         info: &mut ParameterInfo,
     ) -> Result<RowCode, Status> {
         self.index(core);
-        let knob = Knob::of_item(item).ok_or(E_NOT_FOUND)?;
+        let (knob, saved) = Knob::of_item(item).ok_or(E_NOT_FOUND)?;
         let table = Table(&self.host, core);
         let code = self.index.code(&table, knob).ok_or(E_NOT_FOUND)?;
         let row = table.row(code).ok_or(E_NOT_FOUND)?;
+        // another row is at the saved name now
+        if tag(row) != saved {
+            return Err(E_NOT_FOUND);
+        }
         if let Some(track) = track {
             if !self.on_track(core, track)?.admits(&self.facts, row) {
                 return Err(E_NOT_FOUND);

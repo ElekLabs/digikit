@@ -6,11 +6,7 @@ use dkrt_svc_device_knobs::KnobFacts;
 pub struct DeviceKnobs {
     pub device: u32,
     pub facts: KnobFacts,
-    /// The firmware's pointer to the live kit, where its Sound objects lie, and the byte of a sound that holds its filter type; all 0 on a device without an
-    /// owner per filter type.
-    pub kit_ptr: u32,
-    pub sound_off: u32,
-    pub sound_stride: u32,
+    /// The byte of a sound's record that holds its filter type; 0 on a device without an owner per filter type.
     pub filter_type_off: u32,
 }
 

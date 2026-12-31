@@ -9,8 +9,8 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 // The knobs service over the firmware: the parameter calls read and set a knob of the device's own sound. test/knob-user makes the calls.
 
 /**
- * The filter frequency of the sound as each device starts: the item number of the knob (owner and place of its stock row) and its place in the sound, both read
- * from the parameter table of the image (finding 252).
+ * The filter frequency of the sound as each device starts: the name of the knob (owner and place of its stock row, the low 16 bits of its item number) and its place
+ * in the sound, both read from the parameter table of the image (finding 252).
  */
 const CUTOFF = {
   dt2: { item: (7 << 8) | 36, place: 36 },
@@ -31,7 +31,7 @@ interface Answer {
 }
 
 /** One request of the fixture, served in the UI task. */
-function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'r' | 's' | 'n', track: number, item = 0, value = 0): Promise<Answer> {
+function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'n', track: number, item = 0, value = 0): Promise<Answer> {
   return run.usb(rt, async (dk) => {
     const read = async (): Promise<Answer> => {
       const b = Buffer.from((await dk.request(0x0e, Buffer.from('q'))).body);
@@ -60,12 +60,13 @@ cardRigs(
 
     test('a module reads and sets the filter frequency of a track, and no other track or list changes', async () => {
       const rt = await run.load('device-knobs', spec());
-      const { item, place } = CUTOFF[run.device];
+      const { item: name, place } = CUTOFF[run.device];
       const word = (track: number) => soundWord(rt, run.device, track, place);
 
       const first = await ask(run, rt, 'f', 0);
       expect(first.result, 'the first knob of track 1').toBe(0);
       expect(first.kit, 'the live kit').not.toBe(0);
+      const { item } = await ask(run, rt, 'l', 0, name);
 
       const before = await word(1);
       const read = await ask(run, rt, 'r', 0, item);
@@ -79,6 +80,43 @@ cardRigs(
       // the analog tracks of the Syntakt are never named
       if (run.device === 'st') expect((await ask(run, rt, 'f', 8)).result, 'an analog track').toBeLessThan(0);
       expect((await ask(run, rt, 'n', 0)).value, 'knobs of the device in the list of the modules').toBe(0);
+      await rt.session.expectNoFault('device-knobs');
+    });
+
+    // the Syntakt's panel is not driven here: the same accessors give the kit on all three
+    test.skipIf(run.device === 'st')('the number of the kit is that of the sound that the calls read, also while a pattern switch waits', async () => {
+      const rt = await run.load('device-knobs-switch', spec());
+      const { item: name } = CUTOFF[run.device];
+      const { item } = await ask(run, rt, 'l', 0, name);
+      const read = () => ask(run, rt, 'r', 0, item);
+      const switchTo = async (pattern: 1 | 2) => {
+        await rt.ui.tap('PTN', { until: { ms: 800, why: 'the pattern view is drawn' } });
+        await rt.ui.tap(`TRIG ${pattern}`, { until: { ms: 800, why: 'the choice is taken' } });
+      };
+      const of = async (kit: number) => pollUntil(rt.clock, read, (r) => r.kit === kit, { ...WITHIN, message: 'the kit did not become active' });
+
+      const one = (await read()).kit;
+      expect((await ask(run, rt, 's', 0, item, SET)).result).toBe(0);
+      await switchTo(2);
+      const two = (await pollUntil(rt.clock, read, (r) => r.kit !== one, { ...WITHIN, message: 'no other kit' })).kit;
+      expect((await ask(run, rt, 's', 0, item, SET + 0x100)).result).toBe(0);
+      await switchTo(1);
+      expect((await of(one)).value, 'pattern 1').toBe(SET);
+
+      await rt.ui.tap('PLAY', { until: { ms: 800, why: 'the transport runs' } });
+      await switchTo(2);
+      const seen: [number, number][] = [];
+      await pollUntil(
+        rt.clock,
+        async () => {
+          const r = await read();
+          seen.push([r.kit, r.value]);
+          return r;
+        },
+        (r) => r.kit === two,
+        { ...WITHIN, message: 'the queued pattern did not come' },
+      );
+      for (const [kit, value] of seen) expect([kit, value], 'the number and the value are of one kit').toEqual([kit, kit === one ? SET : SET + 0x100]);
       await rt.session.expectNoFault('device-knobs');
     });
   },

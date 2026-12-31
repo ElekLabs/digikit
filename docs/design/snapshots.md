@@ -27,11 +27,15 @@ of the id: the reserved value "device" goes to the store, every other id as befo
 there are, what a knob is called, its range, and the firmware's row for it on a track. No store loaded: `DK_E_NOT_FOUND`.
 
 - A knob is `(owner, place)` of the stock parameter rows, 16 bits, the same over the OS versions of a device (finding 249). Of two rows of one knob the wider
-  range is used.
+  range is used. Its item number also holds a 12-bit tag of its row (the check that the midi service saves, folded): a later OS that numbers the rows differently
+  answers "no such knob" for a saved id, never another knob. The top 4 bits are the kind of the knob, which gives its scope (0: a sound track); an effect's knob
+  or a parameter without a track takes another kind.
 - A track has the knobs of its machine type, of its filter type (owner: the first filter owner plus the type, DT2 and DN2 [D]) and the ones every sound has. The
   Syntakt's analog tracks and the FX track are never named.
 - `dk_param_next` from `{0, 0}` gives only the modules' parameters, so a module's list does not grow when the service is loaded. `dk_device_knobs_first(track)` gives the
-  first device knob and `dk_param_next` goes on from it. `dk_device_knobs_live_kit()` gives a number of the live kit.
+  first device knob and `dk_param_next` goes on from it. `dk_device_knobs_live_kit()` gives a number of the active kit, whose Sound objects
+  the parameter calls read: where it lies in the project's data, the same after a restart. The kit, and the Sound of a track, come from the firmware's accessors
+  (ports), not from an address in the device file.
 - A module gets the service by calling one of these two. A saved id alone does not load it.
 - MORPH later needs a parameter that belongs to no track: the directory knows none, a CC maps only to a knob with a firmware row, and the Workbench sets no
   parameter. The ids and the store have room for it.
@@ -44,8 +48,11 @@ same path as the keys.
 
 - **A turned knob wins.** Off restores only knobs that still hold the value we wrote. Another snapshot puts the first off and itself on in one pass; a shared knob
   is written once.
-- A knob that is not on the track (another machine, a module not loaded) is skipped, kept and counted.
-- The way back names its kit. In another pattern the snapshot stays on in the first.
+- **One way back for each kit.** What is on, and the way back, belong to a kit: a snapshot pressed in another pattern leaves this one as it is, and every pattern
+  shows what is on there.
+- **An entry leaves the way back only when its value was put back or the hand has moved the knob.** A knob that is not there (another machine, a module not loaded)
+  is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A busy service refuses the whole press.
+- The way back is saved before a knob is written. A project that takes no write refuses the press (PROJECT FULL) and no knob moves.
 - Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
 - EDIT compares one track in each UI pass, and the selected track in every pass. It holds the start values of the knobs from EDIT until YES, NO or unload, and
   frees them then. EDIT is refused in live recording.
@@ -67,27 +74,27 @@ Big-endian. One coder for a snapshot and for the way back; it does not ask what 
 | Part | Bytes |
 | --- | --- |
 | knobs of one `(track, module number)` | track 1, module 4, count 1, then the knobs |
-| knob | item number as a variable length (a device knob 2, a module's knob 5), value 2 |
+| knob | item number as a variable length (a device knob 4, a module's knob 5), value 2 |
 | way back knob | item number, the value from before 2, the value we wrote 2 |
 | `s1` to `s16` | version 1, groups |
-| `back` | version 1, reason 1, slot 1, kit 4, groups |
+| `w<kit>` | version 1, slot 1, groups; removed when no knob is left in it |
 
-A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs. Saving a snapshot reserves room for
-the way back, so setting one never fails. A full project refuses the save.
+A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has a way back.
 
 ### Sizes [I, computed]
 
-All 16 snapshots and the way back, with 421 B of keys (`digikit/snapshots/s1` and on: 3 bytes and the key each, and 21 for the owner). The room for all settings
-with the largest effect data: DT2 and DN2 4,711 B with the project file at 16 KB and 21,095 B at 32 KB; Syntakt (no effects) 16,342 and 32,726 B.
+All 16 snapshots and the way back of 1, 8 and 32 kits (a snapshot on in that many patterns), with the keys (396 B for the 16, 24 B for each way back). The room
+for all settings with the largest effect data: DT2 and DN2 4,711 B with the project file at 16 KB and 21,095 B at 32 KB; Syntakt (no effects) 16,342 and
+32,726 B.
 
-| Knobs | Kind | Tracks | One snapshot | Way back | All |
-| --- | --- | --- | --- | --- | --- |
-| 40 | device | 1 / 4 / 16 | 167 / 185 / 257 | 253 / 271 / 343 | 3,346 / 3,652 / 4,876 |
-| 48 | device | 1 / 4 / 16 | 199 / 217 / 289 | 301 / 319 / 391 | 3,906 / 4,212 / 5,436 |
-| 40 | module | 1 / 4 / 16 | 287 / 305 / 377 | 373 / 391 / 463 | 5,386 / 5,692 / 6,916 |
-| 48 | module | 1 / 4 / 16 | 343 / 361 / 433 | 445 / 463 / 535 | 6,354 / 6,660 / 7,884 |
+| Knobs | Kind | Tracks | One snapshot | One way back | 1 kit | 8 kits | 32 kits |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 40 | device | 1 / 4 / 16 | 247 / 265 / 337 | 328 / 346 / 418 | 4,700 / 5,006 / 6,230 | 7,164 / 7,596 / 9,324 | 15,612 / 16,476 / 19,932 |
+| 48 | device | 1 / 4 / 16 | 295 / 313 / 385 | 392 / 410 / 482 | 5,532 / 5,838 / 7,062 | 8,444 / 8,876 / 10,604 | 18,428 / 19,292 / 22,748 |
+| 40 | module | 1 / 4 / 16 | 287 / 305 / 377 | 368 / 386 / 458 | 5,380 / 5,686 / 6,910 | 8,124 / 8,556 / 10,284 | 17,532 / 18,396 / 21,852 |
+| 48 | module | 1 / 4 / 16 | 343 / 361 / 433 | 440 / 458 / 530 | 6,348 / 6,654 / 7,878 | 9,596 / 10,028 / 11,756 | 20,732 / 21,596 / 25,052 |
 
-At 32 KB every case fits on every device. At 16 KB with the largest effect data, DT2 and DN2 do not hold the largest ones; the save is refused then.
+A project that is full refuses the save of a snapshot and the press that needs a longer way back.
 
 ## Measured [D, emulator, finding numbers in the PR]
 

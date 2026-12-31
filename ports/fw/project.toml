@@ -10,7 +10,7 @@ rule.dt2 = { kind = "cf_func", hash = "f29fb6421b637b6883ebb6d384a09179", offset
 rule.dn2 = { kind = "cf_func", hash = "f29fb6421b637b6883ebb6d384a09179", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "de47aaff47908a835e74157ca842c122", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/services/device-knobs"]
 doc = "`Kit *f(Project *)`: the active kit of a project. core/runtime uses it with the project singleton and track_type to watch each track's machine type."
 
 [[fn]]
@@ -47,7 +47,7 @@ rule.dt2 = { kind = "cf_func", hash = "ec70a039cd46fc8071a7e84112decfb1", offset
 rule.dn2 = { kind = "cf_func", hash = "e722721313b9899418dac1e1d039205c", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "54deb7456141c1db15b19223126a2f54", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime", "core/services/sequencer", "core/services/midi"]
+users = ["core/runtime", "core/services/sequencer", "core/services/midi", "core/services/device-knobs"]
 doc = "The Project singleton getter `Project *f(void)`; its code differs per image. core/runtime reads it for the machine-change watch."
 
 [[value]]

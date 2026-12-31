@@ -12,6 +12,7 @@
 static struct {
     int16_t values[ITEMS][16];
     int gone[ITEMS]; /* knobs that are not there */
+    int busy[ITEMS]; /* knobs whose service is busy */
     uint32_t kit;
     struct {
         char key[8];
@@ -24,6 +25,8 @@ static struct {
 
 static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
 {
+    if (fake.busy[id.item])
+        return DK_E_BUSY;
     if (fake.gone[id.item])
         return DK_E_NOT_FOUND;
     *value = fake.values[id.item][track];
@@ -74,7 +77,19 @@ static int32_t fake_save(const char *key, const void *value, uint32_t len)
     return 0;
 }
 
-static const snapshots_calls fake_calls = {fake_get, fake_set, fake_kit, fake_load, fake_save};
+static int32_t fake_remove(const char *key)
+{
+    const int at = find(key);
+    if (at < 0)
+        return DK_E_SET_NOKEY;
+    if (fake.refuse)
+        return fake.refuse;
+    memset(&fake.settings[at], 0, sizeof fake.settings[at]);
+    return 0;
+}
+
+static const snapshots_calls fake_calls = {fake_get,  fake_set,  fake_kit,
+                                           fake_load, fake_save, fake_remove};
 
 static void fake_reset(void)
 {

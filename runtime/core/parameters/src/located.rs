@@ -4,9 +4,10 @@ use crate::declarations::{locate, Declarations};
 use crate::stores::Stores;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::parameter::{
-    ParameterInfo, ParameterPlace, RowCode, Track, DEVICE_KNOBS, SCOPE_TRACK,
+    device_scope, ParameterInfo, ParameterPlace, RowCode, Track, DEVICE_KNOBS,
 };
 use dkrt_abi::provider::Status;
+use dkrt_sdk::E_NOT_FOUND;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Located {
@@ -15,8 +16,8 @@ pub enum Located {
 }
 
 impl Located {
-    /// Find `id`, and write to `info` what a gate needs of it. `row` completes it: a declared parameter's range, and all the facts of a knob, which is always a
-    /// track's (an unknown knob is refused there).
+    /// Find `id`, and write to `info` what a gate needs of it. `row` completes it: a declared parameter's range, and all the facts of a knob, whose scope its item
+    /// number says (an unknown knob is refused there).
     #[inline(never)]
     pub fn find(
         declarations: &impl Declarations,
@@ -24,7 +25,7 @@ impl Located {
         info: &mut ParameterInfo,
     ) -> Result<Located, Status> {
         if id.module.0 == DEVICE_KNOBS {
-            info.scope = SCOPE_TRACK;
+            info.scope = device_scope(id.item.0).ok_or(E_NOT_FOUND)?;
             return Ok(Located::Knob(id.item.0));
         }
         locate(declarations, id, info).map(Located::Declared)

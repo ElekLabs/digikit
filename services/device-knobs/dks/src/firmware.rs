@@ -7,7 +7,39 @@ use dkrt_svc_device_knob_rows::StockRow;
 
 #[cfg(target_arch = "m68k")]
 extern "C" {
-    fn device_knobs_current_pattern(project: u32) -> u32;
+    fn device_knobs_project() -> u32;
+    fn device_knobs_active_kit(project: u32) -> u32;
+    fn device_knobs_track_sound(kit: u32, track: u32) -> u32;
+}
+
+/// The data block of the project, in which its kits lie: `*(project + 0x10)` (finding 236).
+const PROJECT_DATA: u32 = 0x10;
+/// The Sound's record in the Sound value object of a track.
+const SOUND_RECORD: u32 = 0x10;
+
+/// The project and its active kit, the one whose Sound objects the knobs are; `None` before there is one.
+fn active_kit() -> Option<(u32, u32)> {
+    #[cfg(target_arch = "m68k")]
+    // SAFETY: the stock getters of the project and its kit; the kit only of a project
+    unsafe {
+        let project = device_knobs_project();
+        if project == 0 {
+            return None;
+        }
+        let kit = device_knobs_active_kit(project);
+        (kit != 0).then_some((project, kit))
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    None
+}
+
+/// The word at `at`.
+///
+/// # Safety
+/// `at` is a word of the firmware's.
+unsafe fn word(at: u32) -> u32 {
+    // SAFETY: the caller's
+    unsafe { core::ptr::read_volatile(DevAddr::new(at).ptr::<u32>()) }
 }
 
 #[derive(Default)]
@@ -43,28 +75,28 @@ impl Host for Fw {
 
     fn filter_of(&self, device: u32, track: u32) -> Option<u8> {
         let device = DeviceKnobs::of(device)?;
-        if device.kit_ptr == 0 {
-            return None;
-        }
-        // SAFETY: the firmware's pointer to the live kit, a word in SRAM; its Sound objects lie at the device file's offsets
+        let (_, kit) = active_kit()?;
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the stock accessor of the kit's Sound object of a track, and the record it holds
         unsafe {
-            let kit = core::ptr::read_volatile(DevAddr::new(device.kit_ptr).ptr::<u32>());
-            if kit == 0 {
-                return None;
-            }
-            let at = kit + device.sound_off + device.sound_stride * track + device.filter_type_off;
+            let sound = device_knobs_track_sound(kit, track);
+            let record = word(sound + SOUND_RECORD);
+            let at = record + device.filter_type_off;
             let kind = core::ptr::read_volatile(DevAddr::new(at).ptr::<i8>());
             u8::try_from(kind).ok()
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = (device, kit, track);
+            None
         }
     }
 
     fn live_kit(&self) -> u32 {
-        #[cfg(target_arch = "m68k")]
-        // SAFETY: the stock getter; with project 0 it reads the selected index and returns the pattern's offset
-        unsafe {
-            device_knobs_current_pattern(0)
-        }
-        #[cfg(not(target_arch = "m68k"))]
-        0
+        // where the kit lies in the project's data: the same for one kit after a restart
+        // SAFETY: a word of the project's object
+        active_kit().map_or(0, |(project, kit)| {
+            kit.wrapping_sub(unsafe { word(project + PROJECT_DATA) })
+        })
     }
 }

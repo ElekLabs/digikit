@@ -2,7 +2,8 @@
    runs in the MIDI task, so the command stores the request and the module's tick serves it.
 
      0x0e  request: op (u8), track (u8), item (BE32), value (BE32), 10 bytes. 'f' the first knob of the track; 'r' the knob `item` of the track: its value and label;
-                    's' sets it; 'n' walks the list of the modules' parameters from the start and counts the knobs of the device in it; 'q' nothing: only the answer.
+                    's' sets it; 'l' gives the whole item number of the knob whose name (the low 16 bits) is `item`;
+                    'n' walks the list of the modules' parameters from the start and counts the knobs of the device in it; 'q' nothing: only the answer.
            reply:   done (u8), result (BE32), item (BE32), value (BE32), live kit (BE32), label (32 bytes): 49 bytes. */
 #include <dk/core/bytes.h>
 #include <dk/core/module.h>
@@ -29,6 +30,13 @@ static void serve(void)
         return;
     }
     /* the module part of a device knob is that of the first knob */
+    if (op == 'l') {
+        /* a saved name holds a tag of the knob's row: found by going over the knobs */
+        while ((id.item & 0xffffu) != item && (result = dk_param_next(&id)) == DK_OK)
+            ;
+        found = result == DK_OK ? id.item : 0;
+        return;
+    }
     id.item = item;
     found = item;
     if (op == 's') {

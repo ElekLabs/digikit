@@ -1441,7 +1441,7 @@ pub fn command_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
 }
 
-/// The runtime version a service file with the parameter store part declares.
+/// The floor of a file that carries the device knob store part.
 pub fn device_knobs_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.device_knobs_part).expect("sdk/decl [runtime] device_knobs_part")
 }
