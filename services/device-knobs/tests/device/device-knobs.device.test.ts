@@ -3,6 +3,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { soundWord } from '@digi/regression/runtime/machine-list.ts';
+import { panelLedIndex } from '@digi/regression/runtime/device-data.ts';
 import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -19,6 +20,8 @@ const CUTOFF = {
 } as const;
 /** The knob value times 256 that the test sets. */
 const SET = 33 << 8;
+/** The value of a dark LED. */
+const LED_OFF = 0x01;
 const WITHIN = { withinMs: 4000, intervalMs: 20 } as const;
 
 interface Answer {
@@ -89,9 +92,15 @@ cardRigs(
       const { item: name } = CUTOFF[run.device];
       const { item } = await ask(run, rt, 'l', 0, name);
       const read = () => ask(run, rt, 'r', 0, item);
+      const led = async (name: string) => {
+        const at = 2 * panelLedIndex(run.device, name);
+        return parseInt((await rt.session.leds()).leds.slice(at, at + 2), 16);
+      };
+      /** A lit LED of the key `name`. */
+      const lit = (name: string) => ({ state: () => led(name), done: (v: number) => v !== LED_OFF, what: `${name} lit` });
       const switchTo = async (pattern: 1 | 2) => {
-        await rt.ui.tap('PTN', { until: { ms: 800, why: 'the pattern view is drawn' } });
-        await rt.ui.tap(`TRIG ${pattern}`, { until: { ms: 800, why: 'the choice is taken' } });
+        await rt.ui.tap('PTN', { until: lit('PTN') });
+        await rt.ui.tap(`TRIG ${pattern}`, { until: lit(`TRIG ${pattern}`) });
       };
       const of = async (kit: number) => pollUntil(rt.clock, read, (r) => r.kit === kit, { ...WITHIN, message: 'the kit did not become active' });
 
@@ -103,7 +112,7 @@ cardRigs(
       await switchTo(1);
       expect((await of(one)).value, 'pattern 1').toBe(SET);
 
-      await rt.ui.tap('PLAY', { until: { ms: 800, why: 'the transport runs' } });
+      await rt.ui.tap('PLAY', { until: lit('PLAY') });
       await switchTo(2);
       const seen: [number, number][] = [];
       await pollUntil(
