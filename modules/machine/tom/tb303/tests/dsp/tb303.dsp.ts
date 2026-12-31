@@ -59,7 +59,7 @@ export default dspTest('TB303', () => {
     // the routine's declared budget (7500) plus the adapter and the guard
     line('C4', 120, [16384, 0, 16256, 16256, 16256, 16256, 32512])
       .for('4 blocks')
-      .expect(instructions({ atMost: 8399, of: 'steady' }))
+      .expect(instructions({ atMost: 8399, of: 'first' }), instructions({ atMost: 8399, of: 'steady' }))
       .named('the cost per block'),
   ];
 });
