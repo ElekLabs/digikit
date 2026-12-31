@@ -6,6 +6,7 @@
 #include "../../src/c/edit/edit_session.h"
 #include "../../src/c/keys/slot_key.h"
 #include "../../src/c/page/page_changes.h"
+#include "../../src/c/snapshot/saved_place.h"
 #include "../../src/c/store/snapshot_store.h"
 #include "subject.h"
 #include "world.h"
@@ -62,6 +63,7 @@ void subject_load(void)
 {
     memset(&session, 0, sizeof session);
     memset(&page, 0, sizeof page);
+    memset(&clipboard, 0, sizeof clipboard);
     keys = 0;
     edit_session_init(&session, &calls, &session_ports);
 }
@@ -127,6 +129,53 @@ void subject_open(void)
     if (edit_session_on(&session))
         return;
     snapshot_page_open(&page, &calls, &clipboard);
+}
+
+subject_answer subject_remove(uint8_t slot, uint32_t item, uint32_t track)
+{
+    static knob_list list;
+    if (edit_session_on(&session))
+        return said(SUBJECT_NOTHING, 0);
+    /* the knob as the opened snapshot shows it */
+    int32_t r = snapshot_store_load(&calls, slot, &list);
+    if (r != 0)
+        return said(SUBJECT_REFUSED, r);
+    const int at = knob_list_find(&list, world_id(item), (uint8_t)track);
+    if (at < 0)
+        return said(SUBJECT_NOTHING, 0);
+    const knob seen = list.knobs[at];
+    r = saved_place_remove(&calls, slot, &seen);
+    return said(r ? SUBJECT_REFUSED : SUBJECT_DONE, r);
+}
+
+typedef void change_fn(snapshot_page *page, const snapshots_calls *calls);
+
+/* A change on the page with the cursor on `slot`: the line says what it did, or why not. */
+static subject_answer change(uint8_t slot, change_fn *of, const char *did)
+{
+    if (edit_session_on(&session))
+        return said(SUBJECT_NOTHING, 0);
+    snapshot_page_open(&page, &calls, &clipboard);
+    page.cursor = slot;
+    of(&page, &calls);
+    if (!page.said[0] || !strcmp(page.said, "NOTHING TO PASTE"))
+        return said(SUBJECT_NOTHING, 0);
+    return said(strncmp(page.said, did, strlen(did)) ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
+}
+
+subject_answer subject_copy(uint8_t slot)
+{
+    return change(slot, snapshot_page_copy, "COPY");
+}
+
+subject_answer subject_paste(uint8_t slot)
+{
+    return change(slot, snapshot_page_paste, "PASTE");
+}
+
+subject_answer subject_clear(uint8_t slot)
+{
+    return change(slot, snapshot_page_clear, "CLEAR");
 }
 
 void subject_pass(void)

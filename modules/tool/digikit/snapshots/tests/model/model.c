@@ -6,7 +6,7 @@
      D     after off, YES and NO each knob holds what it would hold with no snapshot, unless the hand moved it;
      E     a new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved;
      F     no key stays taken when EDIT is over.
-   Set, off, EDIT, YES, NO and put back each have their effect stated here. "Nothing happened" passes only where `press`, `finish_edit` and `put_back` name it.
+   Set, off, EDIT, YES, NO, put back and the REMOVE, COPY, PASTE and CLEAR of the page each have their effect stated here. "Nothing happened" passes only where `press`, `finish_edit` and `put_back` name it.
    It prints how often each operation and end state occurred, and fails when one never did. */
 #undef NDEBUG
 #include <assert.h>
@@ -282,6 +282,14 @@ enum op {
     CLEAR,
     COPY,
     PASTE,
+    REMOVE1,
+    REMOVE3,
+    SNAP_COPY1,
+    SNAP_COPY3,
+    SNAP_PASTE1,
+    SNAP_PASTE3,
+    SNAP_CLEAR1,
+    SNAP_CLEAR3,
     PATTERN,
     QUEUED,
     SAVE,
@@ -327,6 +335,14 @@ static const char *const names[OPS] = {
     "clear",
     "copy",
     "paste",
+    "remove from 1",
+    "remove from 3",
+    "copy snapshot 1",
+    "copy snapshot 3",
+    "paste snapshot 1",
+    "paste snapshot 3",
+    "clear snapshot 1",
+    "clear snapshot 3",
     "pattern",
     "queued pattern",
     "project save",
@@ -358,6 +374,16 @@ static long end_count[ENDS], overflowed, new_sound_ends;
 static int16_t clip[WORLD_TRACKS][WORLD_ITEMS];
 static uint16_t clip_name[WORLD_TRACKS];
 static int clip_full;
+static int16_t copied[WORLD_TRACKS][WORLD_ITEMS]; /* by the COPY of the page */
+static int copied_full;
+/* The places that each change of the page met, by what they were. */
+enum { MET_ON, MET_OFF, MET_EMPTY, MET_ELSEWHERE, METS };
+enum { CHANGE_REMOVE, CHANGE_COPY, CHANGE_PASTE, CHANGE_CLEAR, CHANGES };
+static const char *const change_names[CHANGES] = {"remove", "copy", "paste", "clear"};
+static const char *const met_names[METS] = {"a snapshot that is on", "a snapshot that is off",
+                                            "an empty place",
+                                            "a place that an EDIT holds in another pattern"};
+static long met_count[CHANGES][METS], last_knob_count;
 
 /* Whether the knob may be judged now: it is there, no write of it failed, and no way back gave way for it. */
 static int judged(uint32_t track, uint32_t item)
@@ -684,6 +710,127 @@ static void put_back(enum op op, int disturbed, const world_project *before)
     check_knobs(0, "D: after put back a knob does not hold the user's value");
 }
 
+/* What the place was that a change of the page met. An EDIT that runs, or one that broke off, in another pattern holds its place. */
+static void meet(int change, uint8_t slot)
+{
+    const int other = 1 - w.kit;
+    const int held = (edit.slot == slot && edit.kit != w.kit) || now.broke[other] == slot;
+    met_count[change][held                    ? MET_ELSEWHERE
+                      : !has_knobs(slot, 0)   ? MET_EMPTY
+                      : now.on[w.kit] == slot ? MET_ON
+                                              : MET_OFF]++;
+}
+
+/* No knob has another value than `before`, but `but` of `track` when it is given. */
+static void unchanged(const world_project *before, uint32_t track, uint32_t but, const char *what)
+{
+    for (int k = 0; k < WORLD_KITS; k++)
+        for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+            for (uint32_t i = 1; i < WORLD_ITEMS; i++)
+                if (!(k == w.kit && t == track && i == but) &&
+                    before->value[k][t][i] != w.live.value[k][t][i])
+                    fail(what);
+}
+
+/* The snapshot that is on in the live kit is off now: every knob holds the user's value. */
+static void is_off(void)
+{
+    let_go();
+    now.on[w.kit] = 0;
+    check_knobs(0, "D: after the off of a change a knob does not hold the user's value");
+}
+
+/* REMOVE of one knob that the snapshot holds. */
+static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_project *before)
+{
+    const int k = w.kit;
+    uint32_t held[WORLD_TRACKS * WORLD_ITEMS][2], count = 0;
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++)
+            if (now.snap[slot][t][i] != NONE)
+                held[count][0] = t, held[count++][1] = i;
+    meet(CHANGE_REMOVE, slot);
+    /* few knobs: the last one is met often */
+    const uint32_t pick = count ? rnd(count) : 0;
+    const uint32_t t = count ? held[pick][0] : 0, item = count ? held[pick][1] : 1;
+    const int on = now.on[k] == slot, last = count == 1;
+    const subject_answer a = subject_remove(slot, item, t);
+    if (refused(op, a, disturbed, before))
+        return;
+    if (edit.slot || !count) {
+        if (a.said != SUBJECT_NOTHING)
+            fail("REMOVE with nothing to remove did something");
+        unchanged(before, 0, 0, "REMOVE with nothing to remove changed a knob");
+        return;
+    }
+    if (a.said != SUBJECT_DONE) {
+        fail("nothing happened at REMOVE");
+        return;
+    }
+    now.snap[slot][t][item] = NONE;
+    last_knob_count += last;
+    if (on && last) {
+        is_off();
+    } else if (on) {
+        /* that knob alone goes back */
+        if (judged(t, item) && w.live.value[k][t][item] != now.own[k][t][item])
+            fail("D: a removed knob does not hold the user's value");
+        unchanged(before, t, item, "REMOVE changed another knob");
+        if (world_has(k, item, t) && !(w.failed_item == item && (uint32_t)w.failed_track == t))
+            now.wrote[k][t][item] = 0;
+        /* with no knob left that is there, the way back may be empty: then it is off */
+        if (subject_on() != slot) {
+            if (has_knobs(slot, 1))
+                fail("REMOVE of one knob put the snapshot off");
+            now.on[k] = 0;
+        }
+    } else {
+        unchanged(before, 0, 0, "REMOVE from a snapshot that is off changed a knob");
+    }
+    check_stored(slot, "REMOVE: the snapshot does not hold the other knobs");
+}
+
+/* COPY, PASTE or CLEAR of a place on the page. */
+static void change_place(enum op op, int change, uint8_t slot, int disturbed,
+                         const world_project *before)
+{
+    const int on = now.on[w.kit] == slot;
+    const int nothing = edit.slot || (change == CHANGE_PASTE ? !copied_full : !has_knobs(slot, 0));
+    meet(change, slot);
+    const subject_answer a = change == CHANGE_COPY    ? subject_copy(slot)
+                             : change == CHANGE_PASTE ? subject_paste(slot)
+                                                      : subject_clear(slot);
+    if (refused(op, a, disturbed, before))
+        return;
+    if (nothing) {
+        if (a.said != SUBJECT_NOTHING)
+            fail("a change of the page with nothing to do did something");
+        unchanged(before, 0, 0, "a change of the page with nothing to do changed a knob");
+        return;
+    }
+    if (a.said != SUBJECT_DONE) {
+        fail("nothing happened at COPY, PASTE or CLEAR");
+        return;
+    }
+    if (change == CHANGE_COPY) {
+        memcpy(copied, now.snap[slot], sizeof copied);
+        copied_full = 1;
+        unchanged(before, 0, 0, "COPY changed a knob");
+    } else {
+        if (change == CHANGE_PASTE)
+            memcpy(now.snap[slot], copied, sizeof copied);
+        else
+            memset(now.snap[slot], 0xff, sizeof now.snap[slot]);
+        if (on)
+            is_off();
+        else
+            unchanged(before, 0, 0, "a change of a snapshot that is off changed a knob");
+    }
+    check_stored(slot, change == CHANGE_COPY    ? "COPY changed the snapshot"
+                       : change == CHANGE_PASTE ? "PASTE: the place does not hold what was copied"
+                                                : "CLEAR: the place is not empty");
+}
+
 /* The stored way back of a kit, empty when the project has none. */
 static const world_setting *way_back_of(const world_project *project, int kit)
 {
@@ -707,6 +854,7 @@ static void load_anew(void)
 {
     subject_unload();
     subject_load();
+    copied_full = 0;
 }
 
 static void load_project(void)
@@ -833,6 +981,22 @@ static void apply(enum op op)
             for (uint32_t t = 0; t < WORLD_TRACKS; t++)
                 content(k, t, clip_name[t], clip[t]);
         break;
+    case REMOVE1:
+    case REMOVE3:
+        remove_knob(op, op == REMOVE1 ? 1 : 3, key_fault, &before);
+        break;
+    case SNAP_COPY1:
+    case SNAP_COPY3:
+        change_place(op, CHANGE_COPY, op == SNAP_COPY1 ? 1 : 3, key_fault, &before);
+        break;
+    case SNAP_PASTE1:
+    case SNAP_PASTE3:
+        change_place(op, CHANGE_PASTE, op == SNAP_PASTE1 ? 1 : 3, key_fault, &before);
+        break;
+    case SNAP_CLEAR1:
+    case SNAP_CLEAR3:
+        change_place(op, CHANGE_CLEAR, op == SNAP_CLEAR1 ? 1 : 3, key_fault, &before);
+        break;
     case PATTERN:
         w.kit = 1 - w.kit;
         break;
@@ -888,6 +1052,7 @@ static void apply(enum op op)
         subject_unload();
         break_off();
         subject_load();
+        copied_full = 0;
         break;
     case REC_ON:
         w.recording = 1;
@@ -977,6 +1142,7 @@ static void reset(uint32_t with_seed)
     memset(&edit, 0, sizeof edit);
     requested = 0;
     clip_full = 0;
+    copied_full = 0;
     trail_n = 0;
     broken_run = 0;
     /* 1: machine 0 of track 1 and the common knobs of track 2; 2: machine 1 of track 1, shared common knobs; 3 is empty */
@@ -1127,6 +1293,15 @@ int main(int argc, char **argv)
         never += !end_count[e];
     }
     for (int op = PRESS1; op <= PUT_BACK; op++)
+        never += !done_count[op];
+    for (int c = 0; c < CHANGES; c++)
+        for (int k = 0; k < METS; k++) {
+            printf("  %-6s met %-46s %ld\n", change_names[c], met_names[k], met_count[c][k]);
+            never += !met_count[c][k];
+        }
+    printf("  REMOVE of the last knob %ld\n", last_knob_count);
+    never += !last_knob_count;
+    for (int op = REMOVE1; op <= SNAP_CLEAR3; op++)
         never += !done_count[op];
     printf("  EDIT ended by a new sound %ld, with more than 48 knobs %ld\n", new_sound_ends,
            overflowed);

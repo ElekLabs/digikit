@@ -25,6 +25,12 @@ subject_answer subject_edit(uint8_t slot);
 subject_answer subject_yes(void);
 subject_answer subject_no(void);
 subject_answer subject_put_back(void);
+/* REMOVE, COPY, PASTE and CLEAR, each on a page that was just opened: REFUSED when the screen says why, NOTHING with nothing to do, and during EDIT, when the page
+   does not open. */
+subject_answer subject_remove(uint8_t slot, uint32_t item, uint32_t track);
+subject_answer subject_copy(uint8_t slot);
+subject_answer subject_paste(uint8_t slot);
+subject_answer subject_clear(uint8_t slot);
 /* The page opens. */
 void subject_open(void);
 /* One pass of the module's timers. */

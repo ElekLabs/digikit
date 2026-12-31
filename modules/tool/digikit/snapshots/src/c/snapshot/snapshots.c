@@ -83,15 +83,16 @@ static int32_t live_on(const snapshots_calls *calls, uint8_t slot, uint32_t *kit
     return r;
 }
 
-int32_t snapshots_put_off(const snapshots_calls *calls, uint8_t slot)
+int32_t snapshots_plan_off(const snapshots_calls *calls, uint8_t slot, uint32_t *kit)
 {
-    uint32_t kit;
     int on;
-    const int32_t r = live_on(calls, slot, &kit, &on);
-    if (!on)
+    const int32_t r = live_on(calls, slot, kit, &on);
+    if (!on) {
+        *kit = 0;
         return r;
+    }
     recall_off(&work.now, calls, &work.plan);
-    return snapshots_carry_out(calls, kit, &work.plan);
+    return work.plan.refused;
 }
 
 int32_t snapshots_let_go(const snapshots_calls *calls, uint8_t slot, dk_param_id id, uint8_t track)
