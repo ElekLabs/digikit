@@ -2,6 +2,7 @@
 // site). This file owns its order: kept files back in their places, the install rule (the planner of the package), the record, the new package
 // staged beside the live one, the card files (card-update.ts), the swap, one restart. The old files go when the new package and the selected
 // modules work (update-state.ts). The boot selection is not written.
+import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { fileHashHex, poll, PollTimeout, type DkInfoFull, type DkSession, type ModuleState } from '@digi/dk-session';
 import {
   activateSystemPackage,
@@ -16,9 +17,8 @@ import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
 import { didNotStart, hasWayBack, oldFilesMayGo, type Running } from './update-state.ts';
 
-/** The words for a package that did not start: a package that hangs is left out after four boots, and the screen then says CORE ONLY. */
-const NOT_STARTED =
-  'The new system package did not start. If the device does not answer, turn it off and on until it shows CORE ONLY (at most 4 times).';
+/** The words for a package that did not start: after enough bad boots the core leaves a hanging package out, and the screen says CORE ONLY. */
+const NOT_STARTED = `The new system package did not start. If the device does not answer, turn it off and on until it shows CORE ONLY (at most ${BOOT_LEVEL.CORE_ONLY_AFTER} times).`;
 
 /** The new package is on the card and the device did not start it. `back`: the old one is on the card too. The caller says what to do. */
 export class PackageNotStartedError extends Error {

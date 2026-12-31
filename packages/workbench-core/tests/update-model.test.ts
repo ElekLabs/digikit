@@ -41,6 +41,8 @@ interface World {
   old?: string;
   /** The package that the last update brought. */
   to?: string;
+  /** Every package that an update of the open one brought: each is a new one. */
+  brought: Set<string>;
   /**
    * A copy that lay on the card while a package without a hash ran another one, with no old file to tell them apart: nothing can, so it is taken
    * for the old one. Only this one file is left out of rules A and D.
@@ -71,6 +73,7 @@ const leftOver = (dev: Device) =>
 function world(hashlessA: boolean): World {
   const w: World = {
     dev: newDevice({ hashlessA }),
+    brought: new Set(),
     held: new Set(),
     mine: new Set(),
     users: 0,
@@ -85,15 +88,17 @@ function world(hashlessA: boolean): World {
     if (!w.held.has(hash)) return;
     if (path.startsWith(OLD) && !w.dev.card.has(livePath(path)))
       w.broken.push('A: the only copy of a file is deleted and nothing takes its place');
-    else if (!(w.confirming ? newRuns(w) : newRuns(w) && w.dev.loads()))
+    else if (!(w.confirming ? keptRuns(w) : newRuns(w) && w.dev.loads()))
       w.broken.push('C: an old file is deleted before the new package and its modules work');
-    // the removal is decided with its first file: the rest of it may follow, also after a cut
-    else w.held.clear();
   });
   return w;
 }
 
-const newRuns = ({ dev, old, to }: World) => !!runs(dev) && (to === old || runs(dev) !== old);
+/** A new package runs: only a reported hash says so. */
+const newRuns = ({ dev, brought }: World) => brought.has(reports(dev) ?? '');
+
+/** What the user may keep: another package than the old one, which says which it is. */
+const keptRuns = ({ dev, old, to }: World) => !!reports(dev) && (to === old || reports(dev) !== old);
 
 const oldOnCard = ({ dev, old }: World) =>
   !!old && [SYSTEM_PACKAGE_PATH, OLD_PACKAGE].some((p) => hashAt(dev, p) === old);
@@ -127,6 +132,7 @@ function begin(w: World) {
   const done = !!w.to && w.dev.loads() && reports(w.dev) === w.to && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.to;
   if (done) w.held.clear();
   if (w.dev.card.has(RECORD) && !done) return adopt(w);
+  w.brought = new Set();
   w.old = runs(w.dev);
   w.stranger = undefined;
   noteStranger(w);
@@ -272,6 +278,7 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
   if (job.brings) {
     begin(w);
     w.to = hashOf(job.brings);
+    w.brought.add(w.to);
   }
   count(`run: ${job.name}`);
   let out: Awaited<ReturnType<Job['run']>> | undefined;
@@ -295,17 +302,19 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
     if (errors.some((e) => says(e, 'card space')) && job.brings && allThere(w, job.brings))
       w.broken.push('refused for room although the files are on the card');
   } else {
-    if (!changes.hit) {
-      const why = job.wrong(w, out);
-      if (why) w.broken.push(why);
-    }
+    const why = job.wrong(w, out);
+    if (why) w.broken.push(why);
     if (!w.dev.card.has(RECORD) && leftOver(dev)) w.broken.push('something of an update is left with no record');
-    // a file that the way back names as not put back waits for the next run
-    const left = out.lines.some((l) => l.startsWith('Not put back'));
-    for (const path of left ? [] : dev.card.keys())
+  }
+  // B: after a run that resolved, and after the next one that nothing disturbs, whatever it answers. A file that the way back names as not put
+  // back waits for the run after.
+  const left = out?.lines.some((l) => l.startsWith('Not put back'));
+  if ((out || (!changes.hit && !before.hung)) && !left)
+    for (const path of dev.card.keys())
       if (path.startsWith(OLD) && !dev.card.has(livePath(path)))
         w.broken.push(`B: a kept file was left away from its empty place (${livePath(path)})`);
-  }
+  // the update is over: what it held is no longer old
+  if (!dev.card.has(RECORD)) w.held.clear();
   dev.stopAfter(0);
   return changes;
 }

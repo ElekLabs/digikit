@@ -3,6 +3,7 @@
 // that stays up clears the count, two bad boots make the next one safe (no modules), four the next one core-only. A stop after a change of the
 // card leaves every later call dead.
 import { DkError, fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { updateCardFiles } from '../src/firmware/card-update.ts';
 import { deviceRuntime } from '../src/modules/device-runtime.ts';
@@ -150,9 +151,9 @@ export function fakeDevice(state: DeviceState = fresh()) {
     state.hung = false;
     state.safe = false;
     // no package file, or too many bad boots: core-only
-    state.started = !!file && state.counter < 4;
+    state.started = !!file && state.counter < BOOT_LEVEL.CORE_ONLY_AFTER;
     if (!file || !state.started) return;
-    state.safe = state.counter >= 2;
+    state.safe = state.counter >= BOOT_LEVEL.SAFE_AFTER;
     state.counter++;
     state.running = file;
     state.hung = file[1] === FLAVOUR.hangs;
