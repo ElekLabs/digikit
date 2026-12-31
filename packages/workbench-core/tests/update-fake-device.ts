@@ -31,6 +31,8 @@ const failed = (status: 'E_NOFILE' | 'E_PROTO' | 'E_PATH' | 'E_WRITE' | 'E_BUSY'
 
 export interface DeviceState {
   card: Map<string, Uint8Array>;
+  /** The folders with nothing in them: entries of the store, as LIST gives them. */
+  folders: Set<string>;
   running: Uint8Array;
   started: boolean;
   counterFull: boolean;
@@ -44,6 +46,7 @@ const fresh = (): DeviceState => ({
     [SERVICE, serviceOf(BUILD.A)],
     [MODULE, moduleOf(BUILD.A)],
   ]),
+  folders: new Set(),
   running: packageOf(BUILD.A),
   started: true,
   counterFull: false,
@@ -81,6 +84,13 @@ export function fakeDevice(state: DeviceState = fresh()) {
     const bytes = card.get(path);
     if (!bytes) throw failed('E_NOFILE', `${path}: no file`);
     return bytes;
+  };
+  const { folders } = state;
+  /** A move never makes a folder go: the one it empties gets its own entry, and a file in a folder drops it. */
+  const moved = (from: string, to: string) => {
+    for (const folder of folders) if (to.startsWith(`${folder}/`)) folders.delete(folder);
+    const parent = from.slice(0, from.lastIndexOf('/'));
+    if (![...card.keys(), ...folders].some((p) => p.startsWith(`${parent}/`))) folders.add(parent);
   };
   const step = (name: string, run: () => void) => {
     alive();
@@ -152,9 +162,10 @@ export function fakeDevice(state: DeviceState = fresh()) {
     },
     list: async (prefix = '') => {
       alive();
-      return [...card].flatMap(([path, b]) =>
-        path.startsWith(prefix) ? [{ path, size: b.length, hash: hashOf(b) }] : [],
-      );
+      return [
+        ...[...card].map(([path, b]) => ({ path, size: b.length, hash: hashOf(b) })),
+        ...[...folders].map((path) => ({ path, size: 0, hash: '0'.repeat(64) })),
+      ].filter((e) => e.path.startsWith(prefix));
     },
     read: async (path: string, from: number, len: number) => {
       alive();
@@ -173,6 +184,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
       }),
     delete: async (path: string) =>
       step(`delete ${path}`, () => {
+        if (folders.delete(path)) return;
         const before = at(path);
         card.delete(path);
         gone(path, before);
@@ -180,9 +192,10 @@ export function fakeDevice(state: DeviceState = fresh()) {
     rename: async (from: string, to: string) => {
       if (stuck.has(from)) throw failed('E_WRITE', 'write failed');
       step(`rename ${from} ${to}`, () => {
-        if (card.has(to)) throw failed('E_PATH', `${to}: taken`);
+        if (card.has(to) || folders.has(to)) throw failed('E_PATH', `${to}: taken`);
         card.set(to, at(from));
         card.delete(from);
+        moved(from, to);
       });
     },
     retry: async () => {
@@ -230,7 +243,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     },
     running: () => (state.started ? state.running : undefined),
     clone() {
-      const copy = fakeDevice({ ...state, card: new Map(card) });
+      const copy = fakeDevice({ ...state, card: new Map(card), folders: new Set(folders) });
       for (const hash of ran) copy.ran.add(hash);
       return copy;
     },

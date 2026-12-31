@@ -7,7 +7,6 @@ import {
   healMoves,
   keepStep,
   placed,
-  RECORD_PATH,
   STAGED_PACKAGE,
   stageMoves,
   swapMoves,
@@ -120,8 +119,8 @@ test('the way back: the package first, then each file on its own, a file of the 
 });
 
 describe('the removal of what is left', () => {
-  const kept = { [RECORD_PATH]: 'r', [OLD_FILE]: 'f', [OLD]: 'old', [LIVE]: 'new' };
-  const gone = [{ delete: OLD }, { delete: OLD_FILE }, { delete: RECORD_PATH }];
+  const kept = { [OLD_FILE]: 'f', [OLD]: 'old', [LIVE]: 'new' };
+  const gone = [{ delete: OLD }, { delete: OLD_FILE }];
   test('old files go when the new ones are in their places, the package first', () => {
     expect(cleanupMoves(BEGUN, card({ ...kept, [FILE]: 'g' }))).toEqual(gone);
   });

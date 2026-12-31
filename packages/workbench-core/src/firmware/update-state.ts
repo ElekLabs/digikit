@@ -30,6 +30,8 @@ export const RECORD_PATH = 'digikit/update';
 export const STAGED_PACKAGE = 'digikit/update-new/system.dksp';
 const OLD = 'digikit/update-old/';
 const NEW = 'digikit/update-new/';
+/** Whether a folder is one of an update's: nothing stays of them when it has ended. */
+export const isUpdateFolder = (path: string): boolean => path.startsWith('digikit/update-');
 const name = (path: string): string => (path === PACKAGE ? 'system.dksp' : path);
 const placeOf = (kept: string): string => (kept === 'system.dksp' ? PACKAGE : kept);
 /** Where the old file of `path` is kept. */
@@ -190,7 +192,7 @@ export const takenPlaces = (card: Card): string[] =>
 
 /**
  * What is left of an update: deleted where rule A allows it, else saved. The system package goes first, so that no way back is offered once any old
- * file is gone; the record goes last.
+ * file is gone. The record is removed after all of them.
  */
 export function cleanupMoves(begun: Begun, card: Card): Move[] {
   const moves = createCardMoves(card);
@@ -208,6 +210,5 @@ export function cleanupMoves(begun: Begun, card: Card): Move[] {
     if (ours || hash === there) moves.delete(path);
     else moves.save(path, name(place));
   }
-  if (card.has(RECORD_PATH)) moves.delete(RECORD_PATH);
   return [...moves.list()];
 }

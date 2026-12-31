@@ -1,5 +1,6 @@
 // A model of the update without a flash: every short sequence of what a user, a Workbench, another Workbench and the device can do, and seeded longer
 // ones, on a fake card. After each step the invariants of docs/design/update-without-flash.md are checked; a failure is printed as short as found.
+import { DkError } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { packageOffer } from '../src/firmware/package-offer.ts';
 import { removeOldFiles } from '../src/firmware/package-remove.ts';
@@ -163,9 +164,14 @@ async function workbench(w: World, run: () => Promise<unknown>, bytes?: Uint8Arr
   } catch (e) {
     resolved = false;
     if (e instanceof TypeError || e instanceof ReferenceError) throw e;
+    if (e instanceof DkError && (e.status === 'E_PATH' || e.status === 'E_NOFILE'))
+      w.broken.push('the Workbench asked for a change that the card refuses');
     const space = e instanceof Error && e.message.includes('card space');
     if (space && bytes && allThere(w, bytes)) w.broken.push('refused for room although the files are on the card');
   }
+  const left = [...w.dev.card.keys(), ...w.dev.state.folders].some((p) => p.startsWith('digikit/update-'));
+  // another Workbench can leave a staged folder behind that no record names; this one leaves nothing
+  if (resolved && !w.dev.card.has(RECORD) && left) w.broken.push('something of an update is left with no record');
   if (resolved)
     for (const path of w.dev.card.keys())
       if (path.startsWith(OLD) && !w.dev.card.has(livePath(path)))

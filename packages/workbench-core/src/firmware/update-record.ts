@@ -1,7 +1,7 @@
 // The owner of what an update keeps on the card: the record, the staged package, the old files and the saved ones. update-state.ts holds the rules;
 // this reads the card, writes the record and does the moves. Everything is on the card, so any Workbench can go on with an update or take the way
 // back. It needs only what the flashed core does without a system package: LIST, READ, writes, DELETE and RENAME.
-import { fileHashHex, hasCap, storeSpace, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import { fileHashHex, hasCap, isFolderEntry, storeSpace, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { isDamagedRead, listModules, listPorts, listServices, readStoreFile } from '../modules/card-store.ts';
 import { freeText } from '../transfer/transfer-core.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
@@ -9,6 +9,7 @@ import {
   beginRecord,
   cleanupMoves,
   healMoves,
+  isUpdateFolder,
   keepStep,
   placed,
   RECORD_PATH,
@@ -24,8 +25,9 @@ import {
 export function createUpdateRecord(session: DkSession) {
   const saved: string[] = [];
 
+  /** The files of the card. A folder with nothing in it is an entry too, which the rules do not see. */
   async function card(): Promise<Map<string, string>> {
-    return new Map((await session.list()).map((e) => [e.path, e.hash]));
+    return new Map((await session.list()).flatMap((e) => (isFolderEntry(e) ? [] : [[e.path, e.hash] as const])));
   }
 
   async function read(): Promise<Begun | undefined> {
@@ -120,10 +122,17 @@ export function createUpdateRecord(session: DkSession) {
       if (need > free)
         throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed.`);
     },
-    /** Remove the old files and the record: the update is complete, the way back is, or the user keeps what is there. */
+    /**
+     * Remove the old files and the record: the update is complete, the way back is, or the user keeps what is there. A move leaves the folder that it
+     * empties; those go too, and the record goes last.
+     */
     async clear(): Promise<void> {
       const begun = await read();
-      if (begun) await run(cleanupMoves(begun, await verified()));
+      if (!begun) return;
+      await run(cleanupMoves(begun, await verified()));
+      for (const e of await session.list())
+        if (isFolderEntry(e) && isUpdateFolder(e.path)) await session.delete(e.path);
+      await session.delete(RECORD_PATH);
     },
   };
 }

@@ -76,10 +76,11 @@ test('the record, the package beside the live one, the card files with the old o
     'rename', // the new one to the live path
     'retry',
     'restart',
+    'delete', // the three old files
     'delete',
     'delete',
-    'delete',
-    'delete',
+    'delete', // the folder that the staged package left
+    'delete', // the record
   ]);
   expect(out).toEqual({ changed: true, lines: ['Card files updated: 2.', 'System package verified and active.'] });
   expect(cardOf(dev)).toEqual(newCard);
