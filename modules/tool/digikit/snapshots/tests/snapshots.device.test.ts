@@ -89,13 +89,13 @@ function steps(run: CardRig, rt: TestRuntime) {
     rt.ui.tap(`TRIG ${slot}`, { held: rt.session.key('YES'), until: reads(value, `snapshot ${slot}: ${value}`) });
   /** Another pattern, stopped: its kit is the live one at once. `value`: what its knob holds. */
   const pattern = async (n: 1 | 2, value: number) => {
-    await rt.ui.tap('PTN', { until: { ms: 500, why: 'the pattern keys light' } });
+    await viewKey('PTN', 'the pattern keys');
     await rt.ui.tap(`TRIG ${n}`, { until: reads(value, `pattern ${n}`) });
   };
   /** The first visit of a pattern: its kit's own value differs between devices, so the wait is for another one than now. */
   const newPattern = async (n: 2) => {
     const before = await knob();
-    await rt.ui.tap('PTN', { until: { ms: 500, why: 'the pattern keys light' } });
+    await viewKey('PTN', 'the pattern keys');
     await rt.ui.tap(`TRIG ${n}`, { until: until(knob, `pattern ${n}`, (w) => w !== before) });
   };
   return { knob, reads, turn, viewKey, make, set, pattern, newPattern, openPage };

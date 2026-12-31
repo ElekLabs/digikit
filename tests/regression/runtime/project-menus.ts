@@ -310,7 +310,6 @@ export async function createProject(rt: Rt, saved: readonly number[] = [0]): Pro
   await openProjectItem(rt, 0);
   await slotCursor(rt, saved.length);
   await chooseAndAnswer(rt, undefined, -1, 0, 'discard');
-  await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
   await leaveMenus(rt);
 }
 
