@@ -1,12 +1,16 @@
 //! [`Sources`]: a MIDI message in; the control of a controller that it moves and its value out ([`Control`]). One reader for each kind of source: [`cc`], [`note`]
 //! and [`nrpn`]. Everything after this file (the routes, LEARN, the presses of an action) sees a `Control` only. It belongs to the MIDI task.
-use crate::mappings::{CC, NOTE, NRPN};
-
 mod cc;
 mod note;
 mod nrpn;
 
 pub use nrpn::Nrpn;
+
+/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change, an NRPN, a note.
+pub const EMPTY: u8 = 0;
+pub const CC: u8 = 1;
+pub const NRPN: u8 = 2;
+pub const NOTE: u8 = 3;
 
 /// The value of a control.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

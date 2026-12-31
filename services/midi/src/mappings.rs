@@ -10,7 +10,8 @@ mod presses;
 mod record;
 mod store;
 
-pub use record::{Mapping, ACTION, CC, EMPTY, MODULE, NOTE, NRPN, STOCK};
+pub use crate::source::{CC, EMPTY, NOTE, NRPN};
+pub use record::{Mapping, ACTION, MODULE, STOCK};
 
 /// The most mappings.
 pub const SLOTS: usize = 64;

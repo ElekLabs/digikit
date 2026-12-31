@@ -1,14 +1,9 @@
 //! [`Mapping`]: one record, what it can hold and which records are the same mapping.
 use super::MAX_CODE;
-use crate::source;
+use crate::source::{self, CC, EMPTY, NOTE, NRPN};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::parameter::TrackLimits;
 
-/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change, an NRPN, a note.
-pub const EMPTY: u8 = 0;
-pub const CC: u8 = 1;
-pub const NRPN: u8 = 2;
-pub const NOTE: u8 = 3;
 /// The kind of a target, the high 3 bits of `Mapping::target`: a knob of the firmware, a knob of a module, an action of a module.
 pub const STOCK: u8 = 1;
 pub const MODULE: u8 = 2;
