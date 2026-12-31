@@ -15,6 +15,10 @@
 #include "../../../modules/tool/digikit/snapshots/src/c/way_back/way_back.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/way_back/way_back_code.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/store/snapshot_store.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/way_back/recall.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/snapshot/work.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/snapshot/snapshots.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/snapshot/saved_place.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/knob_rows.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/knob_text.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_snapshot.c"
@@ -146,8 +150,13 @@ static int32_t sn_save(const char *key, const void *value, uint32_t len)
     return 0;
 }
 
+static uint32_t sn_project_number(void)
+{
+    return 1;
+}
+
 static const snapshots_calls sn_calls = {
-    .get = sn_get, .info = sn_info, .load = sn_load, .save = sn_save};
+    .project = sn_project_number, .get = sn_get, .info = sn_info, .load = sn_load, .save = sn_save};
 
 typedef struct sn_knob {
     uint8_t item, track;

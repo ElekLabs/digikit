@@ -90,6 +90,8 @@ int32_t world_load(const char *key, void *out, uint32_t cap)
 
 int32_t world_save(const char *key, const void *value, uint32_t len)
 {
+    if (w.busy_place && key[0] == 's')
+        return DK_E_BUSY;
     world_setting *s = find(key);
     /* a full project still takes what does not make it larger */
     if (w.full && (!s || len > s->len))
@@ -107,6 +109,8 @@ int32_t world_save(const char *key, const void *value, uint32_t len)
 
 int32_t world_remove(const char *key)
 {
+    if (w.busy_place && key[0] == 's')
+        return DK_E_BUSY;
     world_setting *s = find(key);
     if (!s)
         return DK_E_SET_NOKEY;
@@ -175,4 +179,9 @@ int32_t world_pattern(void)
 uint32_t world_kit(void)
 {
     return 100u + (uint32_t)w.kit;
+}
+
+uint32_t world_project_number(void)
+{
+    return w.live.number;
 }

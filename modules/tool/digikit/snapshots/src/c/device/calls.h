@@ -13,6 +13,8 @@ typedef struct snapshots_calls {
     int32_t (*set)(dk_param_id id, uint32_t track, int32_t value);
     /* a number of the kit whose knobs `get` reads; 0 while there is none */
     uint32_t (*kit)(void);
+    /* a number of the current project, its slot and name; 0 while there is none */
+    uint32_t (*project)(void);
     /* a setting of the module: the length, or a negative status */
     int32_t (*load)(const char *key, void *out, uint32_t cap);
     /* a setting of the current project only */

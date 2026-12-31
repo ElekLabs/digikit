@@ -46,6 +46,8 @@ sources = [
   "src/c/way_back/recall.c",
   "src/c/way_back/way_back.c",
   "src/c/way_back/way_back_code.c",
+  "src/c/page/snapshot_screens.c",
+  "src/c/keys/clip_keys.c",
   "src/c/snapshot/saved_place.c",
   "src/c/page/page_changes.c",
   "src/c/opened/opened_snapshot.c",

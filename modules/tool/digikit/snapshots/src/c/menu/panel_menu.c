@@ -8,6 +8,7 @@ void panel_menu_clear(panel_menu *menu)
     menu->open = 0;
     menu->row = 0;
     menu->count = 0;
+    menu->yes = (yes_key){0, 0};
 }
 
 void panel_menu_add(panel_menu *menu, uint8_t item)
@@ -20,17 +21,29 @@ void panel_menu_open(panel_menu *menu, uint8_t item)
 {
     menu->open = menu->count > 0;
     menu->row = 0;
+    menu->yes = (yes_key){0, 0};
     for (uint8_t i = 0; i < menu->count; i++)
         if (menu->item[i] == item)
             menu->row = i;
 }
 
-int panel_menu_key(panel_menu *menu, uint32_t key)
+int panel_menu_pick(panel_menu *menu)
+{
+    menu->open = 0;
+    return menu->item[menu->row];
+}
+
+int panel_menu_key(panel_menu *menu, uint32_t key, int down)
 {
     if (key == DK_KEY_YES) {
-        menu->open = 0;
-        return menu->item[menu->row];
+        if (!down)
+            return yes_key_release(&menu->yes) ? panel_menu_pick(menu) : -1;
+        if (!menu->yes.down)
+            yes_key_press(&menu->yes);
+        return -1;
     }
+    if (!down)
+        return -1;
     if (key == DK_KEY_UP && menu->row > 0)
         menu->row--;
     else if (key == DK_KEY_DOWN && menu->row + 1 < menu->count)

@@ -27,6 +27,7 @@ typedef struct world_project {
     uint8_t machine[WORLD_KITS][WORLD_TRACKS];
     uint16_t name[WORLD_KITS][WORLD_TRACKS]; /* of the sound */
     world_setting settings[WORLD_KEYS];
+    uint32_t number; /* which project this is */
 } world_project;
 
 typedef struct world {
@@ -44,7 +45,8 @@ typedef struct world {
     int busy_store; /* loads of the settings answer busy */
     int bad_store;  /* loads of a way back give bytes that do not decode */
     int busy_knobs;
-    int full; /* saves are refused */
+    int busy_place; /* the save or removal of a snapshot answers busy */
+    int full;       /* saves are refused */
     int no_memory;
     int blocks;
     /* every write of a knob goes to the oracle first */
@@ -70,5 +72,6 @@ int32_t world_selected(void);
 int32_t world_step(void);
 int32_t world_pattern(void);
 uint32_t world_kit(void);
+uint32_t world_project_number(void);
 
 #endif

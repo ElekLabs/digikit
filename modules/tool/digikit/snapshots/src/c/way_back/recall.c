@@ -30,7 +30,7 @@ static void hold(recall *out, const knob *entry, const snapshots_calls *calls)
         out->refused = DK_E_DECL_FULL;
 }
 
-static void begin(recall *out)
+static void recall_clear(recall *out)
 {
     out->count = 0;
     out->missing = 0;
@@ -39,8 +39,8 @@ static void begin(recall *out)
 }
 
 /* The entries of `now` that `but` does not name. */
-static void restore(const way_back *now, const knob_list *but, const snapshots_calls *calls,
-                    recall *out)
+static void recall_restore(const way_back *now, const knob_list *but, const snapshots_calls *calls,
+                           recall *out)
 {
     for (int i = 0; i < now->knobs.count; i++) {
         const knob *k = &now->knobs.knobs[i];
@@ -56,14 +56,14 @@ static void restore(const way_back *now, const knob_list *but, const snapshots_c
 
 void recall_off(const way_back *now, const snapshots_calls *calls, recall *out)
 {
-    begin(out);
-    restore(now, 0, calls, out);
+    recall_clear(out);
+    recall_restore(now, 0, calls, out);
 }
 
 void recall_release(const way_back *now, dk_param_id id, uint8_t track,
                     const snapshots_calls *calls, recall *out)
 {
-    begin(out);
+    recall_clear(out);
     out->next.slot = now->slot;
     out->next.edit = now->edit;
     for (int i = 0; i < now->knobs.count; i++)
@@ -83,9 +83,9 @@ void recall_release(const way_back *now, dk_param_id id, uint8_t track,
 void recall_on(const way_back *now, uint8_t slot, const knob_list *snapshot,
                const snapshots_calls *calls, recall *out)
 {
-    begin(out);
+    recall_clear(out);
     out->next.slot = slot;
-    restore(now, snapshot, calls, out);
+    recall_restore(now, snapshot, calls, out);
     for (int i = 0; i < snapshot->count; i++) {
         knob k = snapshot->knobs[i];
         const int at = knob_list_find(&now->knobs, k.id, k.track);

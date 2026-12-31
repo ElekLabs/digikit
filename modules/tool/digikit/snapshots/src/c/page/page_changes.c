@@ -15,6 +15,13 @@ static void changed(snapshot_page *page, const snapshots_calls *calls, const cha
     snapshot_page_say(page, status != 0 ? snapshot_words_refusal(status) : words);
 }
 
+/* The place under the cursor as the page showed it. */
+static saved_place_seen seen(const snapshot_page *page)
+{
+    const saved_place_seen was = {page->project, page->mark[page->cursor - 1]};
+    return was;
+}
+
 void snapshot_page_copy(snapshot_page *page, const snapshots_calls *calls)
 {
     const int32_t r = snapshot_store_load(calls, page->cursor, &work.snapshot);
@@ -28,8 +35,8 @@ void snapshot_page_paste(snapshot_page *page, const snapshots_calls *calls)
         snapshot_page_say(page, "NOTHING TO PASTE");
         return;
     }
-    const int32_t r = saved_place_replace(calls, page->cursor, page->mark[page->cursor - 1],
-                                          &page->clipboard->knobs);
+    const saved_place_seen was = seen(page);
+    const int32_t r = saved_place_replace(calls, page->cursor, &was, &page->clipboard->knobs);
     changed(page, calls, "PASTE", r);
 }
 
@@ -37,7 +44,8 @@ void snapshot_page_clear(snapshot_page *page, const snapshots_calls *calls)
 {
     if (!((page->saved | page->broken) & (1u << (page->cursor - 1))))
         return;
-    const int32_t r = saved_place_clear(calls, page->cursor, page->mark[page->cursor - 1]);
+    const saved_place_seen was = seen(page);
+    const int32_t r = saved_place_clear(calls, page->cursor, &was);
     changed(page, calls, "CLEAR", r);
 }
 

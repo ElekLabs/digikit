@@ -298,6 +298,7 @@ enum op {
     MODULE_OUT,
     MODULE_IN,
     MACHINE,
+    BUSY_PLACE,
     BUSY_STORE,
     BAD_STORE,
     BUSY_KNOBS,
@@ -351,6 +352,7 @@ static const char *const names[OPS] = {
     "module unloaded",
     "module loaded",
     "machine changed",
+    "busy place",
     "busy settings",
     "way back unreadable",
     "busy knobs",
@@ -377,12 +379,12 @@ static int clip_full;
 static int16_t copied[WORLD_TRACKS][WORLD_ITEMS]; /* by the COPY of the page */
 static int copied_full;
 /* The places that each change of the page met, by what they were. */
-enum { MET_ON, MET_OFF, MET_EMPTY, MET_ELSEWHERE, METS };
+enum { MET_ON, MET_ON_ELSEWHERE, MET_OFF, MET_EMPTY, MET_ELSEWHERE, METS };
 enum { CHANGE_REMOVE, CHANGE_COPY, CHANGE_PASTE, CHANGE_CLEAR, CHANGES };
 static const char *const change_names[CHANGES] = {"remove", "copy", "paste", "clear"};
-static const char *const met_names[METS] = {"a snapshot that is on", "a snapshot that is off",
-                                            "an empty place",
-                                            "a place that an EDIT holds in another pattern"};
+static const char *const met_names[METS] = {
+    "a snapshot that is on", "a snapshot that is on in another pattern", "a snapshot that is off",
+    "an empty place", "a place that an EDIT holds in another pattern"};
 static long met_count[CHANGES][METS], last_knob_count;
 
 /* Whether the knob may be judged now: it is there, no write of it failed, and no way back gave way for it. */
@@ -582,6 +584,10 @@ static int refused(enum op op, subject_answer a, int disturbed, const world_proj
     refused_count[op]++;
     if (memcmp(before->value, w.live.value, sizeof before->value))
         fail("C: a refused operation changed a knob");
+    for (int i = 0; i < WORLD_KEYS; i++)
+        if (w.live.settings[i].key[0] == 's' &&
+            memcmp(&before->settings[i], &w.live.settings[i], sizeof before->settings[i]))
+            fail("C: a refused operation changed a place");
     if (!disturbed)
         fail(a.status == DK_E_DECL_FULL ? "refused, undisturbed: TOO MANY KNOBS"
                                         : "refused, undisturbed");
@@ -710,15 +716,15 @@ static void put_back(enum op op, int disturbed, const world_project *before)
     check_knobs(0, "D: after put back a knob does not hold the user's value");
 }
 
-/* What the place was that a change of the page met. An EDIT that runs, or one that broke off, in another pattern holds its place. */
-static void meet(int change, uint8_t slot)
+/* What the place is that a change of the page meets. An EDIT that runs, or one that broke off, in another pattern holds its place. */
+static int met(uint8_t slot)
 {
     const int other = 1 - w.kit;
-    const int held = (edit.slot == slot && edit.kit != w.kit) || now.broke[other] == slot;
-    met_count[change][held                    ? MET_ELSEWHERE
-                      : !has_knobs(slot, 0)   ? MET_EMPTY
-                      : now.on[w.kit] == slot ? MET_ON
-                                              : MET_OFF]++;
+    if ((edit.slot == slot && edit.kit != w.kit) || now.broke[other] == slot)
+        return MET_ELSEWHERE;
+    if (!has_knobs(slot, 0))
+        return MET_EMPTY;
+    return now.on[w.kit] == slot ? MET_ON : now.on[other] == slot ? MET_ON_ELSEWHERE : MET_OFF;
 }
 
 /* No knob has another value than `before`, but `but` of `track` when it is given. */
@@ -749,7 +755,7 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
         for (uint32_t i = 1; i < WORLD_ITEMS; i++)
             if (now.snap[slot][t][i] != NONE)
                 held[count][0] = t, held[count++][1] = i;
-    meet(CHANGE_REMOVE, slot);
+    const int was = met(slot);
     /* few knobs: the last one is met often */
     const uint32_t pick = count ? rnd(count) : 0;
     const uint32_t t = count ? held[pick][0] : 0, item = count ? held[pick][1] : 1;
@@ -767,6 +773,7 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
         fail("nothing happened at REMOVE");
         return;
     }
+    met_count[CHANGE_REMOVE][was]++;
     now.snap[slot][t][item] = NONE;
     last_knob_count += last;
     if (on && last) {
@@ -796,7 +803,7 @@ static void change_place(enum op op, int change, uint8_t slot, int disturbed,
 {
     const int on = now.on[w.kit] == slot;
     const int nothing = edit.slot || (change == CHANGE_PASTE ? !copied_full : !has_knobs(slot, 0));
-    meet(change, slot);
+    const int was = met(slot);
     const subject_answer a = change == CHANGE_COPY    ? subject_copy(slot)
                              : change == CHANGE_PASTE ? subject_paste(slot)
                                                       : subject_clear(slot);
@@ -812,6 +819,7 @@ static void change_place(enum op op, int change, uint8_t slot, int disturbed,
         fail("nothing happened at COPY, PASTE or CLEAR");
         return;
     }
+    met_count[change][was]++;
     if (change == CHANGE_COPY) {
         memcpy(copied, now.snap[slot], sizeof copied);
         copied_full = 1;
@@ -897,6 +905,8 @@ static void new_project(void)
     static world_project was;
     was = w.live;
     edit.slot = 0;
+    static uint32_t made = 1;
+    w.live.number = ++made;
     memset(w.live.settings, 0, sizeof w.live.settings);
     memset(w.live.machine, 0, sizeof w.live.machine);
     for (int kit = 0; kit < WORLD_KITS; kit++)
@@ -915,8 +925,9 @@ static void new_project(void)
 static void apply(enum op op)
 {
     const int k = w.kit;
-    const int fault = w.busy_store || w.busy_knobs || w.bad_store || w.fail_write;
-    const int key_fault = w.busy_store || w.busy_knobs || w.bad_store || w.full || w.no_memory;
+    const int fault = w.busy_store || w.busy_knobs || w.bad_store || w.fail_write || w.busy_place;
+    const int key_fault =
+        w.busy_store || w.busy_knobs || w.bad_store || w.full || w.no_memory || w.busy_place;
     trail[trail_n++] = names[op];
     ran_count[op]++;
     if (tracing)
@@ -1029,6 +1040,9 @@ static void apply(enum op op)
             mine(k, t, WORLD_COMMON + 1 + w.live.machine[k][t] * WORLD_OWN + i, (int16_t)i);
         break;
     }
+    case BUSY_PLACE:
+        w.busy_place = 1;
+        break;
     case BUSY_STORE:
         w.busy_store = 2;
         break;
@@ -1086,7 +1100,7 @@ static void apply(enum op op)
 /* A fault lasts for the one operation after it; its passes run with it too. */
 static void step(enum op op)
 {
-    const int fault_op = op >= BUSY_STORE && op <= NO_MEMORY;
+    const int fault_op = op >= BUSY_PLACE && op <= NO_MEMORY;
     if (script_n < SCRIPT)
         script[script_n++] = (int)op;
     apply(op);
@@ -1099,7 +1113,7 @@ static void step(enum op op)
     if (op == QUEUED)
         return;
     /* a busy call is one moment; a full project and no memory also meet the passes after the operation */
-    w.busy_store = w.bad_store = w.busy_knobs = w.fail_write = 0;
+    w.busy_store = w.bad_store = w.busy_knobs = w.fail_write = w.busy_place = 0;
     passes(PASSES);
     w.full = w.no_memory = 0;
     if (broken_run)
@@ -1132,6 +1146,7 @@ static void reset(uint32_t with_seed)
     seed = with_seed;
     w.queued = -1;
     w.on_set = on_set;
+    w.live.number = 1;
     for (int k = 0; k < WORLD_KITS; k++)
         for (uint32_t t = 0; t < WORLD_TRACKS; t++)
             for (uint32_t i = 1; i < WORLD_ITEMS; i++)
@@ -1297,7 +1312,8 @@ int main(int argc, char **argv)
     for (int c = 0; c < CHANGES; c++)
         for (int k = 0; k < METS; k++) {
             printf("  %-6s met %-46s %ld\n", change_names[c], met_names[k], met_count[c][k]);
-            never += !met_count[c][k];
+            /* only PASTE can succeed on an empty place */
+            never += !met_count[c][k] && !(k == MET_EMPTY && c != CHANGE_PASTE);
         }
     printf("  REMOVE of the last knob %ld\n", last_knob_count);
     never += !last_knob_count;

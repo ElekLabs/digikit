@@ -56,6 +56,20 @@ static void cursor_is(uint32_t item, uint32_t track)
     assert(i >= 0 && opened.knobs.knobs[i].id.item == item && opened.knobs.knobs[i].track == track);
 }
 
+static saved_place_seen see(uint8_t slot)
+{
+    saved_place_seen seen;
+    assert(saved_place_see(&fake_calls, slot, &seen) == 0);
+    return seen;
+}
+
+/* REMOVE of `gone` by who sees the place as it is now. */
+static int32_t remove_now(uint8_t slot, const knob *gone)
+{
+    const saved_place_seen seen = see(slot);
+    return saved_place_remove(&fake_calls, slot, &seen, gone);
+}
+
 static void open(uint8_t slot)
 {
     opened_snapshot_open(&opened, &fake_calls, 0, slot);
@@ -143,20 +157,34 @@ static void menu_and_empty(void)
     press(DK_KEY_LEFT);
     assert(!opened.menu.open);
     press(DK_KEY_RIGHT);
-    assert(press(DK_KEY_YES) == OPENED_REMOVE);
-    assert(release(DK_KEY_YES) == OPENED_PASS || !opened.yes.down);
-    assert(saved_place_remove(&fake_calls, 3, &opened.target) == 0);
+    assert(press(DK_KEY_YES) == OPENED_TAKEN && opened.menu.open);
+    assert(release(DK_KEY_YES) == OPENED_REMOVE && !opened.menu.open);
+    /* a snapshot's key while YES is held in the menu: nothing is removed */
+    press(DK_KEY_RIGHT);
+    press(DK_KEY_YES);
+    opened_snapshot_chord(&opened);
+    assert(release(DK_KEY_YES) == OPENED_TAKEN);
+    assert(saved_place_remove(&fake_calls, 3, &opened.seen, &opened.target) == 0);
+    /* done: the place is not the one that was seen, so a repeat changes nothing */
+    assert(saved_place_remove(&fake_calls, 3, &opened.seen, &opened.target) == DK_E_BUSY);
     opened_snapshot_load(&opened, &fake_calls);
     assert(held(3, 3, 0) && !held(3, 4, 0));
     cursor_is(3, 0);
-    /* done already */
-    assert(saved_place_remove(&fake_calls, 3, &opened.target) == 0);
-    /* a knob that holds another value now than the one seen stays */
-    const knob old = at(3, 0, 1);
-    assert(saved_place_remove(&fake_calls, 3, &old) == DK_E_BUSY && held(3, 3, 0));
+
+    /* a place that holds another knob now, the one to remove unchanged; and the same knobs in another project */
+    const saved_place_seen old = see(3);
+    const knob other[] = {knobs[0], at(5, 0, 300)};
+    store(3, other, 2);
+    assert(saved_place_remove(&fake_calls, 3, &old, &knobs[0]) == DK_E_BUSY && held(3, 3, 0));
+    const saved_place_seen here = see(3);
+    fake.project++;
+    assert(saved_place_remove(&fake_calls, 3, &here, &knobs[0]) == DK_E_BUSY && held(3, 3, 0));
+    assert(saved_place_clear(&fake_calls, 3, &here) == DK_E_BUSY && held(3, 3, 0));
+    assert(saved_place_replace(&fake_calls, 3, &here, &opened.knobs) == DK_E_BUSY && held(3, 5, 0));
+    store(3, knobs, 1);
 
     /* the last knob leaves the place empty: YES at its release and RIGHT start EDIT, NO goes back */
-    assert(saved_place_remove(&fake_calls, 3, &knobs[0]) == 0);
+    assert(remove_now(3, &knobs[0]) == 0);
     opened_snapshot_load(&opened, &fake_calls);
     uint32_t mark;
     assert(snapshot_store_mark(&fake_calls, 3, &mark) == 0 && mark == 0 && !opened.rows.count);
@@ -180,34 +208,41 @@ static void changes_while_on(void)
     store(3, knobs, 3);
     assert(snapshots_press(&fake_calls, 3).said == SNAPSHOTS_ON);
 
+    /* a place or a way back that takes no write refuses the key: the places and the knobs stay as they were */
+    saved_place_seen seen = see(3);
+    fake.refuse_place = DK_E_BUSY;
+    assert(saved_place_remove(&fake_calls, 3, &seen, &knobs[1]) == DK_E_BUSY);
+    assert(saved_place_clear(&fake_calls, 3, &seen) == DK_E_BUSY);
+    assert(fake.values[3][0] == 100 && fake.values[4][0] == 200 && held(3, 4, 0));
+    fake.refuse_place = 0;
+
     /* a knob that the hand turned keeps the hand's value */
     fake.values[5][0] = 7;
-    assert(saved_place_remove(&fake_calls, 3, &knobs[2]) == 0);
+    assert(remove_now(3, &knobs[2]) == 0);
     assert(fake.values[5][0] == 7 && fake.values[3][0] == 100 && !held(3, 5, 0));
-    assert(saved_place_remove(&fake_calls, 3, &knobs[1]) == 0);
+    assert(remove_now(3, &knobs[1]) == 0);
     assert(fake.values[4][0] == 2 && fake.values[3][0] == 100);
     uint8_t on, broke;
     assert(snapshots_look(&fake_calls, &on, &broke) == 0 && on == 3);
     /* the last one: the snapshot is off and the place empty */
-    assert(saved_place_remove(&fake_calls, 3, &knobs[0]) == 0);
+    assert(remove_now(3, &knobs[0]) == 0);
     assert(fake.values[3][0] == 1);
     assert(snapshots_look(&fake_calls, &on, &broke) == 0 && on == 0);
 
-    /* CLEAR and PASTE put a snapshot that is on off first; a project that takes no write leaves all as it is */
+    /* CLEAR and PASTE put a snapshot that is on off; a project that takes no write leaves all as it is */
     store(3, knobs, 2);
     store(4, &knobs[2], 1);
     static knob_list other;
     assert(snapshot_store_load(&fake_calls, 4, &other) == 0);
     for (int paste = 0; paste < 2; paste++) {
         assert(snapshots_press(&fake_calls, 3).said == SNAPSHOTS_ON && fake.values[3][0] == 100);
-        uint32_t mark;
-        assert(snapshot_store_mark(&fake_calls, 3, &mark) == 0);
+        seen = see(3);
         fake.refuse = DK_E_SET_FULL;
-        assert(saved_place_clear(&fake_calls, 3, mark) == DK_E_SET_FULL);
+        assert(saved_place_clear(&fake_calls, 3, &seen) == DK_E_SET_FULL);
         assert(fake.values[3][0] == 100 && held(3, 3, 0));
         fake.refuse = 0;
-        assert((paste ? saved_place_replace(&fake_calls, 3, mark, &other)
-                      : saved_place_clear(&fake_calls, 3, mark)) == 0);
+        assert((paste ? saved_place_replace(&fake_calls, 3, &seen, &other)
+                      : saved_place_clear(&fake_calls, 3, &seen)) == 0);
         assert(fake.values[3][0] == 1 && fake.values[4][0] == 2);
         assert(snapshots_look(&fake_calls, &on, &broke) == 0 && on == 0);
         assert(!held(3, 3, 0) && held(3, 5, 0) == paste);
@@ -215,10 +250,9 @@ static void changes_while_on(void)
     }
 
     /* C: what is on is not known: nothing changes */
-    uint32_t mark;
-    assert(snapshot_store_mark(&fake_calls, 3, &mark) == 0);
+    seen = see(3);
     fake.kit = 0;
-    assert(saved_place_clear(&fake_calls, 3, mark) == DK_E_BUSY && held(3, 3, 0));
+    assert(saved_place_clear(&fake_calls, 3, &seen) == DK_E_BUSY && held(3, 3, 0));
 }
 
 int main(void)

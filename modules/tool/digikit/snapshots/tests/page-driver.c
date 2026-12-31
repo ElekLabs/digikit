@@ -18,13 +18,6 @@ static void keep(uint8_t slot, uint32_t item)
 
 static snapshot_clipboard clipboard;
 
-/* A press with FUNC held. */
-static enum snapshot_page_answer func(snapshot_page *page, uint32_t key)
-{
-    const dk_input_event e = {DK_INPUT_KEY, key, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_FUNC, 0, 0};
-    return snapshot_page_key(page, &e);
-}
-
 /* The items of the open menu are `want`. */
 static void menu_is(const snapshot_page *page, const char *want)
 {
@@ -121,20 +114,21 @@ int main(void)
     tap(&page, DK_KEY_TRIG(9));
     assert(page.cursor == 5 && tap(&page, DK_KEY_NO) == SNAPSHOT_PAGE_TAKEN && !page.menu.open);
     tap(&page, DK_KEY_RIGHT);
-    assert(tap(&page, DK_KEY_YES) == SNAPSHOT_PAGE_EDIT && !page.menu.open);
-    assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
+    assert(tap(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN && page.menu.open);
+    assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_EDIT && !page.menu.open);
+    /* a snapshot's key while YES is held in the menu: nothing is picked, and the next YES counts again */
+    tap(&page, DK_KEY_RIGHT);
+    tap(&page, DK_KEY_DOWN);
+    tap(&page, DK_KEY_DOWN);
+    tap(&page, DK_KEY_YES);
+    snapshot_page_chord(&page, 5);
+    assert(!page.menu.open && lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
+    tap(&page, DK_KEY_YES);
+    assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_OPEN);
     tap(&page, DK_KEY_TRIG(4));
     tap(&page, DK_KEY_RIGHT);
     menu_is(&page, "EDIT");
     tap(&page, DK_KEY_LEFT);
-
-    /* FUNC + REC, STOP and PLAY copy, paste and clear; the release too is kept from the firmware; without FUNC the keys are the firmware's */
-    assert(tap(&page, DK_KEY_PLAY) == SNAPSHOT_PAGE_PASS);
-    assert(func(&page, DK_KEY_RECORD) == SNAPSHOT_PAGE_COPY);
-    assert(func(&page, DK_KEY_STOP) == SNAPSHOT_PAGE_PASTE);
-    assert(func(&page, DK_KEY_PLAY) == SNAPSHOT_PAGE_CLEAR);
-    const dk_input_event up = {DK_INPUT_KEY, DK_KEY_PLAY, DK_INPUT_FLAG_FUNC, 0, 0};
-    assert(snapshot_page_key(&page, &up) == SNAPSHOT_PAGE_TAKEN);
 
     /* nothing copied: PASTE says so and writes nothing; an empty place has nothing to copy or clear */
     snapshot_page_paste(&page, &fake_calls);
@@ -151,7 +145,8 @@ int main(void)
     tap(&page, DK_KEY_RIGHT);
     menu_is(&page, "EDIT PASTE");
     tap(&page, DK_KEY_DOWN);
-    assert(tap(&page, DK_KEY_YES) == SNAPSHOT_PAGE_PASTE);
+    tap(&page, DK_KEY_YES);
+    assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_PASTE);
     snapshot_page_paste(&page, &fake_calls);
     line_is(&page, "PASTE SNAPSHOT 4");
     assert(mark_of(4) == mark_of(3) && page.knobs[3] == 2);

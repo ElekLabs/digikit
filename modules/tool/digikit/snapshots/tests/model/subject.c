@@ -2,11 +2,12 @@
 #include <string.h>
 
 #include <dk/core/status.h>
+#include <dk/shared/keys.h>
 
 #include "../../src/c/edit/edit_session.h"
 #include "../../src/c/keys/slot_key.h"
 #include "../../src/c/page/page_changes.h"
-#include "../../src/c/snapshot/saved_place.h"
+#include "../../src/c/page/snapshot_screens.h"
 #include "../../src/c/store/snapshot_store.h"
 #include "subject.h"
 #include "world.h"
@@ -15,6 +16,7 @@ static const snapshots_calls calls = {
     .get = world_get,
     .set = world_set,
     .kit = world_kit,
+    .project = world_project_number,
     .load = world_load,
     .save = world_save,
     .remove = world_remove,
@@ -30,8 +32,7 @@ static const snapshots_calls calls = {
 };
 
 static edit_session session;
-static snapshot_page page;
-static snapshot_clipboard clipboard;
+static snapshot_screens screens;
 static int keys;
 
 static int32_t keys_take(void)
@@ -52,7 +53,7 @@ static void note(const header_line *line)
 
 static int show_on_page(const snapshots_answer *answer)
 {
-    snapshot_page_answered(&page, &calls, answer);
+    snapshot_screens_answered(&screens, &calls, answer);
     return 0;
 }
 
@@ -62,8 +63,8 @@ static const slot_key_ports key_ports = {show_on_page, note};
 void subject_load(void)
 {
     memset(&session, 0, sizeof session);
-    memset(&page, 0, sizeof page);
-    memset(&clipboard, 0, sizeof clipboard);
+    memset(&screens, 0, sizeof screens);
+    snapshot_screens_init(&screens);
     keys = 0;
     edit_session_init(&session, &calls, &session_ports);
 }
@@ -115,20 +116,33 @@ subject_answer subject_no(void)
     return finished(edit_session_no_up(&session));
 }
 
+/* One event of a key on the module's view. */
+static void key_event(uint32_t key, uint32_t flags)
+{
+    const dk_input_event e = {DK_INPUT_KEY, key, flags, 0, 0};
+    snapshot_screens_key(&screens, &calls, 0, &e);
+}
+
+static void tap(uint32_t key, uint32_t flags)
+{
+    key_event(key, DK_INPUT_FLAG_DOWN | flags);
+    key_event(key, flags);
+}
+
 subject_answer subject_put_back(void)
 {
     if (edit_session_on(&session) || !subject_broke())
         return said(SUBJECT_NOTHING, 0);
-    page.said[0] = 0;
-    snapshot_page_put_back(&page, &calls);
-    return said(page.said[0] ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
+    screens.page.said[0] = 0;
+    snapshot_page_put_back(&screens.page, &calls);
+    return said(screens.page.said[0] ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
 }
 
 void subject_open(void)
 {
     if (edit_session_on(&session))
         return;
-    snapshot_page_open(&page, &calls, &clipboard);
+    snapshot_screens_open(&screens, &calls);
 }
 
 subject_answer subject_remove(uint8_t slot, uint32_t item, uint32_t track)
@@ -136,46 +150,55 @@ subject_answer subject_remove(uint8_t slot, uint32_t item, uint32_t track)
     static knob_list list;
     if (edit_session_on(&session))
         return said(SUBJECT_NOTHING, 0);
-    /* the knob as the opened snapshot shows it */
-    int32_t r = snapshot_store_load(&calls, slot, &list);
+    const int32_t r = snapshot_store_load(&calls, slot, &list);
     if (r != 0)
         return said(SUBJECT_REFUSED, r);
-    const int at = knob_list_find(&list, world_id(item), (uint8_t)track);
-    if (at < 0)
+    if (knob_list_find(&list, world_id(item), (uint8_t)track) < 0)
         return said(SUBJECT_NOTHING, 0);
-    const knob seen = list.knobs[at];
-    r = saved_place_remove(&calls, slot, &seen);
-    return said(r ? SUBJECT_REFUSED : SUBJECT_DONE, r);
+    snapshot_screens_open(&screens, &calls);
+    tap(DK_KEY_TRIG(slot), 0);
+    /* with the offer of a put back, YES takes that: the opened snapshot is reached without it */
+    if (screens.page.broke)
+        opened_snapshot_open(&screens.opened, &calls, 0, slot);
+    else
+        tap(DK_KEY_YES, 0);
+    opened_snapshot *opened = &screens.opened;
+    const int row = knob_rows_row(&opened->rows,
+                                  knob_list_find(&opened->knobs, world_id(item), (uint8_t)track));
+    const dk_browser_view rows = opened_snapshot_browser(opened);
+    dk_focus_list_select(&opened->focus, opened->list, &rows, (uint32_t)row);
+    tap(DK_KEY_RIGHT, 0);
+    tap(DK_KEY_YES, 0);
+    return said(opened->said[0] ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
 }
 
-typedef void change_fn(snapshot_page *page, const snapshots_calls *calls);
-
-/* A change on the page with the cursor on `slot`: the line says what it did, or why not. */
-static subject_answer change(uint8_t slot, change_fn *of, const char *did)
+/* FUNC + `key` on the page with the cursor on `slot`: the line says what it did, or why not. */
+static subject_answer change(uint8_t slot, uint32_t key, const char *did)
 {
     if (edit_session_on(&session))
         return said(SUBJECT_NOTHING, 0);
-    snapshot_page_open(&page, &calls, &clipboard);
-    page.cursor = slot;
-    of(&page, &calls);
-    if (!page.said[0] || !strcmp(page.said, "NOTHING TO PASTE"))
+    snapshot_screens_open(&screens, &calls);
+    tap(DK_KEY_TRIG(slot), 0);
+    tap(key, DK_INPUT_FLAG_FUNC);
+    const char *line = screens.page.said;
+    if (!line[0] || !strcmp(line, "NOTHING TO PASTE"))
         return said(SUBJECT_NOTHING, 0);
-    return said(strncmp(page.said, did, strlen(did)) ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
+    return said(strncmp(line, did, strlen(did)) ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
 }
 
 subject_answer subject_copy(uint8_t slot)
 {
-    return change(slot, snapshot_page_copy, "COPY");
+    return change(slot, DK_KEY_RECORD, "COPY");
 }
 
 subject_answer subject_paste(uint8_t slot)
 {
-    return change(slot, snapshot_page_paste, "PASTE");
+    return change(slot, DK_KEY_STOP, "PASTE");
 }
 
 subject_answer subject_clear(uint8_t slot)
 {
-    return change(slot, snapshot_page_clear, "CLEAR");
+    return change(slot, DK_KEY_PLAY, "CLEAR");
 }
 
 void subject_pass(void)

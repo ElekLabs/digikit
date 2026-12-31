@@ -31,9 +31,10 @@ int32_t snapshots_off(const snapshots_calls *calls);
 /* The off of snapshot `slot`, decided and not yet written: `*kit` is the live kit when the snapshot is on there, with the plan in `work.plan` for
    snapshots_carry_out, else 0. 0, or why that is not known or why nothing may be written. So that who changes the saved place knows that the off will pass. */
 int32_t snapshots_plan_off(const snapshots_calls *calls, uint8_t slot, uint32_t *kit);
-/* One knob leaves what is on: when snapshot `slot` is on in the live kit, the knob goes back to the value from before, by the rule of the way back, and leaves
-   it. A knob that is not there now stays in the way back and goes back later. */
-int32_t snapshots_let_go(const snapshots_calls *calls, uint8_t slot, dk_param_id id, uint8_t track);
+/* The same for one knob that leaves what is on: when snapshot `slot` is on in the live kit, the knob goes back to the value from before, by the rule of the way
+   back, and leaves it. A knob that is not there now stays in the way back and goes back later. */
+int32_t snapshots_plan_let_go(const snapshots_calls *calls, uint8_t slot, dk_param_id id,
+                              uint8_t track, uint32_t *kit);
 /* What is on in the live kit and which EDIT broke off there, 0 for none. Only for a time with no EDIT. 0, or why that is not known. */
 int32_t snapshots_look(const snapshots_calls *calls, uint8_t *on, uint8_t *broke);
 /* Puts back what waits in the live kit while no snapshot is on. */

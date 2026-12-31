@@ -6,6 +6,7 @@
 #include <dk/ui/controls/focus.h>
 
 #include "../edit/yes_key.h"
+#include "../snapshot/saved_place.h"
 #include "../menu/panel_menu.h"
 #include "../page/snapshot_page.h"
 #include "knob_rows.h"
@@ -24,6 +25,7 @@ typedef struct opened_snapshot {
     uint8_t slot; /* 0: none is opened */
     uint8_t only; /* the track that the filter keeps, + 1; 0 for all */
     knob_list knobs;
+    saved_place_seen seen; /* of the place whose knobs these are */
     knob_rows rows;
     dk_focus focus; /* the cursor of the rows */
     dk_component list;

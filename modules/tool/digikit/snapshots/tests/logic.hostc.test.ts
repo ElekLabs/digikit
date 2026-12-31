@@ -22,6 +22,8 @@ const PAGE = ['page/snapshot_page', 'page/page_menu', 'page/page_changes', 'menu
 /** And the opened snapshot, with the fake of the list of a focus. */
 const OPENED = ['opened/opened_snapshot', 'opened/knob_rows', 'opened/knob_text', 'menu/panel_menu', 'snapshot/saved_place'];
 const FAKE_FOCUS = 'sdk/tests/host/fake_focus.c';
+/** The page and the opened snapshot as one view takes its keys. */
+const SCREENS = [...new Set([...PAGE, ...OPENED, 'keys/clip_keys', 'page/snapshot_screens', 'line/snapshot_words'])];
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
 function run(driver: string, more: readonly string[], args: readonly string[] = [], optimize?: string) {
@@ -50,6 +52,10 @@ test('an opened snapshot: its knobs by track, one track, REMOVE, and a change of
   run('opened-driver.c', [...sources(...CORE, ...OPENED), FAKE_FOCUS, TEXT]);
 }, 120_000);
 
+test('the screens of the view: FUNC + REC, STOP and PLAY, what follows a key, a refusal, another project', () => {
+  run('screens-driver.c', [...sources(...CORE, ...SCREENS), FAKE_FOCUS, TEXT]);
+}, 120_000);
+
 test('the EDIT of a snapshot: save, cancel, a new sound, recording, another pattern and project, refusals', () => {
   run('edit-driver.c', [...sources(...CORE, ...EDIT), TEXT]);
 }, 120_000);
@@ -60,6 +66,6 @@ test('the header line and the key of a snapshot: a note over a source, on the pa
 
 test('the model: all short sequences of operations and seeded long ones keep the invariants', () => {
   const model = ['model/model.c', 'model/world.c', 'model/subject.c'].map((name) => `${MODULE}/tests/${name}`);
-  const parts = sources(...CORE, ...EDIT, ...PAGE, 'keys/slot_key');
-  run('model/model.c', [...model.slice(1), ...parts, TEXT], ['6000'], '-O2');
+  const parts = sources(...CORE, ...new Set([...EDIT, ...SCREENS]), 'keys/slot_key');
+  run('model/model.c', [...model.slice(1), ...parts, FAKE_FOCUS, TEXT], ['6000'], '-O2');
 }, 240_000);

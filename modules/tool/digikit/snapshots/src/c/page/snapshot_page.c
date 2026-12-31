@@ -1,5 +1,5 @@
 /* snapshot_page: see snapshot_page.h. TRIG n puts the cursor on snapshot n, UP and DOWN and a knob step it. YES opens the snapshot under the cursor, or starts EDIT of
-   an empty one. RIGHT opens the menu. FUNC + REC, STOP and PLAY copy, paste and clear, as on the pages of the firmware. */
+   an empty one. RIGHT opens the menu. */
 #include "snapshot_page.h"
 
 #include <dk/core/status.h>
@@ -14,6 +14,7 @@ void snapshot_page_load(snapshot_page *page, const snapshots_calls *calls)
 {
     page->saved = 0;
     page->broken = 0;
+    page->project = calls->project();
     for (uint8_t slot = 1; slot <= SNAPSHOTS; slot++) {
         const int32_t r = snapshot_store_load(calls, slot, &work.snapshot);
         page->knobs[slot - 1] = work.snapshot.count;
@@ -87,29 +88,20 @@ static void open_menu(snapshot_page *page)
 
 /* The menu takes every key. */
 static __attribute__((noinline)) enum snapshot_page_answer menu_key(snapshot_page *page,
-                                                                    uint32_t key)
+                                                                    uint32_t key, int down)
 {
     static const uint8_t answers[PAGE_MENU_ROWS] = {[PAGE_MENU_EDIT] = SNAPSHOT_PAGE_EDIT,
                                                     [PAGE_MENU_COPY] = SNAPSHOT_PAGE_COPY,
                                                     [PAGE_MENU_PASTE] = SNAPSHOT_PAGE_PASTE,
                                                     [PAGE_MENU_CLEAR] = SNAPSHOT_PAGE_CLEAR};
-    const int item = panel_menu_key(&page->menu, key);
+    const int item = panel_menu_key(&page->menu, key, down);
     return item < 0 ? SNAPSHOT_PAGE_TAKEN : (enum snapshot_page_answer)answers[item];
 }
 
-/* FUNC + REC, STOP or PLAY: copy, paste, clear. The press asks, and the release is taken too, so that the firmware sees neither. */
-static __attribute__((noinline)) enum snapshot_page_answer firmware_keys(snapshot_page *page,
-                                                                         uint32_t key, int down)
+void snapshot_page_chorded(snapshot_page *page)
 {
-    const enum snapshot_page_answer answer = key == DK_KEY_RECORD ? SNAPSHOT_PAGE_COPY
-                                             : key == DK_KEY_STOP ? SNAPSHOT_PAGE_PASTE
-                                             : key == DK_KEY_PLAY ? SNAPSHOT_PAGE_CLEAR
-                                                                  : SNAPSHOT_PAGE_PASS;
-    if (answer == SNAPSHOT_PAGE_PASS || !down)
-        return answer == SNAPSHOT_PAGE_PASS ? answer : SNAPSHOT_PAGE_TAKEN;
     page->menu.open = 0;
     page->said[0] = 0;
-    return answer;
 }
 
 /* The release of YES: the offer to put back, else the knobs of a saved place, else EDIT of an empty one. A place that cannot be read does nothing. */
@@ -137,17 +129,16 @@ enum snapshot_page_answer snapshot_page_key(snapshot_page *page, const dk_input_
         return SNAPSHOT_PAGE_PASS;
     const uint32_t key = e->control;
     const int down = (e->flags & DK_INPUT_FLAG_DOWN) != 0;
-    if (e->flags & DK_INPUT_FLAG_FUNC) {
-        const enum snapshot_page_answer asked = firmware_keys(page, key, down);
-        if (asked != SNAPSHOT_PAGE_PASS)
-            return asked;
+    if (page->menu.open) {
+        /* a YES that was held before the menu opened is over with its release */
+        if (!down && key == DK_KEY_YES)
+            yes_key_release(&page->yes);
+        if (down)
+            page->said[0] = 0;
+        return menu_key(page, key, down);
     }
     if (!down)
         return key == DK_KEY_YES ? yes_up(page) : SNAPSHOT_PAGE_PASS;
-    if (page->menu.open) {
-        page->said[0] = 0;
-        return menu_key(page, key);
-    }
     if (key == DK_KEY_NO)
         return SNAPSHOT_PAGE_CLOSE;
     if (key == DK_KEY_YES) {

@@ -18,7 +18,7 @@ DIGIKIT > Snapshots opens the page of the 16.
 | LEFT | show the knobs of one track (in an opened snapshot) |
 | RIGHT, then REMOVE | take the knob out of the snapshot (in an opened snapshot) |
 
-Each pattern keeps its own way back. REMOVE, PASTE and CLEAR of a snapshot that is on first give the user's own values back. What COPY keeps is gone when the
+On the screens of the module, FUNC + REC, STOP and PLAY never reach the firmware. YES in a menu acts at its release. Each pattern keeps its own way back. REMOVE, PASTE and CLEAR of a snapshot that is on first give the user's own values back. What COPY keeps is gone when the
 module is unloaded. Not built yet: MORPH and effect knobs.
 
 The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts and the model test), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.

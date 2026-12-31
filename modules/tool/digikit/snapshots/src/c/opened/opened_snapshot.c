@@ -40,6 +40,7 @@ static const knob *under_cursor(opened_snapshot *opened)
 
 static void read_knobs(opened_snapshot *opened, const snapshots_calls *calls)
 {
+    saved_place_see(calls, opened->slot, &opened->seen);
     opened->broken = snapshot_store_load(calls, opened->slot, &opened->knobs);
     if (opened->only && !(knob_rows_tracks(&opened->knobs) & (1u << (opened->only - 1u))))
         opened->only = 0;
@@ -134,16 +135,18 @@ uint32_t opened_snapshot_shown_track(const opened_snapshot *opened)
     return opened->filter.open ? opened->filter.item[opened->filter.row] : opened->only;
 }
 
-/* A panel takes every key. RIGHT picks a track as YES does. */
+/* A panel takes every key. RIGHT picks a track at once, as YES does at its release. */
 static opened_answer panel_key(opened_snapshot *opened, const dk_input_event *e)
 {
-    if (e->kind != DK_INPUT_KEY || !(e->flags & DK_INPUT_FLAG_DOWN))
+    if (e->kind != DK_INPUT_KEY)
         return OPENED_TAKEN;
+    const int down = (e->flags & DK_INPUT_FLAG_DOWN) != 0;
     if (opened->menu.open)
-        return panel_menu_key(&opened->menu, e->control) == OPENED_MENU_REMOVE ? OPENED_REMOVE
-                                                                               : OPENED_TAKEN;
-    const uint32_t key = e->control == DK_KEY_RIGHT ? DK_KEY_YES : e->control;
-    const int picked = panel_menu_key(&opened->filter, key);
+        return panel_menu_key(&opened->menu, e->control, down) == OPENED_MENU_REMOVE ? OPENED_REMOVE
+                                                                                     : OPENED_TAKEN;
+    const int picked = down && e->control == DK_KEY_RIGHT
+                           ? panel_menu_pick(&opened->filter)
+                           : panel_menu_key(&opened->filter, e->control, down);
     if (picked >= 0)
         keep_track(opened, (uint32_t)picked);
     return OPENED_TAKEN;

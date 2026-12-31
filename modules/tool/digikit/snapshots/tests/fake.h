@@ -21,6 +21,7 @@ static struct {
     int other[ITEMS]; /* a knob that is gone only for its track */
     uint32_t knobs;   /* the knobs of the module in the list: MODULE_KNOBS, or more */
     uint32_t kit;
+    uint32_t project;
     int32_t pattern, step, selected;
     int32_t unreadable; /* what a load answers */
     int device;         /* the device has knobs */
@@ -30,8 +31,9 @@ static struct {
         uint8_t bytes[1024];
         uint32_t len;
     } settings[20];
-    int32_t refuse; /* what a save answers */
-    int full;       /* a full project: no save that takes more room */
+    int32_t refuse;       /* what a save answers */
+    int32_t refuse_place; /* what a save or removal of a snapshot answers */
+    int full;             /* a full project: no save that takes more room */
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
@@ -64,6 +66,11 @@ static uint32_t fake_kit(void)
     return fake.kit;
 }
 
+static uint32_t fake_project(void)
+{
+    return fake.project;
+}
+
 static int find(const char *key)
 {
     for (int i = 0; i < 20; i++)
@@ -89,6 +96,8 @@ static int32_t fake_save(const char *key, const void *value, uint32_t len)
 {
     if (fake.refuse)
         return fake.refuse;
+    if (fake.refuse_place && key[0] == 's')
+        return fake.refuse_place;
     int at = find(key);
     if (fake.full && (at < 0 || len > fake.settings[at].len))
         return DK_E_SET_FULL;
@@ -107,6 +116,8 @@ static int32_t fake_remove(const char *key)
         return DK_E_SET_NOKEY;
     if (fake.refuse)
         return fake.refuse;
+    if (fake.refuse_place && key[0] == 's')
+        return fake.refuse_place;
     memset(&fake.settings[at], 0, sizeof fake.settings[at]);
     return 0;
 }
@@ -185,6 +196,7 @@ static const snapshots_calls fake_calls = {
     .get = fake_get,
     .set = fake_set,
     .kit = fake_kit,
+    .project = fake_project,
     .load = fake_load,
     .save = fake_save,
     .remove = fake_remove,
@@ -203,6 +215,7 @@ static void fake_reset(void)
 {
     memset(&fake, 0, sizeof fake);
     fake.kit = 100;
+    fake.project = 7;
     fake.knobs = MODULE_KNOBS;
 }
 

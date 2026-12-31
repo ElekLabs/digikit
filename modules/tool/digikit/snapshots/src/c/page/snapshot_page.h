@@ -19,7 +19,9 @@ typedef struct snapshot_page {
     uint16_t saved;  /* a bit for each snapshot with knobs */
     uint16_t broken; /* a bit for each snapshot whose bytes cannot be read */
     uint8_t knobs[SNAPSHOTS];
-    uint32_t mark[SNAPSHOTS]; /* of what each place holds: what PASTE and CLEAR saw */
+    uint32_t project; /* whose places these are */
+    uint32_t
+        mark[SNAPSHOTS]; /* of what each place holds: with `project`, what PASTE and CLEAR saw */
     snapshot_clipboard *clipboard;
     yes_key yes;
     char said
@@ -47,6 +49,8 @@ void snapshot_page_load(snapshot_page *page, const snapshots_calls *calls);
 enum snapshot_page_answer snapshot_page_key(snapshot_page *page, const dk_input_event *e);
 /* A snapshot's key (YES + TRIG) came: the cursor goes there, and the YES that is held is no YES of the page. */
 void snapshot_page_chord(snapshot_page *page, uint8_t slot);
+/* A chord of COPY, PASTE or CLEAR came: the menu closes, and the words go. */
+void snapshot_page_chorded(snapshot_page *page);
 /* Shows `words` in place of the line until the next key; `words` of 0 clears it. */
 void snapshot_page_say(snapshot_page *page, const char *words);
 /* A snapshot's key did `answer`: the cursor goes to it and the line says what its place cannot. */
