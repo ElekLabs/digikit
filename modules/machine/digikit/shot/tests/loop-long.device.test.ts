@@ -14,7 +14,8 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { repoRoot } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
-import { distance, tones, type LoopNote } from './loop-signal.ts';
+import { distance } from './capture-distance.ts';
+import { idealFrame, tones, type LoopNote } from './loop-ideal.ts';
 import { RATE, captureNote, onset, trackApi, until } from './shot-support.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { pcmWav } from './shot-signals.ts';
@@ -111,13 +112,14 @@ for (const device of ['dt2', 'dn2'] as const)
         for (const [side, got] of [cap.l, cap.r].entries()) {
           const note: LoopNote = { source: signals[side]!, frames: FRAMES, loop: LOOP, xfd: XFD, step: 2 ** ((pitchWord(semitones) - 0x4000) / unit / 12) };
           // the amp of the default sound of the Digitone II rises over the first half second
-          const d = distance(got, from, SECONDS * RATE, note, { from: RATE / 2 });
+          const d = distance(got, from, SECONDS * RATE, (n) => idealFrame(note, n), { from: RATE / 2 });
           const line = `${device} ${name} +${semitones} ${side ? 'right' : 'left'}: worst 20 ms ${d.worst.toFixed(1)} dB at ${(d.at / RATE).toFixed(2)} s`;
           console.info(line);
-          if (!(d.worst < -20)) failures.push(line);
+          // at the sample's pitch a note is at -40 dB and lower and a seam one frame off at -17 to -24; above its pitch a note reaches -26 and such a seam can pass
+          if (!(d.worst < (semitones ? -24 : -30))) failures.push(line);
         }
       }
-      expect(failures, 'every 20 ms of every capture is within 20 dB of the ideal').toEqual([]);
+      expect(failures, 'every 20 ms of every capture is as near to the ideal as its pitch allows').toEqual([]);
       expect((await session.faults()).length).toBe(0);
     });
   });

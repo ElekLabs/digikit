@@ -33,7 +33,7 @@
           }
         ]
       },
-      {"files": ["tests/loop-long.device.test.ts"], "dsp": "sharc", "devices": {"where": "capabilities.dsp", "is": "sharc"}, "firmwareOnly": "a sample of five seconds as the device's own pool loads it, looped with a fade by the DSP voice behind the stock stages, keeps to the ideal signal for over six seconds", "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/stock-pool", "test/track-select"], "plusdrive": true, "dksampleWasm": true, "incidental": [{"module": "digikit/debug", "reason": "reports module load status"}]},{
+      {"files": ["tests/loop-long.device.test.ts"], "dsp": "sharc", "devices": {"where": "capabilities.dsp", "is": "sharc"}, "firmwareOnly": "a sample of five seconds as the device's own pool loads it, looped with a fade by the DSP voice behind the stock stages, keeps to the ideal signal for over six seconds (above the sample's pitch this does not see a seam one frame off: the frames of a loop are proven on the rig)", "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/stock-pool", "test/track-select"], "plusdrive": true, "dksampleWasm": true, "incidental": [{"module": "digikit/debug", "reason": "reports module load status"}]},{
   "files": [
     "tests/loop-load.device.test.ts"
   ],
