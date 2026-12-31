@@ -9,10 +9,16 @@ DIGIKIT > Snapshots opens the page of the 16.
 | Keys | Function |
 | --- | --- |
 | TRIG 1 to 16, UP, DOWN | put the cursor on a snapshot (on the page) |
-| YES | set the snapshot at the cursor; the same again puts it off (on the page) |
-| RIGHT, then EDIT | turn knobs, then YES: the changed knobs are kept and go back; NO: cancel |
-| YES + TRIG 1 to 16 | the same over the page of the firmware |
+| YES | open the snapshot at the cursor; on an empty one, start EDIT (on the page) |
+| RIGHT | the menu: EDIT, COPY, PASTE, CLEAR (on the page) |
+| FUNC + REC, FUNC + STOP, FUNC + PLAY | COPY, PASTE, CLEAR (on the page) |
+| EDIT | turn knobs, then YES: the changed knobs are kept and go back; NO: cancel |
+| YES + TRIG 1 to 16 | set snapshot 1 to 16; the same again puts it off (on each screen and over the page of the firmware) |
+| UP, DOWN, FUNC + UP, FUNC + DOWN | move in the knobs of an opened snapshot |
+| LEFT | show the knobs of one track (in an opened snapshot) |
+| RIGHT, then REMOVE | take the knob out of the snapshot (in an opened snapshot) |
 
-Each pattern keeps its own way back. Not built yet: an opened snapshot, REMOVE, COPY, PASTE, CLEAR, MORPH and effect knobs.
+Each pattern keeps its own way back. REMOVE, PASTE and CLEAR of a snapshot that is on first give the user's own values back. What COPY keeps is gone when the
+module is unloaded. Not built yet: MORPH and effect knobs.
 
 The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts and the model test), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.

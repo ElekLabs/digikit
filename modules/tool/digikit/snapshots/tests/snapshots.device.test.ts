@@ -17,7 +17,7 @@ import { expect, test } from 'vitest';
 
 /**
  * Snapshots on the device: EDIT from the page makes two snapshots, YES + TRIG sets and puts off each in its own pattern, also after a project save and load, and a new project
- * has none. What the knobs, the lines and the refusals do are host tests, the model test and stories. What the firmware shows here: the knobs in the Sound of each
+ * has none; FUNC + REC, STOP and PLAY and REMOVE reach the page. What the knobs, the lines and the refusals do are host tests, the model test and stories. What the firmware shows here: the knobs in the Sound of each
  * pattern's kit, that YES + TRIG reaches the module over the firmware's page and not over a question of the firmware, that a reload of a pattern keeps the way
  * back, and the empty page of a new project.
  */
@@ -99,7 +99,7 @@ function steps(run: CardRig, rt: TestRuntime) {
     await viewKey('PTN', 'the pattern keys');
     await rt.ui.tap(`TRIG ${n}`, { until: until(knob, `pattern ${n}`, (w) => w !== before) });
   };
-  return { knob, reads, turn, viewKey, make, set, pattern, newPattern, openPage };
+  return { knob, reads, turn, viewKey, pageKey, make, set, pattern, newPattern, openPage };
 }
 
 cardRigs(
@@ -175,6 +175,40 @@ cardRigs(
       await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.vptr !== question, what: 'NO closes the question' } });
       expect(await knob(), 'no snapshot is set over a question').toBe(40 << 8);
 
+      await rt.session.expectNoFault('snapshots');
+    });
+
+    test('FUNC + REC, STOP and PLAY reach the page, and PLAY and REMOVE give the knob back', async () => {
+      const modules = [DEBUG, MODULE];
+      const rt: TestRuntime = await run.load('snapshots-change', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
+      const { reads, turn, viewKey, pageKey, make, set, openPage } = steps(run, rt);
+      await savePanelProject(rt);
+      await viewKey('FLTR', 'the FILTER page');
+      await turn(40);
+      await make(1, 100, 40);
+
+      /* a key with FUNC held that the firmware would take: the page's line or grid changes */
+      const funcKey = async (key: string, what: string) => {
+        const before = await rt.session.frameHash();
+        await rt.ui.tap(key, { held: rt.session.key('FUNC'), until: until(() => rt.session.frameHash(), what, (now) => now !== before) });
+      };
+      await openPage();
+      await funcKey('RECORD', 'COPY');
+      await pageKey('TRIG 2', 'the cursor on 2');
+      await funcKey('STOP', 'PASTE');
+      await viewKey('NO', 'the page closes');
+      await set(2, 100);
+      /* the page opens on the one that is on */
+      await openPage();
+      await funcKey('PLAY', 'CLEAR');
+      await rt.ui.wait(reads(40, 'CLEAR puts the snapshot off'));
+      await viewKey('NO', 'the page closes');
+
+      await set(1, 100);
+      await openPage();
+      await pageKey('YES', 'the knobs of 1');
+      await pageKey('RIGHT', 'the menu');
+      await rt.ui.tap('YES', { until: reads(40, 'REMOVE gives the knob back') });
       await rt.session.expectNoFault('snapshots');
     });
 

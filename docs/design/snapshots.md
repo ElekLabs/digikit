@@ -3,7 +3,8 @@
 A snapshot keeps the knobs the user chose; a project has 16. **[D]** measured once, **[I]** inferred, **[O]** open.
 
 EDIT, turn knobs, YES: the changed knobs are kept and go back. YES + TRIG 1 to 16 sets a snapshot, the same again puts it off. MORPH moves between two and is not
-built yet. The page is the grid of 16. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
+built yet. The page is the grid of 16. YES on a saved place opens it: its knobs by track, where RIGHT removes one. YES on an empty place starts EDIT. The menu of
+the page has EDIT, COPY, PASTE and CLEAR; FUNC + REC, STOP and PLAY copy, paste and clear. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
 
 ## Rules
 
@@ -86,6 +87,8 @@ The runtime calls sit behind one table (`device/calls.h`) that a host test repla
 | `snapshot` | on and off; `work`, the one set of working lists | |
 | `edit` | the EDIT, the values of knobs as it saw them, its session (keys and passes) and the device view | |
 | `keys` | the key of a snapshot, and the timer between keys (it puts back what waits) | |
+| `opened` | an opened snapshot: its keys, its rows by track, the name and value of a knob | |
+| `menu`, `copy` | the rows of a side panel; what COPY keeps | |
 | `page`, `line` | the page of the 16 (with the rows of its menu) and the line over the firmware's page | |
 
 A file named `*_view.c`, `*_screen.c` or `device_calls.c` meets the device; every other one is pure.
@@ -105,6 +108,18 @@ A file named `*_view.c`, `*_screen.c` or `device_calls.c` meets the device; ever
   both do not fit at once.
 - Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
+
+## A change of a saved place
+
+`snapshot/saved_place` owns REMOVE, PASTE and CLEAR. Each names what the screen showed: a place or a knob that holds another thing now is refused and nothing
+changes.
+
+- **CLEAR and PASTE** of the snapshot that is on in this pattern put it off. The off is decided first, then the place is written, then the knobs: a project that
+  takes no write leaves all as it was. Another pattern where that number is on keeps its way back, and off there restores by rule A.
+- **REMOVE** of a knob of the snapshot that is on gives that knob alone its value from before, by the way back's rule. The last knob leaves the place empty and
+  puts the snapshot off. A knob that is not there now stays in the way back and goes back later.
+- A knob's value is shown in knob steps, 0 to 127, also for a knob that the firmware shows around 0. A knob of a module shows its own label: no call gives a
+  module's name from a parameter.
 
 ## EDIT
 
@@ -205,7 +220,7 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Order of work
 
-1. The device's knobs and the directory's forwarding. 2. Slots, EDIT, on and off, way back, grid page. 3. Opened snapshot, REMOVE, COPY, PASTE, CLEAR.
+1. The device's knobs and the directory's forwarding. 2. Slots, EDIT, on and off, way back, grid page. 3. Opened snapshot, REMOVE, COPY, PASTE, CLEAR (done).
 4. MORPH. 5. FX knobs, Syntakt analog tracks: only once the firmware's setter is proven and agreed; never its FX track, FPGA or timers.
 
 ## Follow-ups
