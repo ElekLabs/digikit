@@ -40,8 +40,6 @@ export interface PackageUpdateInput extends Activation {
   session: DkSession;
   pkg: SystemPackage;
   backup: PackageBackup;
-  /** The device has no module support: the recovery of the package (`activateSystemPackage`). */
-  repair?: boolean;
   /** `updateCardFiles` for this package; `replacing` gets the paths of the files that will be replaced, before the first write. */
   updateCardFiles(replacing: (paths: string[]) => Promise<void>): Promise<CardUpdateResult>;
 }
@@ -85,6 +83,8 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
       },
       {
         ...input,
+        // without module support the same step is the recovery of the package
+        repair: !runs,
         beforeWrite: async () => {
           try {
             // the copy is of a package that runs: without module support there is nothing to keep

@@ -50,8 +50,7 @@ export function createPackageJobs(app: TransferApp) {
     async offer(): Promise<PackageOffer> {
       return app.backend.packageOffer(await update.package(), backup);
     },
-    /** `repair`: the target has no module support; with the old package running it is a plain install. */
-    install: (repair: boolean) =>
+    install: () =>
       onTarget('Installing system package', async ({ binding, where, signal }) => {
         const pkg = await update.package();
         try {
@@ -59,7 +58,6 @@ export function createPackageJobs(app: TransferApp) {
             session: await binding.session(),
             pkg,
             backup,
-            repair,
             updateCardFiles: (replacing) => {
               const note = (text: string) => progress(undefined, text);
               const onEvent = (e: TransferEvent) => note(eventText(e));

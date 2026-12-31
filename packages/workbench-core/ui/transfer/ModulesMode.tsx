@@ -60,8 +60,7 @@ export default function ModulesMode(props: {
       setFlashNeeded(result.flashNeeded);
       setLog(result.lines);
     });
-  const installSystemPackage = (repair: boolean) =>
-    packages && packageJob('Installing system package', () => packages.install(repair));
+  const installSystemPackage = () => packages && packageJob('Installing system package', () => packages.install());
   const putOldPackageBack = () => packages && packageJob('Putting the old package back', () => packages.putBack());
 
   const onEvent = (e: TransferEvent) => {
@@ -149,7 +148,7 @@ export default function ModulesMode(props: {
               type="button"
               class="act small"
               disabled={!!busy() || emulatorBusy()}
-              onClick={() => void installSystemPackage(coreOnly())}
+              onClick={() => void installSystemPackage()}
             >
               Install System Package
             </button>
