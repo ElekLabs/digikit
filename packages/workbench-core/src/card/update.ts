@@ -5,7 +5,7 @@ import { hasCap, storeSpace, type DkSession } from '@digi/dk-session';
 import { readCardFile } from './read.ts';
 import { tableHead, type CardFile } from './contents.ts';
 import { listModules, listPorts, listServices } from './paths.ts';
-import { requireRuntime, storedAs, writeCardFiles } from './apply.ts';
+import { keepsBytes, requireRuntime, writeCardFiles } from './apply.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { headerInfo } from '../modules/library-module.ts';
 import type { Emit, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
@@ -61,13 +61,12 @@ export async function updateCardFiles(input: {
   const target = { version: brought.runtime, fingerprint: serviceAbi(deps), fw: info.fw_id };
   const plan = planCardUpdate({ modules, providers, library, failed, deps, reader, target });
 
-  // a write that VERIFY failed leaves a file with the right hash in LIST: each kept file is read back, and written again when it differs
+  // a file that LIST says is there is read back, and written again when it differs
   const lost: CardWrite[] = [];
-  if (hasCap(info, 'VERIFY'))
-    for (const f of plan.kept) {
-      check();
-      if (!(await storedAs(s, f))) lost.push(f);
-    }
+  for (const f of plan.kept) {
+    check();
+    if (!(await keepsBytes(s, info, f))) lost.push(f);
+  }
   const writes = [...lost, ...plan.writes];
 
   const held = (await s.list(hasCap(info, 'FOLDERS') ? SYSTEM_PACKAGE_PATH : undefined)).find(

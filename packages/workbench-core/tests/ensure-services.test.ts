@@ -88,7 +88,7 @@ test('a module whose service is not on the card gets it uploaded before the load
   expect(puts).toEqual([]);
 });
 
-test('a service file the card already has with the same hash is neither uploaded nor verified', async () => {
+test('a service file the card already has with the same hash is read back and not uploaded', async () => {
   const bytes = file(1, { provides: 'machines' });
   const machines = serviceFileOf(headers, 'machines', bytes, 'h')!;
   const deps = {
@@ -99,10 +99,11 @@ test('a service file the card already has with the same hash is neither uploaded
     needsOf: () => null,
   } as unknown as Deps;
   const there = { path: 'services/machines.dks', size: bytes.length, hash: fileHashHex(bytes) };
-  const { s, puts, verifies } = fakeCard({ 'modules/a.dkm': file(0, { needs: ['machines'] }) }, [there]);
+  const card = { 'modules/a.dkm': file(0, { needs: ['machines'] }), 'services/machines.dks': bytes };
+  const { s, puts, verifies } = fakeCard(card, [there]);
   await ensureNeededServices(s, headers, ['modules/a.dkm'], deps);
   expect(puts).toEqual([]);
-  expect(verifies).toEqual([]);
+  expect(verifies).toEqual(['services/machines.dks']);
   // another hash under the same path is sent and verified
   const stale = fakeCard({ 'modules/a.dkm': file(0, { needs: ['machines'] }), 'services/machines.dks': bytes }, [
     { ...there, hash: 'deadbeef' },

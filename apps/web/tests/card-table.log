@@ -134,8 +134,13 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
-event {"event":"skip","id":"digikit/one","reason":"same hash on the card"}
-error verify: E_READ (the firmware's block read failed)
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
+event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
+event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
+event {"event":"done","restarted":false,"selected":[]}
+change put modules/machine/digikit-one.dkm = one
+result {"uploaded":["digikit/one"],"onCard":["digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
 event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
@@ -163,7 +168,7 @@ event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
 event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
-event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
 event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
 event {"event":"skip","id":"digikit/one","reason":"same hash on the card"}
 event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
@@ -171,12 +176,14 @@ event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.d
 event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
 event {"event":"done","restarted":false,"selected":[]}
+change put services/fx.dks = fx
 result {"uploaded":[],"onCard":["digikit/one","digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
 event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
-event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
+change put services/fx.dks = fx
 result []
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}

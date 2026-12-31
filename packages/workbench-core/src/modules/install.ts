@@ -16,7 +16,7 @@ import {
 } from './services.ts';
 import type { DkEntry, DkInfoFull, DkService } from '@digi/dk-session';
 import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
-import { requireRuntime, putCardFile, uploadProgress, verifyStored } from '../card/apply.ts';
+import { requireRuntime, keepsBytes, putCardFile, uploadProgress, verifyStored } from '../card/apply.ts';
 import { listModules, SERVICE_EXT, servicePath, listServices, listPorts } from '../card/paths.ts';
 import { readStoreFile, readCardFile } from '../card/read.ts';
 import { cardFile, onCardFile } from '../card/contents.ts';
@@ -85,8 +85,8 @@ async function runningServices(s: DkSession, info: DkInfoFull): Promise<Map<numb
 }
 
 /**
- * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: the same bytes on the card are skipped, and each
- * file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
+ * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: a file the card keeps (the same hash in LIST, and
+ * the same bytes when it is read back) is skipped, one that reads back otherwise is written again, and each written file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
  * workbench's file differs from the one it was loaded from a `held` event says it takes effect at the next reload of that service.
  */
 async function uploadProviders(
@@ -106,13 +106,14 @@ async function uploadProviders(
   for (const f of files) {
     const hash = fileHashHex(f.bytes);
     const there = onCard.get(f.path);
-    if (there && there.size === f.bytes.length && there.hash === hash) {
-      // the card's LIST holds the hash of the file it keeps: nothing to send and nothing to verify
+    const listed = !!there && there.size === f.bytes.length && there.hash === hash;
+    if (listed && (await keepsBytes(s, info, f))) {
       emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
       emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
       continue;
     }
-    if (f.path.endsWith(SERVICE_EXT)) {
+    // a damaged file is written again also under a running service: the bytes are the ones LIST names
+    if (!listed && f.path.endsWith(SERVICE_EXT)) {
       running ??= await runningServices(s, info);
       const live = running.get(nameHash(f.id));
       if (live) {
@@ -163,7 +164,7 @@ export async function ensureNeededServices(
   return plan.refused;
 }
 
-/** Put one module at its path (not when the card has the same file hash: a `skip` event) and VERIFY it. Answers whether bytes were sent. */
+/** Put one module at its path (not when the card keeps the same file: a `skip` event) and VERIFY it. Answers whether bytes were sent. */
 async function putModule(
   s: DkSession,
   reader: HeaderReader,
@@ -175,16 +176,21 @@ async function putModule(
   const { id } = m;
   emit({ event: 'upload', id, path: m.path, bytes: m.file_size });
   const there = have.get(m.path);
-  const same = !!there && there.size === m.file_size && there.hash === m.hash;
-  if (same) emit({ event: 'skip', id, reason: 'same hash on the card' });
-  else await putCardFile(s, reader, m.path, m.bytes, uploadProgress(emit, id, m.file_size));
-  await verifyStored(s, info, { id, path: m.path, hash: m.hash }, emit);
+  const same = !!there && there.size === m.file_size && there.hash === m.hash && (await keepsBytes(s, info, m));
+  if (same) {
+    emit({ event: 'skip', id, reason: 'same hash on the card' });
+    // read back above: the event says so, with no second request
+    if (hasCap(info, 'VERIFY')) emit({ event: 'verify', id, path: m.path, ok: true });
+  } else {
+    await putCardFile(s, reader, m.path, m.bytes, uploadProgress(emit, id, m.file_size));
+    await verifyStored(s, info, { id, path: m.path, hash: m.hash }, emit);
+  }
   return !same;
 }
 
 /**
- * For each of `ids`, in order: upload unless the card has the same file hash (a `skip` event), then VERIFY (the device hashes the file from a
- * fresh read of the card; a mismatch is an error). Nothing else: the device's selection is not touched.
+ * For each of `ids`, in order: upload unless the card keeps the same file (the same hash in LIST and, read back, the same bytes: a `skip`
+ * event), then VERIFY (the device hashes the file from a fresh read of the card; a mismatch after an upload is an error). Nothing else: the device's selection is not touched.
  *
  * With `deps` the install is service-aware: (1) each module's NEEDS are checked against the workbench's services, the port file of the device's firmware and
  * the runtime; a module that fails is named in a `refuse` event and left out, the others go on (when none is left, only the refusals are emitted); (2) the port

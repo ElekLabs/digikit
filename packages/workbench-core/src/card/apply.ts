@@ -81,8 +81,16 @@ export async function verifyStored(
     });
 }
 
-/** Whether a read back of the card gives the file's bytes. */
-export const storedAs = (s: DkSession, file: Pick<CardWrite, 'path' | 'bytes'>): Promise<boolean> =>
+/**
+ * Whether a file that LIST names by the hash of `file` holds its bytes: a write that VERIFY failed leaves a file with the right hash in LIST. A
+ * runtime with no VERIFY is believed. The one rule of an install and an update for a file they do not write.
+ */
+export const keepsBytes = async (
+  s: DkSession,
+  info: DkInfoFull,
+  file: Pick<CardWrite, 'path' | 'bytes'>,
+): Promise<boolean> =>
+  !hasCap(info, 'VERIFY') ||
   s.verify(file.path).then(
     (hash) => hash === fileHashHex(file.bytes),
     (e: unknown) => {
