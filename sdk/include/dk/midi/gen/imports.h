@@ -31,8 +31,9 @@ int32_t dk_midi_actions(uint32_t first, void *out, uint32_t max);
  * DK_E_RUNTIME: the card has mappings of a newer digikit. DK_E_RANGE: a pointer is NULL, a number
  * or a slot is out of range, or the track may not be set on this device. DK_E_UNMAPPABLE: the knob
  * cannot be mapped, or `param` of a stock knob names another knob. DK_E_CONTRACT: the kind of the
- * source or of the target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI
- * task. DK_E_BUSY: the service is busy. An error changes nothing.
+ * source or of the target is wrong, or no mapping can have the number of the source.
+ * DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is
+ * busy. An error changes nothing.
  * @since midi 0.3.0
  * @note Context: ui.
  */
@@ -50,8 +51,8 @@ int32_t dk_midi_add(const dk_midi_mapping *mapping);
  * digikit, or the slot holds one. DK_E_RANGE: a pointer is NULL, a number or a slot is out of
  * range, or the track may not be set on this device. DK_E_UNMAPPABLE: the knob cannot be mapped, or
  * `param` of a stock knob names another knob. DK_E_CONTRACT: the kind of the source or of the
- * target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY:
- * the service is busy. An error changes nothing.
+ * target is wrong, or no mapping can have the number of the source. DK_E_SET_NO_PROJECT: no project
+ * yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy. An error changes nothing.
  * @since midi 0.3.0
  * @note Context: ui.
  */
