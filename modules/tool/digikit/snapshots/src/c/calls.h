@@ -14,6 +14,18 @@ typedef struct snapshots_calls {
     /* a setting of the current project only */
     int32_t (*save)(const char *key, const void *value, uint32_t len);
     int32_t (*remove)(const char *key);
+    /* the knobs, as `dk_param_next` and `dk_device_knobs_first` give them */
+    int32_t (*next)(dk_param_id *p);
+    int32_t (*device_first)(uint32_t track, dk_param_id *out);
+    /* whether the parameter has one value for each track */
+    int (*of_track)(dk_param_id id);
+    void *(*alloc)(uint32_t bytes);
+    void (*free)(void *block);
+    int32_t (*selected_track)(void);
+    /* 1 while the device records live, 0, or a negative status */
+    int32_t (*live_recording)(void);
+    /* the selected pattern, 0 to 127, or a negative status */
+    int32_t (*pattern)(void);
 } snapshots_calls;
 
 #endif

@@ -3,9 +3,11 @@
 #define DK_SNAPSHOTS_WAY_BACK_H
 #include "knob_code.h"
 
-/* `slot`: the snapshot that is on, 1 to 16; 0: none, and the knobs wait to be put back (EDIT's changes, or a knob that could not be read). */
+/* `slot`: the snapshot that is on, 1 to 16; 0: none, and the knobs wait to be put back (a knob that could not be read).
+   `edit`: EDIT of snapshot `slot` wrote it and has not ended. Such a way back is kept also with no knob in it. */
 typedef struct way_back {
     uint8_t slot;
+    uint8_t edit;
     knob_list knobs;
 } way_back;
 

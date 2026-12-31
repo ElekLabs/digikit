@@ -10,6 +10,7 @@ typedef struct page_screen {
     uint8_t on; /* 0 for none */
     uint16_t saved;
     const char *line; /* the line under the title */
+    uint8_t menu;     /* the menu is open */
 } page_screen;
 
 void page_screen_draw(const dk_canvas *canvas, const page_screen *screen);

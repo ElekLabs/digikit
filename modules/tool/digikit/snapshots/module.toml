@@ -16,9 +16,11 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# A run-time module (`.dkm`), built from C. Its calls make `device-knobs` and `project` needs of the module. `dk_module_menu_row` is its DIGIKIT menu row.
-# Pure parts with host tests (tests/logic.hostc.test.ts): knob_list, knob_code, way_back, recall, snapshot_store, snapshots and snapshot_page. page_screen.c draws
-# (the stories run it, sdk/stories/scenarios/snapshots.c); page_view.c joins them to the view; device_calls.c is the runtime behind calls.h.
+# A run-time module (`.dkm`), built from C. Its calls make `device-knobs`, `project`, `sequencer` and `shortcuts` needs of the module. `dk_module_menu_row` is its
+# DIGIKIT menu row; `dk_module_actions` and `dk_module_bindings` are YES + TRIG.
+# Pure parts with host tests (tests/logic.hostc.test.ts): knob_list, knob_code, way_back, recall, snapshot_store, snapshots, own_values, edit, yes_key,
+# snapshot_words and snapshot_page. page_screen.c and header_screen.c draw (the stories run them, sdk/stories/scenarios/snapshots.c); page_view.c, edit_view.c,
+# header_view.c and slot_key.c join them to the device; device_calls.c is the runtime behind calls.h.
 [[object]]
 path = "build/snapshots.dko.json"
 sources = [
@@ -26,6 +28,13 @@ sources = [
   "src/c/device_calls.c",
   "src/c/page_view.c",
   "src/c/page_screen.c",
+  "src/c/header_view.c",
+  "src/c/header_screen.c",
+  "src/c/edit_view.c",
+  "src/c/slot_key.c",
+  "src/c/snapshot_words.c",
+  "src/c/edit.c",
+  "src/c/own_values.c",
   "src/c/snapshot_page.c",
   "src/c/snapshots.c",
   "src/c/snapshot_store.c",

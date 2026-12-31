@@ -57,7 +57,7 @@ int32_t snapshot_store_keep_way_back(const snapshots_calls *calls, uint32_t kit,
 {
     char key[12];
     key_of('w', kit, key);
-    if (!back->knobs.count) {
+    if (!back->knobs.count && !back->edit) {
         const int32_t r = calls->remove(key);
         return r == DK_E_SET_NOKEY ? 0 : r;
     }

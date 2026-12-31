@@ -3,6 +3,18 @@
 
 #define SNAPSHOT_CELLS 16
 
+static const char *const menu_items[] = {"EDIT"};
+
+/* The panel that RIGHT opens. */
+static void menu_draw(const dk_canvas *c)
+{
+    const dk_side_panel_view panel = {.side = DK_PANEL_SIDE_RIGHT,
+                                      .open = 1,
+                                      .items = menu_items,
+                                      .count = sizeof menu_items / sizeof menu_items[0]};
+    dk_side_panel_draw(c, &panel, 0);
+}
+
 void page_screen_draw(const dk_canvas *c, const page_screen *screen)
 {
     char numbers[SNAPSHOT_CELLS][4];
@@ -27,4 +39,6 @@ void page_screen_draw(const dk_canvas *c, const page_screen *screen)
             c->frame_rect(c, x - 2, y - 2, x + DK_TRACK_GRID_CELL_W + 1,
                           y + DK_TRACK_GRID_CELL_H + 1, 1);
     }
+    if (screen->menu)
+        menu_draw(c);
 }

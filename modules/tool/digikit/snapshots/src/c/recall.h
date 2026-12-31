@@ -15,7 +15,8 @@ typedef struct recall {
     recall_write writes[2 * KNOB_LIST_MAX];
     uint8_t count;
     uint8_t missing; /* knobs that are not there now */
-    int32_t refused; /* 0, or why nothing may be written: a busy knob, or a way back that is full */
+    int32_t
+        refused; /* 0, or why nothing may be written: a busy knob (DK_E_BUSY), or a way back that is full (DK_E_DECL_FULL) */
     way_back next;
 } recall;
 

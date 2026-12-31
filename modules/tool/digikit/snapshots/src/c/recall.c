@@ -29,7 +29,7 @@ static void write(recall *out, const knob *entry, int16_t value, int puts_back)
 static void hold(recall *out, const knob *entry)
 {
     if (knob_list_put(&out->next.knobs, entry) != 0)
-        out->refused = DK_E_SET_FULL;
+        out->refused = DK_E_DECL_FULL; /* more knobs than a way back holds */
 }
 
 static void begin(recall *out)

@@ -3,8 +3,8 @@
 
 #include <dk/core/status.h>
 
-/* The way back first, then the knobs. A knob that does not take its value back is still to be put back. */
-static int32_t carry_out(const snapshots_calls *calls, uint32_t kit, recall *plan)
+/* A knob that does not take its value back is still to be put back. */
+int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *plan)
 {
     if (plan->refused)
         return plan->refused;
@@ -29,7 +29,31 @@ uint8_t snapshots_on(const snapshots_calls *calls)
     if (!kit)
         return 0;
     snapshot_store_way_back(calls, kit, &now);
-    return now.knobs.count ? now.slot : 0;
+    return now.knobs.count && !now.edit ? now.slot : 0;
+}
+
+uint8_t snapshots_broke(const snapshots_calls *calls)
+{
+    static way_back now;
+    const uint32_t kit = calls->kit();
+    if (!kit)
+        return 0;
+    snapshot_store_way_back(calls, kit, &now);
+    return now.knobs.count && now.edit ? now.slot : 0;
+}
+
+int32_t snapshots_off(const snapshots_calls *calls)
+{
+    static way_back now;
+    static recall plan;
+    const uint32_t kit = calls->kit();
+    if (!kit)
+        return DK_E_BUSY;
+    snapshot_store_way_back(calls, kit, &now);
+    if (!now.knobs.count && !now.edit)
+        return 0;
+    recall_off(&now, calls, &plan);
+    return snapshots_carry_out(calls, kit, &plan);
 }
 
 void snapshots_settle(const snapshots_calls *calls)
@@ -40,11 +64,17 @@ void snapshots_settle(const snapshots_calls *calls)
     if (!kit)
         return;
     snapshot_store_way_back(calls, kit, &now);
+    /* an EDIT that broke off with no knob turned left nothing to put back */
+    if (now.edit && !now.knobs.count) {
+        now.edit = 0;
+        snapshot_store_keep_way_back(calls, kit, &now);
+        return;
+    }
     if (now.slot || !now.knobs.count)
         return;
     recall_off(&now, calls, &plan);
     if (plan.count || plan.next.knobs.count != now.knobs.count)
-        carry_out(calls, kit, &plan);
+        snapshots_carry_out(calls, kit, &plan);
 }
 
 snapshots_answer snapshots_press(const snapshots_calls *calls, uint8_t slot)
@@ -66,7 +96,7 @@ snapshots_answer snapshots_press(const snapshots_calls *calls, uint8_t slot)
         return a;
     }
     recall_press(&now, slot, &snapshot, calls, &plan);
-    a.status = carry_out(calls, kit, &plan);
+    a.status = snapshots_carry_out(calls, kit, &plan);
     if (a.status != 0)
         return a;
     a.missing = plan.missing;

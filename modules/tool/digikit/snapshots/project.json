@@ -4,6 +4,7 @@
   "implicitDependencies": [
     "core/services/device-knobs",
     "core/services/project",
+    "core/services/sequencer",
     "core/services/shortcuts"
   ]
 }

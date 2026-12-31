@@ -1,6 +1,8 @@
-/* A runtime of a few knobs: the values by (item, track), the settings by key, and the kit. */
+/* A runtime of a few knobs: the values by (item, track), the settings by key, the kit, the pattern and the arena. The module's knobs are the items 1 to 9 of module 1,
+   the device's those of module 2 (3 to 8). */
 #ifndef DK_SNAPSHOTS_FAKE_H
 #define DK_SNAPSHOTS_FAKE_H
+#include <stdlib.h>
 #include <string.h>
 
 #include <dk/core/status.h>
@@ -8,18 +10,24 @@
 #include "../src/c/calls.h"
 
 #define ITEMS 64
+#define MODULE_KNOBS 9u
+#define KIT_KNOB 9u /* a knob of the module with one value for the kit */
 
 static struct {
     int16_t values[ITEMS][16];
     int gone[ITEMS]; /* knobs that are not there */
     int busy[ITEMS]; /* knobs whose service is busy */
+    uint32_t knobs;  /* the knobs of the module in the list: MODULE_KNOBS, or more */
     uint32_t kit;
+    int32_t pattern, recording, selected;
     struct {
         char key[8];
         uint8_t bytes[1024];
         uint32_t len;
     } settings[20];
     int32_t refuse; /* what a save answers */
+    int no_memory;
+    int blocks; /* blocks of the arena that are not freed */
     int sets;
 } fake;
 
@@ -88,13 +96,82 @@ static int32_t fake_remove(const char *key)
     return 0;
 }
 
-static const snapshots_calls fake_calls = {fake_get,  fake_set,  fake_kit,
-                                           fake_load, fake_save, fake_remove};
+static int32_t fake_next(dk_param_id *p)
+{
+    const uint32_t last = fake.knobs;
+    if (!p->module && !p->item)
+        *p = (dk_param_id){1, 1};
+    else if (p->item < (p->module == 1 ? last : 8u))
+        p->item++;
+    else
+        return DK_E_NOT_FOUND;
+    return 0;
+}
+
+static int32_t fake_device_first(uint32_t track, dk_param_id *out)
+{
+    if (track >= 8)
+        return DK_E_RANGE;
+    *out = (dk_param_id){2, 20};
+    return DK_E_NOT_FOUND;
+}
+
+static int fake_of_track(dk_param_id id)
+{
+    return id.item != KIT_KNOB;
+}
+
+static void *fake_alloc(uint32_t bytes)
+{
+    if (fake.no_memory)
+        return 0;
+    fake.blocks++;
+    return malloc(bytes);
+}
+
+static void fake_free(void *block)
+{
+    fake.blocks--;
+    free(block);
+}
+
+static int32_t fake_selected(void)
+{
+    return fake.selected;
+}
+
+static int32_t fake_recording(void)
+{
+    return fake.recording;
+}
+
+static int32_t fake_pattern(void)
+{
+    return fake.pattern;
+}
+
+static const snapshots_calls fake_calls = {
+    .get = fake_get,
+    .set = fake_set,
+    .kit = fake_kit,
+    .load = fake_load,
+    .save = fake_save,
+    .remove = fake_remove,
+    .next = fake_next,
+    .device_first = fake_device_first,
+    .of_track = fake_of_track,
+    .alloc = fake_alloc,
+    .free = fake_free,
+    .selected_track = fake_selected,
+    .live_recording = fake_recording,
+    .pattern = fake_pattern,
+};
 
 static void fake_reset(void)
 {
     memset(&fake, 0, sizeof fake);
     fake.kit = 100;
+    fake.knobs = MODULE_KNOBS;
 }
 
 #endif
