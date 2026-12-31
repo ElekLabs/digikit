@@ -1,14 +1,14 @@
 /* action_picker: see action_picker.h. The rows are the actions in the order of the list, with a heading before each next module. */
 #include "action_picker.h"
 
-typedef struct place {
+typedef struct picker_place {
     const dk_midi_action *action; /* NULL for a heading */
     const char *module;
     uint32_t position; /* of the action among the actions */
-} place;
+} picker_place;
 
 /* Walks the rows to `row`; `*rows` receives the number of rows. 0 when there is no such row. */
-static int find_row(const action_picker *p, uint32_t row, place *out, uint32_t *rows)
+static int picker_row(const action_picker *p, uint32_t row, picker_place *out, uint32_t *rows)
 {
     uint32_t at = 0;
     int found = 0;
@@ -16,12 +16,12 @@ static int find_row(const action_picker *p, uint32_t row, place *out, uint32_t *
         const dk_midi_action *action = &p->actions->entry[i];
         if (i && action->id.module != p->actions->entry[i - 1].id.module) {
             if (at++ == row) {
-                *out = (place){0, action->module_name, i};
+                *out = (picker_place){0, action->module_name, i};
                 found = 1;
             }
         }
         if (at++ == row) {
-            *out = (place){action, action->module_name, i};
+            *out = (picker_place){action, action->module_name, i};
             found = 1;
         }
     }
@@ -41,12 +41,12 @@ static const dk_midi_mapping *source_of(const action_picker *p, const dk_midi_ac
     return 0;
 }
 
-static void item(void *arg, uint32_t index, dk_detail_list_item *out)
+static void picker_item(void *arg, uint32_t index, dk_detail_list_item *out)
 {
     action_picker *p = arg;
-    place at;
+    picker_place at;
     uint32_t rows;
-    if (!find_row(p, index, &at, &rows))
+    if (!picker_row(p, index, &at, &rows))
         return;
     if (!at.action) {
         out->name = at.module;
@@ -63,22 +63,22 @@ static void item(void *arg, uint32_t index, dk_detail_list_item *out)
     }
 }
 
-static void heading(void *arg, uint32_t index, dk_browser_item *out)
+static void picker_heading(void *arg, uint32_t index, dk_browser_item *out)
 {
     const action_picker *p = arg;
-    place at;
+    picker_place at;
     uint32_t rows;
-    out->header = find_row(p, index, &at, &rows) && !at.action;
+    out->header = picker_row(p, index, &at, &rows) && !at.action;
 }
 
-static dk_browser_view rows_of(action_picker *p)
+static dk_browser_view picker_rows(action_picker *p)
 {
-    place at;
+    picker_place at;
     uint32_t rows;
-    find_row(p, 0, &at, &rows);
+    picker_row(p, 0, &at, &rows);
     dk_browser_view view = dk_browser_view_make(0, rows);
     view.arg = p;
-    view.item = heading;
+    view.item = picker_heading;
     return view;
 }
 
@@ -103,7 +103,7 @@ picker_answer action_picker_key(action_picker *p, const dk_input_event *e, dk_pa
         p->open = 0;
         return PICKER_CLOSED;
     }
-    const dk_browser_view rows = rows_of(p);
+    const dk_browser_view rows = picker_rows(p);
     const dk_focus_sources sources = dk_focus_sources_make(0, &rows);
     dk_route route;
     dk_focus_route(&p->focus, e, &sources, &route);
@@ -113,9 +113,9 @@ picker_answer action_picker_key(action_picker *p, const dk_input_event *e, dk_pa
         p->open = 0;
         return PICKER_CLOSED;
     }
-    place at;
+    picker_place at;
     uint32_t count;
-    if (route.action != DK_FOCUS_LIST_PICKED || !find_row(p, (uint32_t)route.arg0, &at, &count) ||
+    if (route.action != DK_FOCUS_LIST_PICKED || !picker_row(p, (uint32_t)route.arg0, &at, &count) ||
         !at.action)
         return PICKER_TAKEN;
     *picked = at.action->id;
@@ -124,18 +124,18 @@ picker_answer action_picker_key(action_picker *p, const dk_input_event *e, dk_pa
 
 dk_detail_list_view action_picker_view(action_picker *p)
 {
-    const dk_browser_view rows = rows_of(p);
+    const dk_browser_view rows = picker_rows(p);
     dk_detail_list_view view = {0};
-    place at = {0, 0, 0};
+    picker_place at = {0, 0, 0};
     uint32_t count;
     view.cursor = dk_focus_list_selected(&p->focus, p->list, &rows);
-    if (find_row(p, view.cursor, &at, &count))
+    if (picker_row(p, view.cursor, &at, &count))
         view.group = at.module;
     view.count = rows.count;
     view.item_count = p->actions->count;
     view.item_position = at.position;
     view.arg = p;
-    view.item = item;
+    view.item = picker_item;
     return view;
 }
 

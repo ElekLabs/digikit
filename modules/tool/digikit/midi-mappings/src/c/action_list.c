@@ -1,7 +1,7 @@
 /* action_list: see action_list.h. */
 #include "action_list.h"
 
-static void read(action_list *l)
+static void read_actions(action_list *l)
 {
     const int32_t n = l->source->list(0, l->entry, ACTION_SLOTS);
     /* after the call: the first read of the service gives the revision its first value */
@@ -14,14 +14,14 @@ void action_list_open(action_list *l, const action_source *source)
 {
     l->source = source;
     l->count = 0;
-    read(l);
+    read_actions(l);
 }
 
 int action_list_poll(action_list *l)
 {
     if (l->source->revision() == l->revision)
         return 0;
-    read(l);
+    read_actions(l);
     return 1;
 }
 
