@@ -47,6 +47,9 @@ typedef struct edit_truth {
     uint8_t turned[WORLD_TRACKS][WORLD_ITEMS]; /* by the hand or MIDI, during this EDIT */
     uint8_t held[WORLD_TRACKS]
                 [WORLD_ITEMS]; /* in the way back: a full project takes no other one */
+    uint8_t counted[WORLD_TRACKS][WORLD_ITEMS]; /* has a place in the count of the 48 */
+    uint8_t maybe[WORLD_TRACKS]
+                 [WORLD_ITEMS]; /* came in one operation with more than there was room for */
     uint8_t known[WORLD_TRACKS][WORLD_ITEMS]; /* the knobs that were there at its begin */
     uint32_t sound[WORLD_TRACKS];             /* at its begin */
     uint16_t changed; /* a bit for each track whose sound is new: EDIT must end */
@@ -156,6 +159,33 @@ static void mine(int kit, uint32_t track, uint32_t item, int16_t value)
     now.own[kit][track][item] = ours(kit, track, item) ? now.under[kit][track][item] : value;
 }
 
+/* Whether the way back of `kit` has its 48 places taken: by what we wrote and what EDIT holds. */
+static int way_back_full(int kit)
+{
+    int n = 0;
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++)
+            n += now.wrote[kit][t][i] || edit.held[t][i];
+    return n >= HOLDS;
+}
+
+/* EDIT takes the new knobs of one operation while there is room. Of more than that, which ones it takes is not the oracle's to say. */
+static void count_new_knobs(void)
+{
+    int had = 0, came = 0;
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++) {
+            had += edit.counted[t][i];
+            came += !edit.counted[t][i] && edit.stored[t][i] != NONE;
+        }
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++)
+            if (!edit.counted[t][i] && edit.stored[t][i] != NONE) {
+                edit.maybe[t][i] = had + came > HOLDS;
+                edit.counted[t][i] = 1;
+            }
+}
+
 /* A knob gets a value by the hand or MIDI. In EDIT that is the snapshot's; while it goes into a step it is the user's own. */
 static void hand(int kit, uint32_t track, uint32_t item, int16_t value)
 {
@@ -165,8 +195,8 @@ static void hand(int kit, uint32_t track, uint32_t item, int16_t value)
         return;
     }
     int refused_by_project = w.full && !edit.held[track][item];
-    /* a knob that is not there gives its place in the way back to a new one, also in a full project: then either end is right */
-    for (uint32_t t = 0; refused_by_project && t < WORLD_TRACKS; t++)
+    /* with the 48 places taken, a knob that is not there gives its place to a new one, also in a full project: then either end is right */
+    for (uint32_t t = 0; refused_by_project && way_back_full(kit) && t < WORLD_TRACKS; t++)
         for (uint32_t i = 1; i < WORLD_ITEMS; i++)
             if (!world_has(kit, i, t) && now.wrote[kit][t][i]) {
                 now.excused[kit][track][item] = 1;
@@ -336,20 +366,29 @@ static int judged(uint32_t track, uint32_t item)
            !(w.failed_item == item && (uint32_t)w.failed_track == track);
 }
 
-/* D: each knob of the live kit holds what snapshot `slot` says, else (also with `slot` 0) the user's own value. */
+/* D: each knob of the live kit holds what snapshot `slot` says, else (also with `slot` 0) the user's own value. An excused knob may have kept what we gave it:
+   then it is the user's from now. Either way its excuse ends here. */
 static void check_knobs(uint8_t slot, const char *what)
 {
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
+            const int k = w.kit;
             const int16_t want = slot && now.snap[slot][t][item] != NONE ? now.snap[slot][t][item]
-                                                                         : now.own[w.kit][t][item];
-            if (judged(t, item) && w.live.value[w.kit][t][item] != want) {
-                if (tracing)
-                    printf("    track %u knob %u holds %d, not %d\n", t, item,
-                           w.live.value[w.kit][t][item], want);
-                fail(what);
-                return;
+                                                                         : now.own[k][t][item];
+            const int16_t holds = w.live.value[k][t][item];
+            if (!world_has(k, item, t) || (w.failed_item == item && (uint32_t)w.failed_track == t))
+                continue;
+            if (holds != want) {
+                if (!now.excused[k][t][item] || holds != now.written[k][t][item]) {
+                    if (tracing)
+                        printf("    track %u knob %u holds %d, not %d\n", t, item, holds, want);
+                    fail(what);
+                    return;
+                }
+                now.own[k][t][item] = holds;
+                now.wrote[k][t][item] = 0;
             }
+            now.excused[k][t][item] = 0;
         }
 }
 
@@ -397,7 +436,7 @@ static void end_edit(int save, const char *what)
     /* a queued pattern may have come since */
     const int live = w.kit;
     w.kit = edit.kit;
-    int in = 0, kept = 0;
+    int in = 0, kept = 0, dropped = 0;
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++)
             in += edit.stored[t][item] != NONE;
@@ -410,27 +449,32 @@ static void end_edit(int save, const char *what)
             if (saves && !subject_snapshot_value(edit.slot, item, t, &value))
                 value = NONE;
             const int16_t want = edit.stored[t][item];
-            if (tracing && saves && value != want)
-                printf("    track %u knob %u: saved %d, turned %d\n", t, item, value, want);
             /* a knob turned away and back between two looks was never seen as turned */
             const int unseen = want == now.own[w.kit][t][item];
-            if (saves && value != want && !now.excused[w.kit][t][item] &&
-                !(value == NONE && (over || unseen)))
+            const int may_miss = edit.maybe[t][item] || unseen || now.excused[w.kit][t][item];
+            const int missed = saves && value == NONE && want != NONE && may_miss;
+            dropped += missed && !unseen;
+            if (saves && value != want && !missed) {
+                if (tracing)
+                    printf("    track %u knob %u: saved %d, turned %d\n", t, item, value, want);
                 fail("YES: the snapshot is not what was turned");
+            }
             if (edit.turned[t][item] && !((edit.changed >> t) & 1u) && judged(t, item) &&
                 w.live.value[w.kit][t][item] != now.own[w.kit][t][item] &&
                 w.live.value[w.kit][t][item] == now.written[w.kit][t][item]) {
                 now.own[w.kit][t][item] = w.live.value[w.kit][t][item];
                 kept++;
+                if (!edit.maybe[t][item])
+                    fail("D: a turn of the EDIT did not go back");
             }
-            /* of more than 48, a knob that is not there to be read may be either end: refused, or waiting to go back */
-            if (over && edit.turned[t][item] && !world_has(w.kit, item, t))
+            /* a knob there was no room for, not there to be read, may be either end: refused, or waiting to go back */
+            if (edit.maybe[t][item] && !world_has(w.kit, item, t))
                 now.excused[w.kit][t][item] = 1;
             if (saves)
-                now.snap[edit.slot][t][item] = value;
+                now.snap[edit.slot][t][item] = missed ? NONE : want;
         }
-    if (kept > over)
-        fail("D: a turn of the EDIT did not go back");
+    if (kept > over || dropped > over)
+        fail("D: more knobs than there was no room for stayed or were dropped");
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
             if ((edit.changed >> t) & 1u)
@@ -452,15 +496,11 @@ static void end_edit(int save, const char *what)
 static void broken(truth *to)
 {
     const int k = edit.kit;
-    int in = 0;
-    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
-        for (uint32_t item = 1; item < WORLD_ITEMS; item++)
-            in += edit.stored[t][item] != NONE;
     to->on[k] = 0;
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
-            /* which of more than 48 knobs EDIT could not take is not the oracle's to say */
-            if (in > HOLDS && edit.turned[t][item])
+            /* which knobs EDIT had no room for is not the oracle's to say */
+            if (edit.maybe[t][item])
                 to->excused[k][t][item] = 1;
             else if (world_has(k, item, t) && !now.excused[k][t][item] &&
                      w.live.value[k][t][item] != now.own[k][t][item])
@@ -591,6 +631,9 @@ static void begin_edit(enum op op, uint8_t slot, int disturbed, const world_proj
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t i = 1; i < WORLD_ITEMS; i++)
             edit.held[t][i] = now.snap[slot][t][i] != NONE && world_has(k, i, t);
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++)
+            edit.counted[t][i] = now.snap[slot][t][i] != NONE;
     const subject_answer a = subject_edit(slot);
     requested = 0;
     if (refused(op, a, disturbed, before)) {
@@ -883,9 +926,8 @@ static void step(enum op op)
         script[script_n++] = (int)op;
     apply(op);
     look_for_new_sounds();
-    /* A knob that does not take its value back while the project takes no write of that is left without a way back: the one state where D cannot be kept */
-    if (w.failed_item && w.full)
-        now.excused[w.kit][w.failed_track][w.failed_item] = 1;
+    if (edit.slot)
+        count_new_knobs();
     if (fault_op)
         return;
     /* a queued change comes while the next operation runs */
