@@ -21,6 +21,8 @@ import {
 } from '@digi/workbench-core/firmware/firmware-flow.ts';
 import type { FlashState } from '@digi/workbench-core/firmware/firmware-core.ts';
 import { PatchKit, type PreparedFlash } from '@digi/workbench-core/patch/patchkit-core.ts';
+import { builtWasm, readBytes, siteModulesFile } from './support/patchkit-env.ts';
+import { required } from './support/required.ts';
 
 const socket = process.env.DIGI_FW_EMU_SOCKET;
 const NAME = 'Digitakt II';
@@ -44,6 +46,8 @@ function containerOf(p: PreparedFlash): Uint8Array {
   return stream.subarray(8, 8 + total);
 }
 
+// The one skip of the web tests: this is a manual tool of os_upgrade_rig.py, which starts the emulator at the state the flow needs and names
+// its control socket. There is nothing to run it against without that.
 test.skipIf(!socket)(
   'the Firmware page flashes an emulated device and the device reports the image it was sent',
   async () => {
@@ -51,10 +55,15 @@ test.skipIf(!socket)(
     const stockFile = process.env.DIGI_FW_EMU_FIRMWARE ?? root('firmware/Digitone_II_OS1.12.syx');
     const restore = process.env.DIGI_FW_EMU_RESTORE === '1';
     const kit = await PatchKit.create(
-      new Uint8Array(readFileSync(root('apps/web/public/patchkit.wasm'))),
-      readFileSync(root('apps/web/public/modules/bundle.json'), 'utf8'),
+      readBytes(builtWasm('patchkit.wasm')),
+      readFileSync(siteModulesFile('bundle.json'), 'utf8'),
     );
-    const p = kit.prepare(new Uint8Array(readFileSync(stockFile)), restore);
+    const p = kit.prepare(
+      new Uint8Array(
+        readFileSync(required(stockFile, 'copy the stock file into firmware/ (or set DIGI_FIRMWARE_DIR)')),
+      ),
+      restore,
+    );
     assert.equal(p.ok, true, JSON.stringify(p.checks.filter((c) => !c.ok)));
     const sendTotal = p.ends.length;
 
