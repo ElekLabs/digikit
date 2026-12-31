@@ -3,6 +3,7 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks) and the tick that runs a click. A host build has no firmware, so the calls are no-ops with the neutral answer there.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
+use dkrt_sdk::limits;
 use dkrt_svc_machines::controls::click_queue::Click;
 use dkrt_svc_machines::controls::held_keys::HeldKeys;
 use dkrt_svc_machines::controls::knob_turns;
@@ -295,8 +296,9 @@ fn wake<F: Fw>(fw: &F, view: usize, list: u32, track: u32) {
         return;
     }
     let listed = fw.sound_value(obj, list) as i16 as i32;
-    // collected inside the owner and written outside it, as every firmware call is: a list and its dependents, at most a page of knobs
-    let mut writes = [(0, 0); 8];
+    // collected inside the owner and written outside it, as every firmware call is. A list and its dependents are knobs of one machine, and a declaration with more
+    // knobs than a page has is refused (the packer and the commit), so all of them fit; the list is the last one, after its dependents are set
+    let mut writes = [(0, 0); limits::PAGE_KNOBS];
     let mut n = 0;
     crate::DK_SVC_OWNER.with(|m| unsafe {
         m.wake(&ImportCore, list, listed, |code, raw| {
