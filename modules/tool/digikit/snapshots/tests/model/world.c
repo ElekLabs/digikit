@@ -8,6 +8,21 @@
 
 world w;
 
+dk_param_id world_id(uint32_t item)
+{
+    return (dk_param_id){item <= WORLD_COMMON ? 2u : 1u, item};
+}
+
+int32_t world_sound_mark(uint32_t track, uint32_t *mark)
+{
+    if (w.busy_knobs)
+        return DK_E_BUSY;
+    if (track >= WORLD_TRACKS)
+        return DK_E_RANGE;
+    *mark = 1u + w.live.name[w.kit][track] * 4u + w.live.machine[w.kit][track];
+    return 0;
+}
+
 int world_has(int kit, uint32_t item, uint32_t track)
 {
     if (item == 0 || item >= WORLD_ITEMS || track >= WORLD_TRACKS)
@@ -36,6 +51,12 @@ int32_t world_set(dk_param_id id, uint32_t track, int32_t value)
         return DK_E_BUSY;
     if (!world_has(w.kit, id.item, track))
         return DK_E_NOT_FOUND;
+    if (w.fail_write) {
+        w.fail_write = 0;
+        w.failed_item = id.item;
+        w.failed_track = (int)track;
+        return DK_E_BUSY;
+    }
     if (w.on_set)
         w.on_set(id.item, track, value);
     w.live.value[w.kit][track][id.item] = (int16_t)value;
@@ -93,11 +114,12 @@ int32_t world_remove(const char *key)
     return 0;
 }
 
+/* The modules' knobs from the start; from a device knob on, the device's. */
 int32_t world_next(dk_param_id *p)
 {
     if (!p->module && !p->item)
-        *p = (dk_param_id){1, 1};
-    else if (p->item + 1u < WORLD_ITEMS)
+        *p = world_id(WORLD_COMMON + 1);
+    else if (p->item + 1u < (p->module == 2 ? WORLD_COMMON + 1u : WORLD_ITEMS))
         p->item++;
     else
         return DK_E_NOT_FOUND;
@@ -106,8 +128,10 @@ int32_t world_next(dk_param_id *p)
 
 int32_t world_device_first(uint32_t track, dk_param_id *out)
 {
-    (void)out;
-    return track < WORLD_TRACKS ? DK_E_NOT_FOUND : DK_E_RANGE;
+    if (track >= WORLD_TRACKS)
+        return DK_E_RANGE;
+    *out = world_id(1);
+    return 0;
 }
 
 int world_of_track(dk_param_id id)
@@ -137,8 +161,8 @@ int32_t world_selected(void)
 
 int32_t world_step(void)
 {
-    /* 1: live recording, 2: a TRIG is held */
-    return w.recording ? 1 : w.trig_held ? 2 : 0;
+    /* 1: live recording, 2: a TRIG is held in grid recording */
+    return w.recording ? 1 : w.trig_held && w.grid ? 2 : 0;
 }
 
 int32_t world_pattern(void)

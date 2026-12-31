@@ -16,8 +16,8 @@ const CORE = [
   'snapshot/work',
   'snapshot/snapshots',
 ];
-/** And what EDIT and the watch add. */
-const EDIT = ['values/knob_values', 'values/watch', 'edit/edit', 'edit/edit_session', 'line/snapshot_words'];
+/** And what EDIT adds. */
+const EDIT = ['edit/knob_values', 'edit/edit', 'edit/edit_session', 'line/snapshot_words'];
 const PAGE = ['page/snapshot_page', 'page/page_menu', 'line/snapshot_words'];
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
@@ -43,7 +43,7 @@ test('the page of the 16: the cursor, what each place holds, YES, the menu and t
   run('page-driver.c', [...sources(...CORE, ...PAGE), TEXT]);
 }, 120_000);
 
-test('the EDIT of a snapshot: save, cancel, new content, recording, another pattern and project, refusals', () => {
+test('the EDIT of a snapshot: save, cancel, a new sound, recording, another pattern and project, refusals', () => {
   run('edit-driver.c', [...sources(...CORE, ...EDIT), TEXT]);
 }, 120_000);
 

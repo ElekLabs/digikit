@@ -27,7 +27,7 @@ void edit_session_init(edit_session *s, const snapshots_calls *calls,
 /* Begins the EDIT of `slot`: 0, or why not (edit_begin, or what `keys_take` says; DK_E_BUSY while one runs). */
 int32_t edit_session_begin(edit_session *s, uint8_t slot);
 int edit_session_on(const edit_session *s);
-/* Whether the way back of `kit` is EDIT's now: the watch looks at every other one. */
+/* Whether the way back of `kit` is EDIT's now: the timer settles every other one. */
 int edit_session_holds(const edit_session *s, uint32_t kit);
 /* One pass: the line of the EDIT in `out`; 0 when there is none any more. */
 int edit_session_pass(edit_session *s, header_line *out);

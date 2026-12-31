@@ -3,7 +3,6 @@
 #ifndef DK_SNAPSHOTS_SLOT_KEY_H
 #define DK_SNAPSHOTS_SLOT_KEY_H
 #include "../edit/edit_session.h"
-#include "../values/watch.h"
 
 typedef struct slot_key_ports {
     /* 0 when the page is not open */
@@ -12,7 +11,9 @@ typedef struct slot_key_ports {
 } slot_key_ports;
 
 /* The key of snapshot `slot`, 1 to 16. 1 when it did something with the knobs' way back: `answer` then says what. */
-int slot_key(edit_session *session, watch *seen, const slot_key_ports *ports, uint8_t slot,
+int slot_key(edit_session *session, const slot_key_ports *ports, uint8_t slot,
              snapshots_answer *answer);
+/* What the timer does between the keys: puts back what waits in the live kit, unless that kit is EDIT's. */
+void slot_key_tick(const edit_session *session);
 
 #endif

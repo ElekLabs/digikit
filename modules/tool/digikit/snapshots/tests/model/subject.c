@@ -20,6 +20,7 @@ static const snapshots_calls calls = {
     .next = world_next,
     .device_first = world_device_first,
     .of_track = world_of_track,
+    .sound_mark = world_sound_mark,
     .alloc = world_alloc,
     .free = world_free,
     .selected_track = world_selected,
@@ -28,7 +29,6 @@ static const snapshots_calls calls = {
 };
 
 static edit_session session;
-static watch seen;
 static snapshot_page page;
 static int keys;
 
@@ -60,7 +60,6 @@ static const slot_key_ports key_ports = {show_on_page, note};
 void subject_load(void)
 {
     memset(&session, 0, sizeof session);
-    memset(&seen, 0, sizeof seen);
     memset(&page, 0, sizeof page);
     keys = 0;
     edit_session_init(&session, &calls, &session_ports);
@@ -71,7 +70,6 @@ void subject_unload(void)
     if (!session.calls)
         return;
     edit_session_drop(&session);
-    watch_drop(&seen, &calls);
 }
 
 static subject_answer said(subject_said what, int32_t status)
@@ -82,7 +80,7 @@ static subject_answer said(subject_said what, int32_t status)
 subject_answer subject_press(uint8_t slot)
 {
     snapshots_answer a;
-    if (!slot_key(&session, &seen, &key_ports, slot, &a))
+    if (!slot_key(&session, &key_ports, slot, &a))
         return said(SUBJECT_NOTHING, 0);
     if (a.said == SNAPSHOTS_REFUSED)
         return said(SUBJECT_REFUSED, a.status);
@@ -94,7 +92,6 @@ subject_answer subject_press(uint8_t slot)
 
 subject_answer subject_edit(uint8_t slot)
 {
-    watch_catch_up(&seen, &calls);
     const int32_t r = edit_session_begin(&session, slot);
     return said(r ? SUBJECT_REFUSED : SUBJECT_DONE, r);
 }
@@ -119,7 +116,6 @@ subject_answer subject_put_back(void)
 {
     if (edit_session_on(&session) || !subject_broke())
         return said(SUBJECT_NOTHING, 0);
-    watch_catch_up(&seen, &calls);
     page.said[0] = 0;
     snapshot_page_put_back(&page, &calls);
     return said(page.said[0] ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
@@ -129,17 +125,13 @@ void subject_open(void)
 {
     if (edit_session_on(&session))
         return;
-    watch_catch_up(&seen, &calls);
     snapshot_page_open(&page, &calls);
 }
 
 void subject_pass(void)
 {
     header_line line;
-    if (edit_session_holds(&session, world_kit()))
-        watch_drop(&seen, &calls);
-    else
-        watch_pass(&seen, &calls);
+    slot_key_tick(&session);
     edit_session_pass(&session, &line);
 }
 
@@ -155,10 +147,11 @@ int subject_keys_taken(void)
 
 static void look(uint8_t *on, uint8_t *broke)
 {
-    const int busy = w.busy_store;
-    w.busy_store = 0;
+    const int busy = w.busy_store, bad = w.bad_store;
+    w.busy_store = w.bad_store = 0;
     snapshots_look(&calls, on, broke);
     w.busy_store = busy;
+    w.bad_store = bad;
 }
 
 uint8_t subject_on(void)
@@ -175,15 +168,18 @@ uint8_t subject_broke(void)
     return session.edit.slot ? 0 : broke;
 }
 
-int subject_snapshot_has(uint8_t slot, uint32_t item, uint32_t track, int32_t value)
+int subject_snapshot_value(uint8_t slot, uint32_t item, uint32_t track, int16_t *value)
 {
     static knob_list list;
     const int busy = w.busy_store;
     w.busy_store = 0;
     snapshot_store_load(&calls, slot, &list);
     w.busy_store = busy;
-    const int at = knob_list_find(&list, (dk_param_id){1, item}, (uint8_t)track);
-    return at >= 0 && list.knobs[at].target == value;
+    const int at = knob_list_find(&list, world_id(item), (uint8_t)track);
+    if (at < 0)
+        return 0;
+    *value = list.knobs[at].target;
+    return 1;
 }
 
 void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t value)
@@ -191,7 +187,7 @@ void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t v
     static knob_list list;
     knob_list_clear(&list);
     for (int i = 0; i < count; i++) {
-        const knob k = {{1, knobs[i][1]}, knobs[i][0], value, 0};
+        const knob k = {world_id(knobs[i][1]), knobs[i][0], value, 0};
         knob_list_put(&list, &k);
     }
     if (count)

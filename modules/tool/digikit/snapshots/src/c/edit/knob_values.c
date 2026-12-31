@@ -1,4 +1,4 @@
-/* knob_values: see knob_values.h. The knobs are listed once for a read of several tracks; a first pass over a track counts, a second fills. */
+/* knob_values: see knob_values.h. The knobs are listed once for all tracks; a first pass over a track counts, a second fills. */
 #include "knob_values.h"
 
 #include <dk/core/status.h>
@@ -33,7 +33,7 @@ static int32_t add(knob_ids *list, dk_param_id id)
 }
 
 /* The modules' knobs with a value for each track, then the device's knobs: from the first one of each track until one that is listed. */
-static int32_t list_knobs(knob_ids *list, const snapshots_calls *calls, uint16_t tracks)
+static int32_t list_knobs(knob_ids *list, const snapshots_calls *calls)
 {
     dk_param_id id = {0, 0};
     int32_t r = calls->next(&id);
@@ -43,8 +43,6 @@ static int32_t list_knobs(knob_ids *list, const snapshots_calls *calls, uint16_t
     if (r == DK_E_BUSY)
         return r;
     for (uint32_t track = 0; track < VALUE_TRACKS; track++) {
-        if (!((tracks >> track) & 1u))
-            continue;
         r = calls->device_first(track, &id);
         /* a track that digikit may not name, or one without a knob */
         for (; r == 0 && !listed(list, id); r = calls->next(&id))
@@ -77,124 +75,80 @@ static int32_t read_listed(const knob_ids *list, const snapshots_calls *calls, u
     return 0;
 }
 
-void knob_values_drop_track(knob_values *values, const snapshots_calls *calls, uint8_t track)
-{
-    if (values->entries[track])
-        calls->free(values->entries[track]);
-    values->entries[track] = 0;
-    values->count[track] = 0;
-    values->tracks &= (uint16_t)~(1u << track);
-}
-
-static const knob_value *find(const knob_value *entries, uint32_t count, dk_param_id id)
-{
-    for (uint32_t i = 0; i < count; i++)
-        if (same(entries[i].id, id))
-            return &entries[i];
-    return 0;
-}
-
-/* The knobs that the old block holds keep their entry: those listed anew take it over, those that are not there now are added. */
-static uint32_t carry(const knob_value *old, uint32_t old_count, knob_value *to, uint32_t count)
-{
-    uint32_t n = count;
-    for (uint32_t i = 0; i < old_count; i++) {
-        knob_value *now = (knob_value *)find(to, count, old[i].id);
-        if (now) {
-            *now = old[i];
-        } else {
-            to[n] = old[i];
-            to[n++].gone = 1;
-        }
-    }
-    return n;
-}
-
 static int32_t fill_track(knob_values *values, const knob_ids *list, const snapshots_calls *calls,
                           uint8_t track)
 {
-    const uint32_t old = values->count[track];
     uint32_t room = 0, filled = 0;
     int32_t r = read_listed(list, calls, track, 0, 0, &room);
-    if (r != 0)
+    if (r != 0 || !room)
         return r;
-    knob_value *to = 0;
-    if (room + old) {
-        to = calls->alloc((room + old) * (uint32_t)sizeof *to);
-        if (!to)
-            return DK_E_NOMEM;
-        r = read_listed(list, calls, track, to, room, &filled);
-        if (r == 0 && filled != room)
-            r = DK_E_BUSY; /* a knob came or went between the two passes */
-        if (r != 0) {
-            calls->free(to);
-            return r;
-        }
-        room = carry(values->entries[track], old, to, room);
-    }
-    knob_values_drop_track(values, calls, track);
+    knob_value *to = calls->alloc(room * (uint32_t)sizeof *to);
+    if (!to)
+        return DK_E_NOMEM;
     values->entries[track] = to;
+    r = read_listed(list, calls, track, to, room, &filled);
+    if (r == 0 && filled != room)
+        r = DK_E_BUSY; /* a knob came or went between the two passes */
     values->count[track] = (uint16_t)room;
-    values->tracks |= (uint16_t)(1u << track);
-    return 0;
+    return r;
 }
 
-static int32_t fill(knob_values *values, const snapshots_calls *calls, uint16_t tracks)
+static int32_t fill(knob_values *values, const snapshots_calls *calls)
 {
     knob_ids list = {0, 0};
     list.ids = calls->alloc(LIST_MAX * (uint32_t)sizeof *list.ids);
     if (!list.ids)
         return DK_E_NOMEM;
-    int32_t r = list_knobs(&list, calls, tracks);
+    int32_t r = list_knobs(&list, calls);
     for (uint32_t track = 0; r == 0 && track < VALUE_TRACKS; track++)
-        if ((tracks >> track) & 1u)
-            r = fill_track(values, &list, calls, (uint8_t)track);
+        r = fill_track(values, &list, calls, (uint8_t)track);
     calls->free(list.ids);
     return r;
 }
 
-int32_t knob_values_read(knob_values *values, const snapshots_calls *calls, uint16_t tracks)
+int32_t knob_values_read(knob_values *values, const snapshots_calls *calls)
 {
     knob_values_free(values, calls);
-    const int32_t r = fill(values, calls, tracks);
+    const int32_t r = fill(values, calls);
     if (r != 0)
         knob_values_free(values, calls);
     return r;
 }
 
-int32_t knob_values_read_track(knob_values *values, const snapshots_calls *calls, uint8_t track)
+int knob_values_next_change(knob_values *values, const snapshots_calls *calls, uint8_t track,
+                            uint32_t *at, knob_change *out)
 {
-    return fill(values, calls, (uint16_t)(1u << track));
-}
-
-int knob_values_changed(knob_values *values, const snapshots_calls *calls, uint8_t track,
-                        knob_change out[RULES_MANY], int *left)
-{
-    int n = 0;
-    for (uint32_t i = 0; i < values->count[track] && n < RULES_MANY; i++) {
-        knob_value *was = &values->entries[track][i];
+    while (*at < values->count[track]) {
+        knob_value *was = &values->entries[track][(*at)++];
         int32_t value = 0;
         const rules_knob there = rules_read(calls->get(was->id, track, &value));
         if (there == RULES_MISSING) {
-            *left |= !was->gone;
             was->gone = 1;
         } else if (there == RULES_HERE && was->gone) {
             was->value = was->seen = (int16_t)value;
             was->gone = 0;
         } else if (there == RULES_HERE && (int16_t)value != was->seen) {
-            out[n++] = (knob_change){was, (int16_t)value};
+            *out = (knob_change){was, (int16_t)value};
+            return 1;
         }
     }
-    return n;
+    return 0;
 }
 
 knob_value *knob_values_find(const knob_values *values, uint8_t track, dk_param_id id)
 {
-    return (knob_value *)find(values->entries[track], values->count[track], id);
+    for (uint32_t i = 0; i < values->count[track]; i++)
+        if (same(values->entries[track][i].id, id))
+            return &values->entries[track][i];
+    return 0;
 }
 
 void knob_values_free(knob_values *values, const snapshots_calls *calls)
 {
-    for (uint32_t track = 0; track < VALUE_TRACKS; track++)
-        knob_values_drop_track(values, calls, (uint8_t)track);
+    for (uint32_t track = 0; track < VALUE_TRACKS; track++) {
+        if (values->entries[track])
+            calls->free(values->entries[track]);
+        values->entries[track] = 0;
+        values->count[track] = 0;
+    }
 }

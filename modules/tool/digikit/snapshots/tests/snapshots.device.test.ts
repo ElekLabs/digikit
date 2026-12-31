@@ -18,16 +18,14 @@ import { expect, test } from 'vitest';
 /**
  * Snapshots on the device: EDIT from the page makes two snapshots, YES + TRIG sets and puts off each in its own pattern, also after a project save and load, and a new project
  * has none. What the knobs, the lines and the refusals do are host tests, the model test and stories. What the firmware shows here: the knobs in the Sound of each
- * pattern's kit, that YES + TRIG reaches the module over the firmware's page and not over a question of the firmware, that the reload of a pattern is seen as new
- * content, and the empty page of a new project.
+ * pattern's kit, that YES + TRIG reaches the module over the firmware's page and not over a question of the firmware, that a reload of a pattern keeps the way
+ * back, and the empty page of a new project.
  */
 const MODULE = 'digikit/snapshots';
 const DEBUG = 'digikit/debug';
 const ROW = 'Snapshots';
 /** The stock CC of each device's filter frequency (its parameter row, finding 239), on channel 1 for track 1. */
 const CC = { dt2: 74, dn2: 16, st: 74 } as const;
-/** CCs of other knobs of the filter and its envelope on each device; which of them a sound has differs, and the test needs any three. */
-const OTHER_CCS = { dt2: [70, 71, 72, 73, 75, 77], dn2: [17, 18, 19, 20, 21, 22, 23], st: [70, 71, 72, 73, 75, 77] } as const;
 /** The filter frequency's place in the sound (finding 252). */
 const PLACE = { dt2: 36, dn2: 67, st: 28 } as const;
 const WITHIN = { withinMs: 20_000, intervalMs: 20 } as const;
@@ -152,7 +150,7 @@ cardRigs(
     });
 
 
-    test('a question of the firmware keeps YES, and a pattern that is reloaded ends the way back', async () => {
+    test('a question of the firmware keeps YES, and a pattern that is reloaded keeps the way back', async () => {
       const modules = [DEBUG, MODULE];
       const rt: TestRuntime = await run.load('snapshots-content', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
       const { knob, reads, turn, viewKey, make, set } = steps(run, rt);
@@ -162,28 +160,20 @@ cardRigs(
       await make(1, 100, 40);
 
       await set(1, 100);
-      /* stock TEMP SAVE and, after more turns, the reload of the pattern: four or more knobs of the track get their saved values back */
+      /* stock TEMP SAVE and, after a turn, the reload of the pattern: the knob gets back what was saved with the snapshot on */
       const hash = await rt.session.frameHash();
       await rt.ui.tap('YES', { held: rt.session.key('FUNC'), until: until(() => rt.session.frameHash(), 'the pattern is saved', (now) => now !== hash) });
       await turn(55);
-      const words = async () => {
-        const bytes = await emulatorRead(rt.session)((await soundObjectAddress(rt, run.device, 1)) + 0x14, 2 * 101);
-        return Array.from({ length: 101 }, (_, i) => (bytes[2 * i]! << 8) | bytes[2 * i + 1]!);
-      };
-      const before = await words();
-      for (const cc of OTHER_CCS[run.device]) await sendCc(rt, 1, cc, 33);
-      await rt.ui.wait(until(async () => (await words()).filter((w, i) => w !== before[i]).length, 'three more knobs are turned', (n) => n >= 3));
       await rt.ui.tap('NO', { held: rt.session.key('FUNC'), until: reads(100, 'the pattern is reloaded') });
-      await turn(55);
-      // with the way back gone the key puts the snapshot on; with it, the key would put it off and leave 55
-      await set(1, 100);
+      // the same key still gives the user's own value
+      await set(1, 40);
       // last, as the question may keep the TRIG's release from the firmware: the saved project asks before a save, and a YES held there holds no snapshot key
       const question = viewClassOf(run.device, 'confirm');
       await rt.ui.tap('SETTINGS', { held: 'FUNC', until: { view: 'confirm' } });
       await rt.ui.tap('TRIG 1', { held: rt.session.key('YES'), until: { stack: (now) => now[0]?.vptr === question, what: 'the question takes the keys' } });
       // the firmware takes the keys in order: with the question gone by NO, the TRIG before it has been handled
       await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.vptr !== question, what: 'NO closes the question' } });
-      expect(await knob(), 'no snapshot is set over a question').toBe(100 << 8);
+      expect(await knob(), 'no snapshot is set over a question').toBe(40 << 8);
 
       await rt.session.expectNoFault('snapshots');
     });

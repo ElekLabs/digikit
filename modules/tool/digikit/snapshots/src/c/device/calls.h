@@ -26,6 +26,8 @@ typedef struct snapshots_calls {
     void *(*alloc)(uint32_t bytes);
     void (*free)(void *block);
     int32_t (*selected_track)(void);
+    /* a number of the sound of a track in the live kit: 0, DK_E_RANGE for a track with none to name, or a negative status */
+    int32_t (*sound_mark)(uint32_t track, uint32_t *mark);
     /* 0, TURN_RECORDED, TURN_TRIG_HELD, or a negative status */
     int32_t (*turn_goes_to_step)(void);
     /* the pattern of the live kit, 0 to 127, or a negative status */

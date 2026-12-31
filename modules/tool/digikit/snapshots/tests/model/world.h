@@ -1,5 +1,6 @@
 /* world: a fake device for the model test: two patterns with a kit each, two tracks, a project with its settings and a saved copy, and the faults that can be
-   injected. It knows nothing of how the module works. A knob is an item of module 1 on a track: the items 1 to 6 are on every machine, each machine adds 20. */
+   injected. It knows nothing of how the module works. A knob is an item on a track: the items 1 to 6 are the device's own and on every machine, each machine adds 20
+   of module 1. A sound is what a mark tells: its machine and its name. */
 #ifndef DK_SNAPSHOTS_MODEL_WORLD_H
 #define DK_SNAPSHOTS_MODEL_WORLD_H
 #include <stdint.h>
@@ -24,6 +25,7 @@ typedef struct world_setting {
 typedef struct world_project {
     int16_t value[WORLD_KITS][WORLD_TRACKS][WORLD_ITEMS];
     uint8_t machine[WORLD_KITS][WORLD_TRACKS];
+    uint16_t name[WORLD_KITS][WORLD_TRACKS]; /* of the sound */
     world_setting settings[WORLD_KEYS];
 } world_project;
 
@@ -35,6 +37,10 @@ typedef struct world {
     int unloaded; /* the knobs of machine 1 are not there */
     int recording;
     int trig_held;
+    int grid;         /* grid recording: a turn by hand with a TRIG held goes into the step */
+    int fail_write;   /* the next write of a knob is refused */
+    int failed_track; /* and the knob it hit, item 0 for none */
+    uint32_t failed_item;
     int busy_store; /* loads of the settings answer busy */
     int bad_store;  /* loads of a way back give bytes that do not decode */
     int busy_knobs;
@@ -47,7 +53,9 @@ typedef struct world {
 
 extern world w;
 
+dk_param_id world_id(uint32_t item);
 int world_has(int kit, uint32_t item, uint32_t track);
+int32_t world_sound_mark(uint32_t track, uint32_t *mark);
 int32_t world_get(dk_param_id id, uint32_t track, int32_t *value);
 int32_t world_set(dk_param_id id, uint32_t track, int32_t value);
 int32_t world_load(const char *key, void *out, uint32_t cap);

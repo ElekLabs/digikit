@@ -36,8 +36,8 @@ int subject_keys_taken(void);
 /* The snapshot that is on in the live kit. */
 uint8_t subject_on(void);
 uint8_t subject_broke(void);
-/* The knobs of snapshot `slot`: whether it sets `item` of `track` to `value`. */
-int subject_snapshot_has(uint8_t slot, uint32_t item, uint32_t track, int32_t value);
+/* The value that snapshot `slot` saves for `item` of `track`: 0 when it does not hold that knob. */
+int subject_snapshot_value(uint8_t slot, uint32_t item, uint32_t track, int16_t *value);
 /* A snapshot that is there from the start. */
 void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t value);
 

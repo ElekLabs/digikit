@@ -22,6 +22,7 @@ static struct {
     int32_t pattern, step, selected;
     int32_t unreadable; /* what a load answers */
     int device;         /* the device has knobs */
+    uint32_t sound[16]; /* the mark of each track's sound */
     struct {
         char key[8];
         uint8_t bytes[1024];
@@ -31,6 +32,7 @@ static struct {
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
+    int fail_set; /* the next write of a knob is refused */
 } fake;
 
 static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
@@ -45,6 +47,10 @@ static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
 
 static int32_t fake_set(dk_param_id id, uint32_t track, int32_t value)
 {
+    if (fake.fail_set) {
+        fake.fail_set = 0;
+        return DK_E_BUSY;
+    }
     fake.values[id.item][track] = (int16_t)value;
     fake.sets++;
     return 0;
@@ -146,6 +152,14 @@ static int32_t fake_selected(void)
     return fake.selected;
 }
 
+static int32_t fake_sound_mark(uint32_t track, uint32_t *mark)
+{
+    if (track >= 8)
+        return DK_E_RANGE;
+    *mark = fake.sound[track];
+    return 0;
+}
+
 static int32_t fake_step(void)
 {
     return fake.step;
@@ -169,6 +183,7 @@ static const snapshots_calls fake_calls = {
     .alloc = fake_alloc,
     .free = fake_free,
     .selected_track = fake_selected,
+    .sound_mark = fake_sound_mark,
     .turn_goes_to_step = fake_step,
     .pattern = fake_pattern,
 };

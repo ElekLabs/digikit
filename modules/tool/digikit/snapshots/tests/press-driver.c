@@ -146,6 +146,24 @@ static void no_room_refuses_before_a_knob_moves(void)
            fake.sets == 0);
 }
 
+/* a knob that does not take its value back is kept in the way back, and the next key puts it back */
+static void a_write_that_fails_is_not_lost(void)
+{
+    start();
+    assert(press(1) == SNAPSHOTS_ON);
+    fake.fail_set = 1;
+    assert(press(1) == SNAPSHOTS_OFF && V(3) == 100);
+    snapshots_settle(&fake_calls);
+    assert(V(3) == 10 && V(4) == 20);
+
+    /* and one that does not take the snapshot's value keeps the user's */
+    start();
+    fake.fail_set = 1;
+    assert(press(1) == SNAPSHOTS_ON && V(3) == 10);
+    V(3) = 100; /* the hand gives it the snapshot's value */
+    assert(press(1) == SNAPSHOTS_OFF && V(3) == 100);
+}
+
 /* The example of the design, in its numbers: item 3 is the cutoff, a pattern has a kit (A 100, B 200) with its own value. A project save and load keeps the settings
    and the kits' values, and nothing else. */
 static void a_snapshot_on_in_two_patterns(int reload)
@@ -183,6 +201,7 @@ int main(void)
     a_missing_knob_keeps_its_way_back();
     a_missing_shared_knob_keeps_its_way_back();
     a_busy_knob_refuses_the_press();
+    a_write_that_fails_is_not_lost();
     not_known_refuses();
     a_full_way_back_makes_room();
     no_room_refuses_before_a_knob_moves();

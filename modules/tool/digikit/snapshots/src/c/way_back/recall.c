@@ -19,9 +19,9 @@ static rules_knob look(const snapshots_calls *calls, const knob *k, int16_t *cur
     return seen;
 }
 
-static void write(recall *out, const knob *entry, int16_t value, int puts_back)
+static void write(recall *out, const knob *entry, int16_t value, int16_t was, int puts_back)
 {
-    out->writes[out->count++] = (recall_write){*entry, value, (uint8_t)puts_back};
+    out->writes[out->count++] = (recall_write){*entry, value, was, (uint8_t)puts_back, 0};
 }
 
 static void hold(recall *out, const knob *entry, const snapshots_calls *calls)
@@ -50,7 +50,7 @@ static void restore(const way_back *now, const knob_list *but, const snapshots_c
         if (look(calls, k, &current, out) != RULES_HERE)
             hold(out, k, calls);
         else if (rules_ours(current, k) && current != k->before)
-            write(out, k, k->before, 1);
+            write(out, k, k->before, current, 1);
     }
 }
 
@@ -79,6 +79,6 @@ void recall_on(const way_back *now, uint8_t slot, const knob_list *snapshot,
         k.before = rules_before(current, held);
         hold(out, &k, calls);
         if (current != k.target)
-            write(out, &k, k.target, 0);
+            write(out, &k, k.target, current, 0);
     }
 }

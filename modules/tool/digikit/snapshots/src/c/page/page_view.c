@@ -69,10 +69,8 @@ static int32_t input(void *arg, const dk_input_event *e)
         slot_key_view(g.page.cursor);
     else if (answer == SNAPSHOT_PAGE_EDIT)
         begin_edit();
-    else if (answer == SNAPSHOT_PAGE_PUT_BACK) {
-        slot_key_view_catch_up();
+    else if (answer == SNAPSHOT_PAGE_PUT_BACK)
         snapshot_page_put_back(&g.page, g.calls);
-    }
     return takes || answer != SNAPSHOT_PAGE_PASS;
 }
 
@@ -97,7 +95,6 @@ void page_view_open(void *arg)
     if (!g.ui || g.view || edit_session_on(edit_view_session()))
         return;
     g.kit = g.calls->kit();
-    slot_key_view_catch_up();
     snapshot_page_open(&g.page, g.calls);
     dk_menu_exit_reset(&g.exit);
     const dk_ui_view_desc desc = {.size = sizeof desc,

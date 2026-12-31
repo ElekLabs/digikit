@@ -85,7 +85,7 @@ static edit_seen turn(uint32_t item, uint32_t track, int16_t value)
 {
     fake.values[item][track] = value;
     fake.selected = (int32_t)track;
-    return edit_watch(&e, &fake_calls);
+    return edit_pass(&e, &fake_calls);
 }
 
 /* EDIT of an empty place: the kit's own values, also over a snapshot that was on; save keeps the turned knobs and gives the values back */
@@ -135,16 +135,29 @@ static void yes_with_no_turn(void)
     assert(!saved_knobs(2) && !broke() && !fake.blocks);
 }
 
-/* E: new content of a track: its knobs leave the snapshot and the way back, and the new values are the start */
-static void new_content(void)
+/* however many knobs change at once, they are the snapshot's */
+static void a_burst_is_the_snapshots(void)
 {
     start();
     assert(edit_begin(&e, &fake_calls, 2) == 0);
-    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
     for (uint32_t item = 1; item < 9; item++)
         fake.values[item][0] = (int16_t)(60 + item);
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_NEW && !e.taken.count);
-    assert(edit_cancel(&e, &fake_calls) == 0 && V(4) == 64 && !fake.blocks);
+    assert(edit_pass(&e, &fake_calls) == EDIT_SEEN_TURN && e.taken.count == 8);
+    assert(edit_cancel(&e, &fake_calls) == 0 && V(3) == 10 && V(4) == 20 && !fake.blocks);
+}
+
+/* E: a new sound ends EDIT: the other tracks' turns go back, its track is left alone, nothing is saved */
+static void a_new_sound_ends_it(void)
+{
+    start();
+    assert(edit_session_begin(&session, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN && turn(4, 1, 45) == EDIT_SEEN_TURN);
+    fake.sound[0] = 7;
+    V(4) = 90;
+    header_line line;
+    assert(!edit_session_pass(&session, &line) && !e.slot && !keys && !fake.blocks);
+    assert(!strcmp(noted.words, "EDIT ENDED: NEW SOUND"));
+    assert(V(4) == 90 && !fake.values[4][1] && !saved_knobs(2) && !on() && !broke());
 }
 
 /* live recording: what is turned is the knob's own, not the snapshot's */
@@ -244,7 +257,7 @@ static void refusals(void)
     assert(V(3) == 99 && !fake.sets && !fake.blocks && !e.slot);
 }
 
-/* the knob after the 48th goes back at once, and a full project keeps the EDIT */
+/* the knob after the 48th stays the hand's, and a full project keeps the EDIT */
 static void limits(void)
 {
     start();
@@ -254,7 +267,7 @@ static void limits(void)
         assert(turn(item, 0, 1) == EDIT_SEEN_TURN);
     assert(e.taken.count == 48);
     /* the 49th is refused, the 48th still changes */
-    assert(turn(3, 0, 99) == EDIT_SEEN_MAX && V(3) == 10 && e.taken.count == 48);
+    assert(turn(3, 0, 99) == EDIT_SEEN_MAX && V(3) == 99 && e.taken.count == 48);
     assert(turn(10, 0, 2) == EDIT_SEEN_TURN && fake.values[10][0] == 2);
 
     fake.refuse = DK_E_SET_FULL;
@@ -281,7 +294,8 @@ int main(void)
     edit_of_an_empty_one();
     edit_of_a_saved_one();
     yes_with_no_turn();
-    new_content();
+    a_burst_is_the_snapshots();
+    a_new_sound_ends_it();
     recording_during_edit();
     a_held_trig();
     another_pattern();

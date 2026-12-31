@@ -5,7 +5,29 @@
 
 #include "work.h"
 
-/* A knob that does not take its value back is still to be put back. */
+/* A write that failed: the way back keeps what the knob still holds, so that the knob can yet be put back. While the project takes no write of an entry that comes
+   back to the way back, it is not kept. */
+static void keep_failed(const snapshots_calls *calls, uint32_t kit, recall *plan)
+{
+    int failed = 0;
+    for (int i = 0; i < plan->count; i++) {
+        recall_write *w = &plan->writes[i];
+        if (w->done)
+            continue;
+        w->entry.target = w->was;
+        failed += way_back_hold(&plan->next, &w->entry, calls) == 0;
+    }
+    if (!failed || snapshot_store_keep_way_back(calls, kit, &plan->next) == 0)
+        return;
+    for (int i = 0; i < plan->count; i++) {
+        const recall_write *w = &plan->writes[i];
+        if (!w->done && w->puts_back)
+            way_back_forget(&plan->next, w->entry.id, w->entry.track);
+    }
+    snapshot_store_keep_way_back(calls, kit, &plan->next);
+}
+
+/* The one place that writes a knob. */
 int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *plan)
 {
     if (plan->refused)
@@ -13,14 +35,11 @@ int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *
     const int32_t kept = snapshot_store_keep_way_back(calls, kit, &plan->next);
     if (kept != 0)
         return kept;
-    int failed = 0;
     for (int i = 0; i < plan->count; i++) {
-        const recall_write *w = &plan->writes[i];
-        if (calls->set(w->entry.id, w->entry.track, w->value) != 0 && w->puts_back)
-            failed += way_back_hold(&plan->next, &w->entry, calls) == 0;
+        recall_write *w = &plan->writes[i];
+        w->done = calls->set(w->entry.id, w->entry.track, w->value) == 0;
     }
-    if (failed)
-        snapshot_store_keep_way_back(calls, kit, &plan->next);
+    keep_failed(calls, kit, plan);
     return 0;
 }
 

@@ -4,7 +4,7 @@
      B  A value of the user's own is replaced only by what the user asks for now, never by an older one.
      C  "Not known" (busy, not decodable) is never "nothing": then nothing is written and the user reads why.
      D  After off, and after YES or NO of EDIT, each knob holds what it would hold with no snapshot, unless the hand moved it.
-     E  New content of a kit or a track is the user's own from that moment.
+     E  A new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved.
      F  No key stays taken when EDIT is over.
    D follows from A, B and C. F belongs to the owner of the keys (edit/edit_session.h). */
 #ifndef DK_SNAPSHOTS_RULES_H
@@ -33,16 +33,6 @@ static inline int rules_ours(int16_t current, const knob *entry)
 static inline int16_t rules_before(int16_t current, const knob *held)
 {
     return held && rules_ours(current, held) ? held->before : current;
-}
-
-/* E: more knobs of one track changed between two looks than a hand can turn: the firmware has put other content there (a sound load, a kit load, a clear,
-   a paste, a project). The firmware has no one sign for these. A look is at most some hundred milliseconds apart, and a hand turns one or two knobs in that
-   time. New content that differs from the old in fewer knobs is taken for turns. */
-#define RULES_MANY 4
-
-static inline int rules_new_content(int changed)
-{
-    return changed >= RULES_MANY;
 }
 
 #endif

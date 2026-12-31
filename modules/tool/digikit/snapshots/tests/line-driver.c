@@ -71,19 +71,21 @@ static void the_key(void)
     static const slot_key_ports ports = {show_on_page, note};
     static const edit_session_ports session_ports = {take, give, note};
     static edit_session session;
-    static watch seen;
     snapshots_answer answer;
     fake_reset();
     edit_session_init(&session, &fake_calls, &session_ports);
-    assert(slot_key(&session, &seen, &ports, 4, &answer) && answer.said == SNAPSHOTS_EMPTY);
+    assert(slot_key(&session, &ports, 4, &answer) && answer.said == SNAPSHOTS_EMPTY);
     assert(noted == 1 && !shown);
     page_open = 1;
-    assert(slot_key(&session, &seen, &ports, 4, &answer) && shown == 1 && noted == 1);
+    assert(slot_key(&session, &ports, 4, &answer) && shown == 1 && noted == 1);
 
     assert(edit_session_begin(&session, 2) == 0 && edit_session_holds(&session, fake.kit));
     assert(!edit_session_holds(&session, fake.kit + 1));
+    /* the timer leaves EDIT's way back alone */
+    slot_key_tick(&session);
+    assert(edit_session_on(&session));
     edit_session_yes_down(&session);
-    assert(!slot_key(&session, &seen, &ports, 4, &answer) && shown == 1 && noted == 1);
+    assert(!slot_key(&session, &ports, 4, &answer) && shown == 1 && noted == 1);
     assert(edit_session_yes_up(&session) == 1 && edit_session_on(&session));
     edit_session_drop(&session);
     assert(!fake.blocks);

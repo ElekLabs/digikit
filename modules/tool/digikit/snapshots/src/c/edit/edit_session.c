@@ -53,14 +53,16 @@ int32_t edit_session_begin(edit_session *s, uint8_t slot)
 static int look(edit_session *s)
 {
     const uint8_t slot = s->edit.slot;
-    const edit_seen seen = edit_watch(&s->edit, s->calls);
-    if (seen == EDIT_SEEN_GONE) {
+    const edit_seen seen = edit_pass(&s->edit, s->calls);
+    if (seen == EDIT_SEEN_GONE || seen == EDIT_SEEN_SOUND) {
         s->ports->keys_give();
+        if (seen == EDIT_SEEN_SOUND)
+            warn(s, "EDIT ENDED: NEW SOUND");
         return 0;
     }
     s->away = seen == EDIT_SEEN_AWAY;
     s->recording = seen == EDIT_SEEN_RECORDING;
-    if (seen == EDIT_SEEN_TURN || seen == EDIT_SEEN_NEW)
+    if (seen == EDIT_SEEN_TURN)
         s->still = 0;
     else if (s->still < QUIET_PASSES)
         s->still++;

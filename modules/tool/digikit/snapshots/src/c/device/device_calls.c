@@ -40,6 +40,11 @@ static int32_t turn_goes_to_step(void)
     return dk_device_knobs_turn_target();
 }
 
+static int32_t sound_mark(uint32_t track, uint32_t *mark)
+{
+    return dk_device_knobs_sound_mark(track, mark);
+}
+
 static int32_t pattern(void)
 {
     return dk_device_knobs_live_pattern();
@@ -63,6 +68,7 @@ const snapshots_calls device_calls = {
     .alloc = dk_alloc,
     .free = dk_free,
     .selected_track = dk_selected_track,
+    .sound_mark = sound_mark,
     .turn_goes_to_step = turn_goes_to_step,
     .pattern = pattern,
 };

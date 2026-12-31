@@ -7,7 +7,9 @@
 typedef struct recall_write {
     knob entry; /* the knob and, for one that goes back, the entry that the way back lost */
     int16_t value;
-    uint8_t puts_back;
+    int16_t was;       /* what the knob holds before the write */
+    uint8_t puts_back; /* the way back has lost the entry */
+    uint8_t done;      /* the knob took the value; set by who writes it */
 } recall_write;
 
 typedef struct recall {

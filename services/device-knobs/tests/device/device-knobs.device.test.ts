@@ -34,7 +34,7 @@ interface Answer {
 }
 
 /** One request of the fixture, served in the UI task. */
-function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'n', track: number, item = 0, value = 0): Promise<Answer> {
+function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'n' | 'm', track: number, item = 0, value = 0): Promise<Answer> {
   return run.usb(rt, async (dk) => {
     const read = async (): Promise<Answer> => {
       const b = Buffer.from((await dk.request(0x0e, Buffer.from('q'))).body);
@@ -76,8 +76,12 @@ cardRigs(
       expect([read.result, read.value, read.label], 'the frequency of the sound').toEqual([0, before, 'Filter Frequency']);
 
       const other = await word(2);
+      const mark = await ask(run, rt, 'm', 0);
+      expect(mark.result, 'the mark of the sound of track 1').toBe(0);
+      expect((await ask(run, rt, 'm', 1)).value, 'the sound of track 2 has another name').not.toBe(mark.value);
       expect((await ask(run, rt, 's', 0, item, SET)).result).toBe(0);
       await pollUntil(rt.clock, () => word(1), (w) => w === SET, { ...WITHIN, message: () => 'the sound of track 1 holds the value' });
+      expect((await ask(run, rt, 'm', 0)).value, 'a knob does not make another sound').toBe(mark.value);
       expect(await word(2), 'track 2').toBe(other);
 
       // the analog tracks of the Syntakt are never named
@@ -111,9 +115,11 @@ cardRigs(
       const of = async (kit: number) => pollUntil(rt.clock, read, (r) => r.kit === kit, { ...WITHIN, message: 'the kit did not become active' });
 
       const one = (await read()).kit;
+      const mark = (await ask(run, rt, 'm', 0)).value;
       expect((await ask(run, rt, 's', 0, item, SET)).result).toBe(0);
       await switchTo(2);
       const two = (await read()).kit;
+      expect((await ask(run, rt, 'm', 0)).value, 'the kit of pattern 2 has another name or sound').not.toBe(mark);
       expect((await ask(run, rt, 's', 0, item, SET + 0x100)).result).toBe(0);
       await switchTo(1);
       expect((await of(one)).value, 'pattern 1').toBe(SET);

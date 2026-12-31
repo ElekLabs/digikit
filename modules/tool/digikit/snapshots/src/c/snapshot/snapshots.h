@@ -22,7 +22,8 @@ typedef struct snapshots_answer {
 
 /* The key of snapshot `slot`, 1 to 16: on, or off when it is on in the live kit. */
 snapshots_answer snapshots_press(const snapshots_calls *calls, uint8_t slot);
-/* The way back `plan->next` of the kit first, then the knobs of `plan`. 0, or the status that refused it with nothing written. */
+/* The way back `plan->next` of the kit first, then the knobs of `plan`; each write says in `done` whether the knob took it. Every knob that the module writes goes
+   through here, and the way back holds what it wrote. 0, or the status that refused it with nothing written. */
 int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *plan);
 /* Puts off what is on in the live kit, and puts back what an EDIT left there. 0 (also with nothing to do), or the status of a refusal. */
 int32_t snapshots_off(const snapshots_calls *calls);
