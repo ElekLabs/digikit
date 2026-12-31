@@ -382,7 +382,7 @@ mise run tia:record            # test:all with coverage recording: slower than a
 mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
 mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
-mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
+mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects, but what CI runs (-- --with-ci runs that too)
 mise run test:e2e             # level e2e: the device tests of the changed areas plus the basic device check
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
