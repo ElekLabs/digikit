@@ -160,6 +160,22 @@ static void a_new_sound_ends_it(void)
     assert(V(4) == 90 && !fake.values[4][1] && !saved_knobs(2) && !on() && !broke());
 }
 
+/* E: an EDIT that could not end at the new sound writes nothing by YES or NO, and ends at a later pass */
+static void a_new_sound_that_could_not_end_it(void)
+{
+    start();
+    assert(edit_begin(&e, &fake_calls, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
+    fake.sound[0] = 7;
+    V(4) = 90;
+    fake.refuse = DK_E_BUSY;
+    assert(edit_pass(&e, &fake_calls) == EDIT_SEEN_NOTHING && e.slot == 2);
+    fake.refuse = 0;
+    assert(edit_save(&e, &fake_calls) == DK_E_BUSY && edit_cancel(&e, &fake_calls) == DK_E_BUSY);
+    assert(V(4) == 90 && !saved_knobs(2));
+    assert(edit_pass(&e, &fake_calls) == EDIT_SEEN_SOUND && !e.slot && V(4) == 90 && !fake.blocks);
+}
+
 /* live recording: what is turned is the knob's own, not the snapshot's */
 static void recording_during_edit(void)
 {
@@ -296,6 +312,7 @@ int main(void)
     yes_with_no_turn();
     a_burst_is_the_snapshots();
     a_new_sound_ends_it();
+    a_new_sound_that_could_not_end_it();
     recording_during_edit();
     a_held_trig();
     another_pattern();

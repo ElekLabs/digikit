@@ -223,7 +223,8 @@ static int32_t catch_up(edit *e, const snapshots_calls *calls)
         return DK_E_STATE;
     const int there = still_there(e, calls);
     const int32_t step = calls->turn_goes_to_step();
-    if (there != 1 || step < 0)
+    /* a new sound that EDIT could not end at yet: a later pass ends it (E), so YES and NO write nothing */
+    if (there != 1 || step < 0 || new_sounds(e, calls) != 0)
         return DK_E_BUSY;
     for (uint8_t track = 0; track < VALUE_TRACKS; track++)
         if (compare_track(e, calls, track, step) == EDIT_SEEN_NO_ROOM)
