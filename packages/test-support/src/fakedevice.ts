@@ -281,6 +281,9 @@ export class FakeDevice implements DkTransport {
         }
         return ok();
       }
+      // the resident core's own command: it clears the boot counter, which this device does not count
+      case CMD.RETRY:
+        return ok();
       case CMD.RESTART:
         this.log.push({ seq: this.log.length + 1, kind: LOG_KIND.UPLOAD, flags: 0, args: [CMD.RESTART, 0, 0, 0, 0] });
         this.pending = 1;
