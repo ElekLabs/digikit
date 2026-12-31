@@ -7,18 +7,24 @@
 }
 
 .dsp-record {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  margin: auto;
   width: min(760px, 92vw);
-  max-height: 86vh;
+  height: fit-content;
+  max-height: 76vh;
   overflow: auto;
   border: 1px solid var(--line-2);
   border-radius: 10px;
   background: var(--panel);
   color: var(--ink);
   overflow-wrap: anywhere;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
 }
 
-.dsp-record::backdrop {
-  background: rgb(0 0 0 / 50%);
+.dsp-record:not([open]) {
+  display: none;
 }
 
 .dsp-record header {
