@@ -1,6 +1,8 @@
 /** The help text for the name under the pointer. */
 import { BUILTINS, namesAt } from '@digi/script-lang';
 import {
+  CHOICE_HELP,
+  CHOICE_SIGNATURE,
   FUNCTION_HELP,
   PARAM_HELP,
   VARIABLE_HELP,
@@ -23,8 +25,9 @@ export function helpAt(source: string, at: number): HoverHelp | null {
   const name = source.slice(from, to);
   const line = source.slice(source.lastIndexOf('\n', from - 1) + 1, from);
   if (!/^[a-zA-Z]/.test(name) || line.includes('//')) return null;
-  const names = namesAt(source, to);
   const found = (title: string, help: string): HoverHelp => ({ from, to, title, help });
+  if (name === 'choice' && /^\s*param\s+\w+\s+$/.test(line)) return found(CHOICE_SIGNATURE, CHOICE_HELP);
+  const names = namesAt(source, to);
   if (names.beforeDot !== undefined) {
     const member = BUILTINS.find((b) => b.owner === names.beforeDot && b.name === name);
     return member ? found(builtinSignature(member), member.help) : null;

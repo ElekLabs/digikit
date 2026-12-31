@@ -1,7 +1,10 @@
 //! A bytecode file: reads its header and checks each instruction once, so runs stay in range.
 //! `packages/script-lang/src/file-writer.ts` writes it and describes the layout.
 
+mod text;
 mod verify;
+
+pub(crate) use text::Text;
 
 use crate::error::Error;
 use crate::instruction::Instruction;
@@ -71,13 +74,13 @@ impl<'a> Program<'a> {
         if !header_ok {
             return Err(Error::BadFile);
         }
-        let [nparams, nconsts, nfuncs, ncode, entry, nnames] =
+        let [nparams, nconsts, nfuncs, ncode, entry, ntext] =
             [4, 6, 8, 10, 12, 14].map(|at| be16(bytes, at));
         let param_at = HEADER + 4 * nfuncs;
         let const_at = param_at + (nparams * 6).div_ceil(4) * 4;
         let code_at = const_at + 4 * nconsts;
-        let names_at = code_at + 4 * ncode;
-        if bytes.len() != names_at + nnames || entry >= nfuncs || nparams > MAX_PARAMS {
+        let text_at = code_at + 4 * ncode;
+        if bytes.len() != text_at + ntext || entry >= nfuncs || nparams > MAX_PARAMS {
             return Err(Error::BadFile);
         }
         let layout = Layout {
@@ -91,7 +94,7 @@ impl<'a> Program<'a> {
             code_at,
         };
         let program = Program { bytes, layout };
-        program.verify_params(bytes.get(names_at..).ok_or(Error::BadFile)?)?;
+        program.verify_text()?;
         program.verify_code()?;
         Ok(program)
     }
@@ -109,10 +112,10 @@ impl<'a> Program<'a> {
         self.layout.nparams
     }
 
-    /// The names section: for each param, a length byte and the name.
-    pub(crate) fn names(&self) -> &'a [u8] {
-        let names_at = self.layout.code_at + 4 * self.layout.ncode;
-        self.bytes.get(names_at..).unwrap_or(&[])
+    /// The text section: the description, then each param's name and choices.
+    pub(crate) fn text(&self) -> Text<'a> {
+        let text_at = self.layout.code_at + 4 * self.layout.ncode;
+        Text(self.bytes.get(text_at..).unwrap_or(&[]))
     }
 
     /// Does any instruction have the opcode `op`?

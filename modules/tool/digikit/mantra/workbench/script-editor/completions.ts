@@ -1,6 +1,8 @@
 /** The completions at a place in a script. */
 import { BUILTINS, KEYWORDS, TYPE_NAMES, namesAt, type Builtin, type Names } from '@digi/script-lang';
 import {
+  CHOICE_HELP,
+  CHOICE_SIGNATURE,
   FUNCTION_HELP,
   PARAM_HELP,
   VARIABLE_HELP,
@@ -58,6 +60,8 @@ export function completionsAt(source: string, at: number, asked: boolean): Compl
   const before = line.slice(0, line.length - typed.length);
   // a number, or the new name of a declaration
   if (/^\d/.test(typed) || /\b(?:let|for|fn|param)\s+$/.test(before)) return null;
+  // after the name of a param, a range or a choice
+  if (/^\s*param\s+\w+\s+$/.test(before)) return { from: at - typed.length, options: [{ label: 'choice', kind: 'keyword', detail: CHOICE_SIGNATURE, help: CHOICE_HELP }] };
   const dotted = /(?<!\.)\.\s*$/.test(before);
   if (!asked && typed === '' && !dotted) return null;
   const from = at - typed.length;

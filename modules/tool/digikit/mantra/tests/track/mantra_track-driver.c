@@ -3,7 +3,7 @@
 #include "fakes/fake-jobs.h"
 #include "fakes/fake-sequencer.h"
 
-#include "generator/generators.h"
+#include "generator/script_store.h"
 #include "track/mantra_track.h"
 
 static dk_sequencer *const seq = (dk_sequencer *)1;
@@ -13,6 +13,7 @@ static const uint8_t all[GENERATOR_MASK_BYTES] = {0xff, 0xff, 0xff, 0xff, 0xff, 
 
 static void begin(void)
 {
+    script_store_init();
     fake_sequencer_reset();
     mantra_track_init(&track, 0);
 }
@@ -26,7 +27,7 @@ static void claim(void)
 /* Inputs that differ by `n`. */
 static pass_inputs inputs_of(int32_t n)
 {
-    pass_inputs in = {.generator = generators_id(generators_find_name("gravity")), .length = 16};
+    pass_inputs in = {.generator = script_store_find_name("gravity")->content, .length = 16};
     in.values[0] = n;
     return in;
 }

@@ -6,7 +6,7 @@
 #include "fakes/fake-jobs.h"
 #include "fakes/fake-log.h"
 
-#include "generator/generators.h"
+#include "generator/script_store.h"
 #include "passes/pass_maker.h"
 
 static uint32_t made_count;
@@ -39,6 +39,7 @@ static void begin(void)
 {
     fake_jobs_reset();
     fake_log_reset();
+    script_store_init();
     made_count = 0;
     made_probe = 0;
     pass_maker_init(on_made, read_current);
@@ -46,10 +47,10 @@ static void begin(void)
 
 static uint32_t id_of(const char *generator)
 {
-    return generators_id(generators_find_name(generator));
+    return script_store_find_name(generator)->content;
 }
 
-/* A request for wander (2 hits) or gravity, with trigs on steps 0 to 7. */
+/* A request for a script with 2 as its first value and trigs on steps 0 to 7. */
 static pass_request wanted(const char *generator, uint32_t track, uint32_t pass)
 {
     pass_request r = {.track = track, .pass = pass, .slot = pass ? NEXT_PASS : FIRST_PASS};
@@ -62,20 +63,7 @@ static pass_request wanted(const char *generator, uint32_t track, uint32_t pass)
 static void ask(const char *generator, uint32_t track, uint32_t pass)
 {
     const pass_request r = wanted(generator, track, pass);
-    uint8_t steps[GENERATOR_MASK_BYTES];
-    assert(pass_maker_request(&r, steps) == !generators_find_id(r.inputs.generator)->script);
-}
-
-static void a_c_generator_makes_the_steps_at_once_with_no_job(void)
-{
-    begin();
-    const pass_request r = wanted("gravity", 0, 3);
-    uint8_t steps[GENERATOR_MASK_BYTES], want[GENERATOR_MASK_BYTES];
-    assert(pass_maker_request(&r, steps) == 1);
-    generators_make_steps(generators_find_name("gravity"), r.inputs.values, 3, 16, 0, want);
-    assert(memcmp(steps, want, sizeof want) == 0);
-    pass_maker_run_next();
-    assert(posts == 0 && made_count == 0);
+    pass_maker_request(&r);
 }
 
 static void scripts_run_one_job_at_a_time_and_in_turn(void)
@@ -144,7 +132,7 @@ static void when_all_job_entries_are_taken_the_track_stays_next_and_nothing_is_l
     assert(script_runs == 2 && script_tracks[0] == 0 && script_tracks[1] == 3);
 }
 
-static void with_no_task_to_run_a_job_scripts_do_not_run_and_c_generators_go_on(void)
+static void with_no_task_to_run_a_job_scripts_do_not_run(void)
 {
     begin();
     no_executor = 1;
@@ -155,7 +143,6 @@ static void with_no_task_to_run_a_job_scripts_do_not_run_and_c_generators_go_on(
     ask("wander", 0, 1);
     pass_maker_run_next();
     assert(posts == 1 && "not asked again");
-    ask("gravity", 1, 1);
 }
 
 static void a_cancelled_job_gives_no_result_and_logs_nothing(void)
@@ -234,12 +221,11 @@ static void a_script_that_does_not_load_gives_its_error_with_no_job(void)
 int main(void)
 {
     a_script_that_does_not_load_gives_its_error_with_no_job();
-    a_c_generator_makes_the_steps_at_once_with_no_job();
     scripts_run_one_job_at_a_time_and_in_turn();
     a_new_request_replaces_the_waiting_one_and_a_cancel_removes_it();
     the_request_of_a_result_stays_while_the_next_run_starts();
     when_all_job_entries_are_taken_the_track_stays_next_and_nothing_is_logged();
-    with_no_task_to_run_a_job_scripts_do_not_run_and_c_generators_go_on();
+    with_no_task_to_run_a_job_scripts_do_not_run();
     a_cancelled_job_gives_no_result_and_logs_nothing();
     the_preview_of_a_script_runs_none_and_fills_as_jobs_make_the_passes();
     a_preview_pass_whose_script_fails_has_the_current_steps();

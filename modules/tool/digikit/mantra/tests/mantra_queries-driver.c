@@ -82,9 +82,10 @@ static void get_tracks_pages_by_eight_with_the_revision_and_the_first_track_of_t
     for (uint32_t i = 0; i < 8; ++i)
         assert(reply.tracks[i].track == i && !reply.tracks[i].on && !reply.tracks[i].gone);
     /* nothing is stored: the first generator with its defaults */
-    assert(strcmp(reply.tracks[0].generator, dk_generators[0].name) == 0);
-    assert(reply.tracks[0].values_count == dk_generators[0].param_count);
-    assert(reply.tracks[0].values[0] == dk_generators[0].params[0].default_value);
+    const mantra_script *first = script_store_at(0);
+    assert(strcmp(reply.tracks[0].generator, first->name) == 0);
+    assert(reply.tracks[0].values_count == first->declared.param_count);
+    assert(reply.tracks[0].values[0] == first->declared.params[0].default_value);
     request.first_track = 8;
     memset(&reply, 0, sizeof reply);
     assert(mantra_get_tracks(ctx, &request, &reply) == DK_OK);
@@ -105,34 +106,41 @@ static void
 get_generator_and_get_param_give_the_whole_declaration_and_say_not_found_past_the_end(void)
 {
     begin();
-    for (uint32_t i = 0; i < dk_generators_count; ++i) {
-        const dk_generator_info *g = &dk_generators[i];
+    for (uint32_t i = 0; i < script_store_count(); ++i) {
+        const mantra_script *g = script_store_at(i);
         mantra_GetGeneratorRequest request = {.index = i};
         mantra_GetGeneratorReply reply;
         memset(&reply, 0, sizeof reply);
         assert(mantra_get_generator(ctx, &request, &reply) == DK_OK);
-        assert(reply.found && reply.total == dk_generators_count && reply.has_generator);
+        assert(reply.found && reply.total == script_store_count() && reply.has_generator);
         assert(strcmp(reply.generator.name, g->name) == 0 &&
                reply.generator.name_len == strlen(g->name));
-        assert(strcmp(reply.generator.label, g->label) == 0);
-        assert(strcmp(reply.generator.description, g->description) == 0 &&
+        char label[SCRIPT_TEXT_MAX + 1u];
+        mantra_script_label(g->name, label, sizeof label);
+        assert(strcmp(reply.generator.label, label) == 0);
+        assert(strcmp(reply.generator.description, g->declared.description) == 0 &&
                "the description is whole");
-        assert(reply.generator.param_count == g->param_count);
-        for (uint32_t p = 0; p < g->param_count; ++p) {
-            const dk_generator_param *want = &g->params[p];
+        assert(reply.generator.param_count == g->declared.param_count);
+        for (uint32_t p = 0; p < g->declared.param_count; ++p) {
+            const script_vm_param *want = &g->declared.params[p];
             mantra_GetParamRequest ask = {.generator = i, .param = p};
             mantra_GetParamReply answer;
             memset(&answer, 0, sizeof answer);
             assert(mantra_get_param(ctx, &ask, &answer) == DK_OK);
             assert(answer.found && answer.has_param);
+            mantra_script_label(want->name, label, sizeof label);
             assert(strcmp(answer.param.name, want->name) == 0 &&
-                   strcmp(answer.param.label, want->label) == 0);
-            assert(answer.param.kind == want->kind && answer.param.min == want->min &&
-                   answer.param.max == want->max &&
+                   strcmp(answer.param.label, label) == 0);
+            assert(answer.param.min == want->min &&
+                   answer.param.max == mantra_script_param_max(want) &&
                    answer.param.default_value == want->default_value);
+            /* 1: a choice; 2: a number that ends at the track's length; 0: another number */
+            assert(answer.param.kind == (want->choice_count                    ? 1u
+                                         : want->max == SCRIPT_VM_LENGTH_BOUND ? 2u
+                                                                               : 0u));
             assert(answer.param.choices_count == want->choice_count);
             for (uint32_t c = 0; c < want->choice_count; ++c)
-                assert(strcmp(answer.param.choices[c], want->choices[c]) == 0 &&
+                assert(strcmp(answer.param.choices[c], mantra_script_param_choice(want, c)) == 0 &&
                        "every choice is there");
         }
         /* the density follows the track's length: kind 2 and the longest track as its declared maximum */
@@ -141,17 +149,17 @@ get_generator_and_get_param_give_the_whole_declaration_and_say_not_found_past_th
         memset(&density, 0, sizeof density);
         assert(mantra_get_param(ctx, &first, &density) == DK_OK);
         assert(density.param.kind == 2u && density.param.max == 128);
-        mantra_GetParamRequest past_params = {.generator = i, .param = g->param_count};
+        mantra_GetParamRequest past_params = {.generator = i, .param = g->declared.param_count};
         memset(&density, 0, sizeof density);
         assert(mantra_get_param(ctx, &past_params, &density) == DK_OK && !density.found &&
                !density.has_param);
     }
-    mantra_GetGeneratorRequest past = {.index = dk_generators_count};
+    mantra_GetGeneratorRequest past = {.index = script_store_count()};
     mantra_GetGeneratorReply reply;
     memset(&reply, 0, sizeof reply);
     assert(mantra_get_generator(ctx, &past, &reply) == DK_OK);
-    assert(!reply.found && reply.total == dk_generators_count && !reply.has_generator);
-    mantra_GetParamRequest past_generator = {.generator = dk_generators_count, .param = 0};
+    assert(!reply.found && reply.total == script_store_count() && !reply.has_generator);
+    mantra_GetParamRequest past_generator = {.generator = script_store_count(), .param = 0};
     mantra_GetParamReply none;
     memset(&none, 0, sizeof none);
     assert(mantra_get_param(ctx, &past_generator, &none) == DK_OK && !none.found);
@@ -247,7 +255,8 @@ static void a_short_value_list_keeps_the_values_the_track_stored_for_that_genera
     /* no values: gravity gets its defaults, spiral keeps its stored ones */
     assert(set(0, 1, "gravity", 0, 0, reply.track.revision, &reply) == DK_OK);
     assert(strcmp(reply.track.generator, "gravity") == 0 &&
-           reply.track.values[0] == generators_find_name("gravity")->params[0].default_value);
+           reply.track.values[0] ==
+               script_store_find_name("gravity")->declared.params[0].default_value);
     assert(set(0, 1, "spiral", 0, 0, reply.track.revision, &reply) == DK_OK);
     assert(reply.track.values[0] == 12 && reply.track.values[1] == 5);
 }
@@ -285,7 +294,7 @@ static void get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_
            "the length the sequencer gives, also before a pass starts");
     assert(state.driven[0].mask_len == GENERATOR_MASK_BYTES && state.driven[0].mask[0] == 0xff);
     assert(state.revision == revision_now() && state.blocked == 0);
-    pass_fn(0, 7u << 4 | 1u);
+    send_pass_event(7u, 1u);
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
     assert(state.driven[0].heard && state.driven[0].pass == 7);
@@ -312,11 +321,16 @@ static void get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_
     request.track = 1;
     memset(&preview, 0, sizeof preview);
     assert(mantra_preview(ctx, &request, &preview) == DK_OK);
+    run_scripts(); /* the jobs make the passes that the first reply asked for */
+    memset(&preview, 0, sizeof preview);
+    assert(mantra_preview(ctx, &request, &preview) == DK_OK);
     assert(preview.available && preview.length == 24 && preview.first_pass == 7 &&
            preview.masks_count == 8 && preview.masks[7].steps_len == 16 &&
            "only the passes asked for");
     request.passes = MANTRA_PREVIEW_MAX;
     memset(&preview, 0, sizeof preview);
+    assert(mantra_preview(ctx, &request, &preview) == DK_OK);
+    run_scripts();
     assert(mantra_preview(ctx, &request, &preview) == DK_OK &&
            preview.masks_count == MANTRA_PREVIEW_MAX);
     request.passes = 0;

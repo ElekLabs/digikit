@@ -571,10 +571,11 @@ export declare const PreviewReplySchema: GenMessage<PreviewReply>;
 
 /**
  * The Workbench page of digikit/mantra: settings of each voice track, its steps and the preview.
- * Generators and params come from the module's build (generators/).
+ * Each generator is a script: the shipped ones first, then the saved ones.
  * A value's place is its param's place in the generator declaration, so read the declaration first.
- * Messages hold every declaration in full. Patchkit's limits (generators/limits.rs): 24 bytes of
- * name and label, 96 of description, 4 params, 16 choices. A field that is too small stops the build.
+ * Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes
+ * of a name and of a choice, 96 of description, 4 params, 16 choices. A field that is too small stops
+ * the build.
  *
  * @generated from service mantra.Mantra
  */

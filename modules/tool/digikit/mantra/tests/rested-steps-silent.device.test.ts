@@ -14,8 +14,7 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack, setPatternLength, setStepList } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { generatorSteps } from './generator/generator-mask.ts';
-import { answer, asking as askingOf, driveTrack, gravityVariant, stepsOf, TRACK } from './mantra-device.ts';
+import { answer, asking as askingOf, driveTrack, gravitySteps, stepsOf, TRACK } from './mantra-device.ts';
 
 /**
  * The steps that mantra sends decide which trigs sound. Unload restores all trigs.
@@ -50,17 +49,12 @@ const SILENT_MS = 1000;
 const DRAINED = { drained: true } as const;
 const GENERATOR = 'gravity';
 const DENSITY = 1;
-/** The gravity parameter after density, at its declared default (the map: four on the floor). */
-const VARIANT = gravityVariant();
-/** The steps gravity plays in each pass of `length` steps. All passes must give the same steps. */
+/** The steps gravity plays in each pass of `length` steps. */
 const maskAt = (length: number): number[] => {
-  const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, length);
-  for (let pass = 2; pass <= PASSES + 3; pass++) {
-    if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, length).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
-  }
+  const steps = gravitySteps(DENSITY, length);
   // onsets are countable when the hits are 2 or more steps apart
-  if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 2)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
-  return first;
+  if (steps.length === 0 || steps.some((step, at) => at > 0 && step - steps[at - 1]! < 2)) throw new Error(`the mask ${steps.join()} has hits too close to count as onsets`);
+  return steps;
 };
 const MASK_STEPS = maskAt(LENGTH);
 
@@ -200,7 +194,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
   const ONSET_LEVEL = 0.003;
   test('the first pass after PLAY, after STOP and PLAY and after CONTINUE plays the mask of pass 0, and the trig keys show it while stopped and follow an edit', async () => {
     const rt = await startMantra(DENSITY);
-    const pass0 = (density: number) => generatorSteps(GENERATOR, density, VARIANT, 0, LENGTH);
+    const pass0 = (density: number) => gravitySteps(density, LENGTH);
     const first = pass0(DENSITY);
     const edited = pass0(DENSITY + 3);
     expect(first.join(), 'the edit changes the mask of pass 0 (else the keys prove nothing)').not.toBe(edited.join());

@@ -2,21 +2,23 @@
  * It checks the format, bad values, ranges and the write rules. Stops at the first failure. */
 #include "fakes/fake-settings.h"
 
-#include "generator/generators.h"
+#include "fakes/fake-scripts.h"
+#include "generator/script_store.h"
 #include "generator/name_hash.h"
 #include "settings/track_settings.h"
 
 #define TRACKS 16u
 
-static const dk_generator_info *spiral;
-static const dk_generator_info *gravity;
+static const mantra_script *spiral;
+static const mantra_script *gravity;
 
 static void begin(void)
 {
     fake_settings_reset();
+    script_store_init();
     track_settings_init(&fake_settings, TRACKS);
-    spiral = generators_find_name("spiral");
-    gravity = generators_find_name("gravity");
+    spiral = script_store_find_name("spiral");
+    gravity = script_store_find_name("gravity");
     assert(spiral && gravity);
 }
 
@@ -42,13 +44,13 @@ static void expect_off_with_defaults(uint32_t track)
 {
     track_setting s;
     track_settings_read(track, &s);
-    assert(s.on == 0 && s.generator == &dk_generators[0] && !s.gone);
-    for (uint32_t i = 0; i < s.generator->param_count; ++i)
-        assert(s.values[i] == s.generator->params[i].default_value);
+    assert(s.on == 0 && s.generator == script_store_at(0) && !s.gone);
+    for (uint32_t i = 0; i < s.generator->declared.param_count; ++i)
+        assert(s.values[i] == s.generator->declared.params[i].default_value);
 }
 
-static uint32_t set_ok(uint32_t track, uint32_t on, const dk_generator_info *g,
-                       const int32_t *values, uint32_t given)
+static uint32_t set_ok(uint32_t track, uint32_t on, const mantra_script *g, const int32_t *values,
+                       uint32_t given)
 {
     track_set_result r;
     assert(track_settings_set(track, on, g, values, given, track_settings_track_revision(track),
@@ -126,11 +128,11 @@ static void one_value_alone_is_stored_and_the_earlier_ones_stay_unstored(void)
     int32_t got;
     assert(n > 0 &&
            !track_value_param(v, (uint32_t)n, name_hash(spiral->name),
-                              generators_param_hash(spiral, 0), &got) &&
+                              mantra_script_param_hash(spiral, 0), &got) &&
            "the first value was not given: it is not stored");
     assert(track_value_param(v, (uint32_t)n, name_hash(spiral->name),
-                             generators_param_hash(spiral, 1), &got) &&
-           got == generators_param_clamp(spiral, 1, 33));
+                             mantra_script_param_hash(spiral, 1), &got) &&
+           got == mantra_script_param_clamp(spiral, 1, 33));
     seen = track_settings_track_revision(0);
     assert(track_settings_set_param(0, 1, spiral, 1, 33, seen, &r) == DK_OK &&
            r == TRACK_SET_SAME && "a repeat");

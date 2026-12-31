@@ -81,7 +81,7 @@ static void rival_writes_density_ten_staying_on(void)
 {
     const int32_t ten[1] = {10};
     track_set_result r;
-    assert(track_settings_set(0, 1, &dk_generators[0], ten, 1, track_settings_track_revision(0),
+    assert(track_settings_set(0, 1, script_store_at(0), ten, 1, track_settings_track_revision(0),
                               &r) == DK_OK);
 }
 
@@ -89,7 +89,7 @@ static void a_freeze_from_older_settings_writes_and_mutes_nothing(void)
 {
     begin();
     set_on(0, 1, "duo");
-    mantra_sync();
+    sync_now();
     assert(stored(0).on && owned == 1u);
     wake(0, -1);
     fake_settings_after_get = rival_writes_density_ten_staying_on;

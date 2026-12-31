@@ -4,7 +4,6 @@
 #include <dk/core/log.h>
 #include <dk/platform/job.h>
 
-#include "../generator/generators.h"
 #include "../generator/script_vm.h"
 
 /* The budget units of one job step. 16 units take about 2 ms at most (finding 250), and a step
@@ -37,7 +36,7 @@ static int32_t run_step(void *arg)
     (void)arg;
     const int32_t r = script_vm_step(UNITS_PER_STEP, job.steps);
     if (r == 0)
-        generators_play_past_length(job.request.inputs.length, job.steps);
+        step_mask_play_past_length(job.request.inputs.length, job.steps);
     return r;
 }
 
@@ -56,10 +55,10 @@ static void finish(void *arg, int32_t status)
     result_fn(&done, status, job.steps);
 }
 
-int32_t script_runner_start(const dk_generator_script *script, const pass_request *request)
+int32_t script_runner_start(const mantra_script *script, const pass_request *request)
 {
     const pass_inputs *inputs = &request->inputs;
-    const dk_generator_inputs in = {request->pass, inputs->length, request->track, inputs->trigs};
+    const script_vm_inputs in = {request->pass, inputs->length, request->track, inputs->trigs};
     const int32_t r = script_vm_start(script->bytes, script->len, inputs->values, &in);
     if (r != 0)
         return r;

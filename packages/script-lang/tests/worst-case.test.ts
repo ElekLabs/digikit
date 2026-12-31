@@ -12,7 +12,7 @@ const fn = (words: number, parts: Partial<CompiledFn> = {}): CompiledFn => ({
   lists: [],
   ...parts,
 });
-const program = (...fns: CompiledFn[]): Compiled => ({ params: [], consts: [], fns, entry: 0 });
+const program = (...fns: CompiledFn[]): Compiled => ({ description: '', params: [], consts: [], fns, entry: 0 });
 
 describe('worstCase', () => {
   it('counts a word once for each turn of the loops around it', () => {

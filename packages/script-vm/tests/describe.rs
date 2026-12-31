@@ -34,6 +34,18 @@ fn a_file_gives_its_params_and_what_it_reads() {
 }
 
 #[test]
+fn a_file_gives_its_description_and_the_names_of_its_choices() {
+    let bytes = bytecode("choice");
+    let found = describe(&bytes).unwrap();
+    assert_eq!(found.description, b"A step by name.");
+    let choices: Vec<_> = found
+        .params()
+        .map(|p| (p.name, p.max, p.default, p.choice_count, p.choices))
+        .collect();
+    assert_eq!(choices, [(&b"step"[..], 1, 1, 2, &b"First\0Second\0"[..])]);
+}
+
+#[test]
 fn a_damaged_file_has_no_description() {
     let bytes = bytecode("wander");
     assert_eq!(describe(&bytes[..bytes.len() - 1]).err(), Some(Error::BadFile));

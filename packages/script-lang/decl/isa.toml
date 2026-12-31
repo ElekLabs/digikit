@@ -7,7 +7,7 @@
 
 [format]
 magic = "GL"
-version = 1
+version = 2
 # the max value of a param that ends at the track's length
 length_bound = -1
 
@@ -20,6 +20,12 @@ stack_words = 512
 call_depth = 32
 # loop turns and calls of one run
 budget = 20000
+# the declaration that a list of scripts shows (mantra.proto has the same sizes)
+max_params = 4
+max_param_name_bytes = 24
+max_choices = 16
+max_choice_bytes = 24
+max_description_bytes = 96
 
 [[op]]
 name = "HALT"

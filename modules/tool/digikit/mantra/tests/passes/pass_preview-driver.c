@@ -5,7 +5,7 @@
 #include "fakes/fake-jobs.h"
 #include "fakes/fake-log.h"
 
-#include "generator/generators.h"
+#include "generator/script_store.h"
 #include "passes/pass_preview.h"
 
 static pass_preview p;
@@ -13,8 +13,7 @@ static const uint8_t played[GENERATOR_MASK_BYTES] = {5};
 
 static pass_inputs inputs_of_length(uint32_t length)
 {
-    return (pass_inputs){.generator = generators_id(generators_find_name("wander")),
-                         .length = length};
+    return (pass_inputs){.generator = script_store_find_name("wander")->content, .length = length};
 }
 
 static void store(const pass_inputs *inputs, uint32_t track, uint32_t pass)
@@ -58,6 +57,7 @@ static void another_track_or_other_inputs_remove_the_stored_steps(void)
 
 int main(void)
 {
+    script_store_init();
     the_missing_passes_are_named_in_order_and_at_most_32_are_requested();
     another_track_or_other_inputs_remove_the_stored_steps();
     return 0;

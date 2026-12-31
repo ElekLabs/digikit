@@ -4,7 +4,7 @@
 
 #define SAVED_SCRIPT_SUFFIX ".script"
 /* The longest name, in bytes. */
-#define SAVED_SCRIPT_NAME_MAX 20u
+#define SCRIPT_NAME_MAX 20u
 
 typedef enum script_file {
     SCRIPT_FILE_OTHER,    /* no script suffix */
@@ -13,7 +13,7 @@ typedef enum script_file {
 } script_file;
 
 /* `name` is valid only for SCRIPT_FILE_NAMED. */
-script_file script_name_of_file(const char *file, char name[SAVED_SCRIPT_NAME_MAX + 1u]);
+script_file script_name_of_file(const char *file, char name[SCRIPT_NAME_MAX + 1u]);
 
 /* The order of the list: by bytes. 0 for the same name. */
 int script_name_order(const char *a, const char *b);

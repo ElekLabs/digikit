@@ -1,62 +1,107 @@
 /* script_store: see script_store.h. */
 #include "script_store.h"
 
-static saved_script *kept[SCRIPT_STORE_MAX];
-static uint32_t count;
+#include <dk/core/log.h>
 
-static const char *name_of(uint32_t i)
-{
-    return saved_script_generator(kept[i])->name;
-}
+#include "name_hash.h"
+#include "shipped_scripts.h"
 
-/* The place of `name`, or where it goes. */
+static mantra_script shipped[SHIPPED_SCRIPTS_MAX];
+static uint32_t shipped_count;
+static mantra_script *saved[SCRIPT_STORE_MAX];
+static uint32_t saved_count;
+
+/* The place of the saved script `name`, or where it goes. */
 static uint32_t place_of(const char *name)
 {
     uint32_t i = 0;
-    while (i < count && script_name_order(name_of(i), name) < 0)
+    while (i < saved_count && script_name_order(saved[i]->name, name) < 0)
         ++i;
     return i;
 }
 
 static int is_at(uint32_t i, const char *name)
 {
-    return i < count && script_name_order(name_of(i), name) == 0;
+    return i < saved_count && script_name_order(saved[i]->name, name) == 0;
+}
+
+void script_store_init(void)
+{
+    script_store_clear();
+    shipped_count = 0;
+    for (uint32_t i = 0; i < shipped_scripts_count && shipped_count < SHIPPED_SCRIPTS_MAX; ++i) {
+        const shipped_script *from = &shipped_scripts[i];
+        const int32_t r =
+            mantra_script_check(&shipped[shipped_count], from->name, from->bytes, from->len);
+        if (r == 0)
+            ++shipped_count;
+        else
+            dk_log(DK_LOG_WARN, "mantra script refused", (uint32_t)r);
+    }
 }
 
 uint32_t script_store_count(void)
 {
-    return count;
+    return shipped_count + saved_count;
 }
 
-const dk_generator_info *script_store_at(uint32_t index)
+const mantra_script *script_store_at(uint32_t index)
 {
-    return index < count ? saved_script_generator(kept[index]) : 0;
+    if (index < shipped_count)
+        return &shipped[index];
+    return index < script_store_count() ? saved[index - shipped_count] : 0;
 }
 
-uint32_t script_store_content(const dk_generator_info *g)
+const mantra_script *script_store_find_content(uint32_t content)
 {
-    for (uint32_t i = 0; i < count; ++i) {
-        if (saved_script_generator(kept[i]) == g)
-            return saved_script_content(kept[i]);
+    for (uint32_t i = 0; i < script_store_count(); ++i) {
+        if (script_store_at(i)->content == content)
+            return script_store_at(i);
     }
     return 0;
 }
 
-void script_store_keep(saved_script *s)
+const mantra_script *script_store_find_name(const char *name)
 {
-    const char *name = saved_script_generator(s)->name;
-    const uint32_t at = place_of(name);
-    if (is_at(at, name)) {
-        saved_script_free(kept[at]);
-    } else if (count == SCRIPT_STORE_MAX) {
-        saved_script_free(s);
+    for (uint32_t i = 0; i < script_store_count(); ++i) {
+        if (script_name_order(script_store_at(i)->name, name) == 0)
+            return script_store_at(i);
+    }
+    return 0;
+}
+
+const mantra_script *script_store_find_hash(uint32_t hash)
+{
+    for (uint32_t i = 0; i < script_store_count(); ++i) {
+        if (name_hash(script_store_at(i)->name) == hash)
+            return script_store_at(i);
+    }
+    return 0;
+}
+
+int script_store_is_shipped(const char *name)
+{
+    for (uint32_t i = 0; i < shipped_count; ++i) {
+        if (script_name_clashes(shipped[i].name, name))
+            return 1;
+    }
+    return 0;
+}
+
+void script_store_keep(mantra_script *s)
+{
+    const uint32_t at = place_of(s->name);
+    if (is_at(at, s->name)) {
+        mantra_script_free(saved[at]);
+    } else if (saved_count == SCRIPT_STORE_MAX) {
+        mantra_script_free(s);
         return;
     } else {
-        for (uint32_t i = count; i > at; --i)
-            kept[i] = kept[i - 1u];
-        ++count;
+        for (uint32_t i = saved_count; i > at; --i)
+            saved[i] = saved[i - 1u];
+        ++saved_count;
     }
-    kept[at] = s;
+    saved[at] = s;
 }
 
 void script_store_drop(const char *name)
@@ -64,14 +109,14 @@ void script_store_drop(const char *name)
     const uint32_t at = place_of(name);
     if (!is_at(at, name))
         return;
-    saved_script_free(kept[at]);
-    --count;
-    for (uint32_t i = at; i < count; ++i)
-        kept[i] = kept[i + 1u];
+    mantra_script_free(saved[at]);
+    --saved_count;
+    for (uint32_t i = at; i < saved_count; ++i)
+        saved[i] = saved[i + 1u];
 }
 
 void script_store_clear(void)
 {
-    while (count)
-        saved_script_free(kept[--count]);
+    while (saved_count)
+        mantra_script_free(saved[--saved_count]);
 }

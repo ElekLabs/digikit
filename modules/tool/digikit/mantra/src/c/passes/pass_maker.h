@@ -1,4 +1,4 @@
-/* pass_maker: makes the steps of a requested pass, with a C generator or a script. */
+/* pass_maker: makes the steps of requested passes, one script run at a time. */
 #ifndef PASS_MAKER_H
 #define PASS_MAKER_H
 #include "pass_request.h"
@@ -17,10 +17,9 @@ typedef void current_steps_fn(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES])
 /* No track waits and no preview is requested. */
 void pass_maker_init(pass_made_fn *on_made, current_steps_fn *read_current);
 
-/* A C generator: returns 1 with the steps made.
- * A script: returns 0, and the request replaces the one the track has waiting.
+/* The request replaces the one the track has waiting.
  * A waiting request keeps its inputs; the caller drops a result from old inputs. */
-int pass_maker_request(const pass_request *request, uint8_t steps[GENERATOR_MASK_BYTES]);
+void pass_maker_request(const pass_request *request);
 
 /* The track waits no more. */
 void pass_maker_cancel(uint32_t track);

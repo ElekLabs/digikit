@@ -1,0 +1,38 @@
+// Beat weight: density picks the heaviest places of the bar, the map the groove.
+
+param density 0..length = 4;
+param map choice("Four on the floor", "Offbeat-led", "Broken") = "Four on the floor";
+
+// The 16 places of a bar in the order that density adds them.
+fn places(map: int) -> ints {
+  // the offbeats of the eighths first, then the quarters, then the 16ths after a beat
+  if map == 1 { return [2, 6, 10, 14, 0, 8, 4, 12, 3, 7, 11, 15, 1, 5, 9, 13]; }
+  // syncopated places come before the quarters
+  if map == 2 { return [0, 6, 10, 3, 12, 8, 14, 4, 2, 11, 7, 15, 1, 9, 5, 13]; }
+  // four on the floor: the downbeat, the other quarters, the eighths, then the 16ths
+  return [0, 8, 4, 12, 2, 6, 10, 14, 1, 3, 5, 7, 9, 11, 13, 15];
+}
+
+fn generate(ctx: ctx) -> bools {
+  let n = ctx.length;
+  let play = ctx.none();
+  if density >= n {
+    for s in 0..n { play[s] = true; }
+    return play;
+  }
+  let order = places(map);
+  let bars = (n + 15) / 16;
+  let left = density;
+  // a heavier place of any bar comes before a lighter place of every bar
+  for place in 0..16 {
+    if left == 0 { return play; }
+    for bar in 0..bars {
+      let step = bar * 16 + order[place];
+      if left > 0 && step < n {
+        play[step] = true;
+        left -= 1;
+      }
+    }
+  }
+  return play;
+}

@@ -3,7 +3,7 @@
 
 #include <dk/core/log.h>
 
-#include "../generator/generators.h"
+#include "../generator/step_mask.h"
 
 static void clear_prepared(prepared_pass *p)
 {
@@ -16,7 +16,7 @@ void mantra_track_init(mantra_track *t, uint32_t track)
     t->track = track;
     t->state = TRACK_OFF;
     t->pass = 0;
-    generators_all_steps(t->playing_steps);
+    step_mask_all(t->playing_steps);
     clear_prepared(&t->next);
     clear_prepared(&t->first);
     t->has_failed = 0;
@@ -66,9 +66,9 @@ void mantra_track_stop(mantra_track *t, dk_sequencer *seq)
 void mantra_track_start_pass(mantra_track *t, uint32_t pass)
 {
     if (pass == 0 && t->first.is_sent)
-        generators_copy_mask(t->playing_steps, t->first.steps);
+        step_mask_copy(t->playing_steps, t->first.steps);
     else if (t->next.is_sent && t->next.pass == pass)
-        generators_copy_mask(t->playing_steps, t->next.steps);
+        step_mask_copy(t->playing_steps, t->next.steps);
     t->pass = pass;
     t->state = TRACK_PLAYING;
     t->next.is_current = 0;
@@ -129,12 +129,12 @@ void mantra_track_send_steps(mantra_track *t, dk_sequencer *seq, pass_slot slot,
         p->is_current = 0;
         return;
     }
-    generators_copy_mask(p->steps, steps);
+    step_mask_copy(p->steps, steps);
     p->pass = pass;
     p->is_sent = 1;
     /* The sequencer applies these to the rest of the running pass. */
     if (slot == FIRST_PASS && is_in_first_pass(t))
-        generators_copy_mask(t->playing_steps, p->steps);
+        step_mask_copy(t->playing_steps, p->steps);
 }
 
 void mantra_track_script_failed(mantra_track *t, pass_slot slot, const pass_inputs *inputs,
@@ -151,15 +151,15 @@ int mantra_track_current_steps(const mantra_track *t, int stopped, uint32_t *pas
 {
     if (stopped && t->first.is_sent) {
         *pass = 0;
-        generators_copy_mask(mask, t->first.steps);
+        step_mask_copy(mask, t->first.steps);
         return 1;
     }
     if (stopped || t->state != TRACK_PLAYING) {
-        generators_all_steps(mask);
+        step_mask_all(mask);
         return 0;
     }
     *pass = t->pass;
-    generators_copy_mask(mask, t->playing_steps);
+    step_mask_copy(mask, t->playing_steps);
     return 1;
 }
 
@@ -178,7 +178,7 @@ int mantra_track_ready_steps(const mantra_track *t, const pass_inputs *inputs, i
     }
     if (i == 1 && t->next.is_sent && !is_stale(&t->next, inputs) &&
         t->next.pass == mantra_track_current_pass(t, stopped) + 1u) {
-        generators_copy_mask(out, t->next.steps);
+        step_mask_copy(out, t->next.steps);
         return 1;
     }
     return 0;

@@ -3,6 +3,7 @@
 #define SCRIPT_RUNNER_H
 #include <dk/core/module.h>
 
+#include "../generator/mantra_script.h"
 #include "pass_request.h"
 
 /* A run's result, in the UI task. `steps` past the track's length are set.
@@ -22,6 +23,6 @@ int script_runner_is_idle(void);
 /* Loads `script` and runs it for `request`. UI task, when idle. The job keeps a copy of
  * `request` and reads neither `script` nor the request's pointer.
  * Returns 0, or SCRIPT_RUNNER_LATER, or the script's negative error code; only 0 runs a job. */
-int32_t script_runner_start(const dk_generator_script *script, const pass_request *request);
+int32_t script_runner_start(const mantra_script *script, const pass_request *request);
 
 #endif

@@ -34,17 +34,16 @@
     "check-generated": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The files scripts/generate.ts writes from decl/ and the shared limits (TypeScript, Rust, the contract's bytecode, the compiled scripts of modules) are current.",
+      "description": "The files scripts/generate.ts writes from decl/ and the shared limits (TypeScript, Rust, the contract's bytecode, the compiled scripts that modules ship) are current.",
       "inputs": [
         "{projectRoot}/decl/*.toml",
         "{projectRoot}/scripts/*.ts",
-        "{workspaceRoot}/modules/*/*/*/generators/*/generate.gen",
-        "{workspaceRoot}/modules/*/*/*/generators/*/generate.compiled.json",
+        "{workspaceRoot}/modules/*/*/*/scripts/*.gen",
+        "{workspaceRoot}/modules/*/*/*/src/c/generator/shipped_scripts.c",
         "{projectRoot}/src/**/*",
         "{workspaceRoot}/packages/script-vm/src/isa.rs",
         "{workspaceRoot}/packages/script-vm/src/error.rs",
         "{workspaceRoot}/packages/script-vm/tests/**/*",
-        "{workspaceRoot}/packages/patchkit-build/src/build/workbench/generators/limits.rs",
         "{workspaceRoot}/services/sequencer/src/shaping/step_mask.rs",
         { "externalDependencies": ["ohm-js", "smol-toml"] }
       ],

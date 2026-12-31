@@ -54,8 +54,8 @@ function run(harness: Omit<MantraHarness, 'scriptVm'>): number {
   return buildMantra({ ...harness, scriptVm: SCRIPT_VM, options: { warnings: ['-Wall', '-Wextra'] } }).run({ args: [fixtures, card], timeoutMs: 60_000 }).status;
 }
 
-test('the files of the card become generators after the built-in ones', () => {
-  expect(run({ driver: 'generator/script_reader-driver.c', folders: ['generator'] })).toBe(0);
+test('the files of the card become generators after the shipped ones', () => {
+  expect(run({ driver: 'generator/script_reader-driver.c', folders: ['generator', 'settings'] })).toBe(0);
 }, 120_000);
 
 test('a track plays its saved script, follows a new file and keeps its setting without one', () => {

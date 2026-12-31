@@ -2,7 +2,7 @@
 
 The compiler turns source text into a bytecode file or diagnostics (`compile` in `src/index.ts`).
 The language rules are in [docs/plans/generator-language.md](../../docs/plans/generator-language.md).
-[packages/script-vm](../script-vm/README.md) runs the bytes. Mantra ships the first script
+[packages/script-vm](../script-vm/README.md) runs the bytes. Mantra ships three scripts
 ([mantra](../../modules/tool/digikit/mantra/README.md)). The script editor on mantra's
 Workbench page uses the compiler.
 
@@ -18,16 +18,20 @@ Workbench page uses the compiler.
 | `namesAt` | `src/names/` | the names and types at a place, for an editor; also for a script that does not compile |
 | `scriptVmWasm` | `src/vm-wasm.ts` (import `@digi/script-lang/vm-wasm`) | the bytes of the wasm build, which the bundler puts in the bundle |
 
-The language adds two things to section 2 of the plan:
+The file also holds what a list of scripts shows: the description (the first line of the text when it is a comment, cut
+at a word to 96 bytes) and the params with their choices. `describe` of packages/script-vm reads them.
 
+The language adds three things to section 2 of the plan:
+
+- `param NAME choice("A", "B") = "A";`: 2 to 16 names, each 1 to 24 bytes. The value is the place of the name, from 0.
 - `param NAME MIN..length = DEFAULT;`: the largest value is the length of the track. `MIN` is 0 or 1.
   The checker uses 128 for loop bounds.
 - `highest(scores: ints, among: bools, count: int) -> bools`: a new list with the `count` items of
   `among` that have the highest scores. Equal scores: the lower step wins. `scores` is at least as
   long as `among`. It costs one budget unit for each item of `among`.
 
-`scripts/generate.ts` also compiles the module scripts (`modules/*/*/*/generators/*/generate.gen`) to
-a `generate.compiled.json` beside each. A module build reads that file and runs no JavaScript.
+`scripts/generate.ts` also compiles the scripts that a module ships (`modules/*/*/*/scripts/*.gen`, today mantra's) to
+`src/c/generator/shipped_scripts.c` there. A module build runs no JavaScript.
 
 `decl/isa.toml` has the instructions, limits and error codes. `decl/builtins.toml` has the built-in
 names. `src/` imports nothing from Node, so it runs in a browser (oxlint `no-restricted-imports`).

@@ -1,7 +1,8 @@
 /* A fake job queue (dk_job_post) and a fake script run.
  * A job waits until the test calls `run_job`, so the test can change things during a run.
- * The fake script plays the first `values[0]` trigs of steps 0 to 7.
- * Steps 8 to 15 are the bits of the pass number. It takes a few job steps.
+ * The fake script plays the first `values[0]` trigs of steps 0 to 7, or the first `values[0]`
+ * steps when no trig is given. Steps 8 to 15 are the bits of the pass number. It takes a few job
+ * steps. A driver can set `fake_steps` in its place.
  * `script_tracks` records the track of each run. Include it once in a driver. */
 #ifndef FAKE_JOBS_H
 #define FAKE_JOBS_H
@@ -27,6 +28,8 @@ int32_t script_load_result;
 int32_t script_result;
 uint32_t script_runs;
 uint32_t script_tracks[64];
+void (*fake_steps)(const uint8_t *script, const script_vm_inputs *in,
+                   uint8_t mask[GENERATOR_MASK_BYTES]);
 static uint8_t script_steps[GENERATOR_MASK_BYTES];
 static uint32_t job_steps_left;
 static uint32_t started_track;
@@ -71,7 +74,7 @@ void fake_jobs_reset(void)
 
 #ifndef FAKE_JOBS_REAL_VM
 int32_t script_vm_start(const uint8_t *script, uint32_t len, const int32_t values[4],
-                        const dk_generator_inputs *in)
+                        const script_vm_inputs *in)
 {
     assert(script && len);
     assert(!job_step && "no job uses the interpreter");
@@ -79,15 +82,22 @@ int32_t script_vm_start(const uint8_t *script, uint32_t len, const int32_t value
         return script_load_result;
     started_track = in->track;
     memset(script_steps, 0, sizeof script_steps);
+    job_steps_left = 3;
+    if (fake_steps) {
+        fake_steps(script, in, script_steps);
+        return 0;
+    }
+    uint32_t has_trigs = 0;
+    for (uint32_t b = 0; b < GENERATOR_MASK_BYTES; ++b)
+        has_trigs |= in->trigs[b];
     int32_t left = values[0];
     for (uint32_t s = 0; s < 8u && left > 0; ++s) {
-        if (in->trigs && (in->trigs[0] >> s & 1u)) {
+        if (!has_trigs || (in->trigs[0] >> s & 1u)) {
             script_steps[0] = (uint8_t)(script_steps[0] | (1u << s));
             --left;
         }
     }
     script_steps[1] = (uint8_t)in->pass;
-    job_steps_left = 3;
     return 0;
 }
 

@@ -4,9 +4,9 @@
 use core::cell::UnsafeCell;
 use script_vm::{Inputs, MAX_PARAMS, Mask, ScriptVm, describe};
 
-/// The C `dk_generator_inputs` (generators/generator.h), field for field.
+/// The C `script_vm_inputs` (src/c/generator/script_vm.h), field for field.
 #[repr(C)]
-pub struct GeneratorInputs {
+pub struct ScriptInputs {
     pass: u32,
     length: u32,
     track: u32,
@@ -17,7 +17,7 @@ fn start(
     vm: &mut ScriptVm,
     script: &[u8],
     values: &[i32],
-    inputs: &GeneratorInputs,
+    inputs: &ScriptInputs,
 ) -> Result<(), script_vm::Error> {
     vm.load(script)?;
     let mut run_inputs = Inputs::new(inputs.pass, inputs.length as usize)
@@ -43,7 +43,8 @@ static INTERPRETER: OneUser = OneUser(UnsafeCell::new(ScriptVm::new()));
 #[repr(C)]
 pub struct Param {
     name: *const u8,
-    name_len: u32,
+    choices: *const u8,
+    choice_count: u32,
     min: i32,
     max: i32,
     default: i32,
@@ -55,8 +56,12 @@ pub struct Described {
     param_count: u32,
     reads_trigs: u32,
     reads_previous: u32,
+    description: *const u8,
     params: [Param; MAX_PARAMS],
 }
+
+// script_vm.h has the same number (SCRIPT_PARAMS_MAX)
+const _: () = assert!(MAX_PARAMS == 4);
 
 /// See `script_vm.h`.
 ///
@@ -77,11 +82,13 @@ pub unsafe extern "C" fn script_vm_describe(
     };
     out.reads_trigs = u32::from(found.reads_trigs);
     out.reads_previous = u32::from(found.reads_previous);
+    out.description = found.description.as_ptr();
     out.param_count = found.params().count() as u32;
     for (to, from) in out.params.iter_mut().zip(found.params()) {
         *to = Param {
             name: from.name.as_ptr(),
-            name_len: from.name.len() as u32,
+            choices: from.choices.as_ptr(),
+            choice_count: u32::from(from.choice_count),
             min: from.min,
             max: from.max,
             default: from.default,
@@ -97,13 +104,13 @@ const MORE: i32 = 1;
 ///
 /// # Safety
 /// `script` points to `len` bytes, `values` to four numbers and `inputs` to a
-/// `dk_generator_inputs`. Call it only while no script job runs.
+/// `script_vm_inputs`. Call it only while no script job runs.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn script_vm_start(
     script: *const u8,
     len: u32,
     values: *const [i32; 4],
-    inputs: *const GeneratorInputs,
+    inputs: *const ScriptInputs,
 ) -> i32 {
     // SAFETY: the caller keeps the contract above, so the pointers are valid and the
     // interpreter has no other user.

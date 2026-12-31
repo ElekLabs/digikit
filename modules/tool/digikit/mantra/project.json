@@ -28,7 +28,7 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: the saved scripts in mantra's C over the Rust of script_vm/, a fake card folder and fake services; the device page's C on the real dk_focus glue (the static library of dkrt-focus-host), over a fake view pool, settings store, sequencer and canvas; and spiral and gravity as scripts of the generator language against the C generators.",
+      "description": "Level integration: the saved scripts in mantra's C over the Rust of script_vm/, a fake card folder and fake services; the device page's C on the real dk_focus glue (the static library of dkrt-focus-host), over a fake view pool, settings store, sequencer and canvas; and the shipped scripts on the wasm interpreter.",
       "dependsOn": [
         "script-vm-host",
         { "projects": ["dkrt-focus-host"], "target": "build" },

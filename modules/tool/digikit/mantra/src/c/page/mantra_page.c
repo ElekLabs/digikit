@@ -37,7 +37,7 @@ static void read_frame(frame *f)
 {
     const int32_t track = dk_selected_track();
     f->in = (track_input){
-        .generator_at = generators_at, .generator_count = generators_count(), .track = -1};
+        .generator_at = script_store_at, .generator_count = script_store_count(), .track = -1};
     if (track < 0 || (uint32_t)track >= mantra_voice_track_count())
         return;
     f->revision = track_settings_track_revision((uint32_t)track);

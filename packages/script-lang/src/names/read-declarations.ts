@@ -11,7 +11,10 @@ export interface Declaration {
 }
 
 export function splitDeclarations(code: string): Declaration[] {
-  const starts = [...code.matchAll(/\b(?:param|fn)\b/g)].map((m) => m.index);
+  // a word in a quoted name starts nothing
+  const starts = [...code.matchAll(/"[^"\n]*"|\b(?:param|fn)\b/g)]
+    .filter((m) => !m[0].startsWith('"'))
+    .map((m) => m.index);
   return starts.map((start, i) => ({ start, text: code.slice(start, starts[i + 1]) }));
 }
 

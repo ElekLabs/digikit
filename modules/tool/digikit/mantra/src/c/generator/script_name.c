@@ -10,14 +10,14 @@ static int is_name_char(char c)
            c == '-' || c == '_';
 }
 
-script_file script_name_of_file(const char *file, char name[SAVED_SCRIPT_NAME_MAX + 1u])
+script_file script_name_of_file(const char *file, char name[SCRIPT_NAME_MAX + 1u])
 {
     const uint32_t len = dk_text_len(file);
     const uint32_t suffix = sizeof SAVED_SCRIPT_SUFFIX - 1u;
     if (len < suffix || !dk_text_equal(file + len - suffix, SAVED_SCRIPT_SUFFIX))
         return SCRIPT_FILE_OTHER;
     const uint32_t stem = len - suffix;
-    if (!stem || stem > SAVED_SCRIPT_NAME_MAX)
+    if (!stem || stem > SCRIPT_NAME_MAX)
         return SCRIPT_FILE_BAD_NAME;
     for (uint32_t i = 0; i < stem; ++i) {
         if (!is_name_char(file[i]))

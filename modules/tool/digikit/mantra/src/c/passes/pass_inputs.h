@@ -1,12 +1,12 @@
 /* pass_inputs: the values that decide the steps of a pass, besides its pass and track numbers. */
 #ifndef PASS_INPUTS_H
 #define PASS_INPUTS_H
-#include "generator.h"
+#include "../generator/script_vm.h"
 
 typedef struct pass_inputs {
-    /* `generators_id` of the generator. */
+    /* `content` of the script. */
     uint32_t generator;
-    int32_t values[GENERATOR_MAX_PARAMS];
+    int32_t values[SCRIPT_PARAMS_MAX];
     uint32_t length;
     /* The trigs that are not muted. All 0 when the generator does not read trigs. */
     uint8_t trigs[GENERATOR_MASK_BYTES];

@@ -1,10 +1,11 @@
 // Fake answers to the Mantra queries, for a preview with no device.
 // 16 tracks show each page state, with several lengths. A pass advances every few state requests.
 // The steps only look like the device's: gravity and spiral pick `density` steps.
-// Wander shows gravity's steps, as its choice needs a script. Declarations are in `gen/generators.ts`.
+// Wander shows gravity's steps, as its choice needs a script. The declarations come from the shipped scripts.
 import { memoryQueryService, type MemoryQueryService } from '@digi/module-ui';
-import { generators } from './gen/generators';
 import { Mantra } from './gen/mantra_pb.js';
+import { capitalFirst } from './script-editor/capital-first';
+import { shippedDeclarations } from './script-editor/shipped-scripts';
 
 export const schema = { module: 'digikit/mantra', name: 'Mantra', version: 1, settings: [] } as const;
 
@@ -33,8 +34,10 @@ interface FakeTrack {
   revision: number;
 }
 
+const generators = shippedDeclarations();
+
 const declared = (name: string | undefined) => generators.find((g) => g.name === name);
-const defaults = (name: string | undefined) => declared(name)?.params.map((p) => p.default) ?? [];
+const defaults = (name: string | undefined) => declared(name)?.params.map((p) => p.def) ?? [];
 
 /** The places of a bar with a trig: some that gravity picks, some that rest, and some with none. */
 const BAR_TRIGS = [0, 3, 4, 7, 8, 10, 12, 14, 15];
@@ -143,7 +146,7 @@ export default function previewQueries(): MemoryQueryService {
       on: t.on,
       generator: t.generator ?? '',
       gone: t.generator === undefined,
-      values: g ? g.params.map((p, i) => t.saved[g.name]?.[i] ?? p.default) : [],
+      values: g ? g.params.map((p, i) => t.saved[g.name]?.[i] ?? p.def) : [],
       revision: t.revision,
     };
   };
@@ -161,12 +164,12 @@ export default function previewQueries(): MemoryQueryService {
         found: true,
         param: {
           name: p.name,
-          label: p.label,
-          kind: p.kind === 'choice' ? 1 : 'maxIsLength' in p ? 2 : 0,
-          min: p.kind === 'choice' ? 0 : p.min,
-          max: p.kind === 'choice' ? p.choices.length - 1 : p.max,
-          defaultValue: p.default,
-          choices: p.kind === 'choice' ? [...p.choices] : [],
+          label: capitalFirst(p.name),
+          kind: p.choices ? 1 : p.max === 'length' ? 2 : 0,
+          min: p.min,
+          max: p.max === 'length' ? MAX_STEPS : p.max,
+          defaultValue: p.def,
+          choices: [...(p.choices ?? [])],
         },
       };
     },
@@ -191,10 +194,10 @@ export default function previewQueries(): MemoryQueryService {
       const g = declared(request.generator);
       if (!g) throw new Error('unknown generator');
       const values = g.params.map((p, i) => {
-        const given = request.values[i] ?? t.saved[g.name]?.[i] ?? p.default;
-        return p.kind === 'choice' ? clamp(given, 0, p.choices.length - 1) : clamp(given, p.min, p.max);
+        const given = request.values[i] ?? t.saved[g.name]?.[i] ?? p.def;
+        return clamp(given, p.min, p.max === 'length' ? MAX_STEPS : p.max);
       });
-      const same = t.on === request.on && t.generator === g.name && values.every((v, i) => v === (t.saved[g.name]?.[i] ?? g.params[i]!.default));
+      const same = t.on === request.on && t.generator === g.name && values.every((v, i) => v === (t.saved[g.name]?.[i] ?? g.params[i]!.def));
       if (!same && request.revision !== t.revision) return { changed: true, revision, track: trackMessage(request.track) };
       if (!same) {
         t.on = request.on;

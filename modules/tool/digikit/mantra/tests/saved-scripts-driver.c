@@ -117,7 +117,7 @@ static void a_run_gives_its_steps_after_its_script_went(void)
     memset(request.inputs.trigs, 0xff, sizeof request.inputs.trigs);
     script_runner_init(keep_result);
     run_status = -1;
-    assert(script_runner_start(generators_find_name(SCRIPT)->script, &request) == 0);
+    assert(script_runner_start(script_store_find_name(SCRIPT), &request) == 0);
     script_store_clear();
     put_file(FILE_NAME, "last.script");
     read_under_the_job();
@@ -188,14 +188,14 @@ static void with_no_file_the_track_plays_all_trigs_and_keeps_its_values(void)
 static void values_that_a_new_file_does_not_declare_stay(void)
 {
     playing("two.script");
-    const dk_generator_info *g = generators_find_name(SCRIPT);
-    assert(g->param_count == 2 && strcmp(g->params[0].name, "shift") == 0);
+    const mantra_script *g = script_store_find_name(SCRIPT);
+    assert(g->declared.param_count == 2 && strcmp(g->declared.params[0].name, "shift") == 0);
     track_set_result r;
     assert(track_settings_set_param(0, 1, g, 0, 5, track_settings_track_revision(0), &r) == DK_OK);
     put_file(FILE_NAME, "first.script");
     load_scripts();
-    g = generators_find_name(SCRIPT);
-    assert(g->param_count == 1);
+    g = script_store_find_name(SCRIPT);
+    assert(g->declared.param_count == 1);
     assert(track_settings_set_param(0, 1, g, 0, 3, track_settings_track_revision(0), &r) == DK_OK);
     assert(r == TRACK_SET_WRITTEN);
     put_file(FILE_NAME, "two.script");

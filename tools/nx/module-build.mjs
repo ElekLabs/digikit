@@ -200,9 +200,8 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
   };
 };
 
-// A module with a `workbench.toml` keeps a generated `workbench/gen/settings.ts` and `workbench_descriptor.h`; one with `generators/*/generator.toml` keeps
-// `generators.ts` and the generated C of its generators there; one with a `workbench/*.proto` keeps the protobuf-es files and the methods list. The check fails
-// when one is missing or differs from what `patchkit-tools workbench-ts` writes. It reads the declaration files (the generators' too), everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
+// A module with a `workbench.toml` keeps a generated `workbench/gen/settings.ts` and `workbench_descriptor.h`; one with a `workbench/*.proto` keeps the protobuf-es files and the methods list. The check fails
+// when one is missing or differs from what `patchkit-tools workbench-ts` writes. It reads the declaration files, everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
 // packages/wire with its package.json (the protobuf-es version), the JS toolchain and the patchkit-tools binary (the output of `patchkit-tools:cli`).
 export const workbenchTsCheckTarget = (root) => ({
   executor: 'nx:run-commands',
@@ -210,8 +209,6 @@ export const workbenchTsCheckTarget = (root) => ({
   inputs: [
     `{workspaceRoot}/${root}/workbench.toml`,
     `{workspaceRoot}/${root}/module.toml`,
-    `{workspaceRoot}/${root}/generators/**/generator.toml`,
-    `{workspaceRoot}/${root}/generators/**/generate.c`,
     `{workspaceRoot}/${root}/workbench/**/*`,
     '{workspaceRoot}/sdk/proto/**/*',
     '{workspaceRoot}/packages/wire/scripts/*.ts',

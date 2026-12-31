@@ -3,11 +3,10 @@
 #define TRACK_INPUT_H
 #include <stdint.h>
 
-#include "generator.h"
 #include "../settings/track_settings.h"
 
 typedef struct track_input {
-    const dk_generator_info *(*generator_at)(uint32_t index);
+    const mantra_script *(*generator_at)(uint32_t index);
     uint32_t generator_count;
     int32_t track;                /* the selected track, below 0 for none */
     const track_setting *setting; /* 0 when `track` is below 0 */
@@ -21,7 +20,7 @@ typedef enum page_state {
     PAGE_NO_TRACK, /* no project, or not a voice track */
     PAGE_EDIT,
     PAGE_TAKEN, /* on, but another module has the track */
-    PAGE_GONE   /* the stored generator is not in this build */
+    PAGE_GONE   /* the stored generator is not in the list */
 } page_state;
 
 static inline page_state track_input_state(const track_input *in)

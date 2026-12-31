@@ -9,18 +9,21 @@ Plan: [sequencer change](../../../../docs/plans/sequencer-change.md), sections 1
 
 ## The generators
 
+Each generator is a script of the [generator language](../../../../packages/script-lang/README.md). Three ship with mantra
+(`scripts/`); the others are files that the user puts on the card. All pass the same check, have the same kind of
+declaration, stand in the same list and run the same way.
+
 | Generator | What plays | Params |
 | --- | --- | --- |
 | `spiral` | `density` hits, spread like a Euclidean rhythm. The spread moves by the golden ratio each pass, so one hit moves and passes do not repeat. | `density`, `offset` (rotates) |
-| `gravity` | The `density` heaviest places of the bar. A higher density only adds hits. | `density`, `map` (four-on-the-floor, offbeat-led, broken) |
-| `wander` | Exactly `hits` of your trigs that are not muted, or all when there are fewer. A script. | `hits`; `change` (0: always the same, 100: new in each pass); `loop` (0: off, else repeat every 2 to 16 passes); `variation` |
+| `gravity` | The `density` heaviest places of the bar. A higher density only adds hits. | `density`, `map` (four on the floor, offbeat-led, broken) |
+| `wander` | Exactly `hits` of your trigs that are not muted, or all when there are fewer. | `hits`; `change` (0: always the same, 100: new in each pass); `loop` (0: off, else repeat every 2 to 16 passes); `variation` |
 
-`wander` is the example to copy for a new script.
+`wander` is the example to copy for a script that reads the trigs.
 
 ## Saved scripts
 
-A script file on the card is a generator too. Mantra lists the built-in generators, then the saved
-ones by name.
+The list has the shipped scripts first, then the saved ones by name.
 
 | File in `data/digikit/mantra/` | What it is |
 | --- | --- |
@@ -28,7 +31,7 @@ ones by name.
 | `<name>.gen` | its text; mantra does not read it |
 
 - The name is the generator's name and label: 1 to 20 letters, digits, spaces, `-` and `_`. Names
-  that differ in letter case only are one name: a file with the name of a built-in generator is
+  that differ in letter case only are one name: a file with the name of a shipped script is
   left out, and of two files the first by name stays.
 - At most 8 scripts, each at most 1024 bytes. With more, the first 8 by name are kept.
 - A script that reads `ctx.previous` is refused.
@@ -39,14 +42,14 @@ ones by name.
 - A new file under the same name plays from the next pass.
 - With a missing or damaged file, the track plays all its trigs and keeps its values. A read that
   fails keeps the script that was there, and is logged; save the file again.
-- A script takes about 420 bytes and its file size from the module arena.
+- A saved script takes about 150 bytes and its file size from the module arena.
 
 ## How to use it
 
 Settings are stored for each voice track: on or off, the generator and its values. All voice tracks
 can be on. Edit them on the device page or the Workbench page.
 
-- A track whose stored generator this build lacks plays all its trigs and keeps its values.
+- A track whose stored generator is not in the list plays all its trigs and keeps its values.
 - A track that another module has stays with that module. Mantra tries again at each tick.
 - The track length comes from the firmware at each tick (`dk_sequencer_track_length`). When the
   firmware has no track length to read, it is 16 steps.
@@ -57,7 +60,7 @@ Hold [TRK] and press [PAGE] (default keys of the action `mantra`). The page show
 track. [TRK] and a trig key select another track.
 
 - Title: track and generator, for example "T3 GRAVITY". "TAKEN" means that another module has the
-  track. "T3 NO GENERATOR" means that this build lacks the generator.
+  track. "T3 NO GENERATOR" means that the list lacks the generator.
 - Knob A: ON. Turn right for on, left for off. It works also when the generator is missing.
 - Knob B: the generator. Each generator keeps its own values.
 - Knobs C and D: the first two params. [RIGHT] and [LEFT] move to params 3 and 4 (A and B there).
@@ -146,15 +149,15 @@ needs no device.
   transport is stopped. The sequencer keeps them. Each PLAY and CONTINUE starts at pass 0.
 - A track claimed during play has its steps from the next pass. Steps sent late are dropped, and
   the current steps go on.
-- Steps are made again when an input changes: generator, values, track length, or the trigs for a
+- Steps are made again when an input changes: script, values, track length, or the trigs for a
   script that reads `ctx.trigs`.
 - An edit plays in the next pass. An edit just after a pass starts can play one pass later.
-- A C generator runs at once, in the UI task. A script runs as a background job (`dk_job_post`):
+- A script runs as a background job (`dk_job_post`):
   on the sample loader's task on the Digitakt II and Digitone II, and on the runtime's I/O task on
   the Syntakt. One script runs at a time. Waiting tracks go in track number order.
 - A script result is dropped when the track was turned off or its inputs or pass changed. A waiting
   track keeps its current steps.
-- With no task to run jobs, scripts do not play (logged once). C generators go on. A failed script
+- With no task to run jobs, scripts do not play (logged once). A failed script
   keeps the current steps and is logged once ("mantra script failed", codes in
   `packages/script-lang/decl/isa.toml`).
 - The UI task loads the script at the start of each run, and the job runs the interpreter's copy.
@@ -168,34 +171,21 @@ needs no device.
 - After a pattern change, the first step of the first pass can follow the old pattern's trigs
   ([finding 250](../../../../docs/findings/250-wander-in-mantra.md)).
 
-## Add a generator
+## Add a shipped script
 
-Make a folder `generators/<name>/`. Nothing else lists it. It has `generator.toml` and **one** of
-`generate.c` or `generate.gen`.
+Put `<name>.gen` in `scripts/`. Its first line is a comment: the description, at most 96 bytes (a longer one is cut at a
+word). It declares its params, for example `param hits 0..length = 8;` or `param map choice("A", "B") = "A";`. A param's
+label is its name with a capital. The script gets `ctx.length`, `ctx.pass`, `ctx.track`, `ctx.trigs` and `ctx.random`;
+`ctx.previous` is refused. Stored settings keep the hashes of the names of a script and its params: a new name loses them.
 
-**A C generator.** `generator.toml` has name, label, description and up to four `[[param]]`: name,
-label, kind `value` (with `min`, `max`) or `choice` (with `choices`), and `default`. `max = "length"`
-means the track's length (1 to 128); `min` is then 0 or 1. `generate.c` has one pure function; see
-[`generators/generator.h`](generators/generator.h).
-
-**A script.** `generator.toml` has name, label and description only. `generate.gen`
-([generator language](../../../../packages/script-lang/README.md),
-[plan](../../../../docs/plans/generator-language.md)) declares its params, for example
-`param hits 0..length = 8;`. A param's label is its name with a capital. The script gets
-`ctx.length`, `ctx.pass`, `ctx.track`, `ctx.trigs` and `ctx.random`. A module script cannot use
-`ctx.previous` yet.
-
-After each change to a script, run these two commands and commit the results:
+After each change to a script, run this command and commit the result:
 
 ```sh
 node packages/script-lang/scripts/generate.ts
-dist/patchkit-tools/patchkit-tools --root . workbench-ts modules/tool/digikit/mantra --write
 ```
 
-The first writes `generate.compiled.json` beside the script. The build runs no JavaScript, and
-patchkit refuses a file made from another source. The second writes `workbench/gen/` (used by the
-host tests and the Workbench page); run it after a C generator change too. `workbench-ts-check`
-fails when a file is stale.
+It writes `src/c/generator/shipped_scripts.c`, so the module build runs no JavaScript. `@digi/script-lang:check-generated`
+fails when the file is stale. `shipped_scripts.h` has room for 4 scripts.
 
 ## Files
 
@@ -214,16 +204,17 @@ The folders of `src/c/`. The includes between them go one way:
 | `mantra_module.c` | module start, tick and the page action |
 | `track/mantra_track.c` | the state of one track: claim, prepared passes, current steps |
 | `track/track_reader.c` | reads a track from the sequencer |
-| `passes/pass_maker.c` | makes the steps of a requested pass, with a C generator or a script |
+| `passes/pass_maker.c` | makes the steps of requested passes, one script run at a time |
 | `passes/pass_request.h`, `pass_inputs.c` | a request for one pass, and the values that decide it |
 | `passes/track_queue.c` | which waiting track is next |
 | `passes/script_runner.c` | runs one script in a background job |
 | `generator/script_vm.h`, `script_vm/` | the script interpreter (Rust, `packages/script-vm`) |
 | `passes/pass_preview.c` | the stored steps of coming passes for a preview |
-| `generator/generators.c` | the list of generators, and runs them |
+| `generator/mantra_script.c` | one checked script: its name, bytes and params |
+| `generator/script_store.c` | the list of scripts: shipped, then saved |
+| `generator/shipped_scripts.c` | the bytes of the shipped scripts (generated) |
 | `generator/script_reader.c` | reads the script files of the card |
-| `generator/script_store.c` | keeps the saved scripts by name |
-| `generator/saved_script.c` | checks one script file and makes its generator |
+| `generator/step_mask.c` | the bit field of the steps that play |
 | `generator/name_hash.c` | the FNV-1a hash of names and revisions |
 | `settings/track_settings.c` | reads and writes the settings keys `t0` to `t15` |
 | `settings/track_value.c` | the stored bytes of one track; format in `track_value.h` |
@@ -248,10 +239,11 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page, scripts o
 - The folders in `tests/` follow `src/c/`, with one driver for each owner; fakes are in
   `tests/fakes/`. `tests/build-harness.ts` finds the module's C files by folder, so a new `.c` file
   needs an entry only in `module.toml`.
-- Host: each owner of `src/c/`, and the module over fake services and jobs
-  (`mantra-sync-driver.c`, `mantra-scripts-driver.c`).
-- Integration: the device page (`page/mantra_page_*-driver.c`), and spiral, gravity and wander on
-  the wasm interpreter (`generator/generators-as-scripts.integration.test.ts`).
+- Host: each owner of `src/c/`, and the module over fake services, jobs and scripts
+  (`mantra-sync-driver.c`, `mantra-scripts-driver.c`; `fakes/fake-scripts.h`).
+- Integration: the device page (`page/mantra_page_*-driver.c`), and the shipped scripts on the wasm
+  interpreter (`generator/shipped-scripts.integration.test.ts`; `generator/c-steps.txt` has the steps of the former C
+  versions of spiral and gravity).
 - Workbench page: `mantra-store.page.test.ts` and `mantra.page.test.ts`.
 - Script tab: `script-completions.test.ts`, `script-diagnostics.test.ts`,
   `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
@@ -264,9 +256,8 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page, scripts o
 
 ## Limits
 
-- A declaration: 24 bytes of name and of label (also of a choice), 96 of description, 4 params,
-  16 choices. Source: `packages/patchkit-build/src/build/workbench/generators/limits.rs`. Patchkit
-  refuses more, and nothing is cut.
+- A declaration: 24 bytes of a param name and of a choice, 96 of description, 4 params, 2 to 16 choices.
+  Source: `packages/script-lang/decl/isa.toml`. The compiler refuses more; only the description is cut.
 - A stored track value is at most 128 bytes. All 16 tracks use at most 2384 bytes of the 8 KiB
   settings record.
 - An exported `.dkmod` of mantra does not build, because `packages/script-vm` is outside the folder.

@@ -5,8 +5,8 @@
 #include <dk/platform/trig_edit.h>
 #include <dk/runtime/gen/imports.h>
 
-#include "generator/generators.h"
 #include "generator/script_reader.h"
+#include "generator/script_store.h"
 #include "passes/pass_maker.h"
 #include "settings/track_settings.h"
 #include "track/mantra_track.h"
@@ -24,7 +24,7 @@ static mantra_track *track_at(uint32_t track)
     return track < track_count ? &tracks[track] : 0;
 }
 
-/* 1 when the track is on and this build has its generator. */
+/* 1 when the track is on and has its generator. */
 static int read_enabled(uint32_t track, track_setting *s)
 {
     track_settings_read(track, s);
@@ -36,26 +36,21 @@ static int read_inputs(uint32_t track, const track_setting *s, uint32_t length, 
 {
     if (!length)
         return 0;
-    *inputs = (pass_inputs){.generator = generators_id(s->generator), .length = length};
-    for (uint32_t i = 0; i < GENERATOR_MAX_PARAMS; ++i)
+    *inputs = (pass_inputs){.generator = s->generator->content, .length = length};
+    for (uint32_t i = 0; i < SCRIPT_PARAMS_MAX; ++i)
         inputs->values[i] = s->values[i];
-    return !generators_reads_trigs(s->generator) || track_reader_trigs(track, inputs->trigs);
+    return !s->generator->declared.reads_trigs || track_reader_trigs(track, inputs->trigs);
 }
 
-/* Asks for the outdated passes. A C generator's steps are sent at once. */
-static void request_passes(uint32_t track, const pass_inputs *inputs)
+/* Asks for the outdated passes, one at a time for a track. */
+static void request_pass(uint32_t track, const pass_inputs *inputs)
 {
-    mantra_track *t = &tracks[track];
+    const mantra_track *t = &tracks[track];
     pass_slot slots[PASS_SLOTS];
-    const uint32_t n = mantra_track_outdated_slots(t, inputs, slots);
-    for (uint32_t i = 0; i < n; ++i) {
-        const pass_request request = {*inputs, track, mantra_track_pass_number(t, slots[i]),
-                                      slots[i]};
-        uint8_t steps[GENERATOR_MASK_BYTES];
-        if (!pass_maker_request(&request, steps))
-            return; /* A script: one pass of a track waits at a time. */
-        mantra_track_send_steps(t, sequencer, request.slot, inputs, steps);
-    }
+    if (!mantra_track_outdated_slots(t, inputs, slots))
+        return;
+    const pass_request request = {*inputs, track, mantra_track_pass_number(t, slots[0]), slots[0]};
+    pass_maker_request(&request);
 }
 
 static void update_track(uint32_t track)
@@ -71,7 +66,7 @@ static void update_track(uint32_t track)
     if (!mantra_track_is_active(t) && mantra_track_claim(t, sequencer) != DK_OK)
         return;
     if (read_inputs(track, &s, track_reader_length(track), &inputs))
-        request_passes(track, &inputs);
+        request_pass(track, &inputs);
 }
 
 /* A job made a pass. It is dropped when the track, its inputs or the pass number changed. */
@@ -130,6 +125,7 @@ int32_t mantra_start(dk_module_ctx *ctx)
     track_count = device_tracks < TRACKS ? device_tracks : TRACKS;
     for (uint32_t t = 0; t < TRACKS; ++t)
         mantra_track_init(&tracks[t], t);
+    script_store_init();
     track_settings_init(settings, track_count);
     track_reader_init(sequencer);
     script_reader_init(files);
@@ -170,7 +166,7 @@ int mantra_current_steps(uint32_t track, uint32_t *pass, uint8_t mask[GENERATOR_
 {
     const mantra_track *t = track_at(track);
     if (!t) {
-        generators_all_steps(mask);
+        step_mask_all(mask);
         return 0;
     }
     return mantra_track_current_steps(t, track_reader_is_stopped(track), pass, mask);

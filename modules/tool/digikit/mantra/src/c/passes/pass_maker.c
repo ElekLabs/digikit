@@ -1,7 +1,7 @@
 /* pass_maker: see pass_maker.h. */
 #include "pass_maker.h"
 
-#include "../generator/generators.h"
+#include "../generator/script_store.h"
 #include "pass_preview.h"
 #include "script_runner.h"
 #include "track_queue.h"
@@ -46,25 +46,12 @@ void pass_maker_init(pass_made_fn *on_made, current_steps_fn *read_current)
     script_runner_init(on_script_done);
 }
 
-/* 1 with the steps when `g` is a C generator. */
-static int make_at_once(const dk_generator_info *g, const pass_request *r,
-                        uint8_t steps[GENERATOR_MASK_BYTES])
+void pass_maker_request(const pass_request *request)
 {
-    if (!g || g->script)
-        return 0;
-    generators_make_steps(g, r->inputs.values, r->pass, r->inputs.length, r->track, steps);
-    return 1;
-}
-
-int pass_maker_request(const pass_request *request, uint8_t steps[GENERATOR_MASK_BYTES])
-{
-    if (make_at_once(generators_find_id(request->inputs.generator), request, steps))
-        return 1;
-    if (request->track < PASS_MAKER_TRACKS) {
-        waiting[request->track] = *request;
-        track_queue_set_waiting(&queue, request->track, 1);
-    }
-    return 0;
+    if (request->track >= PASS_MAKER_TRACKS)
+        return;
+    waiting[request->track] = *request;
+    track_queue_set_waiting(&queue, request->track, 1);
 }
 
 void pass_maker_cancel(uint32_t track)
@@ -88,13 +75,13 @@ void pass_maker_run_next(void)
     pass_request wanted;
     /* A script that does not load ends here, without a job, so the next one can start. */
     while (script_runner_is_idle() && next_wanted(&wanted)) {
-        const dk_generator_info *g = generators_find_id(wanted.inputs.generator);
-        if (!g) { /* the script went after the request */
+        const mantra_script *script = script_store_find_content(wanted.inputs.generator);
+        if (!script) { /* the script went after the request */
             pass_maker_cancel(wanted.track);
             pass_preview_init(&preview);
             continue;
         }
-        const int32_t r = script_runner_start(g->script, &wanted);
+        const int32_t r = script_runner_start(script, &wanted);
         if (r == SCRIPT_RUNNER_LATER)
             return; /* a waiting track stays next */
         if (!is_preview_running)
@@ -107,8 +94,6 @@ void pass_maker_run_next(void)
 int pass_maker_preview(const pass_request *request, uint32_t end,
                        uint8_t steps[GENERATOR_MASK_BYTES])
 {
-    if (make_at_once(generators_find_id(request->inputs.generator), request, steps))
-        return 1;
     pass_preview_request(&preview, request->track, &request->inputs, request->pass, end);
     return pass_preview_find(&preview, request->pass, steps);
 }

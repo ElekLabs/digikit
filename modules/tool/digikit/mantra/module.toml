@@ -18,7 +18,6 @@ conflicts = []
 
 # A run-time module (`.dkm`), built from C. See README.md for the files.
 # The module decides which steps play. The sequencer service claims tracks and applies the steps.
-# Patchkit writes wrappers and a table for the generators in generators/.
 [[object]]
 path = "build/mantra.dko.json"
 sources = [
@@ -31,9 +30,10 @@ sources = [
   "src/c/passes/pass_preview.c",
   "src/c/passes/track_queue.c",
   "src/c/passes/script_runner.c",
-  "src/c/generator/generators.c",
+  "src/c/generator/step_mask.c",
+  "src/c/generator/mantra_script.c",
+  "src/c/generator/shipped_scripts.c",
   "src/c/generator/name_hash.c",
-  "src/c/generator/saved_script.c",
   "src/c/generator/script_name.c",
   "src/c/generator/script_store.c",
   "src/c/generator/script_reader.c",

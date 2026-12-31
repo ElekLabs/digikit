@@ -7,22 +7,21 @@
 #include <dk/platform/files.h>
 #include <dk/runtime/gen/imports.h>
 
-#include "generators.h"
 #include "name_hash.h"
-#include "saved_script.h"
+#include "mantra_script.h"
 #include "script_name.h"
 #include "script_store.h"
 
 /* A folder can hold other files too, so a step takes some entries of the listing. */
 #define ENTRIES_PER_STEP 16u
-#define FILE_MAX_BYTES (SAVED_SCRIPT_NAME_MAX + sizeof SAVED_SCRIPT_SUFFIX)
+#define FILE_MAX_BYTES (SCRIPT_NAME_MAX + sizeof SAVED_SCRIPT_SUFFIX)
 #define PATH_MAX_BYTES (sizeof SCRIPT_FOLDER + FILE_MAX_BYTES)
 
 typedef enum reader_state { IDLE, LISTING, READING } reader_state;
 
 /* A script file of the listing. */
 typedef struct found_file {
-    char name[SAVED_SCRIPT_NAME_MAX + 1u];
+    char name[SCRIPT_NAME_MAX + 1u];
     uint32_t size;
 } found_file;
 
@@ -146,7 +145,7 @@ static void take_entry(const dk_file_entry *entry)
         return;
     if (kind == SCRIPT_FILE_BAD_NAME)
         dk_log(DK_LOG_WARN, "mantra script bad name", name_hash(leaf));
-    else if (generators_is_built_in(file.name))
+    else if (script_store_is_shipped(file.name))
         dk_log(DK_LOG_WARN, "mantra script name used", name_hash(file.name));
     else
         add_found(&file);
@@ -208,30 +207,30 @@ static void path_of(const char *name, char out[PATH_MAX_BYTES])
  * Returns DK_E_BUSY when the store is in use, else 0. */
 static int32_t read_file(const found_file *file)
 {
-    if (!file->size || file->size > SAVED_SCRIPT_BYTES_MAX) {
+    if (!file->size || file->size > SCRIPT_FILE_BYTES_MAX) {
         dk_log(DK_LOG_WARN, "mantra script bad size", file->size);
         script_store_drop(file->name);
         return 0;
     }
-    saved_script *s = saved_script_alloc(file->size);
+    mantra_script *s = mantra_script_alloc(file->size);
     if (!s) {
         dk_log(DK_LOG_WARN, "mantra script no memory", file->size);
         return 0;
     }
     char path[PATH_MAX_BYTES];
     path_of(file->name, path);
-    const int32_t n = dk_files_read(reader.files, path, saved_script_bytes(s), file->size);
+    const int32_t n = dk_files_read(reader.files, path, mantra_script_file(s), file->size);
     if (n < 0) {
-        saved_script_free(s);
+        mantra_script_free(s);
         dk_log(DK_LOG_WARN, "mantra script not read", (uint32_t)n);
         return n == DK_E_BUSY ? DK_E_BUSY : 0;
     }
-    const int32_t r = saved_script_check(s, file->name, (uint32_t)n);
+    const int32_t r = mantra_script_check(s, file->name, mantra_script_file(s), (uint32_t)n);
     if (r != 0) {
-        saved_script_free(s);
+        mantra_script_free(s);
         dk_log(DK_LOG_WARN,
-               r == SAVED_SCRIPT_E_PREVIOUS ? "mantra no ctx.previous" : "mantra script refused",
-               r == SAVED_SCRIPT_E_PREVIOUS ? name_hash(file->name) : (uint32_t)r);
+               r == MANTRA_SCRIPT_E_PREVIOUS ? "mantra no ctx.previous" : "mantra script refused",
+               r == MANTRA_SCRIPT_E_PREVIOUS ? name_hash(file->name) : (uint32_t)r);
         script_store_drop(file->name);
         return 0;
     }

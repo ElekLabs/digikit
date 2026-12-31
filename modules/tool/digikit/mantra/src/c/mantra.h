@@ -4,7 +4,7 @@
 #define MANTRA_H
 #include <dk/core/module.h>
 
-#include "generator.h"
+#include "generator/step_mask.h"
 
 /* The most passes of one preview: the size of the reply's list. */
 #define MANTRA_PREVIEW_MAX 32u

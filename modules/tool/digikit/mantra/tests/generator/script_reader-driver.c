@@ -9,12 +9,13 @@
 
 #include "fakes/fake-card-files.h"
 #include "fakes/fake-log.h"
-#include "generator/generators.h"
+#include "fakes/fake-settings.h"
 #include "generator/name_hash.h"
 #include "generator/script_reader.h"
 #include "generator/script_store.h"
+#include "settings/track_settings.h"
 
-static uint32_t built_in;
+static uint32_t shipped;
 
 /* Steps the reader until a reading is complete, one read at most in each step. */
 static void read_all(void)
@@ -36,7 +37,7 @@ static void reread(void)
 
 static uint32_t id_of(const char *name)
 {
-    return generators_id(generators_find_name(name));
+    return script_store_find_name(name)->content;
 }
 
 /* The saved part of the list, as "a,b". */
@@ -44,45 +45,44 @@ static const char *saved(void)
 {
     static char text[512];
     text[0] = 0;
-    for (uint32_t i = built_in; i < generators_count(); ++i) {
+    for (uint32_t i = shipped; i < script_store_count(); ++i) {
         if (text[0])
             strcat(text, ",");
-        strcat(text, generators_at(i)->name);
+        strcat(text, script_store_at(i)->name);
     }
     return text;
 }
 
-static void a_card_with_no_folder_has_the_built_in_generators_only(void)
+static void a_card_with_no_folder_has_the_shipped_scripts_only(void)
 {
     fake_card_folder = 0;
     script_reader_init((dk_files *)1);
     assert(script_reader_revision() == 0 && "not read yet");
     read_all();
-    assert(script_reader_revision() == 1 && generators_count() == built_in);
-    assert(!generators_at(built_in));
+    assert(script_reader_revision() == 1 && script_store_count() == shipped);
+    assert(!script_store_at(shipped));
     fake_card_folder = card;
 }
 
-static void the_scripts_stand_after_the_built_in_generators_by_name(void)
+static void the_saved_scripts_stand_after_the_shipped_ones_by_name(void)
 {
     put_file("beta.script", "last.script");
     put_file("Alpha 2.script", "first.script");
     put_file("beta.gen", "first.gen");
     reread();
     assert(strcmp(saved(), "Alpha 2,beta") == 0);
-    const dk_generator_info *g = generators_find_name("beta");
-    assert(g && generators_find_hash(name_hash("beta")) == g);
-    assert(strcmp(g->label, "Beta") == 0 && g->script && !g->script->reads_trigs);
-    assert(g->param_count == 1 && strcmp(g->params[0].name, "hits") == 0 &&
-           strcmp(g->params[0].label, "Hits") == 0);
-    assert(g->params[0].kind == DK_GENERATOR_LENGTH_VALUE && g->params[0].min == 0 &&
-           g->params[0].max == 128 && g->params[0].default_value == 2);
-    assert(generators_reads_trigs(generators_find_name("Alpha 2")));
-    const dk_generator_info *fixed = generators_find_name("Alpha 2");
-    assert(generators_find_id(generators_id(fixed)) == fixed);
-    assert(generators_find_id(generators_id(g)) == g && g != fixed);
-    assert(generators_find_id(generators_id(generators_at(0))) == generators_at(0));
-    assert(!generators_is_built_in("beta"));
+    const mantra_script *g = script_store_find_name("beta");
+    assert(g && script_store_find_hash(name_hash("beta")) == g);
+    assert(!g->declared.reads_trigs && g->declared.param_count == 1);
+    const script_vm_param *hits = &g->declared.params[0];
+    assert(strcmp(hits->name, "hits") == 0 && hits->min == 0 && hits->default_value == 2 &&
+           hits->max == SCRIPT_VM_LENGTH_BOUND);
+    const mantra_script *fixed = script_store_find_name("Alpha 2");
+    assert(fixed->declared.reads_trigs);
+    assert(script_store_find_content(fixed->content) == fixed);
+    assert(script_store_find_content(g->content) == g && g != fixed);
+    assert(script_store_find_content(script_store_at(0)->content) == script_store_at(0));
+    assert(!script_store_is_shipped("beta"));
 }
 
 static void a_replaced_file_has_a_new_id(void)
@@ -135,13 +135,13 @@ static void a_name_that_is_not_allowed_is_left_out(void)
     logs = 0;
     reread();
     assert(logs == 3);
-    assert(strcmp(saved(), "Alpha 2") == 0 && !generators_find_name("gravity")->script);
+    assert(strcmp(saved(), "Alpha 2") == 0);
     remove_file("no.dot.script");
     remove_file("twenty one characters.script");
     remove_file("gravity.script");
     put_file("Twenty characters_-1.script", "first.script");
     reread();
-    assert(generators_find_name("Twenty characters_-1"));
+    assert(script_store_find_name("Twenty characters_-1"));
     remove_file("Twenty characters_-1.script");
     reread();
 }
@@ -151,7 +151,7 @@ static void names_that_differ_in_letter_case_only_are_one_name(void)
     put_file("Gravity.script", "first.script");
     logs = 0;
     reread();
-    assert(logs == 1 && "the built-in generator keeps its name");
+    assert(logs == 1 && "the shipped script keeps its name");
     assert(strcmp(saved(), "Alpha 2") == 0);
     remove_file("Gravity.script");
     put_file("Beta.script", "first.script");
@@ -212,7 +212,7 @@ static void only_the_first_eight_by_name_are_kept(void)
     }
     remove_file("beta.gen");
     reread();
-    assert(generators_count() == built_in && !fake_card_blocks);
+    assert(script_store_count() == shipped && !fake_card_blocks);
 }
 
 static void a_listing_that_is_busy_is_asked_again_and_a_request_restarts_it(void)
@@ -234,12 +234,35 @@ static void a_listing_that_is_busy_is_asked_again_and_a_request_restarts_it(void
     assert(!fake_card_blocks);
 }
 
+/* Bytes that mantra stored when spiral and gravity were C generators: spiral with density 9 and
+ * offset 77, then gravity, chosen, with density 6 and the broken map. */
+static void settings_of_c_generators_read_the_same(void)
+{
+    static const uint8_t stored[] = {0x01, 0x01, 0xd2, 0x09, 0xff, 0x45, 0xd2, 0x09, 0xff, 0x45,
+                                     0x02, 0x72, 0xb9, 0x05, 0x9b, 0x0c, 0xdf, 0xa2, 0xef, 0xb1,
+                                     0x04, 0xae, 0x43, 0x33, 0xd8, 0x02, 0x72, 0xb9, 0x05, 0x9b,
+                                     0x12, 0x14, 0xc8, 0xd3, 0xca, 0x9a, 0x01};
+    fake_settings_reset();
+    track_settings_init(&fake_settings, 16);
+    fake_settings_plant("t0", stored, sizeof stored);
+    track_setting s;
+    track_settings_read(0, &s);
+    assert(s.on && s.generator == script_store_find_name("gravity"));
+    assert(s.values[0] == 6 && s.values[1] == 2);
+    track_set_result r;
+    assert(track_settings_set(0, 1, script_store_find_name("spiral"), 0, 0,
+                              track_settings_track_revision(0), &r) == DK_OK);
+    track_settings_read(0, &s);
+    assert(s.values[0] == 9 && s.values[1] == 77);
+}
+
 int main(int argc, char **argv)
 {
     open_card(argc, argv);
-    built_in = dk_generators_count;
-    a_card_with_no_folder_has_the_built_in_generators_only();
-    the_scripts_stand_after_the_built_in_generators_by_name();
+    script_store_init();
+    shipped = script_store_count();
+    a_card_with_no_folder_has_the_shipped_scripts_only();
+    the_saved_scripts_stand_after_the_shipped_ones_by_name();
     a_replaced_file_has_a_new_id();
     a_failed_read_keeps_the_script();
     a_file_that_is_no_script_has_no_generator();
@@ -248,5 +271,6 @@ int main(int argc, char **argv)
     a_reading_that_fails_ends_and_keeps_the_scripts();
     only_the_first_eight_by_name_are_kept();
     a_listing_that_is_busy_is_asked_again_and_a_request_restarts_it();
+    settings_of_c_generators_read_the_same();
     return 0;
 }

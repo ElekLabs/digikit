@@ -83,6 +83,12 @@ describe('Checker params', () => {
     ['a second param of a name', 'param a 0..1 = 0; param a 0..1 = 0;', 'duplicate'],
     ['a fifth param', 'param a 0..1=0; param b 0..1=0; param c 0..1=0; param d 0..1=0; param e 0..1=0;', 'limit'],
     ['a name longer than a generator parameter takes', `param ${'a'.repeat(25)} 0..1 = 0;`, 'limit'],
+    ['one choice', 'param a choice("x") = "x";', 'limit'],
+    ['17 choices', `param a choice(${Array.from({ length: 17 }, (_, i) => `"c${i}"`).join(', ')}) = "c0";`, 'limit'],
+    ['an empty choice', 'param a choice("x", "") = "x";', 'limit'],
+    ['a choice over 24 bytes', `param a choice("x", "${'é'.repeat(13)}") = "x";`, 'limit'],
+    ['a choice twice', 'param a choice("x", "x") = "x";', 'param'],
+    ['a default that is no choice', 'param a choice("x", "y") = "z";', 'param'],
     ['a bound that does not fit 16 bits', 'param a 0..40000 = 0;', 'limit'],
     ['a minimum above 1 below the length of the track', 'param a 2..length = 4;', 'param'],
   ])('refuses %s', (_, params, kind) => {
