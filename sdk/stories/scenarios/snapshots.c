@@ -5,9 +5,10 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunknown-pragmas"
 #pragma GCC push_options
-#include "../../../modules/tool/digikit/snapshots/src/c/header_screen.c"
-#include "../../../modules/tool/digikit/snapshots/src/c/page_screen.c"
-#include "../../../modules/tool/digikit/snapshots/src/c/snapshot_words.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/line/header_screen.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/line/snapshot_words.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/page/page_menu.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/page/page_screen.c"
 #pragma GCC pop_options
 #pragma GCC diagnostic pop
 
@@ -20,34 +21,34 @@
         static const page_screen screen = {__VA_ARGS__};                                           \
         page_screen_draw(c, &screen);                                                              \
     }
-SN_PAGE(sn_on, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 0)
-SN_PAGE(sn_empty_slot, 4, 3, SN_SAVED, "4: EMPTY", 0)
-SN_PAGE(sn_none, 1, 0, 0, "NO SNAPSHOTS", 0)
-SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1)
-SN_PAGE(sn_project, 1, 0, 0, "SAVE PROJECT FIRST", 0)
-SN_PAGE(sn_broke, 3, 0, SN_SAVED, "YES: PUT BACK EDIT 3", 0)
+SN_PAGE(sn_on, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 0, 0)
+SN_PAGE(sn_empty_slot, 4, 3, SN_SAVED, "4: EMPTY", 0, 0)
+SN_PAGE(sn_none, 1, 0, 0, "NO SNAPSHOTS", 0, 0)
+SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1, 0)
+SN_PAGE(sn_project, 1, 0, 0, "SAVE PROJECT FIRST", 0, 0)
+SN_PAGE(sn_broke, 3, 0, SN_SAVED, "YES: PUT BACK EDIT 3", 0, 0)
+SN_PAGE(sn_unread, 3, 0, SN_SAVED, "CANNOT READ", 0, 0)
 
 /* The header line of EDIT 3 with `knobs` knobs, over the firmware's page. */
-static void sn_edit(const dk_canvas *c, uint8_t knobs, int quiet, int away)
+static void sn_edit(const dk_canvas *c, uint8_t knobs, uint8_t quiet, uint8_t away,
+                    uint8_t recording)
 {
-    static edit e;
+    const snapshot_words_edit_line edit = {3, 0, knobs, quiet, away, recording};
     header_line line;
-    e.slot = 3;
-    e.pattern = 0;
-    e.taken.count = knobs;
-    snapshot_words_edit(&e, quiet, away, &line);
+    snapshot_words_edit(&edit, &line);
     header_screen_draw(c, &line);
 }
 
-#define SN_EDIT(fn, knobs, quiet, away)                                                            \
+#define SN_EDIT(fn, knobs, quiet, away, recording)                                                 \
     static void fn(const dk_canvas *c)                                                             \
     {                                                                                              \
-        sn_edit(c, knobs, quiet, away);                                                            \
+        sn_edit(c, knobs, quiet, away, recording);                                                 \
     }
-SN_EDIT(sn_edit_turn, 0, 0, 0)
-SN_EDIT(sn_edit_knobs, 3, 0, 0)
-SN_EDIT(sn_edit_quiet, 3, 1, 0)
-SN_EDIT(sn_edit_away, 3, 0, 1)
+SN_EDIT(sn_edit_turn, 0, 0, 0, 0)
+SN_EDIT(sn_edit_knobs, 3, 0, 0, 0)
+SN_EDIT(sn_edit_quiet, 3, 1, 0, 0)
+SN_EDIT(sn_edit_away, 3, 0, 1, 0)
+SN_EDIT(sn_edit_recording, 3, 0, 0, 1)
 
 static void sn_saved(const dk_canvas *c)
 {
@@ -95,6 +96,9 @@ static const dk_story sn_stories[] = {
     {"snapshots-edit-knobs", sn_edit_knobs, 0, "three knobs turned", DK_STORY_SCREEN},
     {"snapshots-edit-quiet", sn_edit_quiet, 0, "a moment without input", DK_STORY_SCREEN},
     {"snapshots-edit-away", sn_edit_away, 0, "another pattern during EDIT", DK_STORY_SCREEN},
+    {"snapshots-edit-recording", sn_edit_recording, 0, "live recording during EDIT",
+     DK_STORY_SCREEN},
+    {"snapshots-page-unread", sn_unread, 0, "the way back cannot be read", DK_STORY_SCREEN},
     {"snapshots-edit-max", sn_max, 0, "the 49th knob", DK_STORY_SCREEN},
     {"snapshots-saved", sn_saved, 0, "YES: saved", DK_STORY_SCREEN},
     {"snapshots-note-on", sn_note_on, 0, "YES + TRIG 3", DK_STORY_SCREEN},

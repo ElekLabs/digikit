@@ -1,0 +1,44 @@
+/* subject: the module as the model drives it: the keys, the passes of its timer and its end. */
+#ifndef DK_SNAPSHOTS_MODEL_SUBJECT_H
+#define DK_SNAPSHOTS_MODEL_SUBJECT_H
+#include <stdint.h>
+
+typedef enum subject_said {
+    SUBJECT_NOTHING, /* nothing to do */
+    SUBJECT_ON,
+    SUBJECT_OFF,
+    SUBJECT_DONE, /* EDIT began, was saved or cancelled, or what broke off was put back */
+    SUBJECT_REFUSED,
+} subject_said;
+
+typedef struct subject_answer {
+    subject_said said;
+    int32_t status; /* of a refusal */
+} subject_answer;
+
+/* The module is loaded anew: all that it holds in memory is gone. */
+void subject_load(void);
+/* The module ends. */
+void subject_unload(void);
+subject_answer subject_press(uint8_t slot);
+subject_answer subject_edit(uint8_t slot);
+subject_answer subject_yes(void);
+subject_answer subject_no(void);
+subject_answer subject_put_back(void);
+/* The page opens. */
+void subject_open(void);
+/* One pass of the module's timers. */
+void subject_pass(void);
+/* The slot whose EDIT runs, 0 for none. */
+uint8_t subject_editing(void);
+/* Whether YES and NO are still taken from the firmware. */
+int subject_keys_taken(void);
+/* The snapshot that is on in the live kit. */
+uint8_t subject_on(void);
+uint8_t subject_broke(void);
+/* The knobs of snapshot `slot`: whether it sets `item` of `track` to `value`. */
+int subject_snapshot_has(uint8_t slot, uint32_t item, uint32_t track, int32_t value);
+/* A snapshot that is there from the start. */
+void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t value);
+
+#endif

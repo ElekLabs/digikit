@@ -4,11 +4,9 @@
   "implicitDependencies": [
     "core/services/device-knobs",
     "core/services/project",
-    "core/services/sequencer",
     "core/services/shortcuts",
     "dkrt-svc-device-knobs",
     "dkrt-svc-project",
-    "dkrt-svc-sequencer",
     "dkrt-svc-shortcuts"
   ],
   "metadata": {
@@ -18,8 +16,7 @@
         "modules": [
           "core/services/device-knobs",
           "core/services/project",
-          "core/services/sequencer",
-          "core/services/shortcuts",
+                "core/services/shortcuts",
           "digikit/debug"
         ],
         "devices": ["dt2", "dn2", "st"],

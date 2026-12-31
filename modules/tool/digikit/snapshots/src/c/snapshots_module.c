@@ -8,12 +8,12 @@
 #include <dk/platform/ui.h>
 #include <dk/shared/keys.h>
 
-#include "device_calls.h"
-#include "edit_view.h"
-#include "header_view.h"
-#include "page_view.h"
-#include "slot_key.h"
-#include "snapshot_store.h"
+#include "device/device_calls.h"
+#include "edit/edit_view.h"
+#include "keys/slot_key_view.h"
+#include "line/header_view.h"
+#include "page/page_view.h"
+#include "store/snapshot_store.h"
 
 static int32_t init(dk_module_ctx *ctx)
 {
@@ -30,8 +30,8 @@ static int32_t init(dk_module_ctx *ctx)
         input = 0;
     header_view_init(ui);
     edit_view_init(&device_calls);
-    slot_key_init(&device_calls);
     page_view_init(ui, input, dk_module_ctx_device(ctx), &device_calls);
+    slot_key_view_init(ui, &device_calls);
     return DK_OK;
 }
 
@@ -40,13 +40,14 @@ static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
     edit_view_fini();
+    slot_key_view_fini();
     header_view_fini();
 }
 
 static void on_slot(void *arg, uint32_t index)
 {
     (void)arg;
-    slot_key((uint8_t)(index + 1u));
+    slot_key_view((uint8_t)(index + 1u));
 }
 
 const dk_action_def dk_module_actions[] = {

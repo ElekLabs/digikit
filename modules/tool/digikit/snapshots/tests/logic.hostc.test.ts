@@ -5,29 +5,54 @@ const MODULE = 'modules/tool/digikit/snapshots';
 const TEXT = 'runtime/apps/ui-components/src/text.c';
 const sources = (...names: string[]) => names.map((name) => `${MODULE}/src/c/${name}.c`);
 
+/** The parts under the page and EDIT: the knob list, the way back, the store and on and off. */
+const CORE = [
+  'knob/knob_list',
+  'knob/knob_code',
+  'way_back/way_back',
+  'way_back/way_back_code',
+  'way_back/recall',
+  'store/snapshot_store',
+  'snapshot/work',
+  'snapshot/snapshots',
+];
+/** And what EDIT and the watch add. */
+const EDIT = ['values/knob_values', 'values/watch', 'edit/edit', 'edit/edit_session', 'line/snapshot_words'];
+const PAGE = ['page/snapshot_page', 'page/page_menu', 'line/snapshot_words'];
+
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
-function run(driver: string, more: readonly string[]) {
+function run(driver: string, more: readonly string[], args: readonly string[] = [], optimize?: string) {
   const harness = buildCHarness({
     sources: [`${MODULE}/tests/${driver}`, ...more],
     includes: ['sdk/include'],
     warnings: ['-Wall', '-Wextra', '-Werror', '-Wno-unknown-pragmas'],
+    ...(optimize ? { optimize } : {}),
   });
-  expect(harness.run({ timeoutMs: 60_000 }).status).toBe(0);
+  expect(harness.run({ timeoutMs: 180_000, args: [...args] }).status).toBe(0);
 }
 
 test('a list of knobs and its saved bytes, whole and broken', () => {
-  run('code-driver.c', sources('knob_list', 'knob_code'));
+  run('code-driver.c', sources('knob/knob_list', 'knob/knob_code'));
 }, 120_000);
 
-test('the key of a snapshot: on, off, a turned knob, another snapshot, another kit, a refusal', () => {
-  run('press-driver.c', sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots'));
+test('the key of a snapshot: on, off, a turned knob, another snapshot, another kit, what is not known', () => {
+  run('press-driver.c', sources(...CORE));
 }, 120_000);
 
 test('the page of the 16: the cursor, what each place holds, YES, the menu and the line', () => {
-  run('page-driver.c', [...sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots', 'snapshot_page'), TEXT]);
+  run('page-driver.c', [...sources(...CORE, ...PAGE), TEXT]);
 }, 120_000);
 
-test('the EDIT of a snapshot: save, cancel, another pattern, a break, the 48th knob, refusals and its texts', () => {
-  const edit = sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots', 'own_values', 'edit', 'snapshot_words');
-  run('edit-driver.c', [...edit, TEXT]);
+test('the EDIT of a snapshot: save, cancel, new content, recording, another pattern and project, refusals', () => {
+  run('edit-driver.c', [...sources(...CORE, ...EDIT), TEXT]);
 }, 120_000);
+
+test('the header line and the key of a snapshot: a note over a source, on the page or over the screen', () => {
+  run('line-driver.c', [...sources(...CORE, ...EDIT, 'line/header_state', 'keys/slot_key'), TEXT]);
+}, 120_000);
+
+test('the model: all short sequences of operations and seeded long ones keep the invariants', () => {
+  const model = ['model/model.c', 'model/world.c', 'model/subject.c'].map((name) => `${MODULE}/tests/${name}`);
+  const parts = sources(...CORE, ...EDIT, ...PAGE.slice(0, 2), 'keys/slot_key');
+  run('model/model.c', [...model.slice(1), ...parts, TEXT], ['6000'], '-O2');
+}, 240_000);

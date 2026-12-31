@@ -4,17 +4,38 @@
 
 #include "fake.h"
 
-#include "../src/c/snapshot_words.h"
+#include "../src/c/edit/edit_session.h"
 
-static edit e;
+static edit_session session;
+#define e session.edit
+
+static int keys;
+static header_line noted;
+
+static int32_t keys_take(void)
+{
+    keys = 1;
+    return 0;
+}
+
+static void keys_give(void)
+{
+    keys = 0;
+}
+
+static void note(const header_line *line)
+{
+    noted = *line;
+}
+
+static const edit_session_ports ports = {keys_take, keys_give, note};
 
 #define V(item) fake.values[item][0]
 
 static void keep(uint8_t slot, uint32_t item, int16_t target)
 {
     static knob_list list;
-    int broken;
-    snapshot_store_load(&fake_calls, slot, &list, &broken);
+    assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
     const knob k = {{1, item}, 0, target, 0};
     assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
@@ -22,25 +43,49 @@ static void keep(uint8_t slot, uint32_t item, int16_t target)
 static int saved_knobs(uint8_t slot)
 {
     static knob_list list;
-    int broken;
-    snapshot_store_load(&fake_calls, slot, &list, &broken);
+    assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
     return list.count;
 }
 
 static void start(void)
 {
-    edit_drop(&e, &fake_calls);
+    edit_session_drop(&session);
     fake_reset();
+    edit_session_init(&session, &fake_calls, &ports);
     V(3) = 10;
     V(4) = 20;
     V(5) = 30;
 }
 
-static void the_line_is(int quiet, int away, const char *words, const char *right)
+/* The words of the line after `passes` passes of the timer. */
+static void the_line_is(int passes, const char *words, const char *right)
 {
     header_line line;
-    snapshot_words_edit(&e, quiet, away, &line);
+    for (int i = 0; i < passes; i++)
+        assert(edit_session_pass(&session, &line));
     assert(!strcmp(line.words, words) && !strcmp(line.right, right));
+}
+
+static uint8_t on(void)
+{
+    uint8_t slot, broke;
+    assert(snapshots_look(&fake_calls, &slot, &broke) == 0);
+    return slot;
+}
+
+static uint8_t broke(void)
+{
+    uint8_t slot, left;
+    assert(snapshots_look(&fake_calls, &slot, &left) == 0);
+    return left;
+}
+
+/* one pass of EDIT after one knob was turned */
+static edit_seen turn(uint32_t item, uint32_t track, int16_t value)
+{
+    fake.values[item][track] = value;
+    fake.selected = (int32_t)track;
+    return edit_watch(&e, &fake_calls);
 }
 
 /* EDIT of an empty place: the kit's own values, also over a snapshot that was on; save keeps the turned knobs and gives the values back */
@@ -49,35 +94,34 @@ static void edit_of_an_empty_one(void)
     start();
     keep(1, 3, 100);
     assert(snapshots_press(&fake_calls, 1).said == SNAPSHOTS_ON && V(3) == 100);
-    assert(edit_begin(&e, &fake_calls, 2) == 0 && V(3) == 10 && snapshots_on(&fake_calls) == 0);
-    the_line_is(0, 0, "EDIT 2: TURN KNOBS", "");
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_NOTHING);
+    assert(edit_session_begin(&session, 2) == 0 && keys && V(3) == 10 && on() == 0);
+    the_line_is(1, "EDIT 2: TURN KNOBS", "");
     V(4) = 44;
     V(5) = 55;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN);
-    the_line_is(0, 0, "EDIT 2: 2 KNOBS", "YES: SAVE");
-    the_line_is(1, 0, "YES: SAVE", "NO: CANCEL");
+    the_line_is(1, "EDIT 2: 2 KNOBS", "YES: SAVE");
+    the_line_is(40, "YES: SAVE", "NO: CANCEL");
     /* a turn that no pass saw is saved too */
     fake.values[6][3] = 7;
-    assert(edit_save(&e, &fake_calls) == 0 && !e.slot && !fake.blocks);
+    edit_session_yes_down(&session);
+    assert(edit_session_yes_up(&session) == 0 && !e.slot && !keys && !fake.blocks);
+    assert(!strcmp(noted.words, "SNAPSHOT 2 SAVED"));
     assert(V(3) == 10 && V(4) == 20 && V(5) == 30 && fake.values[6][3] == 0);
-    assert(saved_knobs(2) == 3 && snapshots_on(&fake_calls) == 0 && !snapshots_broke(&fake_calls));
+    assert(saved_knobs(2) == 3 && on() == 0 && !broke());
 }
 
-/* EDIT of a saved one sets it; what is turned changes or adds, and cancel saves nothing */
+/* EDIT of a saved one sets it; what is turned changes or adds, and NO saves nothing */
 static void edit_of_a_saved_one(void)
 {
     start();
     keep(1, 3, 100);
-    assert(edit_begin(&e, &fake_calls, 1) == 0 && V(3) == 100 && e.taken.count == 1);
-    the_line_is(0, 0, "EDIT 1: 1 KNOB", "YES: SAVE");
-    V(3) = 101;
-    V(4) = 44;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN && e.taken.count == 2);
-    assert(edit_cancel(&e, &fake_calls) == 0 && V(3) == 10 && V(4) == 20);
-    assert(saved_knobs(1) == 1 && !snapshots_broke(&fake_calls));
+    assert(edit_session_begin(&session, 1) == 0 && V(3) == 100 && e.taken.count == 1);
+    the_line_is(1, "EDIT 1: 1 KNOB", "YES: SAVE");
+    assert(turn(3, 0, 101) == EDIT_SEEN_TURN && turn(4, 0, 44) == EDIT_SEEN_TURN &&
+           e.taken.count == 2);
+    assert(edit_session_no_up(&session) == 0 && V(3) == 10 && V(4) == 20 && !keys);
+    assert(saved_knobs(1) == 1 && !broke());
 
-    assert(edit_begin(&e, &fake_calls, 1) == 0);
+    assert(edit_session_begin(&session, 1) == 0);
     V(3) = 101;
     assert(edit_save(&e, &fake_calls) == 0 && V(3) == 10);
     assert(snapshots_press(&fake_calls, 1).said == SNAPSHOTS_ON && V(3) == 101);
@@ -88,7 +132,41 @@ static void yes_with_no_turn(void)
 {
     start();
     assert(edit_begin(&e, &fake_calls, 2) == 0 && edit_save(&e, &fake_calls) == 0);
-    assert(!saved_knobs(2) && !snapshots_broke(&fake_calls) && !fake.blocks);
+    assert(!saved_knobs(2) && !broke() && !fake.blocks);
+}
+
+/* E: new content of a track: its knobs leave the snapshot and the way back, and the new values are the start */
+static void new_content(void)
+{
+    start();
+    assert(edit_begin(&e, &fake_calls, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
+    for (uint32_t item = 1; item < 9; item++)
+        fake.values[item][0] = (int16_t)(60 + item);
+    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_NEW && !e.taken.count);
+    assert(edit_cancel(&e, &fake_calls) == 0 && V(4) == 64 && !fake.blocks);
+}
+
+/* live recording: what is turned is the knob's own, not the snapshot's */
+static void recording_during_edit(void)
+{
+    start();
+    assert(edit_session_begin(&session, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
+    fake.step = TURN_RECORDED;
+    V(4) = 45;
+    V(5) = 55;
+    the_line_is(1, "EDIT 2: RECORDING", "");
+    assert(edit_session_no_up(&session) == 0 && V(4) == 45 && V(5) == 55);
+}
+
+/* a TRIG held: the same, with no word of it */
+static void a_held_trig(void)
+{
+    start();
+    assert(edit_begin(&e, &fake_calls, 2) == 0);
+    fake.step = TURN_TRIG_HELD;
+    assert(turn(4, 0, 44) == EDIT_SEEN_NOTHING && !e.taken.count);
 }
 
 /* another pattern: nothing is compared or written, also not by save or cancel */
@@ -96,16 +174,14 @@ static void another_pattern(void)
 {
     start();
     fake.pattern = 16 * 1 + 4; /* B05 */
-    assert(edit_begin(&e, &fake_calls, 2) == 0);
-    V(4) = 44;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN);
+    assert(edit_session_begin(&session, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
     fake.kit = 200;
     fake.sets = 0;
     V(4) = 77;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_AWAY);
-    the_line_is(0, 1, "EDIT 2: GO TO B05", "");
+    the_line_is(1, "EDIT 2: GO TO B05", "");
+    assert(edit_session_no_up(&session) == 1 && !fake.sets && V(4) == 77 && e.slot == 2);
     assert(edit_save(&e, &fake_calls) == DK_E_STATE && edit_cancel(&e, &fake_calls) == DK_E_STATE);
-    assert(!fake.sets && V(4) == 77 && e.slot == 2);
     fake.kit = 100;
     V(4) = 44;
     assert(edit_cancel(&e, &fake_calls) == 0 && V(4) == 20);
@@ -116,51 +192,56 @@ static void a_break_loses_nothing(void)
 {
     start();
     keep(1, 3, 100);
-    assert(edit_begin(&e, &fake_calls, 1) == 0);
-    V(4) = 44;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN);
-    edit_drop(&e, &fake_calls);
-    assert(!fake.blocks && snapshots_broke(&fake_calls) == 1 && snapshots_on(&fake_calls) == 0);
+    assert(edit_session_begin(&session, 1) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
+    edit_session_drop(&session);
+    assert(!keys && !fake.blocks && broke() == 1 && on() == 0);
     snapshots_settle(&fake_calls);
     assert(V(3) == 100 && V(4) == 44);
     assert(snapshots_off(&fake_calls) == 0 && V(3) == 10 && V(4) == 20);
-    assert(!snapshots_broke(&fake_calls));
+    assert(!broke());
 
     /* a break with no knob turned leaves nothing to offer */
     assert(edit_begin(&e, &fake_calls, 2) == 0);
     edit_drop(&e, &fake_calls);
-    assert(!snapshots_broke(&fake_calls));
+    assert(!broke());
     snapshots_settle(&fake_calls);
     assert(fake_load("w100", &(char[64]){0}, 64) == DK_E_SET_NOKEY);
 }
 
-/* another project came: EDIT ends and writes nothing */
+/* another project came: EDIT ends and writes nothing, also when another pattern is selected; the keys are free */
 static void another_project(void)
 {
+    header_line line;
     start();
-    assert(edit_begin(&e, &fake_calls, 2) == 0);
-    V(4) = 44;
-    edit_watch(&e, &fake_calls);
+    assert(edit_session_begin(&session, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN);
     memset(fake.settings, 0, sizeof fake.settings);
+    fake.kit = 200;
     fake.sets = 0;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_GONE && !e.slot && !fake.sets && !fake.blocks);
+    assert(!edit_session_pass(&session, &line) && !e.slot && !keys && !fake.sets && !fake.blocks);
 }
 
-/* refusals leave the knobs and the snapshot that is on as they were */
+/* refusals write nothing and leave the keys free */
 static void refusals(void)
 {
     start();
     keep(1, 3, 100);
-    fake.recording = 1;
-    assert(edit_begin(&e, &fake_calls, 1) == DK_E_STATE && V(3) == 10 && !fake.sets);
-    fake.recording = 0;
+    fake.step = TURN_RECORDED;
+    assert(edit_session_begin(&session, 1) == DK_E_STATE && V(3) == 10 && !fake.sets && !keys);
+    fake.step = 0;
     assert(snapshots_press(&fake_calls, 1).said == SNAPSHOTS_ON);
+    V(3) = 99; /* the hand */
+    fake.sets = 0;
     fake.no_memory = 1;
     assert(edit_begin(&e, &fake_calls, 2) == DK_E_NOMEM);
-    assert(V(3) == 100 && snapshots_on(&fake_calls) == 1 && !e.slot);
-    start();
-    fake.refuse = DK_E_SET_OFF;
-    assert(edit_begin(&e, &fake_calls, 2) == DK_E_SET_OFF && !fake.blocks && !e.slot);
+    fake.no_memory = 0;
+    fake.refuse = DK_E_SET_FULL;
+    assert(edit_begin(&e, &fake_calls, 2) == DK_E_SET_FULL);
+    fake.refuse = 0;
+    fake.unreadable = DK_E_BUSY;
+    assert(edit_begin(&e, &fake_calls, 1) == DK_E_BUSY);
+    assert(V(3) == 99 && !fake.sets && !fake.blocks && !e.slot);
 }
 
 /* the knob after the 48th goes back at once, and a full project keeps the EDIT */
@@ -170,13 +251,11 @@ static void limits(void)
     fake.knobs = 60;
     assert(edit_begin(&e, &fake_calls, 2) == 0);
     for (uint32_t item = 10; item < 58; item++)
-        fake.values[item][0] = 1;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN && e.taken.count == 48);
-    /* the selected track is compared in every pass: the 49th is refused, the 48th still changes */
-    V(3) = 99;
-    fake.values[10][0] = 2;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_MAX);
-    assert(V(3) == 10 && e.taken.count == 48 && fake.values[10][0] == 2);
+        assert(turn(item, 0, 1) == EDIT_SEEN_TURN);
+    assert(e.taken.count == 48);
+    /* the 49th is refused, the 48th still changes */
+    assert(turn(3, 0, 99) == EDIT_SEEN_MAX && V(3) == 10 && e.taken.count == 48);
+    assert(turn(10, 0, 2) == EDIT_SEEN_TURN && fake.values[10][0] == 2);
 
     fake.refuse = DK_E_SET_FULL;
     assert(edit_save(&e, &fake_calls) == DK_E_SET_FULL && e.slot == 2);
@@ -191,10 +270,8 @@ static void knobs_of_the_device(void)
     fake.device = 1;
     assert(edit_begin(&e, &fake_calls, 2) == 0);
     /* the items 1 to 8 of the module and 20 to 25 of the device, on each of the 16 tracks */
-    assert(e.own.first[1] == 14 && e.own.first[16] == 16 * 14);
-    fake.values[20][1] = 3;
-    fake.selected = 1;
-    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN && e.taken.count == 1);
+    assert(e.own.count[0] == 14 && e.own.count[15] == 14);
+    assert(turn(20, 1, 3) == EDIT_SEEN_TURN && e.taken.count == 1);
     assert(edit_cancel(&e, &fake_calls) == 0 && !fake.values[20][1] && !fake.blocks);
 }
 
@@ -204,6 +281,9 @@ int main(void)
     edit_of_an_empty_one();
     edit_of_a_saved_one();
     yes_with_no_turn();
+    new_content();
+    recording_during_edit();
+    a_held_trig();
     another_pattern();
     a_break_loses_nothing();
     another_project();

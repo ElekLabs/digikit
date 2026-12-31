@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <string.h>
 
-#include "../src/c/knob_code.h"
+#include "../src/c/knob/knob_code.h"
 
 static knob of(uint32_t module, uint32_t item, uint8_t track, int16_t target)
 {

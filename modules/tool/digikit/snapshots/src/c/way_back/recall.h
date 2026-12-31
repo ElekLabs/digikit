@@ -1,0 +1,29 @@
+/* recall: what a press of a snapshot's key writes, and the way back that is left. A decision only: it reads knobs and writes none. An entry leaves the way back
+   when its value is put back or the hand has moved the knob (A, B of rules/rules.h). */
+#ifndef DK_SNAPSHOTS_RECALL_H
+#define DK_SNAPSHOTS_RECALL_H
+#include "way_back.h"
+
+typedef struct recall_write {
+    knob entry; /* the knob and, for one that goes back, the entry that the way back lost */
+    int16_t value;
+    uint8_t puts_back;
+} recall_write;
+
+typedef struct recall {
+    recall_write writes[2 * KNOB_LIST_MAX];
+    uint8_t count;
+    uint8_t missing; /* knobs that are not there now */
+    int32_t
+        refused; /* 0, or why nothing may be written: a knob that is not known (C), or a way back that is full */
+    way_back next;
+} recall;
+
+/* What is on is put back: only knobs that still hold what we wrote. A knob that is not there stays in `next`. */
+void recall_off(const way_back *now, const snapshots_calls *calls, recall *out);
+/* Snapshot `slot` (1 to 16) with the knobs `snapshot` goes on over `now`, the way back of the live kit: what was on goes back and this one is written, in one
+   list, a shared knob once. */
+void recall_on(const way_back *now, uint8_t slot, const knob_list *snapshot,
+               const snapshots_calls *calls, recall *out);
+
+#endif

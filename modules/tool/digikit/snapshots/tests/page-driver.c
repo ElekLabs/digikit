@@ -5,13 +5,12 @@
 
 #include "fake.h"
 
-#include "../src/c/snapshot_page.h"
+#include "../src/c/page/snapshot_page.h"
 
 static void keep(uint8_t slot, uint32_t item)
 {
     static knob_list list;
-    int broken;
-    snapshot_store_load(&fake_calls, slot, &list, &broken);
+    assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
     const knob k = {{1, item}, 0, 100, 0};
     assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
@@ -112,9 +111,27 @@ int main(void)
     line_is(&page, "YES: PUT BACK EDIT 3");
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_PUT_BACK);
-    assert(snapshots_off(&fake_calls) == 0);
+    snapshot_page_put_back(&page, &fake_calls);
+    assert(!page.broke && !page.said[0]);
+
+    /* C: what is on is not known: the line says why, and so does a put back */
+    fake.unreadable = DK_E_BUSY;
     snapshot_page_load(&page, &fake_calls);
-    assert(!page.broke);
+    line_is(&page, "BUSY, TRY AGAIN");
+    snapshot_page_put_back(&page, &fake_calls);
+    line_is(&page, "BUSY, TRY AGAIN");
+    fake.unreadable = 0;
+
+    /* a snapshot's key on the open page: the cursor goes there; the line says what the place cannot */
+    const snapshots_answer answer = {SNAPSHOTS_REFUSED, 5, 0, DK_E_SET_FULL};
+    snapshot_page_answered(&page, &fake_calls, &answer);
+    assert(page.cursor == 5);
+    line_is(&page, "PROJECT FULL");
+
+    /* EDIT of a project that was never saved says so on the page; other answers leave it */
+    assert(snapshot_page_edit_refused(&page, DK_E_SET_OFF));
+    line_is(&page, "SAVE PROJECT FIRST");
+    assert(!snapshot_page_edit_refused(&page, 0) && !snapshot_page_edit_refused(&page, DK_E_BUSY));
 
     /* a setting that is no snapshot */
     assert(fake_save("s7", "x", 1) == 0);

@@ -7,7 +7,7 @@
 
 #include <dk/core/status.h>
 
-#include "../src/c/calls.h"
+#include "../src/c/device/calls.h"
 
 #define ITEMS 64
 #define MODULE_KNOBS 9u
@@ -19,8 +19,9 @@ static struct {
     int busy[ITEMS]; /* knobs whose service is busy */
     uint32_t knobs;  /* the knobs of the module in the list: MODULE_KNOBS, or more */
     uint32_t kit;
-    int32_t pattern, recording, selected;
-    int device; /* the device has knobs */
+    int32_t pattern, step, selected;
+    int32_t unreadable; /* what a load answers */
+    int device;         /* the device has knobs */
     struct {
         char key[8];
         uint8_t bytes[1024];
@@ -65,6 +66,8 @@ static int find(const char *key)
 static int32_t fake_load(const char *key, void *out, uint32_t cap)
 {
     const int at = find(key);
+    if (fake.unreadable)
+        return fake.unreadable;
     if (at < 0)
         return DK_E_SET_NOKEY;
     if (fake.settings[at].len > cap)
@@ -143,9 +146,9 @@ static int32_t fake_selected(void)
     return fake.selected;
 }
 
-static int32_t fake_recording(void)
+static int32_t fake_step(void)
 {
-    return fake.recording;
+    return fake.step;
 }
 
 static int32_t fake_pattern(void)
@@ -166,7 +169,7 @@ static const snapshots_calls fake_calls = {
     .alloc = fake_alloc,
     .free = fake_free,
     .selected_track = fake_selected,
-    .live_recording = fake_recording,
+    .turn_goes_to_step = fake_step,
     .pattern = fake_pattern,
 };
 

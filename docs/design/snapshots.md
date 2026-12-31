@@ -5,6 +5,35 @@ A snapshot keeps the knobs the user chose; a project has 16. **[D]** measured on
 EDIT, turn knobs, YES: the changed knobs are kept and go back. YES + TRIG 1 to 16 sets a snapshot, the same again puts it off. MORPH moves between two and is not
 built yet. The page is the grid of 16. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
 
+## Rules
+
+These outrank every detail below. Each is one predicate in `src/c/rules/rules.h`; the model test (`tests/model`) checks them after every step of all short and many
+long sequences of operations, by its own look at a fake device.
+
+- **A** We write a knob back only while it holds the value that we wrote last, or that the hand turned in this EDIT.
+- **B** A value of the user's own (one we have not written) is replaced only by what the user asks for now, never by an older one.
+- **C** "Not known" (busy, not decodable, a module not loaded) is never "nothing": then nothing is written and the user reads why.
+- **D** After off, and after YES or NO of EDIT, each knob holds what it would hold had there been no snapshot, unless the hand moved it.
+- **E** New content of a kit or a track (sound load, kit load, clear, paste, project load) is the user's own from that moment: the way back of what it replaced
+  ends; EDIT drops the track's knobs and takes the new values as its start.
+- **F** No key stays taken when EDIT is over, however it ended.
+
+### The sign for new content
+
+The firmware has no one sign for it. A paste is a `memcpy` of a kit (finding 121), a load writes the kit in place (finding 236), a clear runs the initialiser; a
+hook for each would be five or more sites on three devices, and the list is not proven complete. So it is a rule: **4 or more knobs of one track changed between
+two looks** is new content. A hand turns one or two knobs in the time between two looks. Who looks:
+
+- **The watch** (`values/watch`), every 100 ms, while the live kit has a way back and no EDIT holds it; before every key that writes, all its tracks.
+- **EDIT**, every 50 ms (the selected track and the next in turn), and all tracks at YES and NO.
+
+Limits of the rule:
+
+- New content that differs from the old in fewer than 4 knobs of a track is taken for turns.
+- A sender that sets 4 knobs of a track at once (a MIDI scene) is taken for new content: the knobs keep their values and have no way back.
+- A kit that is replaced while it is not the live one, or while the module is not loaded, is not seen.
+- A project that is loaded again after 4 knobs were turned is new content: its way back ends.
+
 ## The frame: one interface below, none above
 
 ```text
@@ -42,34 +71,48 @@ there are, what a knob is called, its range, and the firmware's row for it on a 
 
 ## The module: `modules/tool/digikit/snapshots`
 
-Owners: `snapshot` (one: its knobs), `knob_list`, `snapshot_store` (project settings), `way_back`, `recall` (pure: what a key press writes, and the new way back),
-`edit`, then pages and drawing without decisions. The runtime calls sit behind one table that a host test replaces. The action "snapshot" calls the same
-path as the keys.
+The runtime calls sit behind one table (`device/calls.h`) that a host test replaces. A folder for each concept under `src/c`:
+
+| Folder | Owner | Behaviour |
+| --- | --- | --- |
+| `rules` | | the invariants as predicates |
+| `knob` | a list of knobs and its saved bytes | |
+| `way_back` | what is on in one kit: its rules, its saved bytes, and `recall` (what a press writes) | pure |
+| `store` | the snapshots and way backs in the project's settings | |
+| `snapshot` | on and off; `work`, the one set of working lists | |
+| `values` | the values of knobs as last seen, and the `watch` | |
+| `edit` | the EDIT, its session (keys and passes) and the device view | |
+| `keys` | the key of a snapshot | |
+| `page`, `line` | the page of the 16 (with the rows of its menu) and the line over the firmware's page | |
+
+A file named `*_view.c`, `*_screen.c` or `device_calls.c` meets the device; every other one is pure.
 
 - **A turned knob wins.** Off restores only knobs that still hold the value we wrote. Another snapshot puts the first off and itself on in one pass; a shared knob
   is written once.
 - **One way back for each kit** (agreed 31 December). The 16 snapshots belong to the project and can be used in every pattern. Which one is on, and the way back,
   belong to the pattern's kit, and the page shows what is on in the pattern one is in. So a press in another pattern leaves this one as it is. Example: cutoff 40
   in pattern A, set snapshot 1; cutoff 70 in B, set snapshot 2; snapshot 1 again in A gives 40, snapshot 2 again in B gives 70, also after a save and a load.
-- **An entry leaves the way back only when its value was put back or the hand has moved the knob.** A knob that is not there (another machine, a module not loaded)
-  is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A busy service refuses the whole press.
+- A knob that is not there (another machine, a module not loaded) is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A
+  way back holds 48 knobs; when a key needs room, the knobs that are not there give their places up.
+- A way back or a snapshot that cannot be read (busy, bytes of another version) refuses every key that would write, and the page and the line say why.
 - The way back is saved before a knob is written. A project that takes no write refuses the press (PROJECT FULL) and no knob moves.
 - Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
-- EDIT compares one track in each pass of its 50 ms timer, and the selected track in every pass; YES and NO compare all tracks once more. It holds the kit's
-  own values of all knobs (`own_values`, `dk_alloc`) from EDIT until YES, NO or unload, and frees them then. EDIT is refused in live recording, without memory
-  and in a project that was never saved; a refusal leaves the knobs and the snapshot that is on as they were.
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
 
 ## EDIT
 
-- EDIT first puts off the snapshot that is on. A saved place is then set, so the screen and the sound show what will be saved; its knobs count as taken.
+- EDIT puts off the snapshot that is on and sets the saved place in one write, so the screen and the sound show what will be saved; its knobs count as taken.
+  A refusal writes nothing.
 - A knob whose value changes joins the snapshot (or changes in it). The 49th goes back at once, with a note.
 - **The way back of the kit is EDIT's from its begin** (a bit in its slot byte), so a project save, an unload or a power cut with a saved project loses
   nothing. After such a break nothing is put back by itself: the page says `YES: PUT BACK EDIT n`, and YES there (or a snapshot's key) puts the kit's own
   values back. A break before the first knob leaves nothing to offer.
 - YES saves and NO cancels; both give the kit's own values back and leave nothing on. A YES with no knob saves nothing.
-- Another pattern: the line says `EDIT n: GO TO A01` and nothing is compared or written. Another project: EDIT ends and writes nothing.
-- The live recording test and the selected pattern come from the `sequencer` service (`dk_sequencer_live_recording`, `dk_sequencer_selected_pattern`).
+- Another pattern: the line says `EDIT n: GO TO A01` and nothing is compared or written. Another project: EDIT ends and writes nothing, also from another
+  pattern.
+- While a turn goes into a step (live recording, a TRIG held), what changes is the knob's own and not the snapshot's; in recording the line says
+  `EDIT n: RECORDING`. EDIT does not begin in live recording.
+- The two facts that EDIT asks the firmware, where a turn goes and which pattern is selected, come from `services/device-knobs`.
 
 ## One numbered action
 
@@ -88,11 +131,14 @@ and `off`. One binding, YES + the key group TRIG, serves all of them.
 
 The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, has a
 **mode** ([README](../../services/shortcuts/README.md)): a module gives it a constant table of keys and calls, and ends it. The keys of a mode are not actions, so no
-list shows them, MIDI cannot operate them and they cost none of the 16 actions. The service takes them only while the firmware's main page is on top, so a menu, a
-popup, a question and every module page keep YES and NO.
+list shows them, MIDI cannot operate them and they cost none of the 16 actions. The service takes them only while the firmware's main page is on top and no other key is held,
+so a menu, a popup, a question, every module page, FUNC + YES and TRIG + YES go to the firmware.
 
 A taken YES is still the hold key of YES + TRIG. So that YES + TRIG never saves by accident, **YES acts at its release, and only if no snapshot action came
 while it was down** (`yes_key`, on the page and in EDIT); the snapshot's action does nothing while EDIT is on.
+
+**While the firmware asks a question** (its confirm or choice window), no shortcut that holds or presses YES or NO fires. What is on top is read at the press
+of the hold key, so a YES that answers the question does not then set a snapshot.
 
 Follow-up: LEARN's own handling of NO can move to such a mode.
 
@@ -153,7 +199,5 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Open points
 
-- **YES + TRIG while the firmware asks a question** sets or puts off a snapshot: a global binding fires over every stock view. The question itself is not
-  answered. A rule in `shortcuts` (no combination that holds YES or NO while a question is on top) would close it.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
   module shows such a value there.
