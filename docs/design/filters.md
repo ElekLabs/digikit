@@ -73,10 +73,22 @@ Differences and reasons:
 
 ## 5. DSP contract
 - `coef(coef, cutoff, k1, k2)` and `process(coef, state, block, 32)`, one channel per call.
-- Row per voice: filter and generation. State per voice and channel, cleared on a new generation or after a block without filter. A `note` flag lets the module clear at a note (O: note start on DT2 without the machine's mark byte).
-- DT2: 32 slots, each with its own state. DN2 right channel (O).
+- Row per voice: filter and generation (below, "What the firmware does"). State per voice and channel, cleared on a new generation or after a block without filter. A `note` flag lets the module clear at a note (O: note start on DT2 without the machine's mark byte).
+- DT2: 32 slots, each with its own state. A stereo sample is two of them, with the same coefficients.
 - Guard as machines: finite, at most 8.0, repeated faults empty the row (services/machines/dks/dsp/dispatch-dn2.s:51).
 - Cost: largest filter times all voices, less the stock filter it replaces (fit/voice.rs:1-7). Bank: 2,489 per voice and block (first draft, not re-checked).
+
+### What the firmware does (find 256, [D])
+- **Rows, DN2: per voice.** The firmware stages the filter for each voice, so a step with a locked sound can have another filter than its track. A row per
+  track would give such a step no filter. So: a row per voice, filled where the firmware copies a sound to a voice (0x4002549c). To prove first: the link
+  delivers it in time for 16 voices. Only if it cannot: a row per track, and the limit is told to the user.
+- **Rows, DT2: per track.** The firmware stages the filter for each track, locked sounds included; both voices of a track read the same row.
+- **Note start:** the trigger bit stands for one block, and on DN2 the voice record follows one block later. A new note = the trigger bit saved in the last
+  block, or no call for this voice in the last block. The stage finds this out and tells the module; the module does not.
+- **Stereo machines of ours on DN2:** the filter must run a second time on the right channel, with a state of its own; at most 8 voices are stereo in a
+  block. The mark "this voice is stereo" lies in the flashed part, which does not give card code its address. Open: another way to that fact (for example
+  from the machine's adapter, which is on the card, or an address known for each core at build time). If there is none, it waits for the one flash; until
+  then a stereo machine of ours with a filter of ours is refused or played in mono, never with an unfiltered right side.
 
 ## 6. Syntakt
 Later. The peer's filter call could be redirected from the card (find 252, (O)); MAIN's paths are not found. `[targets]` lists DT2 and DN2, so a filter module is refused by name. No facet before a second install exists. Never analog tracks, the FX track, the FPGA.
@@ -94,7 +106,7 @@ Later. The peer's filter call could be redirected from the card (find 252, (O));
 7. Curve.
 
 Tests: frame type, numbers and put order as unit tests; packed files in integration; device tests for chooser, save and PCM only.
-Probes: DN2 frame site, rows per voice or track; voice index at the handlers; note start; stereo; `param_code` bytes; +Drive and sound locks; leased rows.
+Probes answered: the frame, rows, voice index, note start, stereo, +Drive and sound locks (find 256). Left: `param_code` bytes, leased rows, note start on DT2, converters of old records, SysEx import.
 
 ## 9. Foot guns
 1. A stale row plays a wrong filter: type 6 only for an acknowledged equal row.
