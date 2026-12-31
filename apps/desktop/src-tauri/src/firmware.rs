@@ -2,7 +2,7 @@
 //! browser build does it in patchkit.wasm) and the system's save dialog for the image. The MIDI side is `midi_port.rs`; the page paces the
 //! messages with the Rust sender through patchkit.wasm, like the site. `prepare` also keeps the ship map and the load-table symbol addresses of the
 //! image (`library::store_ship`), so the Log pane can name addresses of a device that runs it.
-use patchkit_module::syspkg::{self, InstallAction};
+use patchkit_module::syspkg::{self};
 use std::path::Path;
 
 /// The answer of `firmware_prepare`: the length of the summary JSON as 4 bytes big endian, the JSON (`Prepared::summary_json`), the image.
@@ -144,7 +144,7 @@ pub struct PlanInput {
     module_support: bool,
     verified_package_on_card: bool,
     device: String,
-    core: u32,
+    image: String,
     name: String,
     built: String,
     facts: String,
@@ -152,20 +152,20 @@ pub struct PlanInput {
 
 /// The package actions for the observed target and card state.
 #[tauri::command]
-pub fn system_package_plan(input: PlanInput) -> Result<&'static [InstallAction], String> {
+pub fn system_package_plan(input: PlanInput) -> Result<syspkg::Answer, String> {
     let core = syspkg::Core {
-        version: input.core,
+        image: Some(input.image.as_str()).filter(|i| !i.is_empty()),
         name: Some(input.name.as_str()).filter(|n| !n.is_empty()),
         built: Some(input.built.as_str()).filter(|b| !b.is_empty()),
     };
     let facts = Some(input.facts.as_str()).filter(|f| !f.is_empty());
     let flash = syspkg::flash_advice(core, facts, &input.device).map_err(|e| e.to_string())?;
-    syspkg::install_plan(
+    syspkg::answer(syspkg::install_plan(
         flash,
         input.repair,
         input.module_support,
         input.verified_package_on_card,
-    )
+    ))
     .map_err(|refusal| refusal.to_string())
 }
 

@@ -7,6 +7,7 @@ import {
   nameHash,
   resolveServices,
   serviceFits,
+  portsFit,
   tableProblem,
   type Need,
   type PortFile,
@@ -331,8 +332,8 @@ export async function install(
 /**
  * The Flash job's share (`firmware-state.ts`, after the runtime answers): each `.dks` and `.dkport` on the card that the workbench has a file for is replaced when the card holds other bytes
  * (a flashed runtime can carry another service ABI). A file the workbench has none for stays; a failed upload or verify stops the run.
- * A service is replaced only when the workbench's file fits the package that runs from the card (`serviceFits`): an old package keeps its services,
- * as after Put Old Package Back. When the device does not say which package that is, no service is replaced.
+ * A service is replaced only when the workbench's file fits the package that runs from the card (`serviceFits`, and `portsFit` for a port file): an old package keeps its services,
+ * as after Put Old System Package Back. When the device does not say which package that is, no service is replaced.
  * Then each `.dks` and `.dkport` that no module on the card needs is deleted. Returns the paths replaced.
  */
 export async function refreshServices(
@@ -348,7 +349,9 @@ export async function refreshServices(
   const fitting = runtime.version === null ? [] : deps.services.filter((f) => serviceFits(f, runtime));
   const mine = new Map<string, { id: string; bytes: Uint8Array }>([
     ...fitting.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
-    ...deps.ports.map((f) => [f.path, { id: f.stem, bytes: f.bytes }] as const),
+    ...(runtime.version !== null && portsFit(deps.services, runtime) ? deps.ports : []).map(
+      (f) => [f.path, { id: f.stem, bytes: f.bytes }] as const,
+    ),
   ]);
   const replaced: string[] = [];
   for (const c of [...(await listServices(s, info)), ...(await listPorts(s, info))]) {

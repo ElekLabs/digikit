@@ -314,14 +314,15 @@ test('core-only activation verifies before restarting and waits for module suppo
     moduleSupport: false,
     verifiedPackageOnCard: false,
     device: info.port,
-    core: info.runtime,
     name: '',
     built: '',
+    image: info.image_id ?? '',
     facts: '',
   });
   expect(session.modules).toHaveBeenCalledTimes(3);
   expect(session.waitForBoot).not.toHaveBeenCalled();
-  expect(session.retry).not.toHaveBeenCalled();
+  // the crash counter of the core is cleared before every restart
+  expect(session.retry).toHaveBeenCalledBefore(session.restart);
 });
 
 test.each([false, true])(
@@ -399,18 +400,18 @@ test('an identical healthy package is left alone; an identical core-only package
   expect(session.put).not.toHaveBeenCalled();
 });
 
-test('what must be on the card before the restart is written before the package, and only when a restart is due', async () => {
+test('the card files go up before the package is written, and only when a restart is due', async () => {
   const due = setupActivation();
   due.session.info.mockResolvedValue(info);
   due.session.modules.mockRejectedValueOnce(pkgAbsent());
-  const beforeWrite = vi.fn(async () => {});
-  await activateSystemPackage(due.session, due.pkg, { check: due.check, beforeWrite });
-  expect(beforeWrite).toHaveBeenCalledBefore(due.session.put);
+  const cardFiles = vi.fn(async () => {});
+  await activateSystemPackage(due.session, due.pkg, { check: due.check, cardFiles });
+  expect(cardFiles).toHaveBeenCalledBefore(due.session.put);
   expect(due.session.restart).toHaveBeenCalledOnce();
 
   const healthy = setupActivation({ ready: true, have: true, actions: [] });
   const not = vi.fn(async () => {});
-  await activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, beforeWrite: not });
+  await activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, cardFiles: not });
   expect(not).not.toHaveBeenCalled();
 
   const stopped = setupActivation();
@@ -419,7 +420,7 @@ test('what must be on the card before the restart is written before the package,
     activateSystemPackage(stopped.session, stopped.pkg, {
       check: stopped.check,
       signal: stop.signal,
-      beforeWrite: async () => stop.abort(new Error('cancelled')),
+      cardFiles: async () => stop.abort(new Error('cancelled')),
     }),
   ).rejects.toThrow(/cancelled/);
   expect(stopped.session.put).not.toHaveBeenCalled();
@@ -440,7 +441,8 @@ test('a healthy target with changed bytes waits for boot before confirming modul
 
 test('post-restart confirmation survives a native MIDI IPC rejection while the port reopens', async () => {
   const { session, check, pkg } = setupActivation();
-  session.info.mockResolvedValueOnce(info).mockResolvedValueOnce(info).mockResolvedValueOnce(info);
+  // the reads before PUT, RETRY and RESTART, and the first one
+  for (let i = 0; i < 4; i++) session.info.mockResolvedValueOnce(info);
   session.info.mockRejectedValueOnce('MIDI port closed');
   await expect(activateSystemPackage(session, pkg, { check })).resolves.toBe(true);
   expect(await session.clock.now()).toBeGreaterThan(0);

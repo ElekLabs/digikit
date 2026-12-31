@@ -24,3 +24,8 @@ fn the_identity_after_an_empty_page_is_the_fixture_the_host_decoder_reads() {
         want
     );
 }
+
+#[test]
+fn the_package_reads_the_hash_of_the_file_that_stage_1_places() {
+    assert_eq!(super::FILE, crate::stage1::PACKAGE_PATH);
+}

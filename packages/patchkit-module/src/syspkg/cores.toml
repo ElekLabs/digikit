@@ -1,16 +1,20 @@
-# The cores that the system package runs on (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `mise run cores:declare`; do not edit by hand.
+# The cores that the system package runs on (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `mise run cores:declare`.
+# A core with an identity record is listed by its name. A core without one is listed by the id of the flashed image, "image:ID": add such a
+# line by hand, and only for an image that a test boots with today's system package (patchkit-module tests/update/oldest-core.device.test.ts,
+# workbench-core tests/update/update-without-flash.device.test.ts: the oldest core images, tools/nx/oldest-core-image.mjs). The Workbench and
+# the command line give the id of a device (`wb info`, field image_id).
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0.21.7", "0df8ae96a527f45a"]
+cores = ["image:6f34213390c9113a", "0df8ae96a527f45a"]
 hash = "53217e85e4cb4743"
 reason = "the core gains its identity record; today's package still runs on 0.21.7"
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0.21.7", "80984dcd0368b5ce"]
+cores = ["image:676b5aba799f3614", "80984dcd0368b5ce"]
 hash = "a1b2950a49324e23"
 reason = "the core gains its identity record; today's package still runs on 0.21.7"
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0.21.7", "0b48bab3e1277d1d"]
+cores = ["0b48bab3e1277d1d"]
 hash = "abc35c3466725853"
 reason = "the core gains its identity record; today's package still runs on 0.21.7"

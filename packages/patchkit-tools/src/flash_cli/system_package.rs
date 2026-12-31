@@ -223,9 +223,10 @@ fn install<T: PackageTransport>(
         runtime: initial.runtime(),
     };
     let name = initial.core_name.map(patchkit::core_name::text);
+    let image = initial.image_id.map(|i| patchkit::error::hex(&i));
     let built = initial.core_built.map(patchkit::built_from::text);
     let core = syspkg::Core {
-        version: initial.runtime(),
+        image: image.as_deref(),
         name: name.as_deref(),
         built: built.as_deref(),
     };
@@ -235,14 +236,16 @@ fn install<T: PackageTransport>(
     let module_support = upload(module_support(&mut session, &initial), "checking MODULES")?;
     // Manual recovery must refuse an already healthy target before reading its card.
     if repair {
-        syspkg::install_plan(flash, repair, module_support, false).map_err(refusal)?;
+        syspkg::install_plan(flash, repair, module_support, false)
+            .map_err(|r| refusal(r, image.as_deref()))?;
     }
     writable(&initial)?;
     println!("checking {STORE_PATH} on {}", identity.device);
     let bytes = package.bytes();
     let hash = file_hash(bytes);
     let same = installed_bytes_match(&mut session, bytes.len(), hash, &initial)?;
-    let actions = syspkg::install_plan(flash, repair, module_support, same).map_err(refusal)?;
+    let actions = syspkg::install_plan(flash, repair, module_support, same)
+        .map_err(|r| refusal(r, image.as_deref()))?;
     if actions.is_empty() {
         println!("OK: the system package is already verified and active");
         return Ok(());
@@ -301,8 +304,11 @@ fn install<T: PackageTransport>(
     Ok(())
 }
 
-fn refusal(refusal: InstallRefusal) -> Error {
-    Error(refusal.to_string())
+fn refusal(refusal: InstallRefusal, image: Option<&str>) -> Error {
+    match (refusal, image) {
+        (InstallRefusal::FlashNeeded, Some(id)) => Error(format!("{refusal} Image id of this device: {id}.")),
+        _ => Error(refusal.to_string()),
+    }
 }
 
 trait PackageTransport: Transport + Sized {

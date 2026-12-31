@@ -18,6 +18,8 @@ const FLAG_SERVICES: u8 = 1;
 const FLAG_KINDS: u8 = 2;
 /// Bit 2 of the second body byte: the reply ends with the identity of the system package.
 const FLAG_IDENTITY: u8 = 4;
+/// Bit 3 of the second body byte, with bit 2: the identity ends with the hash of the package's file.
+const FLAG_FILE: u8 = 8;
 
 /// The kind byte of a module record in the kinds form.
 pub(crate) const KIND_MODULE: u8 = 0;
@@ -35,6 +37,7 @@ pub(crate) struct ModulesRequest {
     services: bool,
     kinds: bool,
     identity: bool,
+    file: bool,
 }
 
 impl ModulesRequest {
@@ -47,6 +50,7 @@ impl ModulesRequest {
             services: flags & FLAG_SERVICES != 0,
             kinds: flags & FLAG_KINDS != 0,
             identity: flags & FLAG_IDENTITY != 0,
+            file: flags & FLAG_FILE != 0,
         })
     }
 
@@ -58,6 +62,11 @@ impl ModulesRequest {
     /// Does the reply end with the package's identity?
     pub(crate) fn has_identity(&self) -> bool {
         self.identity
+    }
+
+    /// Does the identity end with the hash of the package's file?
+    pub(crate) fn has_file(&self) -> bool {
+        self.identity && self.file
     }
 
     /// The index of record `rec` on the wire.

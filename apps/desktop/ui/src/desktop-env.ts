@@ -56,7 +56,6 @@ export function createDesktopEnv(
   reloadWithRuntime: () => void,
   modules: ModuleBuildDeps,
   /** Where the copy of an old system package lies, for the way back. */
-  packageBackup: BlobStore,
 ): TransferEnv {
   const systemPackage = hostSystemPackage(host.firmware);
   const emulatorCall = <T>(method: string, params?: Record<string, unknown>) => host.rpc.call<T>(method, params ?? {});
@@ -168,7 +167,7 @@ export function createDesktopEnv(
     extras: {
       samples,
       reloadWithRuntime,
-      ...(systemPackage && { systemUpdate: { package: systemPackage, backup: packageBackup } }),
+      ...(systemPackage && { systemUpdate: { package: systemPackage } }),
       onJobEnd() {
         // the card-folder strip reads the folder now and again after the emulator's quiet period (the folder follows the card about 2 s later)
         bumpCardRefresh();

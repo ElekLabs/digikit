@@ -8,6 +8,7 @@ import {
   type DkInfoFull,
   type DkSession,
 } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 import { moduleSupport, systemPackageStore } from './system-package.ts';
 
 export type SystemPackageAction = 'put' | 'verify' | 'retry' | 'restart' | 'wait_for_boot' | 'confirm_support';
@@ -16,23 +17,58 @@ export interface SystemPackagePlanInput {
   repair: boolean;
   moduleSupport: boolean;
   verifiedPackageOnCard: boolean;
-  /** INFO's short device name and the flashed core's version: whether the package runs on that core is part of the plan. */
+  /** INFO's short device name: whether the package runs on that core is part of the plan. */
   device: string;
-  core: number;
   /** What the flashed core is and what it was built from, as its identity record says them; empty for a core without one. */
   name: string;
   built: string;
+  /** The id of the flashed image, which is how a package lists a core without a record; empty when INFO has none. */
+  image: string;
   /** The package's flash facts from its envelope; empty when it has none. */
   facts: string;
 }
+
+/** What the planner of `patchkit` answers (`install_plan.rs`, `Answer`): the steps, or that the flashed core cannot run the package. */
+export type InstallAnswer = { actions: readonly SystemPackageAction[] } | { flashNeeded: string };
 
 export interface SystemPackage {
   runtime: number;
   bytes: Uint8Array;
   /** The package's flash facts; none: a flash is needed. */
   facts?: string;
+  /** Throws `FlashNeededError` when the flashed core cannot run the package. */
   plan(input: SystemPackagePlanInput): Promise<readonly SystemPackageAction[]>;
 }
+
+/** The flashed core cannot run the package: the planner's typed answer. The message is for the user; nothing was changed. */
+export class FlashNeededError extends Error {
+  override name = 'FlashNeededError';
+}
+
+/** The card files are not at the package's version, so the package was not written. The caller says how to go on: its own route runs the step again. */
+export class CardFilesError extends Error {
+  constructor(cause: unknown) {
+    super(`Card files not updated: ${errorText(cause).replace(/\.$/, '')}.`, { cause });
+    this.name = 'CardFilesError';
+  }
+}
+
+/**
+ * The package written beside the live one and made live by `commit`, after it is verified and the card files are in place. Without it the package
+ * is written to the live path.
+ */
+export interface StagedPackage {
+  put(onProgress: (sent: number, total: number) => void): Promise<void>;
+  verify(): Promise<void>;
+  commit(): Promise<void>;
+}
+
+/**
+ * A RETRY before every restart. It clears the crash counter of the flashed core. Only an upload of the package clears it on its own; a rename does
+ * not, and with a full counter the core starts no package.
+ */
+export const withRetry = (actions: readonly SystemPackageAction[]): SystemPackageAction[] =>
+  actions.flatMap((a) => (a === 'restart' && !actions.includes('retry') ? (['retry', a] as const) : [a]));
 
 /** A boot wait gives up after this long with no sign of progress; while `stillBooting` holds, the budget starts again. */
 const STALL_MS = 90_000;
@@ -52,10 +88,11 @@ export async function activateSystemPackage(
     check: () => void;
     signal?: AbortSignal;
     /**
-     * A restart is due and nothing has been written yet: what has to be on the card before it. It runs before the package is written, so a run that
-     * stops during it finds the package still out of date and does it all again.
+     * A restart is due: what has to be on the card before the new package is live. A run that stops during it finds the old package and does it
+     * all again. A failure is a `CardFilesError`.
      */
-    beforeWrite?: () => Promise<void>;
+    cardFiles?: () => Promise<void>;
+    staged?: StagedPackage;
     /** Capture independent restart evidence before sending the guest RESTART command. */
     beforeRestart?: () => Promise<() => Promise<void>>;
     progress?: (fraction: number | undefined, detail: string) => void;
@@ -140,9 +177,9 @@ export async function activateSystemPackage(
       moduleSupport: ready,
       verifiedPackageOnCard,
       device: initial.port,
-      core: initial.runtime,
       name: initial.core_name ?? '',
       built: initial.core_built ?? '',
+      image: initial.image_id ?? '',
       facts: pkg.facts ?? '',
     });
     checkTarget();
@@ -153,11 +190,21 @@ export async function activateSystemPackage(
 
   progress?.(undefined, 'Checking system package');
   const store = systemPackageStore(session, pkg.bytes, { info: initial, check: checkTarget });
-  const actions = await plan(await store.verifiedOnCard());
-  if (options.beforeWrite && actions.includes('restart')) {
+  const actions = withRetry(await plan(await store.verifiedOnCard()));
+  const { staged } = options;
+  const bringCardFiles = async () => {
     checkTarget();
-    await options.beforeWrite();
-  }
+    try {
+      await options.cardFiles?.();
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new CardFilesError(error);
+    }
+  };
+  // a staged package is written first and becomes live after the card files; else the card files come before the write
+  const swap = staged && actions.includes('put');
+  if (!swap && actions.includes('restart')) await bringCardFiles();
+  const target = staged ?? store;
   let waitForRestart: (() => Promise<void>) | undefined;
   // The boot report before the restart: without the debug module, the new boot shows as a change from it.
   let bootBefore: DkBootReport | undefined;
@@ -174,14 +221,19 @@ export async function activateSystemPackage(
     switch (action) {
       case 'put':
         progress?.(0, 'Uploading system package');
-        await store.put((sent, total) => {
+        await target.put((sent, total) => {
           checkTarget();
           progress?.(sent / total, 'Uploading system package');
         });
         break;
       case 'verify':
         progress?.(undefined, 'Verifying system package');
-        await store.verify();
+        await target.verify();
+        if (swap) {
+          await bringCardFiles();
+          checkTarget();
+          await staged.commit();
+        }
         break;
       case 'retry':
         await session.retry();

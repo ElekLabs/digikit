@@ -1,4 +1,9 @@
-import type { SystemPackage } from './activate-system-package.ts';
+import {
+  FlashNeededError,
+  type InstallAnswer,
+  type SystemPackage,
+  type SystemPackagePlanInput,
+} from './activate-system-package.ts';
 
 /** The bytes that follow the version in an envelope with flash facts (patchkit `syspkg/envelope.rs`). */
 const FACTS_MAGIC = 'DKFL';
@@ -9,8 +14,13 @@ const FACTS_MAGIC = 'DKFL';
  */
 export async function readSystemPackage(
   bytes: () => Promise<ArrayBuffer | undefined>,
-  plan: SystemPackage['plan'],
+  planner: (input: SystemPackagePlanInput) => Promise<InstallAnswer>,
 ): Promise<SystemPackage> {
+  const plan = async (input: SystemPackagePlanInput) => {
+    const answer = await planner(input);
+    if ('flashNeeded' in answer) throw new FlashNeededError(answer.flashNeeded);
+    return answer.actions;
+  };
   const buffer = await bytes();
   const truncated = () =>
     new Error('The system package is missing or truncated. Rebuild it from the committed runtime objects.');

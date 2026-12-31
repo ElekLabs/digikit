@@ -16,7 +16,7 @@ import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
 import { hostWasmSource } from './desktop-wasm';
 import { realCompiler } from './modules/real-compiler';
-import { indexedDbBlobStore, type BlobStore } from '@digi/workbench-core/blob-store.ts';
+import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './firmware/desktop-firmware';
 import { createLayout, type LayoutOwner } from './layout/layout';
 import { WIDE_PX } from './layout/dock-layout';
@@ -53,7 +53,6 @@ export function createDesktopApps(
   storage: KeyValue = localStorageKeyValue(),
   sessions = createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),
   modules: ModuleBuildDeps = desktopModuleBuild(host),
-  packageBackup: BlobStore = indexedDbBlobStore('digikit-desktop-package-backup', 'copies'),
 ): DesktopApps {
   const layout = createLayout(storage, { wide: window.innerWidth >= WIDE_PX });
   const tools = createLog(storage, createLogView(layout));
@@ -80,7 +79,6 @@ export function createDesktopApps(
       createSamplesSlot(samples),
       emulatorActions.reloadWithRuntime,
       modules,
-      packageBackup,
     ),
     { storage, sessions },
   );

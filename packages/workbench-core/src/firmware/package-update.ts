@@ -1,32 +1,26 @@
-// The update without a flash: one step that can be run again after any stop. The same step for the Transfer page (desktop app and site) and for
-// `wb transfer update`. This file owns its order: the install rule (the planner of the package), the copy of the old package and of the files to be
-// replaced (package-backup.ts), the card files (card-update.ts), the package, verified, one restart. The boot selection is not written.
-import type { DkInfoFull, DkSession } from '@digi/dk-session';
-import { errorText } from '@digi/error-text';
+// The update without a flash: one step that can be run again after any stop, by any Workbench. The same step for the Transfer page (desktop app
+// and site) and for `wb transfer update`. This file owns its order: the install rule (the planner of the package), the new package staged beside
+// the live one, the record and the old files (update-record.ts), the card files (card-update.ts), the swap, one restart. The boot selection is not
+// written.
+import { fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import {
   activateSystemPackage,
+  CardFilesError,
+  FlashNeededError,
   type SystemPackage,
   type SystemPackageAction,
 } from '../runtime/activate-system-package.ts';
-import { moduleSupport } from '../runtime/system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
 import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
-import type { PackageBackup } from './package-backup.ts';
-import { CardFilesError } from './provisioner.ts';
+import { readRunning } from './running-package.ts';
+import { createUpdateRecord } from './update-record.ts';
+import { updateState } from './update-state.ts';
 
-/** The start of the planner's answer when the flashed part cannot run the package (patchkit `install_plan.rs`, `FLASH_NEEDED`). */
-const FLASH_NEEDED = 'Flash needed';
-
-/** The update needs a flash. The message is the reason; nothing was changed. */
-export class FlashNeededError extends Error {
-  override name = 'FlashNeededError';
-}
-
-/** The new package is on the card and the device did not start it: the way back is offered. */
+/** The new package is on the card and the device did not start it: the way back is offered. The caller says how to take it. */
 export class PackageNotStartedError extends Error {
   override name = 'PackageNotStartedError';
-  constructor(cause: unknown) {
-    super('The new system package did not start. Press Put Old Package Back.', { cause });
+  constructor(cause?: unknown) {
+    super('The new system package did not start.', { cause });
   }
 }
 
@@ -39,7 +33,6 @@ export type Activation = Pick<
 export interface PackageUpdateInput extends Activation {
   session: DkSession;
   pkg: SystemPackage;
-  backup: PackageBackup;
   /** `updateCardFiles` for this package; `replacing` gets the paths of the files that will be replaced, before the first write. */
   updateCardFiles(replacing: (paths: string[]) => Promise<void>): Promise<CardUpdateResult>;
 }
@@ -47,20 +40,24 @@ export interface PackageUpdateInput extends Activation {
 export interface PackageUpdateResult {
   /** Whether anything was written or restarted. */
   changed: boolean;
-  /** For a person: the card files, the modules that did not load and the entries that are no longer selected. */
+  /** For a person. */
   lines: string[];
+  /** Why a flash is needed; nothing was changed. */
+  flashNeeded?: string;
 }
 
+/** On the card and verified, but not running: a run that stopped before the restart, here or with another Workbench. */
 const RESTART_AGAIN: readonly SystemPackageAction[] = ['restart', 'wait_for_boot', 'confirm_support'];
 
-const readInfo = (session: DkSession): Promise<DkInfoFull> => session.probe((q) => session.info(q), true);
-
 export async function updatePackage(input: PackageUpdateInput): Promise<PackageUpdateResult> {
-  const { session, pkg, backup, signal, check } = input;
-  const info = await readInfo(session);
-  const runs = await moduleSupport(info, () => session.modules());
-  // a copy is there: an earlier run wrote towards a package that has not been seen to start
-  const pending = !!(await backup.read(info));
+  const { session, pkg, signal, check } = input;
+  const record = createUpdateRecord(session);
+  const to = fileHashHex(pkg.bytes);
+  const first = await readRunning(session);
+  const { info, running } = first;
+  const runs = running.support;
+  const state = updateState(await record.read(), await record.card(), running);
+  if (state === 'complete' || state === 'stale') await record.clear();
   const selected = await readBootSelection(session);
   let card: CardUpdateResult | undefined;
   let changed: boolean;
@@ -70,47 +67,52 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
       {
         ...pkg,
         plan: async (facts) => {
-          let actions;
-          try {
-            actions = await pkg.plan(facts);
-          } catch (e) {
-            const why = errorText(e);
-            throw why.includes(FLASH_NEEDED) ? new FlashNeededError(why, { cause: e }) : e;
-          }
-          // on the card and verified, but maybe not started: a run that stopped before the restart
-          return actions.length === 0 && pending ? RESTART_AGAIN : actions;
+          const actions = await pkg.plan(facts);
+          return actions.length === 0 && running.hash !== to ? RESTART_AGAIN : actions;
         },
       },
       {
         ...input,
         // without module support the same step is the recovery of the package
         repair: !runs,
-        beforeWrite: async () => {
-          try {
-            // the copy is of a package that runs: without module support there is nothing to keep
-            card = await input.updateCardFiles(async (paths) => {
-              if (runs) await backup.keepFromCard(session, info, pkg.bytes, paths);
-            });
-          } catch (e) {
-            signal?.throwIfAborted();
-            throw new CardFilesError(e);
-          }
+        cardFiles: async () => {
+          await record.unkeep();
+          // the record first: from here on, any Workbench sees that an update is not complete
+          await record.keep(to, [], runs);
+          card = await input.updateCardFiles((paths) => record.keep(to, paths, runs));
           check();
+        },
+        staged: {
+          put: async (onProgress) => {
+            await record.requireRoom(info, pkg.bytes);
+            await record.stage(pkg.bytes, onProgress);
+          },
+          verify: () => record.verifyStaged(pkg.bytes),
+          commit: () => record.swap(),
         },
       },
     );
+    if (changed && (await readRunning(session)).running.hash !== to) throw new PackageNotStartedError();
   } catch (e) {
     signal?.throwIfAborted();
-    if (e instanceof FlashNeededError || e instanceof CardFilesError) throw e;
-    const down = await readInfo(session)
-      .then(async (now) => !(await moduleSupport(now, () => session.modules())) && !!(await backup.read(now)))
+    if (e instanceof FlashNeededError) return refused(e, info);
+    if (e instanceof CardFilesError) throw e;
+    const down = await readRunning(session)
+      .then(async (now) => !now.running.support && !!(await record.read()))
       .catch(() => false);
     throw down ? new PackageNotStartedError(e) : e;
   }
-  await backup.release(info);
-  if (!changed) return { changed, lines: [] };
+  await record.clear();
+  if (!changed) return { changed, lines: ['The system package is already active.'] };
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));
   const lines = [...(card ? cardUpdateLines(card) : []), ...[failed, lost].filter((l) => l !== undefined)];
-  return { changed, lines };
+  return { changed, lines: [...lines, 'System package verified and active.'] };
 }
+
+/** The refusal, with the id of the device's image: the word that names a proven image in syspkg/cores.toml. */
+const refused = (e: FlashNeededError, info: DkInfoFull): PackageUpdateResult => ({
+  changed: false,
+  lines: [e.message, `Image id of this device: ${info.image_id ?? 'none'}.`],
+  flashNeeded: e.message,
+});

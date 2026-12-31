@@ -1,7 +1,7 @@
 // A thin, host-neutral wrapper over patchkit.wasm (packages/patchkit-wasm/src/wasm.rs). Used by the patch
 // worker in the browser and by the node tests, so both run the same code. Everything stays in memory:
 // the firmware is never sent anywhere. Written without TS-only runtime syntax so node can import it.
-import type { SystemPackageAction, SystemPackagePlanInput } from '../runtime/activate-system-package.ts';
+import type { InstallAnswer, SystemPackagePlanInput } from '../runtime/activate-system-package.ts';
 
 export interface CheckModule {
   id: string;
@@ -258,20 +258,21 @@ export class PatchKit {
     const name = this.put(new TextEncoder().encode(input.name));
     const built = this.put(new TextEncoder().encode(input.built));
     const device = this.put(new TextEncoder().encode(input.device));
+    const image = this.put(new TextEncoder().encode(input.image));
     const facts = this.put(new TextEncoder().encode(input.facts));
     try {
-      return call([...device, ...facts, ...name, ...built, input.core]);
+      return call([...device, ...facts, ...name, ...built, ...image]);
     } finally {
-      this.free([device, facts, name, built]);
+      this.free([device, facts, name, built, image]);
     }
   }
 
   /** The same install order and refusals as the native system package installer. */
-  systemPackagePlan(input: SystemPackagePlanInput): SystemPackageAction[] {
+  systemPackagePlan(input: SystemPackagePlanInput): InstallAnswer {
     const { repair, moduleSupport, verifiedPackageOnCard } = input;
     return this.subject(input, (of) => {
       if (this.x.pk_system_package_plan(+repair, +moduleSupport, +verifiedPackageOnCard, ...of) !== 0) this.fail();
-      return JSON.parse(this.plan()) as SystemPackageAction[];
+      return JSON.parse(this.plan()) as InstallAnswer;
     });
   }
 

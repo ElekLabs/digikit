@@ -1472,7 +1472,12 @@ export class DkSession {
   /** The identity of the running system package (MODULES with the identity flag, for no record); null when the package is older or does not run. */
   private async packageIdentity(quick: Quick): Promise<PackageIdentity | null> {
     try {
-      const body = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(255, MODULES_FLAG.IDENTITY), quick);
+      const body = await this.ok(
+        GCMD.MODULES,
+        'modules',
+        Uint8Array.of(255, MODULES_FLAG.IDENTITY | MODULES_FLAG.FILE),
+        quick,
+      );
       return packageIdentityOf(body);
     } catch (e) {
       // a core with no package does not know the command

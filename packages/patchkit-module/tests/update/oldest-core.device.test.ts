@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 import { expect, test } from 'vitest';
-import { fmtVersion } from '@digi/dk-session';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { serviceEntries } from '@digi/regression/runtime/card-builder.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -51,8 +50,8 @@ cardRigs("the oldest listed core with today's package", options, (h) => {
 
     await h.usb(rt, async (dk) => {
       const info = await dk.info();
-      // a release without the record is listed by its version, a later core by its name
-      expect(info.core_name ?? fmtVersion(info.runtime), 'the core is the oldest of the list').toBe(
+      // a core without the record is listed by the id of its image, a later core by its name
+      expect(info.core_name ?? `image:${info.image_id}`, 'the core is the oldest of the list').toBe(
         oldestListed(h.device),
       );
       expect(info.safe_mode, 'not safe mode').toBe(false);

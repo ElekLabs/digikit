@@ -72,8 +72,28 @@ pub fn install_plan(
 }
 
 /// The text for the user when the flashed core cannot run the package.
-pub const FLASH_NEEDED: &str = "Flash needed. The flashed part on this device cannot run this update, or it is not known which one it has. \
-     Flash this release's firmware to the device first.";
+pub const FLASH_NEEDED: &str =
+    "The firmware on this device cannot run this update. Flash this release's firmware first.";
+
+/// What a host's planner is told: the steps, or that the flashed core cannot run the package. A host reads the field, never a text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum Answer {
+    #[serde(rename = "actions")]
+    Actions(&'static [InstallAction]),
+    #[serde(rename = "flashNeeded")]
+    FlashNeeded(&'static str),
+}
+
+/// `install_plan` as a host reads it: the other refusals are errors.
+pub fn answer(
+    plan: Result<&'static [InstallAction], InstallRefusal>,
+) -> Result<Answer, InstallRefusal> {
+    match plan {
+        Ok(actions) => Ok(Answer::Actions(actions)),
+        Err(InstallRefusal::FlashNeeded) => Ok(Answer::FlashNeeded(FLASH_NEEDED)),
+        Err(refusal) => Err(refusal),
+    }
+}
 
 /// What a host does about the flashed core before it installs the package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,22 +104,22 @@ pub enum FlashAdvice {
     Needed,
 }
 
-/// A flashed core as INFO reports it: the packed version (`major << 16 | minor << 8 | patch`) and, from its identity record, its name and
-/// what it was built from, 16 hex digits each. A core without the record reports neither.
+/// A flashed core as INFO reports it: from its identity record, its name and what it was built from, and the id of the flashed image, 16 hex
+/// digits each. A core without the record reports the image id only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Core<'a> {
-    pub version: u32,
     pub name: Option<&'a str>,
     pub built: Option<&'a str>,
+    pub image: Option<&'a str>,
 }
 
 impl Core<'_> {
-    /// How a package's list writes this core: by its name, or by its release's version when it has no record.
-    fn listed_as(&self) -> String {
-        let v = self.version;
+    /// How a package's list writes this core: by its name, or, when it has no record, by the id of the image it was flashed with. A version
+    /// says nothing of what a core is: many builds report the same one.
+    fn listed_as(&self) -> Option<String> {
         match self.name {
-            Some(name) => name.to_string(),
-            None => format!("{}.{}.{}", v >> 16, (v >> 8) & 0xff, v & 0xff),
+            Some(name) => Some(name.to_string()),
+            None => self.image.map(|id| format!("image:{id}")),
         }
     }
 }
@@ -124,7 +144,8 @@ pub fn flash_advice(
     let listed = facts
         .cores
         .get(&short)
-        .is_some_and(|c| c.contains(&core.listed_as()));
+        .zip(core.listed_as())
+        .is_some_and(|(c, core)| c.contains(&core));
     Ok(if together || listed {
         FlashAdvice::Install
     } else {
@@ -137,8 +158,7 @@ mod tests {
     use super::{Core, FlashAdvice, flash_advice};
     use super::{InstallAction::*, InstallRefusal::*, install_plan};
 
-    const FACTS: &str =
-        r#"{"built":{"dt2":"b1"},"cores":{"dt2":["0.21.7","00112233aabbccdd"]}}"#;
+    const FACTS: &str = r#"{"built":{"dt2":"b1"},"cores":{"dt2":["image:aa","00112233aabbccdd"]}}"#;
 
     #[test]
     fn a_core_built_with_the_package_or_listed_by_it_installs_and_any_other_needs_a_flash() {
@@ -146,29 +166,21 @@ mod tests {
         let declared = Some("00112233aabbccdd");
         let only_built = Some(r#"{"built":{"dt2":"b1"}}"#);
         let both = Some(FACTS);
-        for (why, name, built, facts, device, want) in [
-            ("built together, not declared", Some("ff"), Some("b1"), both, "dt2", Install),
-            ("declared, built apart", declared, Some("b0"), both, "DT2-1.17", Install),
-            ("neither", Some("ff"), Some("b0"), both, "dt2", Needed),
-            ("built together for another device", Some("ff"), Some("b1"), both, "dn2", Needed),
-            ("no record, listed release", None, None, both, "dt2", Install),
-            ("no list, built together", Some("ff"), Some("b1"), only_built, "dt2", Install),
-            ("no list, no record", None, None, only_built, "dt2", Needed),
-            ("no facts", declared, Some("b1"), None, "dt2", Needed),
+        for (why, name, built, image, facts, device, want) in [
+            ("built together, not declared", Some("ff"), Some("b1"), None, both, "dt2", Install),
+            ("declared, built apart", declared, Some("b0"), None, both, "DT2-1.17", Install),
+            ("neither", Some("ff"), Some("b0"), Some("aa"), both, "dt2", Needed),
+            ("built together for another device", Some("ff"), Some("b1"), None, both, "dn2", Needed),
+            ("no record, a proven image", None, None, Some("aa"), both, "dt2", Install),
+            ("no record, another image", None, None, Some("bb"), both, "dt2", Needed),
+            ("no record, no image id", None, None, None, both, "dt2", Needed),
+            ("no list, built together", Some("ff"), Some("b1"), None, only_built, "dt2", Install),
+            ("no list, no record", None, None, Some("aa"), only_built, "dt2", Needed),
+            ("no facts", declared, Some("b1"), None, None, "dt2", Needed),
         ] {
-            let core = Core {
-                version: 0x1507,
-                name,
-                built,
-            };
+            let core = Core { name, built, image };
             assert_eq!(flash_advice(core, facts, device).unwrap(), want, "{why}");
         }
-        let other_release = Core {
-            version: 0x1508,
-            name: None,
-            built: None,
-        };
-        assert_eq!(flash_advice(other_release, both, "dt2").unwrap(), Needed);
     }
 
     #[test]

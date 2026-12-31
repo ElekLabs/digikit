@@ -28,6 +28,12 @@ import {
 import { settled } from '../settled.ts';
 import './target-select.css';
 
+const WHY = {
+  'no-support': 'Module support not found.',
+  incomplete: 'The update is not complete.',
+  other: 'The system package on the card is not current.',
+} as const;
+
 /** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). `onFlash`: the firmware page. */
 export default function ModulesMode(props: {
   ctx: PageCtx;
@@ -46,8 +52,13 @@ export default function ModulesMode(props: {
     () => (browsing() ? undefined : lastView()),
     async () => packages?.offer().catch(() => undefined),
   );
-  const offerInstall = () => coreOnly() || (!browsing() && settled(offer)?.install === true);
-  const offerBack = () => coreOnly() && settled(offer)?.back === true;
+  // the offer decides; an app with no system package to give can only say that module support is absent
+  const offerInstall = () => {
+    if (browsing()) return undefined;
+    if (!packages) return coreOnly() ? ('no-support' as const) : undefined;
+    return settled(offer)?.install;
+  };
+  const offerBack = () => !browsing() && settled(offer)?.back === true;
   /** Why the last install asked for a flash. */
   const [flashNeeded, setFlashNeeded] = createSignal<string>();
 
@@ -61,7 +72,8 @@ export default function ModulesMode(props: {
       setLog(result.lines);
     });
   const installSystemPackage = () => packages && packageJob('Installing system package', () => packages.install());
-  const putOldPackageBack = () => packages && packageJob('Putting the old package back', () => packages.putBack());
+  const putOldPackageBack = () =>
+    packages && packageJob('Putting the old system package back', () => packages.putBack());
 
   const onEvent = (e: TransferEvent) => {
     noteActivity();
@@ -138,32 +150,34 @@ export default function ModulesMode(props: {
   return (
     <>
       <Show when={offerInstall()}>
-        <div class="err" role="status">
-          <span class="msg">
-            {coreOnly() ? 'Module support not found.' : 'The system package on the card is not current.'}
-            <Show when={packages}> Install the system package.</Show>
-          </span>
-          <Show when={packages}>
-            <button
-              type="button"
-              class="act small"
-              disabled={!!busy() || emulatorBusy()}
-              onClick={() => void installSystemPackage()}
-            >
-              Install System Package
-            </button>
-          </Show>
-          <Show when={offerBack()}>
-            <button
-              type="button"
-              class="act small"
-              disabled={!!busy() || emulatorBusy()}
-              onClick={() => void putOldPackageBack()}
-            >
-              Put Old Package Back
-            </button>
-          </Show>
-        </div>
+        {(why) => (
+          <div class="err" role="status">
+            <span class="msg">
+              {WHY[why()]}
+              <Show when={packages}> Install the system package.</Show>
+            </span>
+            <Show when={packages}>
+              <button
+                type="button"
+                class="act small"
+                disabled={!!busy() || emulatorBusy()}
+                onClick={() => void installSystemPackage()}
+              >
+                Install System Package
+              </button>
+            </Show>
+            <Show when={offerBack()}>
+              <button
+                type="button"
+                class="act small"
+                disabled={!!busy() || emulatorBusy()}
+                onClick={() => void putOldPackageBack()}
+              >
+                Put Old System Package Back
+              </button>
+            </Show>
+          </div>
+        )}
       </Show>
       <Show when={flashNeeded()}>
         {(why) => (

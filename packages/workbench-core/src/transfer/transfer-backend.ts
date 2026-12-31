@@ -63,7 +63,6 @@ import {
   type BootSelectionResult,
 } from './boot-selection.ts';
 import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
-import type { PackageBackup } from '../firmware/package-backup.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
@@ -448,10 +447,10 @@ export function createTransferBackend({
     },
     /** The reader of module, service and port headers, for a caller that writes card files. */
     headerReader: needs,
-    /** Which of Install System Package and Put Old Package Back the page offers (`packageOffer`). */
-    async packageOffer(pkg: BroughtPackage, backup: PackageBackup): Promise<PackageOffer> {
+    /** What the page offers for the system package (`packageOffer`). */
+    async packageOffer(pkg: BroughtPackage): Promise<PackageOffer> {
       const { s } = await opened();
-      return asked(() => packageOffer(s, pkg, backup));
+      return asked(() => packageOffer(s, pkg));
     },
     /** The line that names what the last boot did not load (`notLoadedText`). Never fails: no report is no line. */
     async notLoaded(where: 'device' | 'emulator' = 'device'): Promise<string | undefined> {

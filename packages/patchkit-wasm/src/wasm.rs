@@ -236,24 +236,24 @@ pub unsafe extern "C" fn pk_apply(
     set(apply_bundle(fw, bundle, &ids))
 }
 
-/// The flash advice of a system package for a core, from four ranges: the device's short name, the package's flash facts, the name of the
-/// core and what it was built from (each of the last three empty: none).
+/// The flash advice of a system package for a core, from five ranges: the device's short name, the package's flash facts, the name of the
+/// core, what it was built from and the id of its image (each of the last four empty: none).
 ///
 /// # Safety
-/// The four ranges must be readable.
+/// The five ranges must be readable.
 unsafe fn advice(
     device: (*const u8, usize),
     facts: (*const u8, usize),
     name: (*const u8, usize),
     built: (*const u8, usize),
-    version: u32,
+    image: (*const u8, usize),
 ) -> Result<crate::syspkg::FlashAdvice> {
     let text = |(ptr, len): (*const u8, usize)| {
         core::str::from_utf8(unsafe { core::slice::from_raw_parts(ptr, len) })
             .map_err(|e| err!("system package facts: {e}"))
     };
     let core = crate::syspkg::Core {
-        version,
+        image: Some(text(image)?).filter(|i| !i.is_empty()),
         name: Some(text(name)?).filter(|n| !n.is_empty()),
         built: Some(text(built)?).filter(|b| !b.is_empty()),
     };
@@ -261,11 +261,11 @@ unsafe fn advice(
     crate::syspkg::flash_advice(core, facts, text(device)?)
 }
 
-/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`. `core` is the flashed core's version and `name`
-/// the name of its identity record.
+/// The planner's `Answer` as JSON in `pk_plan_*`, or a refusal in `pk_err_*`. `name` and `built` are of the core's identity record, `image`
+/// the id of the flashed image.
 ///
 /// # Safety
-/// The four ranges must be readable.
+/// The five ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_system_package_plan(
     repair: i32,
@@ -279,7 +279,8 @@ pub unsafe extern "C" fn pk_system_package_plan(
     name_len: usize,
     built: *const u8,
     built_len: usize,
-    core: u32,
+    image: *const u8,
+    image_len: usize,
 ) -> i32 {
     set(unsafe {
         advice(
@@ -287,19 +288,19 @@ pub unsafe extern "C" fn pk_system_package_plan(
             (facts, facts_len),
             (name, name_len),
             (built, built_len),
-            core,
+            (image, image_len),
         )
     }
     .and_then(|flash| {
-        crate::syspkg::install_plan(
+        crate::syspkg::answer(crate::syspkg::install_plan(
             flash,
             repair != 0,
             module_support != 0,
             verified_package_on_card != 0,
-        )
+        ))
         .map_err(|e| err!("{e}"))
     })
-    .and_then(|actions| Ok((vec![], serde_json::to_string(actions)?))))
+    .and_then(|answer| Ok((vec![], serde_json::to_string(&answer)?))))
 }
 
 /// Identify an image; the JSON is in `pk_plan_*`.

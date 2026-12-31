@@ -31,8 +31,8 @@ const FX = serviceHash('fx');
 /** The bytes of a record before its sections (index to dsp_len); one more in the kinds form, which has the kind byte after the index. */
 export const MODULE_FIXED = 61;
 
-/** The flags byte of a MODULES request (its second body byte): bit 0 lists the services after the modules, bit 1 asks for the kinds form (capability PAGED_LISTS), bit 2 asks for the identity of the system package. */
-export const MODULES_FLAG = { SERVICES: 1, KINDS: 2, IDENTITY: 4 } as const;
+/** The flags byte of a MODULES request (its second body byte): bit 0 lists the services after the modules, bit 1 asks for the kinds form (capability PAGED_LISTS), bit 2 asks for the identity of the system package, bit 3 (with bit 2) for the hash of its file. */
+export const MODULES_FLAG = { SERVICES: 1, KINDS: 2, IDENTITY: 4, FILE: 8 } as const;
 
 /** The kind byte of a record in the kinds form. */
 const KIND_SERVICE = 1;
@@ -82,19 +82,26 @@ function effects(words: number[]): DkEffectRow[] {
 export interface PackageIdentity {
   runtime: number;
   svcAbi: number;
+  /** The content hash of the package file that runs, as LIST gives it; absent for a package older than it. */
+  fileHash?: string;
 }
 
 /** The bytes of the identity after the last record of a reply that was asked for it. */
 const IDENTITY_BYTES = 8;
+/** The bytes of the file's hash after them. */
+const FILE_BYTES = 4;
 
 /**
  * The identity in the reply to a MODULES request that asked for it and for no record (start 255). A package older than the identity ignores the
  * flag bit, so its reply ends after the header: null.
  */
 export function packageIdentityOf(b: Uint8Array): PackageIdentity | null {
-  if (b.length !== PAGE_HEADER + IDENTITY_BYTES || b[17] !== 0) return null;
-  const v = new DataView(b.buffer, b.byteOffset + PAGE_HEADER, IDENTITY_BYTES);
-  return { runtime: v.getUint32(0), svcAbi: v.getUint32(4) };
+  const tail = b.length - PAGE_HEADER;
+  if ((tail !== IDENTITY_BYTES && tail !== IDENTITY_BYTES + FILE_BYTES) || b[17] !== 0) return null;
+  const v = new DataView(b.buffer, b.byteOffset + PAGE_HEADER, tail);
+  const identity = { runtime: v.getUint32(0), svcAbi: v.getUint32(4) };
+  if (tail === IDENTITY_BYTES) return identity;
+  return { ...identity, fileHash: v.getUint32(IDENTITY_BYTES).toString(16).padStart(8, '0').padEnd(64, '0') };
 }
 
 /** The free bytes of the module arena and of the DSP area, and the largest free piece of each (the head of every MODULES page). */

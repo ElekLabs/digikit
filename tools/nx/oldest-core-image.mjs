@@ -2,46 +2,28 @@
 // `[DEVICE]` in packages/patchkit-module/src/syspkg/cores.toml flashed, the oldest core that today's system package is declared to run on. This file is its one
 // owner and recipe.
 //
-// With each image goes the card of that release (CARD): its system package, modules, services and port file, built at the same commit, as flat
-// files `<device>.card.<name>`. An update from that release is tested over them.
+// With each image goes the card of that release (oldest-core-card.mjs), as flat files `<device>.card.<name>`: an update from that release is
+// tested over them.
 //   node tools/nx/oldest-core-image.mjs    each image: from the store out/oldest-core/, built there first when missing, copied to
 //                                          dist/bytes/oldest-core/
+// The store of images and cards is oldest-core-store.mjs.
 // The inputs of an image are the commit and the stock image's hash. The build runs in a worktree that only this recipe makes and removes. A
 // device with a record and an acceptance stock firmware that cannot be built fails.
 import { spawnSync } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  unlinkSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { CELLS, syxPath } from './device-inputs.mjs';
 import { sha256File } from './digest.mjs';
+import { buildCard, CARD_EXTENSIONS, hasCard } from './oldest-core-card.mjs';
+import { has, keep, LINKED_PACKAGES, run, unlink } from './oldest-core-store.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /** The patch set that the Firmware page flashes. */
 const PATCH_SET = 'device';
 const FILES = ['syx', 'plan.json', 'addrmap.json'];
-/** The card of the old release: the modules and the services that they need. The package and the port file go with them. */
-const CARD_DEVICES = ['dt2', 'dn2'];
-const CARD_MODULES = ['digikit/debug', 'digikit/remote', 'test/dyn-fx-gain', 'test/sine', 'test/shortcut-demo'];
-const CARD_SERVICES = ['fx', 'machines', 'project', 'sequencer', 'shortcuts'];
-const CARD = [
-  'system.dksp',
-  ...CARD_MODULES.map((id) => `${id.split('/').at(-1)}.dkm`),
-  ...CARD_SERVICES.map((name) => `${name}.dks`),
-  'port.dkport',
-];
 
 /** The images of the record: one per device that has a record and a stock firmware at hand. */
 const wanted = () => {
@@ -54,67 +36,8 @@ const wanted = () => {
   });
 };
 
-const extensions = [...FILES, ...CARD.map((name) => `card.${name}`)];
-const has = (image, ext) => existsSync(join(image.store, `${image.device}.${ext}`));
-const extensionsOf = (image) => (CARD_DEVICES.includes(image.device) ? extensions : FILES);
+const extensionsOf = (image) => (hasCard(image) ? [...FILES, ...CARD_EXTENSIONS] : FILES);
 const stored = (image) => extensionsOf(image).every((ext) => has(image, ext));
-
-const run = (command, args, cwd, env = process.env) => {
-  const done = spawnSync(command, args, { cwd, env, stdio: ['ignore', 'inherit', 'inherit'] });
-  if (done.status !== 0)
-    throw new Error(`oldest core image: ${command} ${args.join(' ')} failed (${done.status ?? done.signal})`);
-};
-
-/** The installed packages (the glyph renderer has its own). */
-const LINKED_PACKAGES = ['node_modules', 'packages/dkglyph/node_modules'];
-
-/** Remove `file` only when it is a link: what it points at is not ours, and a folder of the tree stays. */
-const unlink = (file) => {
-  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(file);
-};
-
-/** A file of the store appears whole. A file that is there stays: the store is shared. */
-const keep = (image, from, ext) => {
-  if (has(image, ext)) return;
-  const to = join(image.store, `${image.device}.${ext}`);
-  mkdirSync(image.store, { recursive: true });
-  copyFileSync(from, `${to}.tmp-${process.pid}`);
-  renameSync(`${to}.tmp-${process.pid}`, to);
-};
-
-/** The card files of the release in `tree`, by the targets of that commit. */
-const buildCard = (tree, images) => {
-  const services = CARD_SERVICES.map((name) => `core/services/${name}`);
-  const env = { ...process.env, NX_DAEMON: 'false', NX_PARALLEL: '2' };
-  delete env.NX_WORKSPACE_ROOT_PATH;
-  // nx loads the packages of the tree by name, which the links of this checkout do not give: the tree gets its own, from the pnpm store
-  for (const name of LINKED_PACKAGES) unlink(join(tree, name));
-  run('pnpm', ['install', '--offline', '--frozen-lockfile'], tree, env);
-  const nx = (target, projects) =>
-    run(
-      'node_modules/.bin/nx',
-      ['run-many', '-t', target, '-p', projects.join(','), '--output-style=static'],
-      tree,
-      env,
-    );
-  nx('pack', [...CARD_MODULES, ...services]);
-  nx('package', ['core/runtime']);
-  nx('ports', ['patchkit']);
-  for (const image of images) {
-    const packed = join(tree, 'dist/modules', image.device);
-    for (const name of CARD) {
-      let from = join(packed, name);
-      if (name === 'system.dksp') from = join(tree, 'dist/syspkg/runtime/system.dksp');
-      if (name === 'port.dkport') from = portFile(join(tree, 'dist/ports'), image.device);
-      keep(image, from, `card.${name}`);
-    }
-  }
-};
-
-const portFile = (folder, device) => {
-  const version = CELLS.find((cell) => cell.dev === device).ver;
-  return join(folder, `${device}-${version}.dkport`);
-};
 
 /** Builds the images and cards of one commit in a throwaway worktree. */
 const build = (commit, images) => {
@@ -154,7 +77,7 @@ const build = (commit, images) => {
         for (const ext of FILES) keep(image, `${out}.${ext}`, ext);
       }
     }
-    const carded = images.filter((image) => CARD_DEVICES.includes(image.device));
+    const carded = images.filter(hasCard);
     if (carded.length) buildCard(tree, carded);
   } finally {
     // the links first: what they point at is not ours

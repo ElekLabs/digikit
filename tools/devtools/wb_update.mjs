@@ -1,22 +1,20 @@
 // `wb transfer update`: the update without a flash, and `--back`, the way back. The step is the Transfer page's own (package-update.ts).
 //
-//     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--library DIR] [--backup-dir DIR]
-//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back [--backup-dir DIR]
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--library DIR]
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back
 //
 // The package is this checkout's (`patchkit-tools syspkg envelope`), the card files come from the modules packed from this checkout (`dist/modules/<device>/`;
-// `--library DIR` overrides). The copy of the old package lies in `--backup-dir` (default out/package-backup/) until the new package has started once.
+// `--library DIR` overrides). The old system package and the old card files stay on the card until the new package runs.
 // A step that is refused or fails ends the command (exit 1) with its reason; the same command again completes the update.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { updateCardFiles } from '../../packages/workbench-core/src/firmware/card-update.ts';
-import { createPackageBackup } from '../../packages/workbench-core/src/firmware/package-backup.ts';
 import { restorePackage } from '../../packages/workbench-core/src/firmware/package-restore.ts';
 import { updatePackage } from '../../packages/workbench-core/src/firmware/package-update.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
-import { fileBlobStore } from '../../packages/workbench-core/src/node/file-blob-store.ts';
 import { PatchKit } from '../../packages/workbench-core/src/patch/patchkit-core.ts';
 import { readSystemPackage } from '../../packages/workbench-core/src/runtime/system-package-source.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
@@ -46,16 +44,14 @@ async function checkoutPackage(host, root, fail) {
 export async function updateCommand({ host, root, session, opts, fail }) {
   const emit = (e) => console.log(opts.format === 'text' ? eventText(e) : JSON.stringify(e));
   const say = (text) => console.log(`update: ${text}`);
-  const backup = createPackageBackup(fileBlobStore(opts['backup-dir'] ?? path.join(root, 'out/package-backup')));
   const progress = (_fraction, text) => say(text);
-  const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
-  const on = { session, reader: needs, backup, check: () => {}, progress };
+  const on = { session, check: () => {}, progress };
   try {
     if (opts.back) {
-      await restorePackage({ ...on, emit });
-      say('The old system package is active again.');
+      for (const line of (await restorePackage(on)).lines) say(line);
       return 0;
     }
+    const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
     const pkg = await checkoutPackage(host, root, fail);
     const device = (await session.info()).port;
     const library = await loadHostLibrary(host.library, device, needs);
@@ -73,11 +69,11 @@ export async function updateCommand({ host, root, session, opts, fail }) {
         }),
     });
     for (const line of done.lines) say(line);
-    say(done.changed ? 'System package verified and active.' : 'System package already active.');
-    return 0;
+    return done.flashNeeded === undefined ? 0 : 1;
   } catch (e) {
     console.error(`wb: ${e.message}`);
-    if (e.name === 'PackageNotStartedError') console.error('wb: to put the old package back: transfer update --back');
+    if (e.name === 'PackageNotStartedError')
+      console.error('wb: to put the old system package back: transfer update --back');
     return 1;
   }
 }

@@ -22,7 +22,7 @@ pub mod core_list;
 mod install_plan;
 pub use envelope::{PackageFacts, package_of};
 pub use install_plan::{
-    Core, FLASH_NEEDED, FlashAdvice, InstallAction, InstallRefusal, flash_advice, install_plan,
+    Answer, Core, FLASH_NEEDED, FlashAdvice, InstallAction, InstallRefusal, answer, flash_advice, install_plan,
 };
 
 /// The entry function the package exports.

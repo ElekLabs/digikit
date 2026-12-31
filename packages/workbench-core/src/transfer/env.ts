@@ -9,7 +9,6 @@ import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
 import type { JobLogLine } from '../jobs/jobs.ts';
 import type { WasmSource } from '../wasm-source.ts';
-import type { BlobStore } from '../blob-store.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import type { Group } from '../modules/module-path.ts';
 import type { ManifestNeed } from '../library/manifest.ts';
@@ -151,7 +150,7 @@ export interface TransferEnv {
   extras?: {
     samples?: SamplesSlot;
     /** The update of the system package without a flash: the trusted build artifact, and where the copy of the old package lies. */
-    systemUpdate?: { package(): Promise<SystemPackage>; backup: BlobStore };
+    systemUpdate?: { package(): Promise<SystemPackage> };
     /** A job ended (the Files page and its card-folder strip read the folder now and again after its quiet period). */
     onJobEnd?(): void;
     /** Reload the emulator with the digikit runtime (the desktop): offered next to an "emulator runs without the runtime" error. */

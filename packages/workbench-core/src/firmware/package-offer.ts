@@ -1,26 +1,30 @@
-// Which of the two package buttons the Transfer page shows.
-import type { DkSession } from '@digi/dk-session';
+// What the Transfer page offers for the system package, and why.
+import { fileHashHex, type DkSession } from '@digi/dk-session';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
-import { moduleSupport, packageNotCurrent } from '../runtime/system-package.ts';
-import type { PackageBackup } from './package-backup.ts';
+import { packageNotCurrent } from '../runtime/system-package.ts';
+import { readRunning } from './running-package.ts';
+import { createUpdateRecord } from './update-record.ts';
+import { hasWayBack, updateState } from './update-state.ts';
 
 export interface PackageOffer {
-  /** Install System Package: no module support, another package on the card, or an update that is not finished. */
-  install: boolean;
-  /** Put Old Package Back: there is a copy and the card's package gives no module support. */
+  /**
+   * Why Install System Package is offered; absent when it is not.
+   * `no-support`: no package runs. `incomplete`: an update has begun, or the card's package is not the running one. `other`: the card holds another
+   * package than this Workbench brings.
+   */
+  install?: 'no-support' | 'incomplete' | 'other';
+  /** Put Old System Package Back: an update is not complete and the old package is on the card. */
   back: boolean;
 }
 
-export async function packageOffer(
-  session: DkSession,
-  pkg: Pick<SystemPackage, 'bytes'>,
-  backup: PackageBackup,
-): Promise<PackageOffer> {
-  const info = await session.info();
-  const runs = await moduleSupport(info, () => session.modules());
-  const pending = !!(await backup.read(info));
-  return {
-    install: !runs || pending || (await packageNotCurrent(session, info, pkg)),
-    back: !runs && pending,
-  };
+export async function packageOffer(session: DkSession, pkg: Pick<SystemPackage, 'bytes'>): Promise<PackageOffer> {
+  const record = createUpdateRecord(session);
+  const { info, running } = await readRunning(session);
+  const begun = await record.read();
+  const card = await record.card();
+  const pending = updateState(begun, card, running) === 'pending';
+  const other = await packageNotCurrent(session, info, pkg);
+  const notRunning = !other && running.hash !== fileHashHex(pkg.bytes);
+  const install = !running.support ? 'no-support' : pending || notRunning ? 'incomplete' : other ? 'other' : undefined;
+  return { install, back: pending && !!begun && hasWayBack(begun, card) };
 }

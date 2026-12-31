@@ -12,7 +12,7 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm [LOCATION/]FOLDER...
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] store info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST   (wb_store.mjs; `mise run dk:store`)
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
-//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer update [--back] [--backup-dir DIR]   (the update without a flash and the way back; tools/devtools/wb_update.mjs)
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer update [--back] (the update without a flash and the way back; tools/devtools/wb_update.mjs)
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer restart
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]   (build, install, select, restart, check, log; wb_run.mjs; `mise run dk:run`)
 //     node tools/devtools/wb.mjs [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]   (docs/PATCHING.md "Flash from the command line"; tools/devtools/wb_flash.mjs)
@@ -151,7 +151,6 @@ for (let i = 0; i < args.length; i++) {
     a === '--profile' ||
     a === '--case' ||
     a === '--library' ||
-    a === '--backup-dir' ||
     a === '--expect-log' ||
     a === '--module' ||
     a === '--level' ||

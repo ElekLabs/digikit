@@ -988,7 +988,7 @@ node tools/devtools/wb.mjs --port Digitakt transfer update          # "update: S
 node tools/devtools/wb.mjs --port Digitakt transfer update --back   # only after "The new system package did not start."
 ```
 
-The copy of the old package lies in `out/package-backup/` (`--backup-dir DIR`) until the new package has started once. When the answer is `Flash needed`, nothing was changed: use `wb flash`.
+The old system package and the old card files stay on the card until the new package runs, so another computer can finish the update or take the way back. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
 
 #### Flash and set up from the command line (`wb flash`)
 

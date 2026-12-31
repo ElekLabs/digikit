@@ -208,6 +208,11 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     // the identity is the last part of the reply: the records leave room for it
     let tail = if req.has_identity() {
         PackageIdentity::BYTES
+            + if req.has_file() {
+                PackageIdentity::FILE_BYTES
+            } else {
+                0
+            }
     } else {
         0
     };
@@ -239,6 +244,10 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     *rb.add(17) = n;
     if tail != 0 {
         PackageIdentity::THIS.write(&mut *(rb.add(at) as *mut [u8; PackageIdentity::BYTES]));
+        if req.has_file() {
+            let out = rb.add(at + PackageIdentity::BYTES) as *mut [u8; PackageIdentity::FILE_BYTES];
+            PackageIdentity::write_file(&mut *out);
+        }
     }
     reply(CMD_MODULES, seq, OK, at + tail)
 }

@@ -380,7 +380,9 @@
       "cache": false,
       "inputs": [
         "{workspaceRoot}/packages/patchkit-module/src/syspkg/cores.toml",
-        "{workspaceRoot}/tools/nx/oldest-core-image.mjs"
+        "{workspaceRoot}/tools/nx/oldest-core-image.mjs",
+        "{workspaceRoot}/tools/nx/oldest-core-card.mjs",
+        "{workspaceRoot}/tools/nx/oldest-core-store.mjs"
       ],
       "outputs": ["{workspaceRoot}/dist/bytes/oldest-core/*"],
       "options": { "command": "node tools/nx/oldest-core-image.mjs", "forwardAllArgs": false, "cwd": "." },

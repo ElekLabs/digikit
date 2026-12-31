@@ -224,6 +224,13 @@ export function serviceFits(s: Pick<ServiceFile, 'abi' | 'builtFor'>, rt: Runtim
   return rt.fingerprint === null || s.abi === 0 || s.abi === rt.fingerprint;
 }
 
+/**
+ * Whether this workbench's port files may be written for the runtime `rt`. A port file states no version and no ABI, and it serves the services of
+ * the build it is from: it goes where they fit. Else the card keeps its own, as it keeps its services.
+ */
+export const portsFit = (services: readonly Pick<ServiceFile, 'abi' | 'builtFor'>[], rt: RuntimeIdentity): boolean =>
+  services.length === 0 || services.some((s) => serviceFits(s, rt));
+
 export function resolveServices(
   mods: {
     id: string;
@@ -339,7 +346,9 @@ export function resolveServices(
     byModule,
     order,
     port:
-      port && (portDirect || [...chosen].some((s) => s.needs.some((n) => n.hard && n.hash32 === PORT_HASH)))
+      port &&
+      portsFit(set, rt) &&
+      (portDirect || [...chosen].some((s) => s.needs.some((n) => n.hard && n.hash32 === PORT_HASH)))
         ? port
         : null,
     refused,

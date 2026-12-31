@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { RuntimeEvents, type DkSession } from '@digi/dk-session';
+import { fileHashHex, RuntimeEvents, type DkSession } from '@digi/dk-session';
 import { nodeHeaderReader, PATCHKIT_WASM, repoRoot } from '@digi/test-support';
 import { serviceEntries } from '@digi/regression/runtime/card-builder.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -13,11 +13,9 @@ import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 import { expect, test, vi } from 'vitest';
 import { updateCardFiles } from '../../src/firmware/card-update.ts';
 import { waitForRuntime } from '../../src/firmware/default-modules-session.ts';
-import { createPackageBackup } from '../../src/firmware/package-backup.ts';
 import { restorePackage } from '../../src/firmware/package-restore.ts';
 import { PackageNotStartedError, updatePackage } from '../../src/firmware/package-update.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../src/modules/host-library.ts';
-import { fileBlobStore } from '../../src/node/file-blob-store.ts';
 import { createNodeHost } from '../../src/node/node-host.ts';
 import { PatchKit } from '../../src/patch/patchkit-core.ts';
 import type { SystemPackage } from '../../src/runtime/activate-system-package.ts';
@@ -40,8 +38,9 @@ async function todaysPackage(dir: string): Promise<SystemPackage> {
 }
 
 /**
- * An update without a flash from the oldest listed release: its core, package, services and modules (workspace:oldest-core-image). The order, the
- * breaks and the copy are host tests; what only the firmware shows is that the old core boots what each step leaves on the card.
+ * An update without a flash from the oldest listed release: its core, package, services and modules (workspace:oldest-core-image). The order and the
+ * breaks are host tests; what only the firmware shows is that the old core does the renames without a package, counts a failed start, and boots what
+ * the update and the way back leave on the card.
  */
 // `sharc`: the daemon's DSP link responder reads its windows from what the modules build now, which the image of an old core is not, and two of the
 // five modules have a DSP part.
@@ -101,13 +100,11 @@ cardRigs('update without a flash', options, (h) => {
     const needs = nodeHeaderReader();
     const host = createNodeHost({ root: repoRoot(), libraryDir: path.join(repoRoot(), 'dist/modules') });
     const library = await loadHostLibrary(host.library, h.device, needs);
-    const backup = createPackageBackup(fileBlobStore(path.join(h.artifacts, 'package-backup')));
     const today = await todaysPackage(dir);
     const update = (pkg: SystemPackage) =>
       updatePackage({
         session,
         pkg,
-        backup,
         check: () => {},
         updateCardFiles: (replacing) =>
           updateCardFiles({
@@ -123,7 +120,7 @@ cardRigs('update without a flash', options, (h) => {
     const broken = today.bytes.slice();
     broken[broken.length - 1]! ^= 1;
     await expect(update({ ...today, bytes: broken })).rejects.toThrow(PackageNotStartedError);
-    await restorePackage({ session, reader: needs, backup, check: () => {} });
+    await restorePackage({ session, check: () => {} });
     expect(await allActive(session), 'the old release runs again').toEqual(active);
 
     const restart = vi.spyOn(session, 'restart');
@@ -131,6 +128,13 @@ cardRigs('update without a flash', options, (h) => {
     expect(restart, 'one restart').toHaveBeenCalledOnce();
     expect(done.lines.filter((line) => !line.startsWith('Card files updated'))).toEqual([]);
     expect(await allActive(session), 'all five are selected and loaded').toEqual(active);
-    expect((await session.info()).package?.runtime, "today's package answers").toBe(today.runtime);
+    expect((await session.info()).package, "today's package answers, and says which file runs").toMatchObject({
+      runtime: today.runtime,
+      fileHash: fileHashHex(today.bytes),
+    });
+    expect(
+      (await session.list()).filter((e) => e.path.startsWith('digikit/update')),
+      'nothing is left of the update',
+    ).toEqual([]);
   }, 3_600_000);
 });

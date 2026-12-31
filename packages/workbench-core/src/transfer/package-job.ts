@@ -1,9 +1,8 @@
 // The system package jobs of the Transfer page on the selected target: what is offered, the install and the way back. It binds the target, runs an
 // emulator job as one, and gives the steps (firmware/package-update.ts, package-restore.ts) what the app has. The page shows and asks.
-import { createPackageBackup } from '../firmware/package-backup.ts';
 import type { PackageOffer } from '../firmware/package-offer.ts';
 import { restorePackage } from '../firmware/package-restore.ts';
-import { FlashNeededError, updatePackage } from '../firmware/package-update.ts';
+import { PackageNotStartedError, updatePackage } from '../firmware/package-update.ts';
 import type { TransferApp } from './app.ts';
 import { eventText, type TransferEvent } from './transfer-core.ts';
 
@@ -24,7 +23,6 @@ interface OnTarget {
 export function createPackageJobs(app: TransferApp) {
   const update = app.env.extras?.systemUpdate;
   if (!update) return undefined;
-  const backup = createPackageBackup(update.backup);
   const progress = (fraction: number | undefined, text: string) => app.state.jobProgress(fraction, text);
 
   /** A job that restarts the selected target; on the emulator it is an emulator job. */
@@ -48,16 +46,15 @@ export function createPackageJobs(app: TransferApp) {
 
   return {
     async offer(): Promise<PackageOffer> {
-      return app.backend.packageOffer(await update.package(), backup);
+      return app.backend.packageOffer(await update.package());
     },
     install: () =>
       onTarget('Installing system package', async ({ binding, where, signal }) => {
         const pkg = await update.package();
         try {
-          const done = await updatePackage({
+          return await updatePackage({
             session: await binding.session(),
             pkg,
-            backup,
             updateCardFiles: (replacing) => {
               const note = (text: string) => progress(undefined, text);
               const onEvent = (e: TransferEvent) => note(eventText(e));
@@ -67,23 +64,14 @@ export function createPackageJobs(app: TransferApp) {
             signal,
             progress,
           });
-          return { lines: [...done.lines, 'System package verified and active.'] };
         } catch (e) {
-          if (!(e instanceof FlashNeededError)) throw e;
-          return { lines: [e.message], flashNeeded: e.message };
+          if (!(e instanceof PackageNotStartedError)) throw e;
+          throw new Error(`${e.message} Press Put Old System Package Back.`, { cause: e });
         }
       }),
     putBack: () =>
-      onTarget('Putting the old package back', async ({ binding, signal }) => {
-        await restorePackage({
-          session: await binding.session(),
-          reader: await app.backend.headerReader(),
-          backup,
-          check: binding.check,
-          signal,
-          progress,
-        });
-        return { lines: ['The old system package is active again.'] };
-      }),
+      onTarget('Putting the old system package back', async ({ binding, signal }) =>
+        restorePackage({ session: await binding.session(), check: binding.check, signal, progress }),
+      ),
   };
 }

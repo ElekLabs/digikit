@@ -9,7 +9,11 @@ use std::path::Path;
 /// The records, from the repository root.
 pub const FILE: &str = "packages/patchkit-module/src/syspkg/cores.toml";
 
-const HEADER: &str = "# The cores that the system package runs on (docs/DEVELOPMENT.md \"When the flashed part changes\"). Written by `mise run cores:declare`; do not edit by hand.\n";
+const HEADER: &str = "# The cores that the system package runs on (docs/DEVELOPMENT.md \"When the flashed part changes\"). Written by `mise run cores:declare`.
+# A core with an identity record is listed by its name. A core without one is listed by the id of the flashed image, \"image:ID\": add such a
+# line by hand, and only for an image that a test boots with today's system package (patchkit-module tests/update/oldest-core.device.test.ts,
+# workbench-core tests/update/update-without-flash.device.test.ts: the oldest core images, tools/nx/oldest-core-image.mjs). The Workbench and
+# the command line give the id of a device (`wb info`, field image_id).\n";
 
 /// One device's record.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -17,8 +21,7 @@ const HEADER: &str = "# The cores that the system package runs on (docs/DEVELOPM
 pub struct CoreList {
     /// The commit that built the first core of the list: the core of the oldest core image (tools/nx/oldest-core-image.mjs).
     pub oldest: String,
-    /// The cores, oldest first: the name that a core reports (`patchkit_apply::core_name`), or the version of a release whose core
-    /// reports none.
+    /// The cores, oldest first: the name that a core reports (`patchkit_apply::core_name`), or `image:ID` for a core that reports none.
     pub cores: Vec<String>,
     /// The `BuiltFrom` of the flashed part when it was declared: it lets a machine with no stock firmware (CI) see that the part changed.
     pub hash: String,
