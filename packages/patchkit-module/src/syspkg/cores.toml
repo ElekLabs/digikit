@@ -6,13 +6,13 @@
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["image:6f34213390c9113a", "0df8ae96a527f45a"]
-hash = "53217e85e4cb4743"
-reason = "the core gains its identity record; today's package still runs on 0.21.7"
+hash = "f4e60c8f26ac6820"
+reason = "fx-smooth: resident code same as main; only core/fx row field names differ"
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["image:676b5aba799f3614", "80984dcd0368b5ce"]
-hash = "a1b2950a49324e23"
-reason = "the core gains its identity record; today's package still runs on 0.21.7"
+hash = "7a646d6684448438"
+reason = "fx-smooth: resident code same as main; only core/fx row field names differ"
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["0b48bab3e1277d1d"]
