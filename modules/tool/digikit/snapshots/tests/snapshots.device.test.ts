@@ -1,16 +1,19 @@
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { compareToGolden, mismatchesOf, readBoxes, readGolden } from '@digi/regression/runtime/golden-screen.ts';
-import { soundWord } from '@digi/regression/runtime/machine-list.ts';
+import { soundObjectAddress } from '@digi/regression/runtime/machine-list.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { createProject, loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
 import { pollUntil } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { test } from 'vitest';
+import { expect, test } from 'vitest';
 
 /**
  * Snapshots on the device: EDIT from the page makes two snapshots, YES + TRIG sets and puts off each in its own pattern, also after a project save and load, and a new project
@@ -20,13 +23,83 @@ import { test } from 'vitest';
 const MODULE = 'digikit/snapshots';
 const DEBUG = 'digikit/debug';
 const ROW = 'Snapshots';
-/** The stock CC of the filter frequency, on channel 1 for track 1. */
-const CC = 74;
+/** The stock CC of each device's filter frequency (its parameter row, finding 239), on channel 1 for track 1. */
+const CC = { dt2: 74, dn2: 16, st: 74 } as const;
 /** The filter frequency's place in the sound (finding 252). */
 const PLACE = { dt2: 36, dn2: 67, st: 28 } as const;
 const WITHIN = { withinMs: 20_000, intervalMs: 20 } as const;
 
+/**
+ * The stored filter frequency of track 1. Read as two bytes: the sounds of the Digitone II's kits lie at odd addresses, where a read of a halfword by words is off by one.
+ */
+async function frequency(rt: TestRuntime, device: keyof typeof PLACE): Promise<number> {
+  const at = (await soundObjectAddress(rt, device, 1)) + 0x14 + 2 * PLACE[device];
+  const [high, low] = await emulatorRead(rt.session)(at, 2);
+  return (high! << 8) | low!;
+}
+
 const until = <T>(state: () => Promise<T>, what: string, done: (now: T) => boolean) => ({ state, done, what, withinMs: WITHIN.withinMs });
+
+/** The steps of a run: the filter frequency of track 1 and the module's keys. */
+function steps(run: CardRig, rt: TestRuntime) {
+  const knob = () => frequency(rt, run.device);
+  const reads = (value: number, what: string) => until(knob, what, (w) => w === value << 8);
+  /** The knob as a controller sets it: in EDIT the module takes it as turned. */
+  const turn = async (value: number) => {
+    await sendCc(rt, 1, CC[run.device], value);
+    await rt.ui.wait(reads(value, `the knob is ${value}`));
+  };
+  /** A key that opens or closes a view. */
+  const viewKey = async (key: string, what: string) => {
+    const before = stackKey(await rt.ui.stack());
+    await rt.ui.tap(key, { until: { stack: (now) => stackKey(now) !== before, what } });
+  };
+  /** The first `w` columns of the title rows are those of a story. */
+  const header = (name: string, w: number) => {
+    const golden = readGolden(run.device, name);
+    const rows = { x: 0, y: 0, w, h: 9 };
+    return pollUntil(
+      rt.clock,
+      async () => mismatchesOf(compareToGolden(golden, await rt.session.frameBytes(), rows, [])),
+      (problems) => problems.length === 0,
+      { ...WITHIN, message: () => `the line of ${name}` },
+    );
+  };
+  /** A key that changes what the page shows. */
+  const pageKey = async (key: string, what: string) => {
+    const before = await rt.session.frameHash();
+    await rt.ui.tap(key, { until: until(() => rt.session.frameHash(), what, (now) => now !== before) });
+  };
+  const openPage = async () => {
+    await openDigikitRow(rt, ROW, { moduleRows: [ROW] });
+    await viewKey('YES', 'the page');
+  };
+  /** EDIT of snapshot `slot` (empty) from the page, the knob turned to `value`, YES: the kit's own `own` comes back. */
+  const make = async (slot: number, value: number, own: number) => {
+    await openPage();
+    if (slot > 1) await pageKey(`TRIG ${slot}`, `the cursor on ${slot}`);
+    await pageKey('RIGHT', 'the menu');
+    await viewKey('YES', 'the page closes');
+    /* the icon of the line: EDIT is up over the firmware's page (the words are the story's, with its own number) */
+    await header('snapshots-edit-turn', 13);
+    await turn(value);
+    await rt.ui.tap('YES', { until: reads(own, 'the kit’s own value is back') });
+  };
+  const set = (slot: number, value: number) =>
+    rt.ui.tap(`TRIG ${slot}`, { held: rt.session.key('YES'), until: reads(value, `snapshot ${slot}: ${value}`) });
+  /** Another pattern, stopped: its kit is the live one at once. `value`: what its knob holds. */
+  const pattern = async (n: 1 | 2, value: number) => {
+    await rt.ui.tap('PTN', { until: { ms: 500, why: 'the pattern keys light' } });
+    await rt.ui.tap(`TRIG ${n}`, { until: reads(value, `pattern ${n}`) });
+  };
+  /** The first visit of a pattern: its kit's own value differs between devices, so the wait is for another one than now. */
+  const newPattern = async (n: 2) => {
+    const before = await knob();
+    await rt.ui.tap('PTN', { until: { ms: 500, why: 'the pattern keys light' } });
+    await rt.ui.tap(`TRIG ${n}`, { until: until(knob, `pattern ${n}`, (w) => w !== before) });
+  };
+  return { knob, reads, turn, viewKey, make, set, pattern, newPattern, openPage };
+}
 
 cardRigs(
   'snapshots of knobs',
@@ -35,63 +108,14 @@ cardRigs(
     test('YES + TRIG sets and puts off a snapshot in each pattern, also after save and load, and a new project has none', async () => {
       const modules = [DEBUG, MODULE];
       const rt: TestRuntime = await run.load('snapshots', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
-      const knob = () => soundWord(rt, run.device, 1, PLACE[run.device]);
-      const reads = (value: number, what: string) => until(knob, what, (w) => w === value << 8);
-      /** The knob as a controller sets it: in EDIT the module takes it as turned. */
-      const turn = async (value: number) => {
-        await sendCc(rt, 1, CC, value);
-        await rt.ui.wait(reads(value, `the knob is ${value}`));
-      };
-      /** A key that opens or closes a view. */
-      const viewKey = async (key: string, what: string) => {
-        const before = stackKey(await rt.ui.stack());
-        await rt.ui.tap(key, { until: { stack: (now) => stackKey(now) !== before, what } });
-      };
-      /** The first `w` columns of the title rows are those of a story. */
-      const header = (name: string, w: number) => {
-        const golden = readGolden(run.device, name);
-        const rows = { x: 0, y: 0, w, h: 9 };
-        return pollUntil(
-          rt.clock,
-          async () => mismatchesOf(compareToGolden(golden, await rt.session.frameBytes(), rows, [])),
-          (problems) => problems.length === 0,
-          { ...WITHIN, message: () => `the line of ${name}` },
-        );
-      };
-      /** A key that changes what the page shows. */
-      const pageKey = async (key: string, what: string) => {
-        const before = await rt.session.frameHash();
-        await rt.ui.tap(key, { until: until(() => rt.session.frameHash(), what, (now) => now !== before) });
-      };
-      const openPage = async () => {
-        await openDigikitRow(rt, ROW, { moduleRows: [ROW] });
-        await viewKey('YES', 'the page');
-      };
-      /** EDIT of snapshot `slot` (empty) from the page, the knob turned to `value`, YES: the kit's own `own` comes back. */
-      const make = async (slot: number, value: number, own: number) => {
-        await openPage();
-        if (slot > 1) await pageKey(`TRIG ${slot}`, `the cursor on ${slot}`);
-        await pageKey('RIGHT', 'the menu');
-        await viewKey('YES', 'the page closes');
-        /* the icon of the line: EDIT is up over the firmware's page (the words are the story's, with its own number) */
-        await header('snapshots-edit-turn', 13);
-        await turn(value);
-        await rt.ui.tap('YES', { until: reads(own, 'the kit’s own value is back') });
-      };
-      const set = (slot: number, value: number) =>
-        rt.ui.tap(`TRIG ${slot}`, { held: rt.session.key('YES'), until: reads(value, `snapshot ${slot}: ${value}`) });
-      /** Another pattern, stopped: its kit is the live one at once. `value`: what its knob holds. */
-      const pattern = async (n: 1 | 2, value: number) => {
-        await rt.ui.tap('PTN', { until: { ms: 500, why: 'the pattern keys light' } });
-        await rt.ui.tap(`TRIG ${n}`, { until: reads(value, `pattern ${n}`) });
-      };
+      const { reads, turn, viewKey, make, set, pattern, newPattern, openPage } = steps(run, rt);
 
       await savePanelProject(rt);
       await viewKey('FLTR', 'the FILTER page');
       await turn(40);
       await make(1, 100, 40);
       await set(1, 100);
-      await pattern(2, 127);
+      await newPattern(2);
       await turn(70);
       await make(2, 20, 70);
       await set(2, 20);
@@ -121,6 +145,26 @@ cardRigs(
         (problems) => problems.length === 0,
         { ...WITHIN, message: () => 'the page of a new project has no snapshot' },
       );
+      await rt.session.expectNoFault('snapshots');
+    });
+
+
+    test('a TRIG with YES held starts no note, and a plain TRIG does', async () => {
+      const modules = [DEBUG, MODULE];
+      const rt: TestRuntime = await run.load('snapshots-note', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
+      const { turn, viewKey, make, set } = steps(run, rt);
+      await savePanelProject(rt);
+      await viewKey('FLTR', 'the FILTER page');
+      await turn(40);
+      await make(1, 100, 40);
+
+      const pc = portAnchorAddress(run.device, FIRMWARE[run.device], 'cf.sequencer.fn.panel_note');
+      await rt.session.client.pcProbeSet({ probes: [{ pc, label: 'note' }] });
+      const notes = async () => (await rt.session.client.pcProbeReport()).probes[0]!.count;
+      await rt.ui.tap('TRIG 2', { until: until(notes, 'a plain TRIG starts a note', (n) => n === 1) });
+      await set(1, 100);
+      await set(1, 40);
+      expect(await notes(), 'YES + TRIG starts no note').toBe(1);
       await rt.session.expectNoFault('snapshots');
     });
   },
