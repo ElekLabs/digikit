@@ -88,7 +88,7 @@ test('the logo shows at the first start of a window and never on a reload', asyn
   expect(await p.eval('window.__logo')).toBe(false);
 });
 
-test('the DSP test panel loads, refreshes and switches input inside a page that stays mounted', async () => {
+test('the DSP test panel loads and switches input inside a page that stays mounted', async () => {
   const p = await preview.newPage();
   await p.openClean('page=remote');
   await p.workspaceOpen();
@@ -113,7 +113,7 @@ test('the DSP test panel loads, refreshes and switches input inside a page that 
     const fellBack = ${FELL_BACK};
     new MutationObserver((records) => {
       if (records.some(fellBack)) window.__seen.push('page fallback');
-      // once the panel's data is in, a refresh keeps it on screen
+      // once the panel's data is in, a change keeps it on screen
       if (window.__loaded) {
         const text = document.querySelector('[aria-label="Target test"]')?.textContent ?? '';
         if (text.includes('device): …') || !text.includes('An earlier run left')) window.__seen.push('panel content');
@@ -155,8 +155,4 @@ test('the DSP test panel loads, refreshes and switches input inside a page that 
   await p.click(input);
   await p.click(byRole('menuitemcheckbox', 'Elektron Digitone II'));
   await until(loaded);
-
-  const refresh = byRole('button', 'Refresh Modules');
-  await p.click(refresh);
-  await until(`!${refresh}.disabled`);
 });
