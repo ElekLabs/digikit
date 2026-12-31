@@ -1,8 +1,8 @@
-// The owner of the target test in the recording: the script, what the device needs first, the projects, the run that
-// goes on and its report. It is idle, installing, running or restoring; the views only show it.
-import { batch, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
+// The owner of the target test of a recording: the script, what the device needs first, the projects, the steps that
+// ran and the report. Its work goes through the recording's activity; the views only show it.
+import { batch, createMemo, createResource, createSignal } from 'solid-js';
 import { errorText } from '@digi/error-text';
-import type { CaptureSource, EffectTake } from '@digi/workbench-core/audition/capture.ts';
+import type { EffectTake } from '@digi/workbench-core/audition/capture.ts';
 import { runEffectTargetTest, type TargetArtifacts } from '@digi/workbench-core/audition/effect-target-test.ts';
 import { flowModules, planProvision, provision } from '@digi/workbench-core/audition/provision.ts';
 import {
@@ -11,15 +11,18 @@ import {
   TARGET_SCRIPT_LIMIT,
 } from '@digi/workbench-core/audition/target-scenario.ts';
 import { currentProject, restorePendingProject } from '@digi/workbench-core/audition/test-project.ts';
+import { projectLabel } from '@digi/workbench-core/audition/project-panel.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
-import type { RecordingSession } from '../recording-session';
+import type { Activity, Work, WorkOptions } from '../activity';
+import { captureSource, type RecordingTarget } from '../recording-target';
 
 export type TargetReport = Awaited<ReturnType<typeof runEffectTargetTest>>;
 export type StepResult = TargetReport['steps'][number];
 type Script = { name: string; text: string };
-type Phase = 'idle' | 'reading' | 'installing' | 'running' | 'restoring';
+
+const CLOSE_WARNING = 'A target test runs. Your project is not loaded again yet.';
 
 /** The keys a test plays on a device. */
 const controls = (device: string) => {
@@ -38,15 +41,9 @@ const withoutPcm = (take: EffectTake | undefined) => {
   return { ...metadata, frames: pcm.byteLength / 8 };
 };
 
-export function createTargetTest(session: RecordingSession, source: () => CaptureSource) {
-  const { target, module } = session;
-  const lifetime = new AbortController();
-  onCleanup(() => lifetime.abort());
-  let cancelWait: AbortController | undefined;
-
-  const [phase, setPhase] = createSignal<Phase>('idle');
+export function createTargetTest(activity: Activity, target: () => RecordingTarget, module: string) {
+  const [reading, setReading] = createSignal(false);
   const [error, setError] = createSignal('');
-  const [notice, setNotice] = createSignal<string>();
   const [selected, setSelected] = createSignal('0');
   const [opened, setOpened] = createSignal<Script>();
   const [saved, setSaved] = createSignal(false);
@@ -58,35 +55,42 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
 
   const [catalog] = createResource(async () => {
     try {
-      return { scripts: (await target.listScenarios?.(module)) ?? [] };
+      return { scripts: (await target().listScenarios?.(module)) ?? [] };
     } catch (cause) {
-      return { scripts: [], error: `Target scripts did not list. ${errorText(cause)}` };
+      return { scripts: [], error: `Scripts did not list. ${errorText(cause)}` };
     }
   });
-  const [pending, { refetch: recheckPending }] = createResource(() => target.journal.read());
+  const [pending, { refetch: recheckPending }] = createResource(() => target().journal.read());
   // The original project is the one the device has loaded: shown with its name, never typed.
   const [original, { refetch: recheckOriginal }] = createResource(async () => {
     try {
-      return await currentProject(await target.binding.session(), registry);
+      return await currentProject(await target().binding.session(), registry);
     } catch {
       return undefined;
     }
   });
+  const provisions = createMemo(() => !!target().provision);
   // The flow's modules and the module under test: current and loaded, or the user is asked before they are installed.
-  const [setup, { refetch: recheckSetup }] = createResource(
-    () => target.provision,
-    async (port) => {
-      try {
-        const rows = await port.rows();
-        const flow = flowModules(rows);
-        if (!flow.ok) return flow;
-        const plan = planProvision(rows, [...flow.ids, module]);
-        return plan.ok ? { ...plan, ids: flow.ids, carrier: flow.carrier } : plan;
-      } catch (cause) {
-        return { ok: false as const, error: `Device modules did not read. ${errorText(cause)}` };
-      }
-    },
-  );
+  const [setup, { refetch: recheckSetup }] = createResource(provisions, async () => {
+    const port = target().provision;
+    if (!port) return undefined;
+    try {
+      const rows = await port.rows();
+      const flow = flowModules(rows);
+      if (!flow.ok) return flow;
+      const plan = planProvision(rows, [...flow.ids, module]);
+      return plan.ok ? { ...plan, ids: flow.ids, carrier: flow.carrier } : plan;
+    } catch (cause) {
+      return { ok: false as const, error: `Modules did not read. ${errorText(cause)}` };
+    }
+  });
+
+  /** Reads again what the test read of the target. */
+  function recheck() {
+    void recheckSetup();
+    void recheckPending();
+    void recheckOriginal();
+  }
 
   const scripts = () => settled(catalog)?.scripts ?? [];
   const scenario = createMemo(() => {
@@ -106,7 +110,7 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
     }
   });
   const setupReady = () => {
-    if (!target.provision) return true;
+    if (!provisions()) return true;
     const plan = settled(setup);
     return !!plan?.ok && plan.needed.length === 0;
   };
@@ -114,18 +118,18 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
   const slotValid = () => !keep() || testSlot().trim() === '' || slot(testSlot().trim()) !== undefined;
   // The current project has a slot of its own that the flow can save to.
   const saveable = () => (settled(original)?.slot ?? -1) >= 0;
+  const locked = () => activity.busy() || reading();
   const canRun = () =>
     setupReady() &&
     !setup.loading &&
     !original.loading &&
     pending.state === 'ready' &&
-    phase() === 'idle' &&
+    !locked() &&
     !!scenario()?.parsed &&
     slotValid() &&
     saveable() &&
     saved() &&
-    !settled(pending) &&
-    !session.busy();
+    !settled(pending);
 
   function select(script: string) {
     batch(() => {
@@ -137,104 +141,129 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
   }
 
   async function open(file: File) {
-    if (session.busy() || phase() !== 'idle') return;
+    if (locked()) return;
     select('file');
     setOpened(undefined);
-    setPhase('reading');
+    setReading(true);
     try {
       if (!/\.toml$/i.test(file.name)) throw new Error('Choose a .toml target script.');
       if (file.size > TARGET_SCRIPT_LIMIT) throw new Error('Target scenario exceeds 64 KiB.');
-      const text = await file.text();
-      if (!lifetime.signal.aborted) setOpened({ name: file.name, text });
+      setOpened({ name: file.name, text: await file.text() });
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Did not open the script. ${errorText(cause)}`);
+      setError(`Did not open the script. ${errorText(cause)}`);
     } finally {
-      if (!lifetime.signal.aborted) setPhase('idle');
+      setReading(false);
     }
   }
 
-  /** One step that has the target to itself; `what` starts the message of a failure. */
-  async function holding(next: Phase, what: string, work: () => Promise<void>) {
-    const release = session.claim();
-    if (!release) return;
-    cancelWait = new AbortController();
-    batch(() => {
-      setPhase(next);
-      setError('');
-    });
+  /** What to do about the project that the journal still holds; undefined: the user's project is loaded. */
+  async function projectLeft(held: RecordingTarget) {
+    const left = await held.journal.read();
+    if (!left) return;
+    const name = left.slots.find((entry) => entry.slot === left.originalSlot)?.name;
+    return `Did not load your project (${projectLabel(left.originalSlot, name)}). Load it on the device.`;
+  }
+
+  /** One piece of work on the target; `what` starts the message of a failure. */
+  async function working(
+    options: Pick<WorkOptions, 'label' | 'phase' | 'closeWarning'>,
+    what: string,
+    work: (work: Work) => Promise<void>,
+  ) {
+    const held = target();
+    setError('');
     try {
-      await work();
+      await activity.run({ ...options, module, quiet: () => held.quiet() }, work);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(what ? `${what} ${errorText(cause)}` : errorText(cause));
+      setError(what ? `${what} ${errorText(cause)}` : errorText(cause));
     } finally {
-      batch(() => {
-        setPhase('idle');
-        setNotice(undefined);
-        release(!!error());
-      });
-      if (next === 'installing') void recheckSetup();
-      void recheckPending();
-      void recheckOriginal();
+      recheck();
     }
   }
 
   async function run() {
     const parsed = scenario()?.parsed;
-    if (!parsed || !canRun()) return;
-    const { checkTakes, publishRun } = target;
+    const held = target();
+    const source = captureSource(held);
+    if (!parsed || !source || !canRun()) return;
+    const { checkTakes, publishRun } = held;
     if (!checkTakes) return void setError('This host cannot run target test checks.');
     const flow = settled(setup);
     const projectCarrier = flow?.ok ? flow.carrier : undefined;
-    if (!projectCarrier) return void setError('Project service module not found. The library is not readable here.');
+    if (!projectCarrier) return void setError('No module in the library brings in the project service.');
     const keeping = keep();
     const testSlotChosen = keeping ? slot(testSlot().trim()) : undefined;
-    await holding('running', '', async () => {
+    const job = { label: `Target test of ${module}`, phase: 'preparing' as const, closeWarning: CLOSE_WARNING };
+    await working(job, '', async (work) => {
       batch(() => {
         setSaved(false);
         setResults([]);
         setReport(undefined);
         setArtifacts(undefined);
       });
-      const signal = lifetime.signal;
-      const result = await runEffectTargetTest(parsed, {
-        binding: target.binding,
-        capture: target.capture,
-        source: source(),
-        devices: registry,
-        checkTakes,
-        publish: publishRun && { port: publishRun, onArtifacts: setArtifacts },
-        project: {
-          plan: { keep: keeping, testSlot: testSlotChosen, saveApproved: true, projectCarrier },
-          journal: target.journal,
-          onNotice: setNotice,
-          cancelRestore: cancelWait!.signal,
-        },
-        controls,
-        signal,
-        playbackClock: target.playbackClock?.(signal),
-        onStep(step) {
-          if (!signal.aborted) setResults((prior) => [...prior, step]);
-        },
-      });
-      if (!signal.aborted) setReport(result);
+      try {
+        const result = await runEffectTargetTest(parsed, {
+          binding: held.binding,
+          capture: held.capture,
+          source,
+          devices: registry,
+          checkTakes,
+          publish: publishRun && { port: publishRun, onArtifacts: setArtifacts },
+          project: {
+            plan: { keep: keeping, testSlot: testSlotChosen, saveApproved: true, projectCarrier },
+            journal: held.journal,
+            onNotice: work.ask,
+            onPhase: work.say,
+            cancelRestore: work.stopped,
+          },
+          controls,
+          signal: work.signal,
+          playbackClock: held.playbackClock?.(work.signal),
+          onStep: (step) => setResults((prior) => [...prior, step]),
+        });
+        setReport(result);
+      } catch (cause) {
+        const left = await projectLeft(held);
+        if (left) throw new Error(`${left} ${errorText(cause)}`, { cause });
+        if (!work.signal.aborted) throw cause;
+        return;
+      }
+      const left = await projectLeft(held);
+      if (left) throw new Error(left);
     });
   }
 
   async function install() {
-    const port = target.provision;
+    const port = target().provision;
     const plan = settled(setup);
-    if (!port || !plan?.ok || !plan.needed.length) return;
-    await holding('installing', 'Device setup failed.', () => provision(port, [...plan.ids, module], plan.needed));
+    if (!port || !plan?.ok || !plan.needed.length || locked()) return;
+    const job = { label: `Install modules for ${module}`, phase: 'preparing' as const };
+    await working(job, 'Did not install the modules.', async ({ signal }) => {
+      try {
+        await provision(port, [...plan.ids, module], plan.needed, signal);
+      } catch (cause) {
+        if (!signal.aborted) throw cause;
+      }
+    });
   }
 
   /** Loads the original project that an earlier run left. */
-  const restore = () =>
-    holding('restoring', 'Did not restore the original project.', async () => {
-      await restorePendingProject(await target.binding.session(), registry, target.journal, {
-        signal: AbortSignal.any([lifetime.signal, cancelWait!.signal]),
-        onNotice: setNotice,
-      });
+  async function restore() {
+    if (locked()) return;
+    const held = target();
+    const job = { label: 'Restore project', phase: 'restoring' as const, closeWarning: CLOSE_WARNING };
+    await working(job, '', async (work) => {
+      try {
+        await restorePendingProject(await held.binding.session(), registry, held.journal, {
+          signal: AbortSignal.any([work.signal, work.stopped]),
+          onNotice: work.ask,
+        });
+      } catch (cause) {
+        const left = await projectLeft(held);
+        throw left ? new Error(`${left} ${errorText(cause)}`, { cause }) : cause;
+      }
     });
+  }
 
   async function saveReport(current: TargetReport) {
     setError('');
@@ -242,30 +271,27 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
     const summary = takes ? { ...body, takes: { dry: withoutPcm(takes.dry), wet: withoutPcm(takes.wet) } } : body;
     const stem = current.module.replace(/[^a-z0-9_-]+/gi, '-');
     try {
-      await target.saveWav(
+      await target().saveWav(
         new TextEncoder().encode(JSON.stringify(summary, null, 2) + '\n'),
         `${stem}-target-test.json`,
       );
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Did not save the target report. ${errorText(cause)}`);
+      setError(`Did not save the target report. ${errorText(cause)}`);
     }
   }
 
   async function openFolder(folder: string) {
     try {
-      await target.openRunFolder?.(folder.split(/[\\/]/).pop() ?? '');
+      await target().openRunFolder?.(folder.split(/[\\/]/).pop() ?? '');
     } catch (cause) {
       setError(errorText(cause));
     }
   }
 
   return {
-    session,
-    phase,
+    locked,
+    reading,
     error: () => scenario()?.error ?? error(),
-    notice,
-    /** Stops the wait that the notice describes. */
-    stopWaiting: () => cancelWait?.abort(),
     scripts,
     listing: () => catalog.loading,
     listError: () => settled(catalog)?.error,
@@ -282,6 +308,7 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
     pending: () => settled(pending),
     rereadingPending: () => pending.loading,
     restore,
+    recheck,
     original: () => settled(original),
     readingOriginal: () => original.state === 'pending',
     saveable,
@@ -299,7 +326,7 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
     saveReport,
     artifacts,
     openFolder,
-    canOpenFolder: () => !!target.openRunFolder,
+    canOpenFolder: () => !!target().openRunFolder,
   };
 }
 

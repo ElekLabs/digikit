@@ -1,5 +1,6 @@
 // The owner of the A/B playback of two sounds at one position: which of the two plays, where, and what failed.
 import { createSignal } from 'solid-js';
+import type { Speaker } from '@digi/workbench-core/ui/dsp-report/speaker.ts';
 import type { Stereo } from '../../analyzer/frame';
 
 type Side = 0 | 1;
@@ -14,7 +15,7 @@ export interface AbSound {
   duration: number;
 }
 
-export function createAbPlayback(first: Side, position: (seconds: number) => void) {
+export function createAbPlayback(first: Side, position: (seconds: number) => void, speaker: Speaker) {
   const [active, setActive] = createSignal<Side>(first);
   const [time, setTime] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
@@ -38,6 +39,7 @@ export function createAbPlayback(first: Side, position: (seconds: number) => voi
     const request = ++revision;
     setError('');
     setPlaying(true);
+    speaker.play(pause, 'takes');
     try {
       await sound.play();
     } catch {
@@ -51,6 +53,7 @@ export function createAbPlayback(first: Side, position: (seconds: number) => voi
     active,
     time,
     playing,
+    pause,
     duration,
     /** The length of a side; 0 while it is not known. */
     length: (side: Side) => durations()[side],

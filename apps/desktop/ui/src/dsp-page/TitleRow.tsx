@@ -2,6 +2,8 @@ import { Show } from 'solid-js';
 import { Button } from '@digi/module-ui/ui';
 import type { Baseline } from './baseline/baseline';
 import ModuleMenu from './ModuleMenu';
+import type { Recording } from './recording/recording';
+import RecordingStatus from './recording/RecordingStatus';
 import type { ModuleOption } from './module-list';
 import ResultButtons from './ResultButtons';
 import RunButtons from './RunButtons';
@@ -14,9 +16,10 @@ export default function TitleRow(props: {
   baseline?: Baseline;
   /** No run can start for this module. */
   refused: boolean;
-  /** Opens the recording; absent when the host cannot record. */
+  /** Opens the recording; absent when the target cannot record. */
   record?(): void;
-  recording: boolean;
+  /** Its work shows here, with its module, until it is seen. */
+  recording?: Recording;
 }) {
   return (
     <header class="dsp-title-row">
@@ -30,12 +33,19 @@ export default function TitleRow(props: {
         )}
       </Show>
       <span class="dsp-space" />
-      <Show when={props.record}>
-        {(record) => (
-          <Button disabled={!props.module} onClick={() => record()()}>
-            {props.recording ? 'Recording…' : 'Record from target…'}
-          </Button>
-        )}
+      <Show
+        when={props.recording?.state().name !== 'idle' && props.recording}
+        fallback={
+          <Show when={props.record}>
+            {(record) => (
+              <Button disabled={!props.module} onClick={() => record()()}>
+                Record from target…
+              </Button>
+            )}
+          </Show>
+        }
+      >
+        {(recording) => <RecordingStatus recording={recording()} show={() => recording().open()} />}
       </Show>
       <Show when={props.baseline}>
         {(baseline) => <ResultButtons results={baseline().results} module={props.module} opened={props.choose} />}

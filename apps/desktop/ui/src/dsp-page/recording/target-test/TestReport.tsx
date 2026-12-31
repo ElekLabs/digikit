@@ -1,17 +1,19 @@
-import { For, Show, onCleanup } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { Button } from '@digi/module-ui/ui';
 import { projectLabel } from '@digi/workbench-core/audition/project-panel.ts';
-import { namedTake } from '../recording-session';
+import type { RecordingSession } from '../recording-session';
+import { namedTake } from '../takes';
 import TakeReview from '../TakeReview';
 import type { TargetReport, TargetTestRun } from './target-test';
 
 /** The saved files and the report of the last run. */
-export default function TestReport(props: { test: TargetTestRun }) {
+export default function TestReport(props: { session: RecordingSession }) {
+  const test = () => props.session.test;
   return (
     <>
-      <Show when={props.test.artifacts()}>{(saved) => <Artifacts test={props.test} saved={saved()} />}</Show>
-      <Show when={props.test.report()} keyed>
-        {(current) => <Report test={props.test} report={current} />}
+      <Show when={test().artifacts()}>{(saved) => <Artifacts test={test()} saved={saved()} />}</Show>
+      <Show when={test().report()} keyed>
+        {(current) => <Report session={props.session} report={current} />}
       </Show>
     </>
   );
@@ -25,7 +27,7 @@ function Artifacts(props: { test: TargetTestRun; saved: { folder?: string; error
           <p role="status">
             Takes and report saved in {folder()}{' '}
             <Show when={props.test.canOpenFolder()}>
-              <Button onClick={() => void props.test.openFolder(folder())}>Open Report Folder</Button>
+              <Button onClick={() => void props.test.openFolder(folder())}>Open report folder</Button>
             </Show>
           </p>
         )}
@@ -41,9 +43,7 @@ function Artifacts(props: { test: TargetTestRun; saved: { folder?: string; error
   );
 }
 
-function Report(props: { test: TargetTestRun; report: TargetReport }) {
-  const view = new AbortController();
-  onCleanup(() => view.abort());
+function Report(props: { session: RecordingSession; report: TargetReport }) {
   return (
     <>
       <div class="dsp-actions dsp-run">
@@ -51,7 +51,7 @@ function Report(props: { test: TargetTestRun; report: TargetReport }) {
           {props.report.name} ·{' '}
           <strong class={`dsp-${props.report.outcome}`}>{props.report.outcome.toUpperCase()}</strong>
         </p>
-        <Button onClick={() => void props.test.saveReport(props.report)}>Save Target Report</Button>
+        <Button onClick={() => void props.session.test.saveReport(props.report)}>Save target report</Button>
       </div>
       <Show when={props.report.project}>{(project) => <Projects project={project()} />}</Show>
       <Show when={props.report.restoration.error}>
@@ -64,12 +64,13 @@ function Report(props: { test: TargetTestRun; report: TargetReport }) {
       <Show when={props.report.restoration.observed !== undefined}>
         <p>Track 1 send restored to {props.report.restoration.observed}.</p>
       </Show>
-      <Show when={!props.test.session.busy() && props.report.takes} keyed>
+      <Show when={!props.session.test.locked() && props.report.takes} keyed>
         {(takes) => (
           <TakeReview
+            speaker={props.session.speaker}
             dry={takes.dry && namedTake(takes.dry)}
             wet={takes.wet && namedTake(takes.wet)}
-            save={(take, kind) => void props.test.session.save(take, kind, view.signal)}
+            save={(take, kind) => void props.session.takes.save(take, kind)}
           />
         )}
       </Show>
@@ -82,7 +83,7 @@ function Projects(props: { project: NonNullable<TargetReport['project']> }) {
   return (
     <>
       <ol>
-        <For each={props.project.steps}>
+        <For each={props.project.steps.filter((step) => step.outcome === 'fail')}>
           {(step) => (
             <li>
               {step.action} · <strong class={`dsp-${step.outcome}`}>{step.outcome.toUpperCase()}</strong>
@@ -98,10 +99,10 @@ function Projects(props: { project: NonNullable<TargetReport['project']> }) {
       </p>
       <Show
         when={props.project.restoration.outcome === 'fail'}
-        fallback={<p>Original project {original()} loaded again and verified (current slot read back).</p>}
+        fallback={<p>Your project {original()} is loaded again.</p>}
       >
         <p role="alert" class="dsp-fail">
-          Did not load the original project {original()}. {props.project.restoration.error}
+          Did not load your project ({original()}). Load it on the device. {props.project.restoration.error}
         </p>
       </Show>
     </>

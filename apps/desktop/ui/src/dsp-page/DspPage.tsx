@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal, on } from 'solid-js';
+import { Show, createEffect, on, untrack } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import type { Baseline } from './baseline/baseline';
@@ -6,8 +6,8 @@ import { createModuleChoice } from './module-choice';
 import { createModuleList } from './module-list';
 import ModuleResult from './ModuleResult';
 import RecordDialog from './recording/RecordDialog';
+import type { Recording } from './recording/recording';
 import RecordingView from './recording/RecordingView';
-import { createRecordingSession } from './recording/recording-session';
 import type { RecordingTarget } from './recording/recording-target';
 import StatusLine from './StatusLine';
 import TitleRow from './TitleRow';
@@ -22,6 +22,8 @@ export default function DspPage(props: {
   revealFailure?(): void;
   /** The selected target, or why it cannot record; absent when the host cannot record. */
   recordingTarget?: RecordingTarget | string;
+  /** The app's recording; it goes on whatever this page shows. */
+  recording?: Recording;
   workspace?: SavedWorkspace;
   saveDsp?(module: string): Promise<void>;
 }) {
@@ -34,23 +36,43 @@ export default function DspPage(props: {
     () => [props.workspace?.document.dsp?.module, choice.module()],
   );
 
-  const [dialogOpen, setDialogOpen] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
-  // kept while the dialog is closed: the takes are still there when it opens again
-  const session = createMemo(
+  const ready = () => {
+    const target = props.recordingTarget;
+    const module = choice.module();
+    return target && typeof target !== 'string' && module ? ([target, module] as const) : undefined;
+  };
+  // an opening or a choice of module shows that module; a new reading of the target is taken over
+  createEffect(
     on(
-      () => [props.recordingTarget, choice.module(), props.workspace] as const,
-      ([target, module]) =>
-        target && typeof target !== 'string' && module
-          ? createRecordingSession(target, module, [busy, setBusy])
-          : undefined,
+      () => [props.recording?.isOpen(), choice.module()],
+      ([open]) => {
+        const now = ready();
+        if (open && now) props.recording!.show(...now);
+      },
     ),
   );
-  const closeDialog = () => setDialogOpen(false);
+  createEffect(
+    on(
+      () => props.recordingTarget,
+      () => {
+        const now = ready();
+        if (props.recording?.isOpen() && now) props.recording.follow(...now);
+      },
+      { defer: true },
+    ),
+  );
   // the dialog goes with the page
   createEffect(() => {
-    if (!props.active) closeDialog();
+    if (!props.active) untrack(() => props.recording?.close());
   });
+  /** What the dialog shows: the work and its end whatever the target says now, else why the target cannot record. */
+  const session = () => {
+    const recording = props.recording;
+    if (!recording) return;
+    return recording.state().name !== 'idle' || typeof props.recordingTarget !== 'string'
+      ? recording.session()
+      : undefined;
+  };
   const noSession = () =>
     typeof props.recordingTarget === 'string' ? props.recordingTarget : 'Choose a loaded send effect.';
 
@@ -63,8 +85,8 @@ export default function DspPage(props: {
           choose={choice.choose}
           baseline={props.baseline}
           refused={modules.refuses(choice.module())}
-          record={props.recordingTarget ? () => setDialogOpen(true) : undefined}
-          recording={busy()}
+          record={props.recordingTarget ? props.recording?.open : undefined}
+          recording={props.recording}
         />
         <Show when={props.baseline} keyed>
           {(baseline) => <StatusLine baseline={baseline} module={choice.module()} />}
@@ -101,12 +123,14 @@ export default function DspPage(props: {
             </Show>
           )}
         </Show>
-        <Show when={props.recordingTarget}>
-          <RecordDialog open={dialogOpen()} close={closeDialog}>
-            <Show when={session()} keyed fallback={<p role="status">{noSession()}</p>}>
-              {(held) => <RecordingView session={held} />}
-            </Show>
-          </RecordDialog>
+        <Show when={props.recording}>
+          {(recording) => (
+            <RecordDialog open={recording().isOpen()} close={recording().close}>
+              <Show when={session()} keyed fallback={<p role="status">{noSession()}</p>}>
+                {(held) => <RecordingView recording={recording()} session={held} />}
+              </Show>
+            </RecordDialog>
+          )}
         </Show>
       </main>
     </Show>

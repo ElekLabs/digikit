@@ -5,7 +5,7 @@ import type { TargetTestRun } from './target-test';
 /** Which script the test runs: a module's own, an opened file or the default send test. */
 export default function ScriptPicker(props: { test: TargetTestRun }) {
   let input!: HTMLInputElement;
-  const locked = () => props.test.session.busy() || props.test.phase() === 'reading';
+  const locked = () => props.test.locked();
   return (
     <>
       <div class="dsp-actions dsp-run">
@@ -52,16 +52,14 @@ export default function ScriptPicker(props: { test: TargetTestRun }) {
           }}
         />
         <Button disabled={locked()} onClick={() => input.click()}>
-          Open Script…
+          Open script…
         </Button>
       </div>
       <Show when={props.test.scenario() && props.test.selected() !== 'file' && !props.test.scripts().length}>
         <p>Script: default Track 1 send.</p>
       </Show>
-      <Show when={props.test.listing() || props.test.phase() === 'reading'}>
-        <p role="status">
-          {props.test.phase() === 'reading' ? 'Opening target script…' : 'Finding module target scripts…'}
-        </p>
+      <Show when={props.test.listing() || props.test.reading()}>
+        <p role="status">{props.test.reading() ? 'Opening script…' : 'Reading scripts…'}</p>
       </Show>
       <Show when={props.test.listError()}>
         {(reason) => (

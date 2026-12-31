@@ -55,6 +55,8 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
     journal: TestProjectJournal;
     /** What the user is asked to do while the flow waits for them (loading the original project on a device); undefined when the wait is over. */
     onNotice?: TestProjectDeps['onNotice'];
+    /** The flow measures now, or loads the original project again. */
+    onPhase?(phase: 'running' | 'restoring'): void;
     /** Ends the wait for the user to load the original project; the journal stays and the restore can be made later. */
     cancelRestore?: AbortSignal;
   };
@@ -272,10 +274,12 @@ export async function runEffectTargetTest(
     try {
       await project.setup();
       await projectPanel.openTrackSendPage();
+      options.project.onPhase?.('running');
       result = await measure();
     } catch (cause) {
       failure = cause;
     }
+    options.project.onPhase?.('restoring');
     await project.restore();
     await projectPanel.close().catch(() => {});
     const { restoration: restored } = project.report;

@@ -1,5 +1,6 @@
 import { For, Show, onCleanup, untrack } from 'solid-js';
 import { Button } from '@digi/module-ui/ui';
+import type { Speaker } from '@digi/workbench-core/ui/dsp-report/speaker.ts';
 import type { Stereo } from '../../analyzer/frame';
 import { createAbPlayback } from './ab-playback';
 
@@ -7,6 +8,7 @@ const sides = [0, 1] as const;
 
 /** The A/B player of two sounds. */
 export default function TakeCompare(props: {
+  speaker: Speaker;
   urls: Stereo<string | undefined>;
   labels: Stereo<string>;
   position(seconds: number): void;
@@ -14,6 +16,7 @@ export default function TakeCompare(props: {
   const playback = createAbPlayback(
     untrack(() => (props.urls[0] ? 0 : 1)),
     (seconds) => props.position(seconds),
+    untrack(() => props.speaker),
   );
   onCleanup(playback.release);
   const playable = () => !!playback.duration() && !playback.failed(playback.active());

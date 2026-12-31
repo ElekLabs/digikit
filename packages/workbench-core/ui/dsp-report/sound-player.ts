@@ -1,6 +1,7 @@
 // The owner of what is heard: at most one sound of a result plays, and a second press stops it.
 import { createSignal } from 'solid-js';
 import type { Sound } from './result.ts';
+import { createSpeaker, type Speaker } from './speaker.ts';
 import { embeddedSound, type SoundSource } from './sound-source.ts';
 
 /** The part of an audio element that the player uses. */
@@ -15,6 +16,7 @@ export interface Audio {
 export function createSoundPlayer(
   source: SoundSource = embeddedSound,
   open: (url: string) => Audio = (url) => new window.Audio(url),
+  speaker: Speaker = createSpeaker(),
 ) {
   const [playing, setPlaying] = createSignal<{ sound: Sound; seconds: number }>();
   const [failed, setFailed] = createSignal<Sound>();
@@ -39,6 +41,7 @@ export function createSoundPlayer(
     audio.ontimeupdate = () => setPlaying({ sound, seconds: audio.currentTime });
     audio.onended = stop;
     setPlaying({ sound, seconds: 0 });
+    speaker.play(stop);
     audio.play().catch(() => {
       // a sound that was stopped meanwhile did not fail
       if (held?.audio !== audio) return;

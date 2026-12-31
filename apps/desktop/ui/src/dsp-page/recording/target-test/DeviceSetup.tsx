@@ -4,20 +4,12 @@ import { provisionText, type ProvisionNeed } from '@digi/workbench-core/audition
 import { projectLabel } from '@digi/workbench-core/audition/project-panel.ts';
 import type { TargetTestRun } from './target-test';
 
-/** What the device needs before a test: modules to install, a project to restore, a wait to end. */
+/** What the device needs before a test: modules to install, a project to restore. */
 export default function DeviceSetup(props: { test: TargetTestRun }) {
   return (
     <>
       <Modules test={props.test} />
       <LeftProject test={props.test} />
-      <Show when={props.test.notice()}>
-        {(text) => (
-          <div class="dsp-actions dsp-run">
-            <p role="status">{text()}</p>
-            <Button onClick={() => props.test.stopWaiting()}>Stop Waiting</Button>
-          </div>
-        )}
-      </Show>
     </>
   );
 }
@@ -34,7 +26,7 @@ function Modules(props: { test: TargetTestRun }) {
   return (
     <>
       <Show when={props.test.checkingSetup()}>
-        <p role="status">Checking device modules…</p>
+        <p role="status">Checking modules…</p>
       </Show>
       <Show when={refusal()}>
         {(reason) => (
@@ -53,10 +45,10 @@ function Modules(props: { test: TargetTestRun }) {
             )
           </p>
           <Button
-            disabled={props.test.session.busy() || props.test.phase() !== 'idle' || props.test.rereadingSetup()}
+            disabled={props.test.locked() || props.test.rereadingSetup()}
             onClick={() => void props.test.install()}
           >
-            {props.test.phase() === 'installing' ? 'Installing…' : 'Install and restart'}
+            Install and restart
           </Button>
         </div>
       </Show>
@@ -79,7 +71,7 @@ function LeftProject(props: { test: TargetTestRun }) {
               {left().device}. Original project: {label()}.
             </p>
             <Button
-              disabled={props.test.session.busy() || props.test.phase() !== 'idle' || props.test.rereadingPending()}
+              disabled={props.test.locked() || props.test.rereadingPending()}
               onClick={() => void props.test.restore()}
             >
               Restore original project {label()}

@@ -103,6 +103,7 @@ import { createPauseControl } from './emulator/pause-control';
 import { underrunRate, type UnderrunReading } from './profile/underrun-rate';
 import type { Instrument } from './layout/dock-layout';
 import DspPage from './dsp-page/DspPage';
+import RecordingStatus from './dsp-page/recording/RecordingStatus';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { RecordingTarget } from './dsp-page/recording/recording-target';
 import LogPanel from './log/LogPanel';
@@ -163,7 +164,7 @@ export default function WorkbenchShell(
     appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
-    tools: Pick<DesktopApps, 'layout' | 'log' | 'logWriter' | 'emulatorActions'>;
+    tools: Pick<DesktopApps, 'layout' | 'log' | 'logWriter' | 'emulatorActions' | 'speaker' | 'recording'>;
   },
 ) {
   const app = useTransferApp();
@@ -176,7 +177,7 @@ export default function WorkbenchShell(
   });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
-  const { layout, log, logWriter, emulatorActions } = untrack(() => props.tools);
+  const { layout, log, logWriter, emulatorActions, speaker, recording } = untrack(() => props.tools);
   const { logEvent, logInput } = logWriter;
   const notices = createNotices({
     log: (level, text, detail) => logEvent('app', level, text, detail),
@@ -458,26 +459,28 @@ export default function WorkbenchShell(
     if (app.target.switching() || targetBusy()) return 'Wait for the selected target to connect.';
     const binding = selected();
     if (binding.target.kind === 'none' || app.target.libraryOnly()) return 'Select an emulator or MIDI target.';
-    const saveWav = (bytes: Uint8Array, name: string) => props.host.fs.saveLog(bytes, name, 'file');
-    const listScenarios = props.host.dspQuality?.listTargetScenarios;
-    const checkTakes = props.host.dspQuality?.checkTakes;
+    /** What a device and the emulator give a recording through the same code. */
+    const shared = {
+      capture,
+      saveWav: (bytes: Uint8Array, name: string) => props.host.fs.saveLog(bytes, name, 'file'),
+      listScenarios: props.host.dspQuality?.listTargetScenarios,
+      checkTakes: props.host.dspQuality?.checkTakes,
+      // the library's view and install of the selected target: the modules that a target test needs on it
+      provision: {
+        rows: async () => (await app.backend.list()).modules,
+        install: (ids: string[]) => app.backend.install(ids, () => {}),
+        addToBootSelection: (paths: string[]) => app.backend.addToBootSelection(paths, () => {}),
+      },
+      journal,
+      quiet,
+    };
     if (binding.target.kind === 'midi') {
       if (!remoteAudio) return 'USB audio capture is unavailable.';
       return {
+        ...shared,
         binding,
-        capture,
-        saveWav,
-        listScenarios,
-        checkTakes,
         publishRun: props.host.dspQuality?.targetFixture,
         openRunFolder: (run) => props.host.shell.openRunFolder(run),
-        provision: {
-          rows: async () => (await app.backend.list()).modules,
-          install: (ids) => app.backend.install(ids, () => {}),
-          addToBootSelection: (paths) => app.backend.addToBootSelection(paths, () => {}),
-        },
-        journal,
-        quiet,
         source: { kind: 'usb', selected: () => remoteAudio.state() },
       };
     }
@@ -493,6 +496,7 @@ export default function WorkbenchShell(
         throw new Error('The running emulator changed.');
     };
     return {
+      ...shared,
       binding: {
         ...binding,
         check,
@@ -511,12 +515,6 @@ export default function WorkbenchShell(
           }
         },
       },
-      capture,
-      saveWav,
-      listScenarios,
-      checkTakes,
-      journal,
-      quiet,
       source: { kind: 'emulator', session },
       playbackClock: (signal) =>
         emulatedClock(async () => {
@@ -1002,6 +1000,18 @@ export default function WorkbenchShell(
         frame={platform === 'macos' ? 'overlay' : 'native'}
         platform={platform}
         router={router}
+        status={
+          // the DSP page's own header shows it there
+          <Show when={page() !== 'dsp' && recording.state().name !== 'idle'}>
+            <RecordingStatus
+              recording={recording}
+              show={() => {
+                setPage('dsp');
+                recording.open();
+              }}
+            />
+          </Show>
+        }
         emulatorDetail={status() ? `${status()!.device.toUpperCase()} ${status()!.version}` : undefined}
         onError={reportError}
         targetWorkspace={workspace}
@@ -1182,6 +1192,7 @@ export default function WorkbenchShell(
                   baseline={baseline}
                   revealFailure={() => showInDock('Test result')}
                   recordingTarget={recordingTarget()}
+                  recording={recording}
                   workspace={workspace?.dspWorkspace()}
                   saveDsp={workspace?.saveDsp}
                 />
@@ -1291,7 +1302,7 @@ export default function WorkbenchShell(
             <Switch>
               <Match when={instrument === 'Test result'}>
                 <Show when={baseline} keyed>
-                  {(held) => <FailureDrawer results={held.results} />}
+                  {(held) => <FailureDrawer results={held.results} speaker={speaker} />}
                 </Show>
               </Match>
               <Match when={instrument === 'MIDI'}>

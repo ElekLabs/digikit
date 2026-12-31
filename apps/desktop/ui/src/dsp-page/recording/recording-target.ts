@@ -19,7 +19,7 @@ export interface RecordingTarget {
   checkTakes?: CheckTakes;
   /** Saves the takes and report of a USB target test into a reserved `out/runs` folder; absent where the host has no `dsp-fixture`. */
   publishRun?: TargetRunPublisher;
-  /** Transfer's view and install of this device, for the modules a target test needs on it; absent where the target has no Transfer. */
+  /** Transfer's view and install of this target, for the modules that a target test needs on it. */
   provision?: ProvisionPort;
   /** Opens a finished run's report folder (by its name) in the file manager. */
   openRunFolder?(run: string): Promise<void>;
@@ -28,3 +28,16 @@ export interface RecordingTarget {
   /** Keeps others' MIDI off the target until the returned call: it would sound in what is recorded. `failed`: the work did not finish. */
   quiet(): (failed?: boolean) => void;
 }
+
+/** What a take records from `target` now; undefined while a device has no USB audio input. */
+export function captureSource({ source }: RecordingTarget): CaptureSource | undefined {
+  if (source.kind === 'emulator') return source;
+  const input = source.selected().input;
+  return input && { kind: 'usb', input: input.id };
+}
+
+/** Whether two readings are of one target: the same selection and, on the emulator, the same run of it. */
+export const sameTarget = (a: RecordingTarget, b: RecordingTarget) =>
+  a.binding.target === b.binding.target &&
+  (a.source.kind === 'emulator' ? a.source.session : undefined) ===
+    (b.source.kind === 'emulator' ? b.source.session : undefined);

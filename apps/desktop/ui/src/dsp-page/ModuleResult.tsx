@@ -49,7 +49,7 @@ export default function ModuleResult(props: {
         keyed
         fallback={
           <Show when={!props.refused && !failure()}>
-            <p>{running() ? 'Running…' : 'No result.'}</p>
+            <p>{running() ? 'Running…' : 'No result yet.'}</p>
           </Show>
         }
       >

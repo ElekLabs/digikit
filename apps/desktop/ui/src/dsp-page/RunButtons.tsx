@@ -27,7 +27,7 @@ export default function RunButtons(props: { run: BaselineRun; module: string; bl
             disabled={held().phase === 'cancelling'}
             onClick={() => void props.run.cancel()}
           >
-            {held().phase === 'cancelling' ? 'Cancelling' : 'Cancel'}
+            {held().phase === 'cancelling' ? 'Cancelling…' : 'Cancel'}
           </Button>
         )}
       </Show>
