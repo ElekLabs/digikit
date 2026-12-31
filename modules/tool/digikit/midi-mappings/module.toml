@@ -19,7 +19,7 @@ conflicts = []
 # A run-time module (`.dkm`), built from C. `dk_module_menu_row` is its DIGIKIT menu row. Its calls of the midi service (dk_midi_*) make the service a need of the module.
 # Pure parts with host tests (tests/logic.hostc.test.ts): mapping_text, mapping_refusal, mapping_info, mapping_list, mapping_rows, the panels, mapping_page and
 # learn_steps. mapping_fill.c and the two *_screen.c files draw (the stories run them, sdk/stories/scenarios/midi_mappings.c); mappings_view.c and learn_view.c join
-# them to the views; mapping_queries.c answers the Workbench page.
+# them to the views; mapping_queries.c and learn_queries.c answer the Workbench page.
 [[object]]
 path = "build/midi-mappings.dko.json"
 sources = [
@@ -41,5 +41,10 @@ sources = [
   "src/c/learn_screen.c",
   "src/c/learn_steps.c",
   "src/c/mapping_queries.c",
+  "src/c/learn_queries.c",
+  "src/c/query_names.c",
+  "src/c/action_list.c",
+  "src/c/action_picker.c",
+  "src/c/grouped_rows.c",
 ]
 place = "cf.expansion"

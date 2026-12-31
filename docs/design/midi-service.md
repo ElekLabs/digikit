@@ -25,7 +25,7 @@ The probe (finding 246, lane midi-probe) compared four ways to set a stock knob 
 
 **No write changes or removes a mapping that its caller did not see** (Em, 2026-12-30). Slots are used again, so there is no call that writes by slot number: `dk_midi_add` keeps a mapping that is there already, and `dk_midi_change` and `dk_midi_delete` take the row that the caller saw and are refused when the slot holds another one (`DK_E_CHANGED`). A change to the control and knob of another mapping is refused (`DK_E_EXISTS`). The rules are in one place, beside the write (`mappings/store.rs`), and no caller has a check of its own. It is safe without a lock because the UI task is the only writer and the write stores the setting in memory, with no other work in between.
 
-**LEARN is on only while somebody shows it** (2026-12-30). The service ends it after one second without a `dk_midi_learn_state`. It does not rest on the firmware saying that the header went: the sweep and the removal by pointer run a view's detach callback, but the removal of the top view does not (finding 188 section 2.3).
+**LEARN is on only while somebody shows it** (2026-12-30). The service ends it after one second without a `dk_midi_learn_show`, the call of the header that shows it; a read of the state (`dk_midi_learn_state`, as the Workbench does) does not count. It does not rest on the firmware saying that the header went: the sweep and the removal by pointer run a view's detach callback, but the removal of the top view does not (finding 188 section 2.3).
 
 **Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget: at most 200 bytes more always loaded; about 10 KB on demand with learn, the table and what every service carries.
 
@@ -158,4 +158,4 @@ Em's yes: show a knob by **pressing** it, not by turning it (finding 250), and a
 - **From the knob to its code:** the open page is asked (finding 250), and the same rule as for a save says whether it can be mapped. What cannot be mapped is refused with a short text and LEARN goes on.
 - **Names:** the service gives the name of a knob as the firmware writes it. A knob of a module has its name only while the module is loaded.
 - **Order:** 2a the service (LEARN, names, light), 2b the module `midi-mappings` (screen and Workbench page).
-- **Known gap:** after a change of track the header of the firmware's page shows for a second, so that the user sees where LEARN is. After a change of page it does not.
+- After a change of track or of page the header of the firmware's page shows for a second, so that the user sees where LEARN is. The service gives the number of the open page with LEARN's state.

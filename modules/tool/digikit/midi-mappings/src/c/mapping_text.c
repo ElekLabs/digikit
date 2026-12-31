@@ -13,23 +13,47 @@ static void numbered(char out[MAPPING_TEXT_BYTES], const char *word, uint32_t nu
 
 uint32_t mapping_group(const dk_midi_row *row)
 {
-    return row->state == DK_MIDI_UNKNOWN ? MAPPING_GROUP_UNKNOWN : dk_midi_track(&row->mapping);
+    if (row->state == DK_MIDI_UNKNOWN)
+        return MAPPING_GROUP_UNKNOWN;
+    return dk_midi_target_kind(&row->mapping) == DK_MIDI_ACTION ? row->mapping.param.module
+                                                                : dk_midi_track(&row->mapping);
 }
 
-void mapping_text_group(char out[MAPPING_TEXT_BYTES], uint32_t group)
+void mapping_text_group(char out[MAPPING_TEXT_BYTES], uint32_t group, const action_list *actions)
 {
-    if (group < MAPPING_GROUP_FX)
+    if (group < MAPPING_GROUP_FX) {
         numbered(out, "TRACK ", group + 1);
-    else
-        dk_text_copy(out, MAPPING_TEXT_BYTES, group == MAPPING_GROUP_FX ? "FX" : "UNKNOWN");
+        return;
+    }
+    const char *name = group == MAPPING_GROUP_FX        ? "FX"
+                       : group == MAPPING_GROUP_UNKNOWN ? "UNKNOWN"
+                                                        : action_list_module(actions, group);
+    dk_text_copy(out, MAPPING_TEXT_BYTES, name ? name : "NOT LOADED");
 }
 
 void mapping_text_source(char out[MAPPING_TEXT_BYTES], const dk_midi_mapping *m)
 {
-    if (dk_midi_source_kind(m) == DK_MIDI_CC)
+    /* the instrument's names: note 60 is C5 */
+    static const char note[12][3] = {"C",  "C#", "D",  "D#", "E",  "F",
+                                     "F#", "G",  "G#", "A",  "A#", "B"};
+    const uint32_t kind = dk_midi_source_kind(m);
+    if (kind == DK_MIDI_CC) {
         numbered(out, "CC ", m->number);
-    else
+    } else if (kind == DK_MIDI_NRPN) {
+        char low[11];
+        numbered(out, "NRPN ", m->number >> 7);
+        dk_text_utoa(low, m->number & 0x7fu);
+        dk_text_cat(out, MAPPING_TEXT_BYTES, out, ":");
+        dk_text_cat(out, MAPPING_TEXT_BYTES, out, low);
+    } else if (kind == DK_MIDI_NOTE) {
+        char name[MAPPING_TEXT_BYTES];
+        dk_text_cat(name, sizeof name, "NOTE ", note[m->number % 12]);
+        char octave[11];
+        dk_text_utoa(octave, m->number / 12);
+        dk_text_cat(out, MAPPING_TEXT_BYTES, name, octave);
+    } else {
         out[0] = 0;
+    }
 }
 
 void mapping_text_channel(char out[MAPPING_TEXT_BYTES], const dk_midi_mapping *m)
