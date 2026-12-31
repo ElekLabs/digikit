@@ -55,16 +55,18 @@ Run them with `pnpm nx:pilot run <module id>:test-dsp`.
 [Pins](INSTRUMENTATION.md#pins) are written by `dsp-motion --tests --pin`, and
 [recorded plays](INSTRUMENTATION.md#judge-recorded-plays) are judged by `dsp-motion --judge`.
 
-In the desktop Workbench, choose a machine or effect in the **DSP** tab. **Run baseline (quick)** or
-**(full)** measures it and runs its test files. The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module)
-says what the verdict means.
+On the desktop Workbench's **DSP** page, choose a machine or effect. **Run** (quick) or **Run full** measures it and runs
+its test files; while it runs, **Run** is **Cancel**. A failure opens in the drawer, with **Source** (effects only),
+**Output** and **Residual** to play, one at a time. **Open…** shows a stored result and **Export…** writes it as HTML or
+JSON. The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) says what the verdict means. The workspace keeps the
+chosen module.
 
-Choose **Emulator** and click **Run target test** in **Target fixture** to boot a private
-card with the selected module, capture its firmware-routed audio, and audition the resulting
-WAVs. The fixture uses the loaded emulator's device profile or the device you choose in DSP.
-See [target fixtures and USB target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
-
-For a firmware-routed audition, start the desktop with `mise run workbench`. Select a running DSP-enabled emulator or a MIDI device with Remote Control enabled. In a scratch project with the transport stopped and recording off, prepare a sound on Track 1 and configure the loaded effect as a send. Select the effect in **DSP**. For a MIDI target, choose its stereo **USB audio input**. Confirm the scratch setup, set the Track 1 send to zero, and click **Record Dry**. Keep the same sound, set the desired send amount on the target, then return to **DSP** and click **Record Wet**. Use **A · Dry** and **B · Wet** to compare at the same playback position. **Save WAV** exports each take as a stereo 48 kHz float WAV.
+To record a send effect from the selected target, a device or a DSP-enabled emulator, click **Record from target…**. In a
+scratch project with the transport stopped and recording off, prepare a sound on Track 1 and set the loaded effect as a
+send. For a device, choose its stereo **USB audio input** in the footer. Confirm the setup, set the Track 1 send to zero
+and click **Record Dry**. Keep the sound, set the send, and click **Record Wet**. **A · Dry** and **B · Wet** compare at
+the same position; **Save WAV** writes each take as a stereo 48 kHz float WAV. The same dialog runs the
+[target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
 
 To hear and see what a knob movement does to a module's output, run the
 [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module): a verdict for each level, failures with
@@ -202,7 +204,7 @@ disabled ("desktop only for now"). Headless: the control socket's `card.load {di
 
 **Log panel (desktop app).** The Instruments button in the title bar, or ⌘J (Ctrl+J on other systems), opens a panel with the events of this window: module reloads and builds, firmware loads, card changes, Transfer runs, emulator resets, and guest faults, stalls and DSP halts. Each entry has a time, a source, one line, and for long output (a compiler log) a ▸ button that shows it in full. The panel has a source filter, a "Show" level filter, "Copy" (the entries shown, with details) and "Clear". It keeps the last 500 entries in memory. It opens by itself for a failed reload or build and for a guest fault, stall or DSP halt; other errors show in the status bar ("2 errors"; a click opens the Log). The Log is a panel docked along the bottom of the window, full width: the page above it gets smaller, nothing is covered. Drag its top edge to change the height (double click resets it; the height is remembered). Metrics stays a small popover above the status bar. The app polls the controller for stalls and halts once a second, so they can show up to a second late.
 
-The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, that reason explains why selected-target audition is unavailable, and the offline rig remains available.
+The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, **Record from target…** shows that reason, and the baseline still runs.
 
 **MIDI Controller (desktop app).** MIDI for the selected target, the emulator or a device on a MIDI port. Open the dock (⌘J) and pick **MIDI**, or choose View › MIDI Controller (macOS). The bar names the target that is played (**To**). The messages go on the link that Transfer and Remote use for that target; no second port is opened.
 
@@ -297,6 +299,7 @@ Host tests can supply `fakeStoreOps` and `demoStore` from `target-ops/fake-store
 
 The Transfer pane, the Firmware page and the target selector keep no module-level state. `createTransferApp(env, { storage, sessions })` (`packages/workbench-core/src/transfer/app.ts`) builds one app from the environment (`TransferEnv`): `app.target` (selected target, its sessions and transports), `app.connection`, `app.jobs`, `app.state` (the Transfer page's signals), `app.backend` and `app.loadLibrary`. `createFirmwareApp(env, transferApp)` (`packages/workbench-core/src/firmware/app.ts`) adds `defaults` (default modules) and `state` (the flash). An entry point builds the apps once and wraps its pages in `<AppProvider app firmware>`; a component takes them with `useTransferApp()` or `useFirmwareApp()` and destructures what it uses. Code that is not a component takes the app (or the part it needs) as an argument.
 
+- Work that outlives a page is held by an owner that `createDesktopApps` makes (`recording`: "Record from target" on the DSP page, a job on the target; `speaker`: one DSP sound at a time). A page only shows it.
 - Desktop: `createDesktopApps(host)` in `apps/desktop/ui/src/desktop-app.ts`, called by `createWorkbenchEnvironment()`. Both the native and preview entry points call `mountWorkbench(createWorkbenchEnvironment)`, which renders at once and builds `WorkbenchShell` inside the app provider when the environment has resolved.
 - Desktop start, three rules: (1) the window paints before any script: `backgroundColor` in `tauri.conf.json` and the first-paint style in `ui/index.html` carry the default theme's ground. (2) `render()` runs synchronously with nothing awaited before it; async startup data (the edition) is a `createResource` inside `<Suspense fallback>` with an `<ErrorBoundary>` that shows the failure in the window, and nothing that boots exists until the resource resolves (`createWorkbenchEnvironment` resolves the edition before `createDesktopApps`). (3) Every user action that can take more than about 100 ms runs through `app.jobs.runJob` from its first instant, with `job.progress(undefined, text)` as the step text and `job.note` for a Log line per step (Choose file in `workspace.ts` is the pattern).
 - Site: `createWebTransferApp()` in `apps/web/src/transfer/web-env.ts` (Transfer) and `createWebFirmwareApp()` in `apps/web/src/firmware/web-env.ts` (Firmware), called by the Astro islands `WebTransfer.tsx` and `WebFirmware.tsx`.

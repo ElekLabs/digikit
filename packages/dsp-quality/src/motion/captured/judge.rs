@@ -76,6 +76,7 @@ impl Captured {
         let take = Take {
             residuals: recording.residuals(),
             still: Vec::new(),
+            input: None,
             recording,
         };
         let rests: Vec<Range<usize>> = without(&take.recording.rests, &take.recording.onsets);
