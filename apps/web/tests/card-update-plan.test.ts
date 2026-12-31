@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { fileHashHex } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { uncompiledModule } from '@digi/workbench-core/modules/library-module.ts';
-import { planCardUpdate, roomNeeded, type CardModule } from '@digi/workbench-core/card/update-plan.ts';
+import { cardFile, type CardFile } from '@digi/workbench-core/card/contents.ts';
+import { planCardUpdate, roomNeeded } from '@digi/workbench-core/card/update-plan.ts';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import { dkm, depsOf, headers, installableModule, needing, needsOf, service, V1_0, withTable } from './support/dkm.ts';
 
 const entry = (path: string, bytes: Uint8Array) => ({ path, size: bytes.length, hash: fileHashHex(bytes) });
-const onCard = (path: string, bytes: Uint8Array): CardModule => ({ ...entry(path, bytes), header: bytes });
+const onCard = (path: string, bytes: Uint8Array): CardFile => cardFile(headers, entry(path, bytes), { head: bytes });
 const module = async (id: string) => (await installableModule(headers, needing(id, ['fx']), needsOf))!;
 const pathOf = (id: string) => `modules/machine/${id.replace('/', '-')}.dkm`;
 /** A file on the card that no version refuses. */
@@ -19,7 +20,7 @@ const refused = (id: string) => withTable(dkm(id, { machine: 1, salt: 7 }), 0, [
 const fx = service('fx');
 const staleFx = dkm('svc/fx', { size: 640 });
 
-async function plan(modules: CardModule[], libraryIds: string[], failed: string[] = []) {
+async function plan(modules: CardFile[], libraryIds: string[], failed: string[] = []) {
   return planCardUpdate({
     modules,
     providers: [entry('services/fx.dks', staleFx)],

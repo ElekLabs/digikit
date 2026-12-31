@@ -1,5 +1,8 @@
 // The reads of a store file and of its header.
 import { DkError, DkSession, HEADER_BYTES } from '@digi/dk-session';
+import type { DkEntry } from '@digi/dk-session';
+import type { HeaderReader } from '../modules/header-reader.ts';
+import { cardFile, type CardFile, type CardRead } from './contents.ts';
 
 /** The whole file at `path` of the store, read in pieces of READ (runtime 0.2.4, capability READ). */
 export async function readStoreFile(s: DkSession, path: string, piece = 768): Promise<Uint8Array> {
@@ -17,7 +20,7 @@ export async function readStoreFile(s: DkSession, path: string, piece = 768): Pr
 }
 
 /** The header of a store file and its keys table (header 0x90/0x94) at their offsets in a buffer, which the header decoder reads; the rest is zero. */
-export async function headerWithKeys(s: DkSession, path: string): Promise<Uint8Array> {
+async function headerWithKeys(s: DkSession, path: string): Promise<Uint8Array> {
   const h = await s.header(path);
   if (h.length < HEADER_BYTES) return h;
   const v = new DataView(h.buffer, h.byteOffset, h.length);
@@ -35,22 +38,25 @@ export async function headerWithKeys(s: DkSession, path: string): Promise<Uint8A
 export const isDamagedRead = (e: unknown): boolean =>
   e instanceof DkError && (e.status === 'E_OFFSET' || e.status === 'E_READ');
 
-/** `headerWithKeys` of a card file that may be damaged: what can be read of it, and `unreadable` when that is not all. */
-export async function readCardHeader(
-  s: DkSession,
-  path: string,
-  size: number,
-): Promise<{ header: Uint8Array; unreadable?: true }> {
+/**
+ * The header of the module, service or port file at `entry`, of which a damaged one gives what it can. The one reader of these headers. Busy, or no
+ * reply, throws.
+ */
+export async function readCardHead(s: DkSession, { path, size }: Pick<DkEntry, 'path' | 'size'>): Promise<CardRead> {
   // the runtime refuses any read of an empty file
-  if (!size) return { header: new Uint8Array(0) };
+  if (!size) return { head: new Uint8Array(0) };
   const nothing = (e: unknown): Uint8Array => {
     if (!isDamagedRead(e)) throw e;
     return new Uint8Array(0);
   };
   try {
-    return { header: await headerWithKeys(s, path) };
+    return { head: await headerWithKeys(s, path) };
   } catch (e) {
     if (!isDamagedRead(e)) throw e;
-    return { header: await s.header(path).catch(nothing), unreadable: true };
+    return { head: await s.header(path).catch(nothing), failed: true };
   }
 }
+
+/** `readCardHead`, and what the file is by it. */
+export const readCardFile = async (s: DkSession, reader: HeaderReader, entry: DkEntry): Promise<CardFile> =>
+  cardFile(reader, entry, await readCardHead(s, entry));

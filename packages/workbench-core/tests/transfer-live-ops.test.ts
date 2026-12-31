@@ -37,11 +37,13 @@ import { FakeHeaders } from '../src/modules/fake-headers.ts';
 /** The rows of these tests are built from manifests and never decode a file. */
 const headers = new FakeHeaders(true);
 /** The header bytes of a card file of module `id`. */
-const cardHeaderOf = (id: string): Uint8Array => {
+/** What a listing read of a module file of `id` that is 0xa0 bytes long. */
+const cardHeaderOf = (id: string): { head: Uint8Array } => {
   const b = new Uint8Array(0xa0);
   b.set(new TextEncoder().encode('DKMF'));
   b.set(new TextEncoder().encode(id), 0x40);
-  return b;
+  new DataView(b.buffer).setUint32(8, b.length);
+  return { head: b };
 };
 import {
   capacityTag,
@@ -388,7 +390,7 @@ test('the right-pane header leaves the free space to the storage bar when the vi
 test('a source module that is not compiled yet is a row from its manifest: ticked, on the card by its header id, no bytes counted', () => {
   const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
   const read = { [m.path]: cardHeaderOf(m.id) };
-  const { modules } = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, read);
+  const { modules } = mergeView(headers, [m], [{ path: m.path, size: 0xa0, hash: 'h' }], [], null, read);
   expect(modules[0]).toMatchObject({
     id: 'em/draw',
     group: 'Effects',
@@ -413,7 +415,7 @@ test('a module the runtime holds until a restart is marked though it is still li
     result: -87,
     detail: [0, 0] as [number, number],
   };
-  const card = [{ path: m.path, size: 99, hash: 'h' }];
+  const card = [{ path: m.path, size: 0xa0, hash: 'h' }];
   const [listed] = mergeView(headers, [m], card, [m.name], null, { [m.path]: cardHeaderOf(m.id) }, [held]).modules;
   expect(listed).toMatchObject({ loaded: true, load_state: 'FAILED' });
   expect(deviceTags(listed!).map((t) => t.text)).toContain('restart needed');
@@ -547,6 +549,6 @@ test('a module card-service refs leave out its firmware-module needs', () => {
     provides: {},
   };
   const read = { [m.path]: cardHeaderOf(m.id) };
-  const view = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, read, [], sv);
+  const view = mergeView(headers, [m], [{ path: m.path, size: 0xa0, hash: 'h' }], [], null, read, [], sv);
   expect(view.modules[0]?.card_services).toEqual([{ label: 'Service 0x12345678', state: 'not on device' }]);
 });

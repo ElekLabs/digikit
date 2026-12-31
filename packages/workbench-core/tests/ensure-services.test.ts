@@ -38,7 +38,14 @@ function fakeCard(
   const sent = new Map<string, Uint8Array>();
   const s = {
     info: async () => ({ runtime: 0x205, caps: (1 << CAP.VERIFY) | (1 << CAP.MODULES), port: 'dev' }),
-    list: async () => listed,
+    // the module files of `files` are listed too, as whole files
+    list: async () => [
+      ...listed,
+      ...Object.entries(files)
+        .filter(([path]) => path.startsWith('modules/') && !listed.some((e) => e.path === path))
+        .map(([path, b]) => ({ path, size: b.length, hash: fileHashHex(b) })),
+    ],
+    header: async (path: string) => files[path]!.subarray(0, HEADER_BYTES),
     loaded: async () => ({
       modules: [],
       services: running?.map((r, index) => ({ kind: 'service', index, version: 0, cf_base: 0, cf_size: 0, ...r })),
@@ -163,10 +170,9 @@ test('a service that runs is never uploaded: a different file is told as held, t
     needsOf: () => null,
   } as unknown as Deps;
   const there = { path: 'services/machines.dks', size: oldBytes.length, hash: fileHashHex(oldBytes) };
-  const module = { path: 'modules/a.dkm', size: 1, hash: 'm' };
   const files = { 'modules/a.dkm': file(0, { needs: ['machines'] }), 'services/machines.dks': oldBytes };
   const run = async (running: { name: string; hash: string }[] | null) => {
-    const card = fakeCard(files, [there, module], running);
+    const card = fakeCard(files, [there], running);
     const events: { event: string }[] = [];
     await ensureNeededServices(card.s, headers, ['modules/a.dkm'], deps, (e) => events.push(e));
     return { puts: card.puts, events };

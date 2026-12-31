@@ -6,7 +6,8 @@ import type { DkInfoFull } from '@digi/dk-session';
 import type { Emit } from './transfer-types.ts';
 import { headerInfo, flatModulePath } from './library-module.ts';
 import { listModules } from '../card/paths.ts';
-import { headerWithKeys } from '../card/read.ts';
+import { readCardFile } from '../card/read.ts';
+import { onCardFile } from '../card/contents.ts';
 import { loadsName } from './loads-name.ts';
 
 /** What `migrateModuleFolders` did and could not do. */
@@ -59,11 +60,17 @@ export async function planMigration(
   // the module of each file, by its header
   const types = new Map<string, Group | null>();
   for (const e of files) {
-    const h = await headerWithKeys(s, e.path).catch((err) => {
-      if (err instanceof DkError && err.kind === 'device') return null;
-      throw err;
+    // a damaged file moves only when it is wanted: it is written again where it goes
+    const wanted = (bytes: Uint8Array) => {
+      const info = headerInfo(reader, bytes);
+      return info && want.has(info.name) ? info : null;
+    };
+    const head = onCardFile(await readCardFile(s, reader, e), {
+      whole: (f) => headerInfo(reader, f.head),
+      damaged: (f) => wanted(f.head),
+      foreign: () => null,
+      unread: () => null,
     });
-    const head = h && headerInfo(reader, h);
     if (!head) continue;
     plan.ids.set(e.path, head.name);
     types.set(e.path, head.group);

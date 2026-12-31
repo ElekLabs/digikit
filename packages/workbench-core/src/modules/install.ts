@@ -14,12 +14,13 @@ import {
   type ServiceFile,
   type ServiceRefusal,
 } from './services.ts';
-import type { DkInfoFull, DkService } from '@digi/dk-session';
+import type { DkEntry, DkInfoFull, DkService } from '@digi/dk-session';
 import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
 import { requireRuntime, putCardFile, uploadProgress, verifyStored } from '../card/apply.ts';
 import { listModules, SERVICE_EXT, servicePath, listServices, listPorts } from '../card/paths.ts';
-import { readStoreFile, headerWithKeys } from '../card/read.ts';
-import { cardHeader, matchCard, type CardFile } from '../card/match.ts';
+import { readStoreFile, readCardFile } from '../card/read.ts';
+import { cardFile, onCardFile } from '../card/contents.ts';
+import { cardHeader, matchCard, type MatchFile } from '../card/match.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
 import { isBuilt } from './library-module.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
@@ -39,16 +40,16 @@ async function warnAboutKeys(
   reader: HeaderReader,
   modules: (InstallableModule & BuiltModule)[],
   library: LibraryModule[],
-  have: Map<string, { path: string; size: number; hash: string }>,
+  have: Map<string, DkEntry>,
   selected: Set<string>,
   emit: Emit,
 ): Promise<void> {
   // the selected files of the card, matched by the id in their header
-  const files: CardFile[] = [];
-  for (const { path } of have.values()) {
-    if (!selected.has(loadsName(path))) continue;
-    const bytes = await headerWithKeys(s, path).catch(() => null);
-    files.push({ path, header: cardHeader(reader, bytes) });
+  const files: MatchFile[] = [];
+  for (const entry of have.values()) {
+    if (!selected.has(loadsName(entry.path))) continue;
+    const file = await readCardFile(s, reader, entry).catch(() => cardFile(reader, entry, undefined));
+    files.push({ path: entry.path, header: cardHeader(file) });
   }
   const loaded = [...matchCard(files, library)].flatMap(([path, match]) =>
     (match.kind === 'module' || match.kind === 'secondCopy') &&
@@ -140,9 +141,21 @@ export async function ensureNeededServices(
 ): Promise<ServiceRefusal[]> {
   const info = await s.info();
   const mods = [];
+  const onCard = new Map((await listModules(s, info)).map((c) => [c.path, c]));
   for (const path of paths.filter((p) => p.endsWith('.dkm'))) {
-    const bytes = await readStoreFile(s, path);
-    mods.push(moduleFacts(reader, path, bytes));
+    const entry = onCard.get(path);
+    // the device says that a path with no file is not there
+    if (!entry) await s.header(path);
+    if (!entry) continue;
+    const file = await readCardFile(s, reader, entry);
+    const head = onCardFile(file, {
+      whole: (f) => f.head,
+      damaged: () => undefined,
+      foreign: () => undefined,
+      unread: () => undefined,
+    });
+    // a file with no whole header says no needs: the runtime refuses it on its own, and the others load
+    if (head) mods.push(moduleFacts(reader, path, head));
   }
   const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
   for (const refusal of plan.refused) emit({ event: 'refuse', refusal });

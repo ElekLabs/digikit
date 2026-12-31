@@ -6,7 +6,8 @@ import { systemPackageReads } from '../runtime/system-package.ts';
 import { isCancelled } from './backend.ts';
 import { requireRuntime } from '../card/apply.ts';
 import { listModules, listServices, listPorts } from '../card/paths.ts';
-import { headerWithKeys } from '../card/read.ts';
+import { readCardHead } from '../card/read.ts';
+import type { CardRead } from '../card/contents.ts';
 
 export interface DeviceListing {
   info: DkInfoFull;
@@ -23,9 +24,9 @@ export interface DeviceListing {
   /** The module files installed since the boot that `states` is of (`installed-since-boot.ts`). */
   installed?: ReadonlySet<string>;
   coreOnly: boolean;
-  /** The header bytes of card files by path: null when the read failed, absent when the file is not read (yet). */
-  headers: Record<string, Uint8Array | null>;
-  /** Why the header reads ended early (no answer): the rows stand, the facts of the unread files stay unknown. */
+  /** What was read of the card files, by path; absent: not read (yet). `card/contents.ts` says what a file is by it. */
+  headers: Record<string, CardRead>;
+  /** Why a header was not read (no answer, or busy): the rows stand, the facts of the unread files stay unknown. */
   error?: Error;
 }
 
@@ -65,7 +66,7 @@ interface Reading {
 /** The reader of one app's device listings. It keeps the headers it has read for the current target, shares the read in progress, and holds
  * it back while the card is written. */
 export function createDeviceReader(installed?: ReadonlySet<string>) {
-  const kept = new Map<string, Uint8Array>();
+  const kept = new Map<string, CardRead>();
   let keptFor: unknown;
   let reading: (Reading & { done: Promise<DeviceListing | undefined> }) | undefined;
   let drops = 0;
@@ -102,10 +103,10 @@ export function createDeviceReader(installed?: ReadonlySet<string>) {
     const everything = await s.list();
     const modules = await listModules(s, info, everything);
     const card = [...modules, ...(await listServices(s, info, everything)), ...(await listPorts(s, info, everything))];
-    const headers: Record<string, Uint8Array | null> = {};
+    const headers: Record<string, CardRead> = {};
     for (const c of card) {
-      const bytes = kept.get(headerKey(c) ?? '');
-      if (bytes) headers[c.path] = bytes;
+      const known = kept.get(headerKey(c) ?? '');
+      if (known) headers[c.path] = known;
     }
     const listing: DeviceListing = {
       info,
@@ -145,25 +146,23 @@ export function createDeviceReader(installed?: ReadonlySet<string>) {
       if (headers[c.path]) continue;
       while (writing > 0 && !read.cut && !interrupted()) await new Promise<void>((go) => waiting.push(go));
       if (read.cut || interrupted()) break;
-      const asked = headerWithKeys(s, c.path);
+      const asked = readCardHead(s, c);
       header = asked.catch(() => {});
-      let bytes: Uint8Array;
+      let got: CardRead;
       try {
-        bytes = await asked;
+        got = await asked;
       } catch (e) {
         if (isCancelled(e)) throw e;
-        headers[c.path] = null;
-        const refused = e instanceof DkError && e.kind === 'device';
-        // no answer: the remaining files are not asked
-        if (!refused) listing.error = e as Error;
+        listing.error = e as Error;
         show();
-        if (refused) continue;
+        // the device refused (busy): the next file is asked; no answer: the remaining files are not asked
+        if (e instanceof DkError && e.kind === 'device') continue;
         break;
       }
       if (!valid()) break;
-      headers[c.path] = bytes;
+      headers[c.path] = got;
       const key = headerKey(c);
-      if (key) kept.set(key, bytes);
+      if (key && !got.failed) kept.set(key, got);
       show();
     }
     return listing;

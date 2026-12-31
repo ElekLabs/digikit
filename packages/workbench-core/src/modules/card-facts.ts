@@ -1,33 +1,31 @@
 // The needs and provided services of the .dkm, .dks and .dkport files on the card, read from their headers.
-import { DkError, DkSession } from '@digi/dk-session';
+import { DkSession } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { readFw, readNeeds, readProvides, type Need } from './services.ts';
 import type { DkEntry } from '@digi/dk-session';
 import type { LibraryModule } from './transfer-types.ts';
 import { PORT_EXT, isProvider } from '../card/paths.ts';
-import { headerWithKeys } from '../card/read.ts';
+import { readCardHead } from '../card/read.ts';
+import { cardFile, tableHead, type CardRead } from '../card/contents.ts';
 
 /**
  * The needs of each `.dkm` and `.dks` on the card and the service each `.dks` provides, read from the header and header table of the files (READ).
- * A library module with the same size and hash is read from the library. `known` holds header buffers already read.
+ * A library module with the same size and hash is read from the library. `known` holds files already read.
  */
 export async function cardFacts(
   s: DkSession,
   reader: HeaderReader,
   card: DkEntry[],
   library: LibraryModule[],
-  known: Record<string, Uint8Array | null> = {},
+  known: Record<string, CardRead> = {},
 ): Promise<CardFacts> {
-  const headers = { ...known };
+  const reads = { ...known };
   const mine = byStorePath(library);
   for (const c of card) {
-    if (!hasFacts(c.path) || headers[c.path] !== undefined || libraryBytes(mine, c)) continue;
-    headers[c.path] = await headerWithKeys(s, c.path).catch((e) => {
-      if (e instanceof DkError && e.kind === 'device') return null;
-      throw e;
-    });
+    if (!hasFacts(c.path) || reads[c.path] || libraryBytes(mine, c)) continue;
+    reads[c.path] = await readCardHead(s, c);
   }
-  return factsOf(reader, card, library, headers);
+  return factsOf(reader, card, library, reads);
 }
 
 export interface CardFacts {
@@ -49,12 +47,12 @@ const libraryBytes = (mine: Map<string, LibraryModule>, c: DkEntry): Uint8Array 
   return m && m.file_size === c.size && m.hash === c.hash ? m.bytes : undefined;
 };
 
-/** The same facts from header buffers already read; a file with none is `unknown`. */
+/** The same facts from files already read; a file that is not read is `unknown`. */
 export function factsOf(
   reader: HeaderReader,
   card: DkEntry[],
   library: LibraryModule[],
-  headers: Record<string, Uint8Array | null>,
+  reads: Record<string, CardRead>,
 ): CardFacts {
   const mine = byStorePath(library);
   const needs: { path: string; needs: Need[] }[] = [];
@@ -64,7 +62,7 @@ export function factsOf(
   for (const c of card) {
     const isService = isProvider(c.path);
     if (!hasFacts(c.path)) continue;
-    const bytes = libraryBytes(mine, c) ?? headers[c.path];
+    const bytes = libraryBytes(mine, c) ?? tableHead(cardFile(reader, c, reads[c.path]));
     // a port file needs nothing; a module or service file says what it needs in its header table
     if (!bytes || (!c.path.endsWith(PORT_EXT) && !reader.header(bytes)?.table)) unknown.push(c.path);
     needs.push({ path: c.path, needs: bytes ? readNeeds(reader, bytes) : [] });

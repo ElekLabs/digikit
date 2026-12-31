@@ -1,21 +1,23 @@
 // The match of the module files of a card to the library modules. The header says what a module is; its folder is only storage.
-import type { HeaderReader } from '../modules/header-reader.ts';
-import { headerInfo } from '../modules/library-module.ts';
+import { ROLE_PORT } from '../modules/header-reader.ts';
+import { onCardFile, type CardFile } from './contents.ts';
 
 /** What is known of a card file's header: its module id, not read yet, or not readable. */
 export type CardHeader = { id: string } | 'unread' | 'unreadable';
 
-export interface CardFile {
+export interface MatchFile {
   path: string;
   header: CardHeader;
 }
 
-/** The header of a card file from its bytes: absent while not read, null when the read failed. */
-export function cardHeader(reader: HeaderReader, bytes: Uint8Array | null | undefined): CardHeader {
-  if (bytes === undefined) return 'unread';
-  const h = bytes && headerInfo(reader, bytes);
-  return h ? { id: h.name } : 'unreadable';
-}
+/** What a card file says of the module it is. A port file is none. */
+export const cardHeader = (file: CardFile): CardHeader =>
+  onCardFile<CardHeader>(file, {
+    whole: (f) => (f.header.role === ROLE_PORT ? 'unreadable' : { id: f.header.name }),
+    damaged: () => 'unreadable',
+    foreign: () => 'unreadable',
+    unread: () => 'unread',
+  });
 
 /** `secondCopy`: another card file is the module. `unknown`: no header id, so nothing is claimed. */
 export type CardMatch<M> =
@@ -26,11 +28,11 @@ export type CardMatch<M> =
  * the others are second copies. A module with no `path` (unknown type) has no right path.
  */
 export function matchCard<M extends { id: string; path?: string }>(
-  files: readonly CardFile[],
+  files: readonly MatchFile[],
   library: readonly M[],
 ): Map<string, CardMatch<M>> {
   const byId = new Map(library.map((m) => [m.id, m]));
-  const idOf = (f: CardFile): string => (typeof f.header === 'string' ? '' : f.header.id);
+  const idOf = (f: MatchFile): string => (typeof f.header === 'string' ? '' : f.header.id);
   const chosen = new Map<string, string>(); // module id: the card path that is the module
   for (const f of files) {
     const m = byId.get(idOf(f));

@@ -6,6 +6,7 @@ import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Group } from '../modules/module-path.ts';
 import { headerInfo } from '../modules/library-module.ts';
 import { cardHeader, matchCard } from '../card/match.ts';
+import { cardFile, type CardRead } from '../card/contents.ts';
 
 export type CategoryKey = 'modules' | 'services' | 'data' | 'samples' | 'other';
 
@@ -148,14 +149,14 @@ export interface MarkLibrary {
 export function libraryMarks(
   reader: HeaderReader,
   card: readonly DkEntry[],
-  headers: Record<string, Uint8Array | null>,
+  headers: Record<string, CardRead>,
   library: MarkLibrary,
 ): Map<string, LibraryMark> {
   const marks = new Map<string, LibraryMark>();
   const byHeader = (ext: string, known: readonly MarkModule[]) => {
     const files = card.filter((c) => c.path.endsWith(ext));
     const matches = matchCard(
-      files.map((c) => ({ path: c.path, header: cardHeader(reader, headers[c.path]) })),
+      files.map((c) => ({ path: c.path, header: cardHeader(cardFile(reader, c, headers[c.path])) })),
       known,
     );
     for (const c of files) {

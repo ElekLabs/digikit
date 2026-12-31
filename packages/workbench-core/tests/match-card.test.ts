@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { matchCard, type CardFile } from '../src/card/match.ts';
+import { matchCard, type MatchFile } from '../src/card/match.ts';
 
 const pluck = { id: 'a/pluck', path: 'modules/machine/a-pluck.dkm' };
-const file = (path: string, id: string): CardFile => ({ path, header: { id } });
-const kinds = (files: CardFile[]) => [...matchCard(files, [pluck])].map(([path, m]) => [path, m.kind]);
+const file = (path: string, id: string): MatchFile => ({ path, header: { id } });
+const kinds = (files: MatchFile[]) => [...matchCard(files, [pluck])].map(([path, m]) => [path, m.kind]);
 
 test('a file is matched by its header id, in whatever folder it lies', () => {
   assert.deepEqual(kinds([file('modules/tool/x.dkm', 'a/pluck'), file(pluck.path, 'a/other')]), [
@@ -14,7 +14,7 @@ test('a file is matched by its header id, in whatever folder it lies', () => {
 });
 
 test('an unread file, an unreadable one and one without an id claim nothing', () => {
-  const files: CardFile[] = [
+  const files: MatchFile[] = [
     { path: pluck.path, header: 'unread' },
     { path: 'modules/b.dkm', header: 'unreadable' },
     file('modules/c.dkm', ''),
