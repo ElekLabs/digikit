@@ -134,25 +134,20 @@ const stopAll = (signal) => {
   }
 };
 
-/** A SIGINT or SIGTERM to the gate stops every command, waits for them (SIGKILL after `grace` ms), frees the heavy-run `place`
- * and exits 128 + the signal. */
+/** A SIGINT or SIGTERM to the gate stops every command and a wait for the heavy-run `place`, waits for the commands (SIGKILL
+ * after `grace` ms) and exits 128 + the signal. */
 export function installShutdown({ grace = 20000, place } = {}) {
   for (const [name, number] of Object.entries({ SIGINT: 2, SIGTERM: 15 }))
     process.on(name, () => {
       if (stopping) return;
       stopping = true;
-      const exit = () => process.exit(128 + number);
-      drained = () => {
-        const freed = place?.release();
-        if (freed) freed.then(exit);
-        else exit();
-      };
+      drained = () => process.exit(128 + number);
       stopAll(name);
-      place?.abandon(); // a wait for the place ends now, not when the commands have
+      place?.stop();
       if (!groups.size) drained();
       setTimeout(() => (stopAll('SIGKILL'), drained()), grace);
     });
-  process.on('exit', () => (stopAll('SIGKILL'), place?.abandon())); // a throw leaves no command and no wait
+  process.on('exit', () => (stopAll('SIGKILL'), place?.stop())); // a throw leaves no command and no wait
 }
 
 /** Runs a command to its end and gives its exit status. A `tag` prefixes each output line, so two commands at once stay readable. */
@@ -501,7 +496,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       try {
         held = await place.envFor(args);
       } catch (error) {
-        console.error(`gate: ${error.message}`);
+        if (!stopping) console.error(`gate: ${error.message}`);
         return 1;
       }
       const status = await run(args, 'host', undefined, held);
@@ -511,7 +506,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   };
   const hostChain = async () => {
     const status = await chain([...(host.lint ? [WORKSPACE_LINT] : []), ...host.commands]);
-    await place.release();
+    place.release();
     return status;
   };
 
