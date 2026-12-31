@@ -57,7 +57,6 @@ export interface EffectsDeps {
     | 'saveAs'
     | 'addEmulator'
     | 'replaceCard'
-    | 'copyDspReport'
     | 'exportCard'
     | 'restoreRecovery'
     | 'revealFirmware'
@@ -128,10 +127,8 @@ export function createEffects(deps: EffectsDeps) {
         return (doc) => withRuntime(doc, edit.on);
       case 'dsp':
         return (doc) => withDsp(doc, edit.on);
-      case 'dspModule': {
-        const folder = edit.report ? staged.take('dspReport') : undefined;
-        return (doc) => withDspModule(doc, edit.module, folder);
-      }
+      case 'dspModule':
+        return (doc) => withDspModule(doc, edit.module);
       case 'target':
         return (doc) => withTarget(doc, edit.target, edit.port);
       case 'firstTarget':
@@ -296,11 +293,6 @@ export function createEffects(deps: EffectsDeps) {
         return emulator.adopt(signal, { job, notice: (text) => note(job, text) });
       case 'buildCard':
         return buildCard(step, staged);
-      case 'copyDspReport': {
-        const root = document.root();
-        if (!root) throw new Error('No workspace is open.');
-        return void staged.put('dspReport', await host.copyDspReport(root, step.module, step.source));
-      }
       case 'exportCard':
         return exportCard(step, staged);
       case 'reveal': {

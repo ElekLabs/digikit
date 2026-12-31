@@ -181,7 +181,7 @@ export const createNodesV2 = graphNodes('**/{module.toml,project.json}', (matche
       targets['rust-tests'] = rustTests;
       project.tags.push('rust-cached');
     }
-    // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/rig/*.toml run by tests/*.rig.test.ts
+    // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/dsp/*.dsp.ts, run by tests/*.rig.test.ts
     const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);
     if (rigTests.length) targets['test-dsp'] = rigTarget(ctx.workspaceRoot, root, rig?.soundInputs, m.id);
     if (rig) targets[DSP_CONFORMANCE] = rig.target;

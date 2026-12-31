@@ -23,8 +23,8 @@ export type SetParam = {
 };
 
 /**
- * A check of the rig's declarative vocabulary (docs/TESTING.md "Sound checks") on a captured take, evaluated natively by `dsp-quality`:
- * `kind` and its fields as in `tests/rig/*.toml`, plus `take` (which take), `other` (a second take, for `differs` and `band-change`),
+ * A check of the rig's declarative vocabulary (docs/MODULE-AUTHORING.md "Test a module in an emulator fixture") on a captured take, evaluated natively by `dsp-quality`:
+ * `kind` and its fields as `dsp-quality` reads them, plus `take` (which take), `other` (a second take, for `differs` and `band-change`),
  * `relative_to` (a take: `tone-fit` `amp` and `tol` are ratios to that take's tone at `reference_freq`, default the check's `freq`), `onset` (`capture`, the default,
  * or `auto`: from the first frame above 0.1 % of the take's peak) and `channel` (`left`, the default, `right`, `mid`, or `both` for the
  * level kinds). Blocks are 32 frames, counted from the onset.

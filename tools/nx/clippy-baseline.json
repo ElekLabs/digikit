@@ -109,13 +109,12 @@
     "clippy::type_complexity": 5
   },
   "dsp-quality": {
-    "clippy::chunks_exact_to_as_chunks": 16,
-    "clippy::collapsible_if": 3,
+    "clippy::chunks_exact_to_as_chunks": 6,
+    "clippy::collapsible_if": 2,
     "clippy::double_ended_iterator_last": 1,
     "clippy::manual_is_multiple_of": 3,
     "clippy::neg_cmp_op_on_partial_ord": 2,
-    "clippy::too_many_arguments": 1,
-    "clippy::type_complexity": 1
+    "clippy::too_many_arguments": 1
   },
   "elektron-native-boot": {
     "clippy::chunks_exact_to_as_chunks": 1,

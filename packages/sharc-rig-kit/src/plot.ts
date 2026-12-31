@@ -1,4 +1,4 @@
-/** WAV and PNG files of a rig output (no dependencies: `node:zlib` and a 3x5 pixel font). Used by the report mode of `rigSuite` (docs/TESTING.md "Classifying a changed pin"). */
+/** WAV and PNG files of a rig output (no dependencies: `node:zlib` and a 3x5 pixel font). `pin-cli.ts` draws the sound of a pin with them. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';

@@ -1,7 +1,6 @@
 // Every user intent and app event of the workspace session, as plain data. `session.submit(command)` takes one; the planner decides what it
 // does (`planner.ts`). Nothing else changes the document, the card or the session's state.
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
-import type { DspReportSource } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 
 /** What a replacement card is made from: a card image file, or a folder of WAV files. */
@@ -30,7 +29,6 @@ export type Command =
   | { kind: 'rename'; name: string }
   | { kind: 'setRestoreCheckpoint'; restore: boolean }
   | { kind: 'dspModule'; module: string }
-  | { kind: 'dspReport'; module: string; source: DspReportSource }
   | { kind: 'selectTarget'; target: Target }
   | { kind: 'setUpEmulator' }
   | { kind: 'start' }

@@ -2,9 +2,11 @@
 // cases can start from one.
 import { bounds } from './check.ts';
 import type { Module, Parameter } from './module.ts';
+import type { Event } from './event.ts';
 import { courseOf, TIMING, type Movement } from './movement.ts';
 import type { OutputCheck } from './output-check.ts';
-import type { Expect, FileInput, Input, SignalCheck, Sound, Step } from './plan.ts';
+import type { Expect, FileInput, Input, Load, SignalCheck, Sound, Step } from './plan.ts';
+import type { LoadOptions, Sample } from './sample.ts';
 import type { Listed } from './test.ts';
 import { blocks } from './units.ts';
 
@@ -21,10 +23,19 @@ interface Span {
   set: ReadonlySet<string>;
   mix?: number;
   each?: { name: string; values: number[] };
+  event?: Event;
   blocks?: number;
 }
 
+/** What a play holds besides its steps. */
+interface Setup {
+  samples: readonly Load[];
+  playheadOn?: number;
+  track?: number;
+}
+
 const EMPTY: Span = { values: new Map(), set: new Set() };
+const BARE: Setup = { samples: [] };
 
 /** The parameter of `name`, with a value the knob can take. */
 function parameterFor(module: Module, name: string, { value, forced }: Value): Parameter {
@@ -65,16 +76,31 @@ function stepOf(module: Module, span: Span): Step {
     values: fixed(module, values, index),
     ...(span.mix === undefined ? {} : { mix: span.mix }),
     ...(each ? { each: { index, values: each.values } } : {}),
+    ...(span.event ? { event: span.event } : {}),
   };
 }
 
 const isInput = (played: Sound | FileInput): played is Input =>
   played.kind === 'sine' ||
+  played.kind === 'note' ||
   played.kind === 'recording' ||
   played.kind === 'squareNoise' ||
   played.kind === 'unrepeating';
 const isSound = (played: Sound | FileInput): played is Sound =>
   played.kind !== 'recording' && played.kind !== 'squareNoise' && played.kind !== 'unrepeating';
+
+/** A table that is named without `.f32` is one for each channel of the voice. */
+function perChannel(check: SignalCheck, module: Module): SignalCheck[] {
+  if (check.kind !== 'matches-table' || check.file.endsWith('.f32')) return [check];
+  if (check.channel) throw new Error(`matches('${check.file}') is of every channel: leave on() out.`);
+  const channels = [
+    ['left', 'l'],
+    ['right', 'r'],
+  ] as const;
+  return channels
+    .slice(0, module.voice.channels)
+    .map(([channel, side]) => ({ ...check, file: `${check.file}-${side}.f32`, channel }));
+}
 
 interface Moving {
   expect(...expect: Expect[]): Listed;
@@ -83,21 +109,45 @@ interface Moving {
 export interface Expected extends Listed {
   expect(...checks: OutputCheck[]): Expected;
   named(name: string): Expected;
+  /** The case is not played where `condition` holds, and is reported as not run with the reason. */
+  notRunIf(condition: boolean, reason: string): Expected;
 }
 
 export class Play {
   private readonly sounds: (Sound | FileInput)[];
   private readonly done: readonly Span[];
   private readonly now: Span;
+  private readonly setup: Setup;
 
-  constructor(sounds: (Sound | FileInput)[], done: readonly Span[] = [], now: Span = EMPTY) {
+  constructor(sounds: (Sound | FileInput)[], done: readonly Span[] = [], now: Span = EMPTY, setup: Setup = BARE) {
     this.sounds = sounds;
     this.done = done;
     this.now = now;
+    this.setup = setup;
   }
 
   private with(now: Partial<Span>): Play {
-    return new Play(this.sounds, this.done, { ...this.now, ...now });
+    return new Play(this.sounds, this.done, { ...this.now, ...now }, this.setup);
+  }
+
+  private prepared(setup: Partial<Setup>): Play {
+    return new Play(this.sounds, this.done, this.now, { ...this.setup, ...setup });
+  }
+
+  /** A sample in a slot of the pool before the first block. */
+  load(slot: number, sample: Sample, options: LoadOptions = {}): Play {
+    if (this.setup.samples.some((load) => load.slot === slot)) throw new Error(`Slot ${slot} is loaded twice.`);
+    return this.prepared({ samples: [...this.setup.samples, { slot, ...sample, ...options }] });
+  }
+
+  /** The machine publishes the playhead of the voice of this track. */
+  playheadOn(track: number): Play {
+    return this.prepared({ playheadOn: track });
+  }
+
+  /** The voice is that of this track; without it, of track 0. */
+  onTrack(track: number): Play {
+    return this.prepared({ track });
   }
 
   private write(values: Record<string, number>, forced: boolean): Play {
@@ -144,10 +194,11 @@ export class Play {
     return this.with({ blocks: length });
   }
 
-  /** The next step: the values that are set keep. */
-  next(): Play {
+  /** The next step: the values that are set keep. Without an event a note holds. */
+  next(event?: Event): Play {
     if (this.now.blocks === undefined) throw new Error("A step needs a length before next(): for('1 s').");
-    return new Play(this.sounds, [...this.done, this.now], { values: this.now.values, set: new Set() });
+    const step = { values: this.now.values, set: new Set<string>(), ...(event ? { event } : {}) };
+    return new Play(this.sounds, [...this.done, this.now], step, this.setup);
   }
 
   /** The parameter moves while each sound plays; the parameters that are set keep their values. */
@@ -158,6 +209,8 @@ export class Play {
       throw new Error(`${parameter.name} moves: do not set() it too.`);
     const sounds = this.sounds.filter(isSound);
     if (sounds.length !== this.sounds.length) throw new Error('A move() does not take a stored input.');
+    if (sounds.some((sound) => sound.kind === 'note' && sound.velocity !== undefined))
+      throw new Error('A move() plays its notes at velocity 100: leave the velocity out.');
     const course = courseOf(movements, parameter.stepped);
     return {
       expect: (...expect) => {
@@ -186,19 +239,26 @@ export class Play {
   expect(...checks: OutputCheck[]): Expected {
     const [sound, ...more] = this.sounds;
     if (!sound || more.length) throw new Error('A play with fixed values takes one sound.');
-    if (!isInput(sound)) throw new Error('A play with fixed values takes a sine or a stored input.');
+    if (!isInput(sound)) throw new Error('A play with fixed values takes a sine, a note or a stored input.');
     if (this.now.blocks === undefined) throw new Error("A play with fixed values needs a length: for('1 s').");
     const spans = [...this.done, this.now];
     const length = spans.reduce((total, span) => total + span.blocks!, 0);
-    const playing = (name: string, built: SignalCheck[]): Expected => ({
-      expect: (...next) => playing(name, [...built, ...build(next)]),
-      named: (next) => playing(next, built),
+    const { samples, playheadOn, track } = this.setup;
+    const playing = (name: string, built: SignalCheck[], notRun?: string): Expected => ({
+      expect: (...next) => playing(name, [...built, ...build(next)], notRun),
+      named: (next) => playing(next, built, notRun),
+      notRunIf: (condition, reason) => playing(name, built, condition ? reason : notRun),
       toCase: (module) => ({
         kind: 'play',
         name,
         play: sound,
-        steps: spans.map((span) => stepOf(module, span)),
-        checks: built,
+        // a case that is not run may name what the device does not have
+        steps: notRun ? [] : spans.map((span) => stepOf(module, span)),
+        checks: notRun ? [] : built.flatMap((check) => perChannel(check, module)),
+        ...(samples.length ? { samples: [...samples] } : {}),
+        ...(playheadOn === undefined ? {} : { playheadOn }),
+        ...(track === undefined ? {} : { track }),
+        ...(notRun ? { notRun } : {}),
       }),
     });
     const build = (added: OutputCheck[]) => {
