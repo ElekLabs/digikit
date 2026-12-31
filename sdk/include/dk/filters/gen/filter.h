@@ -45,9 +45,9 @@ typedef struct dk_filter_desc {
    entry: I12 is the entry address (it may be overwritten), I13 the return address (keep). */
 
 /** Makes the coefficients of the next block. `cutoff` is the stock cutoff, 0.0 to 1.0, with the filter envelope and the key tracking already in it. `k1` and `k2` are the values of the second and third filter knobs, 0.0 to 1.0. */
-void coef(void *coef, float cutoff, float k1, float k2);
+void filter_coef(void *coef, float cutoff, float k1, float k2);
 
 /** Filters `block` in place. `samples` is DK_BLOCK. Returns DK_FILTER_OK, or a negative number for a fault. */
-int32_t process(const void *coef, void *state, float *block, uint32_t samples);
+int32_t filter_process(const void *coef, void *state, float *block, uint32_t samples);
 
 #endif /* DK_GEN_FILTER_H */
