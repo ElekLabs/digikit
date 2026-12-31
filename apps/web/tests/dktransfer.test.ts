@@ -1294,7 +1294,9 @@ test('buildView with services: a library module lists its services with their st
   const machines = service('machines');
   const dev = new FakeDevice();
   dev.files.set('services/fx.dks', fx.bytes);
-  dev.files.set('services/machines.dks', concat(machines.bytes, [9])); // another file than the workbench's
+  const newer = machines.bytes.slice();
+  newer[0x70] ^= 1;
+  dev.files.set('services/machines.dks', newer); // another whole file than the workbench's
   const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx', 'machines', 'ghost']), needsOf))!;
   const shot = (await libraryModule(headers, needing('someone/shot', ['fx']), needsOf))!;
   dev.files.set(shot.path, shot.bytes);
