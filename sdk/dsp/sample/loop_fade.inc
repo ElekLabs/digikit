@@ -1,6 +1,7 @@
 // The loop and the fade in force of a voice of the fine reader. The caller writes what it asks for; a new loop (another
 // first frame or end) holds at once, a new fade over the same loop only in a block whose reads stay outside both the old
-// and the new fade, so that no weight jumps under a sounding frame. Where a block covers the whole loop it holds at once.
+// and the new fade, so that no weight jumps under a sounding frame. It holds at once where a block covers the whole loop,
+// and where the old fade is longer than the sample has frames beside the loop on the new side (a change of direction).
 //
 // The rule is that of <dk/peer/loop_in_force.h>, the voice of a peer CPU; both are tested against
 // sdk/tests/sample/loop_in_force_cases.txt.
