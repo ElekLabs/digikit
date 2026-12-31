@@ -42,19 +42,6 @@ export const editRules = {
           })
         : invalid(BAD_MODULE),
   },
-  // a report folder is copied into the workspace folder first, and its name goes into the document
-  dspReport: {
-    admission: 'user',
-    applies: () => true,
-    plan: ({ command }) =>
-      validModuleId(command.module)
-        ? makePlan('Saving DSP', [
-            { kind: 'copyDspReport', module: command.module, source: command.source },
-            { kind: 'edit', edit: { edit: 'dspModule', module: command.module, report: true } },
-            { kind: 'note', text: 'DSP report copied. Save to keep the selection.', announce: true },
-          ])
-        : invalid(BAD_MODULE),
-  },
   // the recovery copy's document becomes the current one (a change to Save); a mounted card restarts on its card
   restoreRecovery: {
     admission: 'user',
@@ -77,6 +64,4 @@ export const editRules = {
     plan: ({ doc }) =>
       makePlan('Discarding unsaved changes', [{ kind: 'discardWorking', id: doc.doc.id }], { job: false }),
   },
-} satisfies RulesOf<
-  'rename' | 'setRestoreCheckpoint' | 'dspModule' | 'dspReport' | 'restoreRecovery' | 'discardRecovery'
->;
+} satisfies RulesOf<'rename' | 'setRestoreCheckpoint' | 'dspModule' | 'restoreRecovery' | 'discardRecovery'>;

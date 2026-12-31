@@ -189,7 +189,6 @@ export function setup(
     // the host answers where it wrote, and no machine fields (a workspace with no card has none)
     persist: vi.fn<WorkspaceHost['persist']>().mockImplementation(async ({ root }) => ({ root })),
     saveAs: vi.fn<WorkspaceHost['saveAs']>().mockImplementation(async ({ destination }) => ({ root: destination })),
-    copyDspReport: vi.fn<WorkspaceHost['copyDspReport']>().mockResolvedValue(`dsp/${'a'.repeat(64)}`),
     preserve: vi.fn<WorkspaceHost['preserve']>().mockResolvedValue(undefined),
     slotRoot: vi.fn<WorkspaceHost['slotRoot']>().mockResolvedValue('/state/unsaved'),
     openSlot: vi.fn<WorkspaceHost['openSlot']>().mockImplementation(async () => emptySlot()),

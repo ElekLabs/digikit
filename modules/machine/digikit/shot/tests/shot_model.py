@@ -1,5 +1,5 @@
 """digikit/shot on the concrete SHARC+ core through core/dsp-voice (the real adapter, the Python rig), against a float32 model of the stereo PCM16 reader:
-the generator of the reference tables of `tests/rig/shot.toml` (`uv run python -m tools.devtools.rig_refs modules/machine/digikit/shot`, see rig_refs_gen.py). It asserts that
+the generator of the reference tables of `tests/dsp/shot.dsp.ts` (`uv run python -m tools.devtools.rig_refs modules/machine/digikit/shot`, see rig_refs_gen.py). It asserts that
 the routine equals the model before it writes a table. The checks themselves run on the SHARC-only rig."""
 
 import numpy as np
@@ -64,6 +64,14 @@ class Shot:
             plane_r,
         )
 
+    def words(self, params):
+        """`params` as the rig takes them: on the stock TUNE knob a semitone is 256, the module's own unit is 3/8 of one."""
+        if "pitch" in params and self.rig.by_id["pitch"].voice_knob is not None:
+            offset = (params["pitch"] - 0x4000) * 3
+            assert offset % 8 == 0, params["pitch"]
+            return {**params, "pitch": 0x4000 + offset // 8}
+        return params
+
     def count(self):
         return self.rig.sess.peek(self.ctl + 1) or 0
 
@@ -74,14 +82,16 @@ class Shot:
         """Set the parameters and trigger a note; `step` renders the blocks."""
         r = self.rig
         r.set_params(
-            {
-                "smp": self.index << 8,
-                "start": 0,
-                "end": 0x7F00,
-                "play": FWD,
-                "pitch": 0x4000,
-                **(params or {}),
-            }
+            self.words(
+                {
+                    "smp": self.index << 8,
+                    "start": 0,
+                    "end": 0x7F00,
+                    "play": FWD,
+                    "pitch": 0x4000,
+                    **(params or {}),
+                }
+            )
         )
         r.set_note(note, vel)
         r.trigger()
@@ -94,7 +104,7 @@ class Shot:
         """Change parameters (if any), then render `blocks` blocks of the running note."""
         r = self.rig
         if params:
-            r.set_params(params)
+            r.set_params(self.words(params))
         left, right = [], []
         for _ in range(blocks):
             b = r.block("friendly")

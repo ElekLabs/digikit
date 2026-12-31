@@ -26,7 +26,7 @@ impl From<Sound> for Stimulus {
                 dbfs.unwrap_or_else(|| 20.0 * amp.unwrap_or(1.0).log10()),
             ),
             Sound::Chord => Self::Chord,
-            Sound::Note { note } => Self::Note(note),
+            Sound::Note { note, .. } => Self::Note(note),
             Sound::SineSample { hz } => Self::SineSample(hz),
         }
     }

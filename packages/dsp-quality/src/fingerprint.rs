@@ -2,7 +2,10 @@
 
 mod measurements;
 
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -81,56 +84,52 @@ impl Default for Tolerance {
     }
 }
 
+/// The pin of a case, beside the test file in `dir`.
+pub(crate) fn pin_file(dir: &Path, module: &str, device: &str, case: &str) -> PathBuf {
+    dir.join("pins")
+        .join(format!("{}.{device}.{}.json", slug(module), slug(case)))
+}
+
+/// Compare `samples` with the pin in `path`. A test never writes a pin.
 pub(crate) fn evaluate(
-    dir: &Path,
-    module: &str,
-    device: &str,
-    name: &str,
+    path: &Path,
     samples: &[f32],
     expected: &mut Value,
     observed: &mut Value,
 ) -> Result<Option<String>, String> {
-    let path =
-        dir.join("fingerprint")
-            .join(format!("{}.{device}.{}.json", slug(module), slug(name)));
-    let pinned = match fs::read_to_string(&path) {
-        Ok(contents) => Some(contents),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => None,
-        Err(err) => return Err(format!("{}: {err}", path.display())),
-    };
-    let mut hash = Sha256::new();
-    for sample in samples {
-        hash.update(sample.to_le_bytes());
+    let contents = fs::read_to_string(path).map_err(|err| match err.kind() {
+        io::ErrorKind::NotFound => format!(
+            "no pin {}: `dsp-motion --tests --pin` writes it",
+            path.display()
+        ),
+        _ => format!("{}: {err}", path.display()),
+    })?;
+    let read = |err| format!("{}: {err}", path.display());
+    let version: PinVersion = serde_json::from_str(&contents).map_err(read)?;
+    if version.version != 2 {
+        return Err(format!("{}: not a version 2 pin", path.display()));
     }
-    let hash = format!("{:x}", hash.finalize());
-    observed["sha256"] = json!(hash);
-    if let Some(contents) = pinned {
-        let version: PinVersion =
-            serde_json::from_str(&contents).map_err(|e| format!("{}: {e}", path.display()))?;
-        if version.version == 2 && version.exact.is_none() && expected["exact"] != true {
-            let pin: Fingerprint =
-                serde_json::from_str(&contents).map_err(|e| format!("{}: {e}", path.display()))?;
-            let got = measure(samples);
-            let (differences, rms) = pin.compare(&got)?;
-            let obj = expected
-                .as_object_mut()
-                .expect("check settings are an object");
-            obj.remove("sha256");
-            obj.remove("exact");
-            expected["mode"] = json!("fingerprint");
-            expected["fingerprint"] = pin.summary();
-            expected["tolerance"] = json!(pin.tolerance);
-            observed["fingerprint"] = got.summary();
-            observed["differences"] = json!(differences);
-            observed["rmsComparison"] = json!({"rms": rms});
-            return Ok((!differences.is_empty()).then(|| differences.join("; ")));
+    if let Some(exact) = version.exact {
+        let mut hash = Sha256::new();
+        for sample in samples {
+            hash.update(sample.to_le_bytes());
         }
+        let hash = format!("{:x}", hash.finalize());
+        observed["sha256"] = json!(hash);
+        expected["mode"] = json!("sha256");
+        return Ok((exact["sha256"] != hash.as_str())
+            .then(|| format!("the words hash is {hash}, the pin is {}", exact["sha256"])));
     }
-    expected["mode"] = json!("sha256");
-    let sha = expected["sha256"]
-        .as_str()
-        .ok_or("same-as requires sha256")?;
-    Ok((hash != sha).then(|| format!("the words hash is {hash}, the pin is {sha}")))
+    let pin: Fingerprint = serde_json::from_str(&contents).map_err(read)?;
+    let got = measure(samples);
+    let (differences, rms) = pin.compare(&got)?;
+    expected["mode"] = json!("fingerprint");
+    expected["fingerprint"] = pin.summary();
+    expected["tolerance"] = json!(pin.tolerance);
+    observed["fingerprint"] = got.summary();
+    observed["differences"] = json!(differences);
+    observed["rmsComparison"] = json!({"rms": rms});
+    Ok((!differences.is_empty()).then(|| differences.join("; ")))
 }
 
 fn slug(s: &str) -> String {

@@ -58,6 +58,8 @@ class Param:
     default: int
     stock: bool = False  # a stock knob of the base machine (the tune knob), not a `[[param]]` of the module
     latched_word: int | None = None
+    # of a parameter on the stock TUNE knob (`knob`): the voice reads this knob, which holds the neutral word
+    voice_knob: int | None = None
 
     @property
     def mid(self) -> int:
@@ -231,6 +233,8 @@ def _params(moddir: Path, man: dict, device: str) -> tuple[Param, ...]:
         return ()
     listed = gallery.get("params", {}).get(device)
     decl = {p["id"]: p for p in (listed or [])}
+    ids = [p["id"] for p in listed or []]
+    adapter = pk_device.load(device).get("adapter", {}).get("machine", {})
     out = []
     for j, k in enumerate(dev.get("knobs", [])):
         if not isinstance(k, dict):
@@ -246,6 +250,10 @@ def _params(moddir: Path, man: dict, device: str) -> tuple[Param, ...]:
                     int(p["default"]),
                     latched_word=int(p["latched_word"])
                     if p.get("latched_word") is not None
+                    else None,
+                    # a knob of the module is at the tune slot only when the machines service put it there
+                    voice_knob=adapter["param_slots"][ids.index(k["param"])]
+                    if j == adapter.get("tune_slot")
                     else None,
                 )
             )

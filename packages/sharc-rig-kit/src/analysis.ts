@@ -1,4 +1,4 @@
-/** The byte form of a rendered signal for the pins (tests/rig/*.toml): the SHA-256 of its float32 words and the reading of a float32 file. */
+/** The byte form of a rendered signal: the SHA-256 of its float32 words (exact PCM pins) and the reading of a float32 file. */
 import { createHash } from 'node:crypto';
 
 /** The SHA-256 of the samples as little-endian float32 words (the pin of a reference signal). */

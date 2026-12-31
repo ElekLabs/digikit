@@ -2,14 +2,13 @@
 
 use std::time::Instant;
 
-use super::{
-    BaselineOptions, assemble, conformance, declare, fixed_play, own_cases::OwnCases, stamp,
-};
+use super::{BaselineOptions, assemble, conformance, declare, own_cases::OwnCases, stamp};
 use crate::{
     QualityModule,
     control::Control,
     health, motion,
     plan::{Case, MoveCase, TestPlan},
+    play,
     result::{
         Expectations, Measurement, Report, fault_plot, of_conformance, of_reading, of_row,
         sound_plot,
@@ -154,7 +153,7 @@ pub(super) fn run(
                 .map(|(_, _, subject)| subject.as_ref())
                 .ok_or(first_failed.as_str()),
             measured: &measured,
-            play: &|case| fixed_play::run(module, device, case),
+            play: &|case| play::run(module, device, case).map(|outcome| outcome.judged.result()),
             path: options.path,
             threads: options.jobs,
             control,

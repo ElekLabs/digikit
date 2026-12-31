@@ -1,4 +1,4 @@
-"""tom/tb303: the assertions that no SHARC-rig check (tests/rig/tb303.toml) replaces yet. Kept until T1g phase 5 ports it
+"""tom/tb303: the assertions that no SHARC-rig check (tests/dsp/tb303.dsp.ts) replaces yet. Kept until T1g phase 5 ports it
 (docs/plans/ledgers/t1g-retirement.md "Kept until phase 5"). The routine against the model, the slide, cost and conformance run on the kit."""
 
 import numpy as np

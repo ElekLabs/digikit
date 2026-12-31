@@ -8,7 +8,6 @@ import type {
   WorkspaceLastSeen,
   WorkspaceRecoveryOffer,
   WorkspaceTargetKind,
-  DspReportSource,
 } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { HardwareFacts, LeaveChoice } from '../workspace/workspace-decisions';
@@ -21,8 +20,7 @@ export type Edit =
   | { edit: 'restoreCheckpoint'; restore: boolean }
   | { edit: 'runtime'; on: boolean }
   | { edit: 'dsp'; on: boolean }
-  /** `report`: the folder the copy step made goes with the module. */
-  | { edit: 'dspModule'; module: string; report?: true }
+  | { edit: 'dspModule'; module: string }
   | { edit: 'target'; target: WorkspaceTargetKind; port?: string }
   /** The first target of an empty workspace: a device on its port. */
   | { edit: 'firstTarget'; device: string; port: string }
@@ -57,7 +55,7 @@ export type CardBuild =
 
 /**
  * A typed effect, a verb of one owner (the host, the document, `WorkspaceCard`, firmware). `text` is the step's line in the job's detail and
- * the Log, as today. Steps that stage a result (`create`, `openSlot`, `resetSlot`, `saveAs`, `buildCard`, `copyDspReport`) hand it to the later
+ * the Log, as today. Steps that stage a result (`create`, `openSlot`, `resetSlot`, `saveAs`, `buildCard`) hand it to the later
  * step that names it (`setDocument` `take`, the `builtEmulator` edit, …).
  */
 export type Step = { text?: string } &
@@ -97,7 +95,6 @@ export type Step = { text?: string } &
     | { kind: 'stopWork'; warned: string }
     | { kind: 'selectTarget'; target: Target }
     | { kind: 'buildCard'; build: CardBuild }
-    | { kind: 'copyDspReport'; module: string; source: DspReportSource }
     /** `persisted`: a persist step before this one wrote the card; the export reads it with the fields that write made. */
     | { kind: 'exportCard'; destination: string; persisted: boolean }
     /** The notice of a failed job goes: the job that starts now is not the one it told about. */
