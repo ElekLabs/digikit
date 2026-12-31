@@ -3,7 +3,8 @@
 // and, after a stop at each change, again.
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { BUSY_WAIT_MS } from '@digi/dk-session';
-import { OPERATIONS, ROWS, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
+import { OPERATIONS, ONE, ROWS, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
+import { needing, service } from './support/dkm.ts';
 
 // a busy answer is asked again after a real wait (2 s in all per request): shortened, the record is the same
 beforeAll(() => {
@@ -26,9 +27,24 @@ test('the record of each operation over each card', async () => {
   await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('card-table.log');
 });
 
+test('a delete that stopped leaves its service, and the next Install removes it', async () => {
+  const row: CardRow = {
+    name: 'delete stopped',
+    files: { [ONE]: needing('em/one', ['old']), 'services/old.dks': service('old').bytes },
+  };
+  const dev = deviceOf(row);
+  dev.stopAfter = 1;
+  await run(dev, row, 'delete');
+  dev.stopAfter = Infinity;
+  expect((await run(dev, row, 'delete')).at(-1)).toContain('not on the card');
+  expect(dev.files.has('services/old.dks')).toBe(true);
+  await run(dev, row, 'install');
+  expect(dev.files.has('services/old.dks')).toBe(false);
+});
+
 /** Where an operation today does not end as one run does. Each is a known fault, and the line says which. */
 const KNOWN: Record<string, string> = {
-  // the rerun refuses the path that is gone, so the services that nothing needs any more stay
+  // the rerun refuses the path that is gone; the services that nothing needs any more stay until the next Install
   'delete: kept files before an install': 'fault of delete, not of the card reading',
 };
 

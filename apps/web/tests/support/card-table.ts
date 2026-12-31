@@ -10,6 +10,8 @@ import {
   ensureNeededServices,
   install,
 } from '@digi/workbench-core/modules/dktransfer.ts';
+import { outOfDate } from '@digi/workbench-core/modules/stale-modules.ts';
+import { libraryMarks } from '@digi/workbench-core/target-ops/store.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import type { InstallDeps, LibraryModule, TransferEvent } from '@digi/workbench-core/modules/transfer-types.ts';
@@ -34,6 +36,7 @@ export const TWO = 'modules/machine/digikit-two.dkm';
 const OTHER = 'modules/machine/em-other.dkm';
 const FX = 'services/fx.dks';
 const PORT = 'ports/dt-1.dkport';
+const OLD = 'services/old.dks';
 const RUNTIME = 0x204;
 const PACKAGE = new Uint8Array(3000).fill(5);
 
@@ -50,6 +53,8 @@ const lib = async (id: string, salt = 0, runtime = 0) => {
 };
 setFitReader(everythingFits);
 const fx = service('fx', PORT_NEED);
+/** A service that no module of the table needs. */
+const old = service('old');
 const port = portFile('dt-1');
 const one = await lib('digikit/one');
 const two = await lib('digikit/two');
@@ -72,6 +77,7 @@ for (const [name, bytes] of [
   ['one', one.bytes],
   ['two', two.bytes],
   ['fx', fx.bytes],
+  ['old', old.bytes],
   ['port', port.bytes],
   ['one-newer', newer[0].bytes],
   ['two-newer', newer[1].bytes],
@@ -90,6 +96,8 @@ export class CardDevice extends FakeDevice {
   bad = new Set<string>();
   /** Paths whose READ and VERIFY are answered busy. */
   busy = new Set<string>();
+  /** As `busy`, from the first change of the card on. */
+  busyAfterChange = new Set<string>();
 
   override send(msg: Uint8Array): void {
     if (this.changed.length >= this.stopAfter) throw new DkError({ error: 'cable out', kind: 'cancelled' });
@@ -99,7 +107,8 @@ export class CardDevice extends FakeDevice {
   override handle(cmd: number, seq: number, body: Uint8Array): Uint8Array | undefined {
     if (cmd === CMD.READ || cmd === CMD.VERIFY) {
       const [path] = this.pathOf(body);
-      if (this.busy.has(path)) return this.reply(cmd, seq, E_BUSY);
+      if (this.busy.has(path) || (this.changed.length && this.busyAfterChange.has(path)))
+        return this.reply(cmd, seq, E_BUSY);
       if (this.bad.has(path)) return this.reply(cmd, seq, E_READ);
     }
     const staged = this.staged;
@@ -143,6 +152,7 @@ export interface CardRow {
   selection?: string[];
   bad?: string[];
   busy?: string[];
+  busyAfterChange?: string[];
   /** The package on the card: null when none is up. */
   version?: number | null;
   /** The builds of the library; default: the ones that go with the package on the card. */
@@ -175,6 +185,18 @@ export const ROWS: CardRow[] = [
   { name: 'missing service', files: { [FX]: undefined } },
   { name: 'stale service', files: { [FX]: olderFx } },
   { name: 'busy device', files: {}, busy: [ONE] },
+  {
+    name: 'service busy during the cleanup',
+    files: { [ONE]: one.bytes.subarray(0, 0x200), [OLD]: old.bytes },
+    busy: [OLD],
+  },
+  {
+    name: 'module busy during the cleanup',
+    files: { [ONE]: one.bytes.subarray(0, 0x200), [OTHER]: needing('em/other', []) },
+    busyAfterChange: [OTHER],
+  },
+  { name: 'delete stopped before its services', files: { [OLD]: old.bytes } },
+  { name: 'missing service, another one cut', files: { [FX]: undefined, [OLD]: old.bytes.subarray(0, 0x200) } },
   {
     name: 'old package put back',
     files: {
@@ -217,6 +239,7 @@ export function deviceOf(row: CardRow): CardDevice {
   dev.loaded = [];
   for (const p of row.bad ?? []) dev.bad.add(p);
   for (const p of row.busy ?? []) dev.busy.add(p);
+  for (const p of row.busyAfterChange ?? []) dev.busyAfterChange.add(p);
   return dev;
 }
 
@@ -292,6 +315,15 @@ export async function listing(dev: CardDevice, row: CardRow): Promise<string[]> 
       const { needs: _needs, arena: _arena, dsp: _dsp, warnings: _warnings, fits: _fits, services: _s, ...shown } = r;
       return `row ${JSON.stringify(shown)}`;
     });
+    // what the pane asks to replace, and the marks of the Files page
+    const old = outOfDate(view);
+    const asks = { replace: old.replace.map((r) => r.id), kept: old.kept, notInLibrary: old.notInLibrary };
+    const marks = libraryMarks(headers, device!.card, device!.headers, {
+      modules: libraryOf(row),
+      deps: depsFor(row),
+    });
+    if (old.replace.length || old.kept || old.notInLibrary) rows.push(`replace ${JSON.stringify(asks)}`);
+    if (marks.size) rows.push(`marks ${JSON.stringify(Object.fromEntries(marks))}`);
     const facts = { incomplete: view.incomplete_card_needs, error: view.read_error, pending: view.facts_pending };
     return [...rows, `facts ${JSON.stringify(facts)}`];
   } catch (e) {
