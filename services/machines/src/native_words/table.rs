@@ -6,12 +6,13 @@ use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 /// How many words there are: a table entry holds one code for each.
 pub const WORDS: usize = 2;
 
-/// The table the hooks read (`hooks-dt2.s` knows this layout): the type of the first entry, the number of entries, the first of the two words (`native_words` of the
+/// The table the hooks read (`hooks-dt2.s` knows this layout): the type of the first entry, the number of entries (0 while no type has a code: the gates then ask
+/// nothing), the first of the two words (`native_words` of the
 /// device file), then one entry for each type from the first: the code on that word in the high half, the code on the word after it in the low half, 0 for none.
 #[repr(C)]
 pub struct NativeTable {
     first: AtomicU32,
-    count: u32,
+    count: AtomicU32,
     word: AtomicU32,
     codes: [AtomicU32; MAX_MACH],
 }
@@ -20,7 +21,7 @@ impl NativeTable {
     pub const fn new() -> NativeTable {
         NativeTable {
             first: AtomicU32::new(0),
-            count: MAX_MACH as u32,
+            count: AtomicU32::new(0),
             word: AtomicU32::new(0),
             codes: [const { AtomicU32::new(0) }; MAX_MACH],
         }
@@ -60,6 +61,7 @@ impl<'a> NativeWords<'a> {
         if let Some(of_type) = self.0.codes.get(k) {
             of_type.store(codes[0] << 16 | codes[1] & 0xffff, Relaxed);
         }
+        self.publish();
     }
 
     /// Type `k` is no machine of a module any more.
@@ -67,6 +69,14 @@ impl<'a> NativeWords<'a> {
         if let Some(of_type) = self.0.codes.get(k) {
             of_type.store(0, Relaxed);
         }
+        self.publish();
+    }
+
+    /// The number of entries, stored after the codes.
+    fn publish(&self) {
+        let any = self.0.codes.iter().any(|c| c.load(Relaxed) != 0);
+        let count = if any { MAX_MACH as u32 } else { 0 };
+        self.0.count.store(count, Relaxed);
     }
 }
 

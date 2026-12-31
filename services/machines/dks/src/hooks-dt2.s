@@ -56,9 +56,12 @@ mf_clone5:
 
 | ---- words 29 and 30: the two places of the frame builder (the vector-191 handler) that ask whether the sample number is to be split into them, and rebuilt from them.
 | A track whose machine has parameters on the words (`DKRT_NATIVE_WORDS`, one entry for each run-time type) answers 0, every other track what the stock test (a3) answers.
-| Site (6 bytes): `move.l Dn,-(sp); jsr (a3); addq.l #4,sp`; d0 is the result, d0/d1/a0/a1 are free (the site is a call). An interrupt site: no call but the stock one.
-| The type is the sound's own (`dks_kit_type`, `TrackType::KitSound`): the frame builder's copy of it holds stock types only.
+| Site (6 bytes): `move.l Dn,-(sp); jsr (a3); addq.l #4,sp`; d0 is the result, d0/d1/a0/a1 are free (the site is a call). An interrupt site.
+| The type is the sound's own (`dks_kit_type`, `TrackType::KitSound`): the frame builder's copy of it holds stock types only. While a machine with such parameters is
+| loaded, every track pays that call: where a sound lies is one rule, `TrackType`, and is not written a second time here.
     .macro native_gate track, done
+    tst.l   DKRT_NATIVE_WORDS+N_COUNT  | no type has parameters on the words: the stock test alone, three instructions more
+    beq.s   1f
     move.l  \track,-(%sp)
     pea     mf_frame_kit
     jsr     dks_kit_type            | d0 = the type, 0 without a sound

@@ -2,9 +2,7 @@
 //! its values, so the voice takes it whole. The firmware smooths every word of a track once a block; the machines service copies the choice words over the smoothed copy
 //! right after it (finding 04, "The smoother").
 mod rows;
-mod rule;
 mod words;
 
 pub use rows::{MirrorRows, TrackType};
-pub use rule::is_choice;
 pub use words::{ChoiceTable, ChoiceWords, DKRT_CHOICE_WORDS};

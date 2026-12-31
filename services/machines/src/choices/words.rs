@@ -5,7 +5,8 @@ use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering::Relaxed};
 
 mod copy;
 
-/// The table behind `ChoiceWords`: the layout of the device, the type of the first entry, and one bit for each word of each type (words 0 to 63).
+/// The table behind `ChoiceWords`: the layout of the device, the type of the first entry, and one bit for each word of each type (words 0 to 63). The layout is null
+/// while no type has a choice, so the interrupt returns at once.
 pub struct ChoiceTable {
     rows: AtomicPtr<MirrorRows>,
     first: AtomicU32,
@@ -51,27 +52,56 @@ impl<'a> ChoiceWords<'a> {
     pub fn take(&self, rows: Option<&'static MirrorRows>, first: u32, k: usize, words: &[u8]) {
         let Some(rows) = rows else { return };
         self.0.first.store(first, Relaxed);
-        self.0
-            .rows
-            .store(core::ptr::from_ref(rows).cast_mut(), Relaxed);
-        if let Some(of_type) = self.0.words.get(k) {
-            let mut bits = [0u32; 2];
-            for &word in words {
-                if let Some(half) = bits.get_mut(usize::from(word / 32)) {
-                    *half |= 1 << (word % 32);
-                }
+        let mut bits = [0u32; 2];
+        for &word in words {
+            if let Some(half) = bits.get_mut(usize::from(word / 32)) {
+                *half |= 1 << (word % 32);
             }
+        }
+        self.set(k, bits);
+        self.publish(rows);
+    }
+
+    /// Type `k` is no machine of a module any more.
+    pub fn give_back(&self, k: usize) {
+        self.set(k, [0, 0]);
+        // SAFETY: `publish` stores a pointer to a static or nothing
+        if let Some(rows) = unsafe { self.0.rows.load(Relaxed).as_ref() } {
+            self.publish(rows);
+        }
+    }
+
+    /// The choices of type `k`: bit `w % 32` of entry `w / 32` for word `w`; none while the interrupt has nothing to do.
+    pub fn of_type(&self, k: usize) -> [u32; 2] {
+        match self.0.words.get(k) {
+            Some(of_type) if !self.0.rows.load(Relaxed).is_null() => {
+                [of_type[0].load(Relaxed), of_type[1].load(Relaxed)]
+            }
+            _ => [0, 0],
+        }
+    }
+
+    fn set(&self, k: usize, bits: [u32; 2]) {
+        if let Some(of_type) = self.0.words.get(k) {
             of_type[0].store(bits[0], Relaxed);
             of_type[1].store(bits[1], Relaxed);
         }
     }
 
-    /// Type `k` is no machine of a module any more.
-    pub fn give_back(&self, k: usize) {
-        if let Some(of_type) = self.0.words.get(k) {
-            of_type[0].store(0, Relaxed);
-            of_type[1].store(0, Relaxed);
-        }
+    /// The layout, stored after the words, while any type has a choice.
+    fn publish(&self, rows: &'static MirrorRows) {
+        let any = self
+            .0
+            .words
+            .iter()
+            .flatten()
+            .any(|half| half.load(Relaxed) != 0);
+        let rows = if any {
+            core::ptr::from_ref(rows).cast_mut()
+        } else {
+            core::ptr::null_mut()
+        };
+        self.0.rows.store(rows, Relaxed);
     }
 }
 

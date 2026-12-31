@@ -516,6 +516,24 @@ fn a_track_of_a_type_with_parameters_on_words_29_and_30_keeps_them_and_every_oth
             assert_eq!(o.stub, "stock_test", "{routine} {kit_type}");
             assert_eq!(o.stack[1], 1, "the track is the argument");
         }
+        // while no type has parameters on the words (no entries), the service is not asked
+        let mut d = [0x55; 8];
+        d[register] = 1;
+        let o = u.run(
+            routine,
+            &Case {
+                d,
+                a: [0, 0, 0, STOCK_TEST, 0, 0, 0, 0],
+                mem: vec![
+                    (NATIVE, vec![0; 16]),
+                    kit_type_of(native),
+                    (KIT_TYPE_ARGS, vec![0; 8]),
+                ],
+                ..Case::default()
+            },
+        );
+        assert_eq!(o.stub, "stock_test", "{routine}");
+        assert_eq!(o.ram.word(KIT_TYPE_ARGS + 4), 0, "{routine}");
     }
 }
 

@@ -1,7 +1,7 @@
 //! `Provider::attach` and `Records::apply` of the machines: fill the reserved parameter, action, page and machine rows from the checked records of a module, then register
 //! its native pages.
 
-use crate::choices::{is_choice, ChoiceWords};
+use crate::choices::ChoiceWords;
 use crate::controls::click_queue::{ClickAction, ClickQueue};
 use crate::controls::knob_turns::{KnobTurns, Options};
 use crate::declared::ApplyArgs;
@@ -16,6 +16,7 @@ use crate::registry::Glyphs;
 use crate::registry::{copy_text, machine_text, KNOBS, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
 use crate::voices::Voices;
+use dkcontrols::is_choice;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
@@ -26,7 +27,7 @@ use dkrt_sdk::records::{
     SERVICE_MACHINE, SERVICE_PAGE, SERVICE_PARAM,
 };
 use dkrt_sdk::*;
-use dkrt_svc_bitmap::glyph::OFF_KIND;
+use dkrt_svc_bitmap::glyph::{KIND_STATES, OFF_KIND};
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
 /// The owners `fill_rows` publishes into.
@@ -179,12 +180,12 @@ impl Applied {
                 }
             }
             let offered = args.and_then(|a| a.options.get(np)).map_or(0, |o| o.0);
-            let glyph = args
+            let states = args
                 .and_then(|a| a.glyph.get(np))
                 .filter(|&&g| g != 0)
-                .map_or(0, |&g| core.rd8(g + OFF_KIND as u32) as u8);
+                .is_some_and(|&g| core.rd8(g + OFF_KIND as u32) as u8 == KIND_STATES);
             // word 1 of a row is the parameter's index in the sound
-            choices[np] = is_choice(role, offered, glyph).then_some(row.word(1) as u8);
+            choices[np] = is_choice(role, offered, states).then_some(row.word(1) as u8);
             codes[np] = code;
             rows[np] = k;
             self.words[np] = NativeSlot::decode(rd32(b.add(8)));
