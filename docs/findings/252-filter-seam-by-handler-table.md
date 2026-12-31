@@ -89,12 +89,67 @@ interpreter, as every module's DSP code does; stock speed does not change. A tes
 
 ## What the design needs on top of the seam
 
-- A place that runs card code on the SHARC once when the filter service loads and before it unloads. A master-effect row did it here. The
-  `core/dsp-link` windows cannot: they write inside our own areas only. The four DSP slots of `core/dsp-link` belong to the machines and effect
-  services, so the filters service needs one of them to call it. **[O]**
+- A place that runs card code on the SHARC once when the filter service loads and before it unloads: see "Run once through a borrowed slot".
+  No slot of its own and no flash.
 - Take back first, wait one block, then free the handler. Each entry is one aligned 32-bit write, and either value is valid code, so an interrupt or
   a block between the two writes is harmless if the process handler checks its own state.
 - The ColdFire side (list, name, knobs, the loader's bound of 7) is patched from the card, as the draft says.
+
+## Run once through a borrowed slot **[D]**
+
+The system package already writes the four DSP slot words over `core/dsp-link`. It can lend one to a service routine: write the routine's pc
+into the slot, then write the former pc back. No service needs a slot of its own, and none needs the machines or effect service.
+
+**Slot: `fx_send`.** Its stub is the first instruction of the master function and runs once in every block: 801 or 802 runs in as many frames during a note on both devices, and on DT2
+205 runs in 205 frames before any note. `fx_entry` does the same. `fx_send` is the better one because only the send routes depend on it.
+`voice_render` runs per voice and the block hook reads it too; `voice_unpack` is in the converter; neither was tried. The stubs belong to
+`core/fx`, so the image must hold it.
+
+**What the routine must do.** It is entered with M13 = 0 and I12 = its own pc; R0, M13 and I12 are saved by the stub, and the flags are dead.
+It saves any other register it uses. It leaves in one of two ways:
+
+- with a former occupant: `I12 = former; JUMP (M13, I12);`
+- without one: restore M13 and I12 from `_fx_sv_m13` and `_fx_sv_i12`, then `JUMP _fxs_idle` (the stub's empty path).
+
+The trial gave the former pc in word 4 of the slot block, which no stub reads. `_dl_slots`, `_fx_sv_m13`, `_fx_sv_i12` and `_fxs_idle` are
+already DSP imports of `core/dyndsp`, so no image change is needed.
+
+**Trial.** The routine writes (or takes back) entry 0 of both tables, counts, and leaves as above. `dsp.patch` wrote the slot between steps, in
+place of the link write. The card had a sine machine and two master effects (the probe and a gain of 0.5). DT2 results, 96,000 samples each,
+against a run with no slot write; the same held on `fx_send` and `fx_entry`:
+
+| Case | Runs | Audio |
+| --- | --- | --- |
+| Install, 100 frames, removal, during a note | 3, then 6; tables written, then stock | bit-equal |
+| Install, install, removal, removal | 12; tables stock | bit-equal |
+| Routine never taken out (the ack that does not come) | every block | bit-equal |
+| No former pc (empty path), against the slot at 0 for the same 2 frames | 3 | bit-equal |
+
+A slot at 0 for 2 blocks changes 192 samples on `fx_entry`, so a routine that does not chain is audible.
+
+DN2 gave the same on both slots: install and removal 2 then 5 runs with the tables written and put back, 11 runs for twice in a row, 801 runs
+in 801 frames when left in, 2 runs on the empty path, and every capture bit-equal to its reference. A slot at 0 for 2 blocks changes 128 samples
+on `fx_entry`. The count before any note was taken on DT2 only.
+
+- It runs at least once, usually more than once (3 runs for a 2 frame wait), so it must be safe to repeat.
+- A lost ack leaves it in the slot, where it runs each block and chains. The loader must then keep the service's code, not free it.
+- The slot word cannot change under a stub: the link's own DSP code writes it at the end of the block handler, on the same core, after the
+  master function, and each stub reads it once. **[D]** (read from the source)
+- The two writes are two link transfers. The second cannot be sent before the first is acknowledged, a frame later, so the master function runs
+  between them. **[O]** Not run through the real link: the trial did not use the ColdFire's write path or the installer.
+
+**Cost and interface (not built).** The loader already sends slot words as a link sequence; a run-once step adds a header item, three word
+writes and a wait. Estimate 300 to 600 bytes of ColdFire code in the system package (its text is 383 KB). **[O]** Owner: the DSP side of the
+package loader, which alone writes slot words. A service declares only:
+
+```toml
+[[once]]
+space = "dsp"
+install = "_filters_on"
+remove = "_filters_off"
+```
+
+The slot and the former-pc word stay private to the loader; an include of `sdk/dsp/contract` gives the routine's exit.
 
 ## Why #689 had a flash
 
