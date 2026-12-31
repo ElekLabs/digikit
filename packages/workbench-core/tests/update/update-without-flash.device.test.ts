@@ -126,7 +126,9 @@ cardRigs('update without a flash', options, (h) => {
     const restart = vi.spyOn(session, 'restart');
     const done = await update(today);
     expect(restart, 'one restart').toHaveBeenCalledOnce();
-    expect(done.lines.filter((line) => !line.startsWith('Card files updated'))).toEqual([]);
+    expect(done.lines.filter((line) => !line.startsWith('Card files updated'))).toEqual([
+      'System package verified and active.',
+    ]);
     expect(await allActive(session), 'all five are selected and loaded').toEqual(active);
     expect((await session.info()).package, "today's package answers, and says which file runs").toMatchObject({
       runtime: today.runtime,
