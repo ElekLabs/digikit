@@ -1,0 +1,54 @@
+[module]
+id = "test/filter-seam"
+version = "0.1.0"
+name = "Filter seam test"
+category = "test"
+type = "fx"
+author = "digikit"
+status = "experimental"
+summary = "Hardware check of the filter seam (finding 252). While knob ON is 50 or more, a track whose filter is Lowpass 4 plays unfiltered at half level."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+[[fx]]
+id = "seam"
+dsp = "sm"
+
+[[object]]
+path = "build/filter-seam-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/filter-seam-dsp-dt2.dko.json"
+sources = ["src/dsp/seam_dt2.s"]
+place = "dsp.l2"
+devices = ["dt2"]
+
+[[object]]
+path = "build/filter-seam-dsp-dn2.dko.json"
+sources = ["src/dsp/seam_dn2.s"]
+place = "dsp.l2"
+devices = ["dn2"]
+
+[uses.dt2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 0
+"fx.cost" = 1240
+
+[uses.dn2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 0
+"fx.cost" = 1240

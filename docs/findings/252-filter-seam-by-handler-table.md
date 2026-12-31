@@ -170,3 +170,15 @@ without flashing" matches the emulator, where `dk:dev` boots a patched image and
 The filter `FUN_400019d6` is called at 0x40000a94 in the second ColdFire's RAM, and our voice code from the card already runs in that interrupt
 before the call ([finding 197](197-syntakt-peer-voice-pre-amp.md)). It could replace the `jsr` operand at 0x40000a96 there and put it back, then
 push and invalidate both caches (`cpushl`, as `renderer.h` does): no flash. Not tried; digital voice lanes only. **[O]**
+
+## The hardware check module **[D]**
+
+`tests/fixtures/modules/filter-seam` (not product code) is a master effect for a real Digitakt II or Digitone II. With its knob at 50 or more it
+installs the stubs for one block at a time: the effect writes the two handler words and the type table word of Lowpass 4 (S = 0) and puts its
+undo routine into `fx_send`; the routine writes the stock words back in the next block and chains. So the words come back by themselves when the
+knob goes to 0 or the module is unloaded. It writes nothing when the words are not the stock ones. Lowpass 4 stands for "our type": the debug
+module's SETUP refuses types from 6 up, and a content module cannot call the firmware's setter.
+
+Emulator, both devices, runtime of `lane/shot-loop` with SHOT loaded, installed and loaded with `mise run transfer`: a Lowpass 4 track with FREQ
+open goes to half level (RMS 0.04418 to 0.02209 on DT2, 0.03012 to 0.01506 on DN2), knob 0 and unload bring it back, and on DT2 a Multi-Mode
+track keeps its level. Stereo material on DN2 was not tried. Not run on a device.
