@@ -59,7 +59,7 @@ type FirmwareOptions = {
   ticked: (device: string) => string[];
   /** Replace the services the modules on the emulator's card need; resolves with the replaced files. */
   refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
-  cardModules?: ProvisioningDeps['cardModules'];
+  updateCardFiles: ProvisioningDeps['updateCardFiles'];
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
   showSnapshot: (snapshot: RuntimeSnapshot) => void;
@@ -162,7 +162,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     jobs: options.jobs,
     installer: options.installer,
     refreshServices: options.refreshServices,
-    cardModules: options.cardModules,
+    updateCardFiles: options.updateCardFiles,
     systemPackage: options.systemPackage,
     controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},
     cancelControllerJob,

@@ -17,7 +17,7 @@ export type PostRun =
 /** What one run came to; `run` does not throw. */
 export type InstallOutcome =
   | { kind: 'skipped' }
-  | { kind: 'done'; ids: string[]; lines: string[] }
+  | { kind: 'done'; ids: string[]; lines: string[]; warnings: string[] }
   | { kind: 'cancelled' }
   | { kind: 'failed'; moduleId?: string; message: string };
 
@@ -59,11 +59,16 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
     };
     progress({ text: 'Starting the default modules', done: 0, total: ids.length + 2 });
     log({ level: 'info', text: `default modules for ${device}: ${ids.join(', ')}` });
+    const warnings: string[] = [];
+    const warn = (text: string) => {
+      warnings.push(text);
+      log({ level: 'error', text });
+    };
     try {
-      const lines = await install(where, device, ids, progress, { signal, stillBooting });
+      const lines = await install(where, device, ids, progress, { signal, stillBooting, warn });
       show({ kind: 'done', lines });
       log({ level: 'info', text: 'default modules installed', detail: lines.join('\n') });
-      return { kind: 'done', ids, lines };
+      return { kind: 'done', ids, lines, warnings };
     } catch (e) {
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
         show({ kind: 'idle' });

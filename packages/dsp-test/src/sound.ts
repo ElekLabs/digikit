@@ -13,7 +13,12 @@ export function sine(frequency: string, level: string | number): Sound {
 /** A, C and E above 220 Hz. */
 export const chord = (): Sound => ({ kind: 'chord' });
 
-export const note = (name: string): Sound => ({ kind: 'note', note: midiNote(name) });
+/** A note of a machine, such as 'C4'; its velocity is 100 when none is given. */
+export const note = (name: string, { velocity }: { velocity?: number } = {}): Extract<Sound, { kind: 'note' }> => ({
+  kind: 'note',
+  note: midiNote(name),
+  ...(velocity === undefined ? {} : { velocity }),
+});
 
 /** A sample of a sine at this pitch, for a machine that plays samples. */
 export const sineSample = (frequency: string): Sound => ({ kind: 'sineSample', hz: hertz(frequency) });

@@ -134,7 +134,7 @@ export const planLines = (plan) => {
     ...(extra.length ? [`test:changed: at merge, the gate also runs: ${extra.join(' and ')}`] : []),
     ...(plan.integration === null
       ? [
-          'test:changed: the affected integration tests could not be computed (nx affected failed); `mise run test:integration` runs them',
+          'test:changed: the affected integration tests could not be computed (nx affected failed); `mise run test:integration -- --with-ci` runs them',
         ]
       : plan.integration?.ids.length
         ? [

@@ -14,8 +14,6 @@ export interface StagedResults {
   replacedBase: string;
   /** The emulator section Set Up Emulator built. */
   addedEmulator: EmulatorAdded;
-  /** The folder the DSP report was copied to. */
-  dspReport: string;
   /** What the last persist wrote (its machine fields). */
   persisted: WorkspaceWritten;
 }

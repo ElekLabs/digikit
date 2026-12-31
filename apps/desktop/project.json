@@ -59,7 +59,8 @@
       "description": "The DSP baseline report page as one HTML file, for dsp-motion.",
       "inputs": [
         "source",
-        { "input": "production", "projects": ["@digi/workbench-core", "@digi/module-ui"] },
+        { "input": "production", "projects": ["@digi/workbench-core", "@digi/module-ui", "@digi/devices"] },
+        "{workspaceRoot}/devices/*.toml",
         "jsToolchain",
         "desktopPackages"
       ],

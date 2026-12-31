@@ -413,8 +413,6 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): Prom
     ...(fixture && {
       dspQuality: {
         listModules: unsupported('dspQuality.listModules'),
-        listReports: unsupported('dspQuality.listReports'),
-        run: unsupported('dspQuality.run'),
         checkTakes: fixture.checkTakes,
         targetFixture: fixture,
       },

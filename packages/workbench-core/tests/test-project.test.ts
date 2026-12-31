@@ -4,7 +4,13 @@ import { ProjectPanel, SavedElsewhereError, slotOf } from '../src/audition/proje
 import { parseSlotTable, type SlotEntry } from '../src/audition/project-state.ts';
 import { flowModules, planProvision, projectCarrier, provision } from '../src/audition/provision.ts';
 import type { TransferRow } from '../src/modules/dktransfer.ts';
-import { memoryJournal, sameUnit, TestProject, type TestProjectPlan } from '../src/audition/test-project.ts';
+import {
+  loadedSince,
+  memoryJournal,
+  sameUnit,
+  TestProject,
+  type TestProjectPlan,
+} from '../src/audition/test-project.ts';
 
 const event = (kind: string, slot: number) => ({ kind, args: [slot >>> 0] }) as unknown as RuntimeEvent;
 const named = (...slots: number[]): SlotEntry[] => slots.map((slot) => ({ slot, name: `P${slot + 1}` }));
@@ -191,6 +197,21 @@ describe('TestProject', () => {
     expect(sameUnit(record, 'unit-b', named(0, 1))).toBe(false);
     expect(sameUnit(record, 'unit-a', [{ slot: 0, name: 'OTHER' }, ...named(1)])).toBe(false);
     expect(sameUnit(record, 'unit-a', named(0))).toBe(false);
+  });
+});
+
+describe('the project that a run left', () => {
+  const record = { device: 'dev-a', identity: 'fw/img', unit: 'unit-a', testSlot: 5, slots: named(0, 1) };
+  const seen = { device: 'dev-a', identity: 'fw/img', unit: 'unit-a', current: 1, slots: named(0, 1, 5) };
+  it.each([
+    ['the user loaded a saved project', {}, true],
+    ['the test project is loaded', { current: 5 }, false],
+    ['a new, unsaved project is loaded', { current: -1 }, false],
+    ['another device is there', { device: 'dev-b' }, false],
+    ['other firmware runs', { identity: 'fw/other' }, false],
+    ['another unit is there', { unit: 'unit-b' }, false],
+  ])('%s', (_name, change, loaded) => {
+    expect(loadedSince(record, { ...seen, ...change })).toBe(loaded);
   });
 });
 

@@ -20,7 +20,6 @@
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] log follow | crash | level [L] | peek ADDR LEN | card [on|off|get [--out DIR]]   (wb_log_commands.mjs; `mise run dk:log`)
 //     node tools/devtools/wb.mjs [--format json|text] addrmap lookup ADDR... | module analyse DKM DKO | profile report FILE | profile record --seconds N --out FILE [--cpu cf|sharc]
 //     mise run wb:cli -- module render MODULE --device ID --case GROUP/NAME [--emit wav,json] --out DIR
-//     mise run wb:cli -- module quality MODULE --out DIR [--comparison FILE ...]
 //     mise run wb:cli -- module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]
 //     mise run wb:cli -- audio compare BASELINE CANDIDATE --out DIR
 //     node tools/devtools/wb.mjs pgo check|status|resolve|key|record|flags|link-current|train|clean ...   (the PGO profile of the emulator builds: key, store and policy; wb_pgo.mjs)
@@ -129,7 +128,7 @@ const opts = {
   ret: false,
 };
 // the offline group takes these several times
-const REPEATED = new Set(['map', 'load', 'dsp-base', 'analyse', 'model', 'case', 'comparison', 'module']);
+const REPEATED = new Set(['map', 'load', 'dsp-base', 'analyse', 'model', 'case', 'module']);
 const OFFLINE = ['addrmap', 'module', 'profile', 'audio', 'workspace', 'session'];
 const words = [];
 let explicitMidiPort = false;
@@ -178,7 +177,6 @@ for (let i = 0; i < args.length; i++) {
       '--run-dir',
       '--run-id',
       '--emit',
-      '--comparison',
       '--send-amount',
       '--params-f32',
       '--profile-block',
@@ -334,7 +332,7 @@ const fixtureTestUsage =
 const TARGET_TEST = words[0] === 'module' && words[1] === 'target-test';
 const targetTestUsage =
   'wb module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]';
-const AUDIO = words[0] === 'audio' || (words[0] === 'module' && ['render', 'quality'].includes(words[1]));
+const AUDIO = words[0] === 'audio' || (words[0] === 'module' && words[1] === 'render');
 if (opts.help) {
   if (!AUDIO && !TARGET_TEST) console.log(usage);
   if (!words.length || words[0] === 'profile') console.log('wb profile report FILE [--format json]');
@@ -1010,6 +1008,8 @@ if (SPANS) {
     opts,
     fail,
     connectReady,
+    // one look at the target as it is: a stock device answers nothing, which the caller takes as unknown
+    peek: () => (opts.emu ? connectEmu() : connect()),
     emuSocket: async () => {
       const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
       const sock = readSocket(path.resolve(root, opts['run-dir'] ?? 'out/native/run'));

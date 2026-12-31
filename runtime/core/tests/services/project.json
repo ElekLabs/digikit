@@ -38,7 +38,8 @@
         },
         "plusdrive": true,
         "sources": [
-          "tests/fixtures/modules/svc-test/**/*"
+          "tests/fixtures/modules/svc-test/**/*",
+          "runtime/core/tests/refusal/dkm-patch.ts"
         ]
       }
     ]

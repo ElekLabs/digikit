@@ -53,22 +53,18 @@ test('a failed save keeps the active workspace, then Save As redirects future sa
   );
 });
 
-test('a DSP selection is an edit: the report is copied at once, the selection reaches the folder with Save, and the working card is left alone', async () => {
+test('a DSP selection is an edit: the selection reaches the folder with Save, and the working card is left alone', async () => {
   const { workspace, host, saved, firmware } = setup();
   await workspace.open();
   await workspace.start();
   // the cold boot's checkpoint is the one write to the folder
   host.persist.mockClear();
   workspace.setName('Draft name');
-  const dsp = { module: 'some/fx', reportFolder: `dsp/${'a'.repeat(64)}` };
+  const dsp = { module: 'some/fx' };
   const update = { ...saved, document: { ...saved.document, dsp } };
-  const source = { folder: '/picked/report', sha256: 'b'.repeat(64) };
-  await workspace.saveDsp(dsp.module, source);
-  expect(host.copyDspReport).toHaveBeenCalledWith(saved.root, dsp.module, source);
+  await workspace.saveDsp(dsp.module);
   expect(folderWrites(host)).toHaveLength(0);
   expect(workspace.edited()).toBe(true);
-  // choosing the module again keeps the report it has
-  await workspace.saveDsp(dsp.module);
   expect(workspace.saved()?.document.dsp).toEqual(dsp);
   await expect(workspace.saveDsp('Not A Module')).rejects.toThrow('module ID');
   expect(firmware.closeWorkspace).not.toHaveBeenCalled();

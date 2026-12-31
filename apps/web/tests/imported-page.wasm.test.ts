@@ -12,15 +12,17 @@ import { createImportedPageLoader } from '@digi/workbench-core/module-ui/importe
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { schema } from '../../../tests/fixtures/modules/settings-a/workbench/gen/settings';
+import { required } from './support/required.ts';
 
 // the repository root from the working directory (Vitest runs this project in apps/web); support/patchkit-env.ts needs file: module URLs, which this DOM environment does not give
 const root = resolve(process.cwd(), '../..');
-const wasmPath = join(root, 'apps/web/public/patchkit.wasm');
+const wasmPath = required(join(root, 'apps/web/public/patchkit.wasm'), 'run nx run patchkit:wasm');
 
 const runs = join(root, 'out/runs');
 mkdirSync(runs, { recursive: true });
 
-const dkmod = new Uint8Array(readFileSync(join(root, 'dist/dkmod/test-settings-a-0.1.0.dkmod')));
+const dkmodPath = join(root, 'dist/dkmod/test-settings-a-0.1.0.dkmod');
+const dkmod = new Uint8Array(readFileSync(required(dkmodPath, 'run nx run test/settings-a:dkmod-export')));
 
 async function loader() {
   const needs = await DkNeeds.create(new Uint8Array(readFileSync(wasmPath)).buffer);

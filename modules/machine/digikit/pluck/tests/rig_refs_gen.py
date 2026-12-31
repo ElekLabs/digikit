@@ -9,26 +9,21 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import numpy as np
-
 from tools.devtools.rig_refs import write
 
 HERE = Path(__file__).resolve().parent
 
 
 def generate(check: bool) -> None:
-    """`pluck_rig.model_blocks` for the cases of tests/rig/pluck.toml; the toml holds the tolerance 2e-5 * max(1, peak)."""
+    """`pluck_rig.model_blocks` for each case."""
     mod = HERE
     sys.path.insert(0, str(mod))
     from pluck_rig import model_blocks  # type: ignore[import-not-found]
 
-    out = mod / "rig/ref"
+    out = mod / "dsp/ref"
     for name, (n, kw) in PLUCK_CASES.items():
         want = model_blocks(n, **kw)
         write(out / f"model-{name}.f32", want, check)
-        print(
-            f"  atol {2e-5 * max(1.0, float(np.max(np.abs(want)))):.9g}, model peak {float(np.max(np.abs(want))):.6g}"
-        )
 
 
 PLUCK_CASES = {

@@ -1,7 +1,7 @@
 {
   "name": "web-wasm",
   "dir": "apps/web",
-  "include": "tests/*.wasm.test.ts",
+  "include": "tests/*.stock.test.ts",
   "testTimeout": 300000,
   "readAudit": true
 }

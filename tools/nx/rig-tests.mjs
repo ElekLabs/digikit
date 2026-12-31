@@ -233,7 +233,7 @@ export const moduleRigConformance = (workspaceRoot, file, manifest) => {
   };
 };
 
-// The `test-dsp` target of a module: its sound checks (tests/rig/*.toml, tests/*.rig.test.ts) on the SHARC-only rig. No daemon, firmware or
+// The `test-dsp` target of a module: its sound checks (tests/dsp/*.dsp.ts, tests/*.rig.test.ts) on the SHARC-only rig. No daemon, firmware or
 // emulator. The key is what decides the result: the module's own files and what the kit reads in the test process (the DSP sources and
 // includes, the two adapters, sdk/dsp, the kit), the hashes of the linked output (the fingerprint) and of the rig binary, the device facts
 // and the hash of the stock DSP section (or "absent": the stock-image suites skip without the firmware).

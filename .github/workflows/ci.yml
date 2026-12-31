@@ -442,7 +442,7 @@ jobs:
   # as the shards. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
   # project whose integration tests cannot run on a runner for another reason has the tag `integration-local` and says why in its
   # project.json. tools/nx/ci-coverage.mjs names the targets and the further excluded project of `integration (host)`, and
-  # `mise run test:all` does not run again what this workflow ran: a change of the `rust` part changes that file too.
+  # `mise run test:all` and `test:integration` leave out what this job runs: a change of the `rust` part changes that file too.
   # No cache: the repository's cache limit is already full with the shards' builds.
   integration:
     name: integration (${{ matrix.part }})

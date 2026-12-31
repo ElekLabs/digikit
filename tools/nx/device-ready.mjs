@@ -28,7 +28,7 @@ export function refusal(count, facts, env, now = Date.now() / 1000, checks) {
   const named = `up to ${DEVICE_RUN_LIMIT - 1}`;
   const what = checks ? 'test:all does not repeat what CI ran' : 'a run of many device tests';
   const instead = checks
-    ? `Without it: \`mise run test\` for the quick checks, \`mise run test:integration\` for the integration tests, and ${named} named device tests.`
+    ? `Without it: \`mise run test\` for the quick checks, \`mise run test:integration -- --with-ci\` for the integration tests, and ${named} named device tests.`
     : `To test your change now, name ${named} tests.`;
   const no = (why, next) => `Refused: ${what}, but ${why}.\n${next}, then run this again. ${instead}`;
   try {

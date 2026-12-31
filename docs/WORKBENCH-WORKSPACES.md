@@ -205,25 +205,10 @@ The File menu provides New, Open, Save and Save As shortcuts while the
 Emulator pane is active. Workbench keeps the workspace itself in its folder,
 not in app preferences.
 
-## Save a DSP quality report
+## The DSP module
 
-1. Open a workspace in the Emulator pane, then go to **DSP**.
-2. Choose a module such as **Pluck** (`digikit/pluck`). You can save the selection now,
-   choose **Run rig report**, or open an existing folder containing
-   `quality.json` using **Open report folder**.
-3. Choose **Save to workspace**. If the open report matches the selected
-   module, Workbench copies its original `quality.json` and referenced
-   portable listening files into the workspace's `dsp/` folder. A report for
-   another module stays open for inspection while only the new selection is
-   saved.
-
-Reopening or switching workspaces restores the selected module and its saved
-report without running the checks again. To carry listening media from a CLI
-run, export with `mise run wb:cli -- module quality AUTHOR/NAME --emit json,html --out FOLDER`.
-A report with links to media outside its folder can still show its checks.
-Workbench displays unavailable media beside the comparison. Choosing a module is an edit and
-the report copy goes into the workspace folder at once; both reach the document with the next
-Save, like every other edit.
+A workspace keeps the module that you choose in **DSP**. Choosing a module is an edit; it reaches the
+document with the next Save, like every other edit.
 
 ## Captures and the CLI
 

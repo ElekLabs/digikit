@@ -2,13 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "dsp-quality",
   "namedInputs": {
-    "reads": [
-      "{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css",
-      "{workspaceRoot}/packages/workbench-core/ui/styles/palettes/lavender.css",
-      "{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css",
-      "{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js",
-      "{workspaceRoot}/tests/fixtures/dsp-plan/all.plan.json"
-    ]
+    "reads": ["{workspaceRoot}/tests/fixtures/dsp-plan/all.plan.json"]
   },
   "targets": {
     "build": {
@@ -32,6 +26,23 @@
         "{workspaceRoot}/dist/bytes/dsp-motion.sha256",
         "{workspaceRoot}/dist/dsp-motion"
       ]
+    },
+    "build-judge": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/dsp-motion-bin.mjs --no-cores",
+        "cwd": "."
+      },
+      "cache": false,
+      "parallelism": true,
+      "description": "Builds dsp-motion alone, with no SHARC core and no firmware: enough for `--judge` (recorded plays and knob captures). Uncached: cargo decides.",
+      "inputs": [
+        "source",
+        "^production",
+        "{workspaceRoot}/tools/nx/dsp-motion-bin.mjs",
+        "{workspaceRoot}/tools/nx/rust-env.mjs"
+      ],
+      "outputs": ["{workspaceRoot}/dist/bin/dsp-motion", "{workspaceRoot}/dist/bytes/dsp-motion.sha256"]
     }
   }
 }

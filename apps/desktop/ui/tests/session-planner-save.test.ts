@@ -237,15 +237,6 @@ describe('edits', () => {
     });
   });
 
-  test('a DSP report is copied into the workspace folder first, and its folder goes into the document', () => {
-    const source = { folder: '/r', sha256: 'x' };
-    expect(stepsOf(plan(s.saved(), { kind: 'dspReport', module: 'a/b', source }, {}))).toEqual([
-      { kind: 'copyDspReport', module: 'a/b', source },
-      { kind: 'edit', edit: { edit: 'dspModule', module: 'a/b', report: true } },
-      { kind: 'note', text: 'DSP report copied. Save to keep the selection.', announce: true },
-    ]);
-  });
-
   test('the recovery offer is restored by reading the working copy, restarting a mounted card; or discarded', () => {
     const offered = (card: 'off' | 'mounted') => facts({ card, document: documentFacts({ recoveryOffered: true }) });
     expect(plan(s.saved(), { kind: 'restoreRecovery' }, {})).toEqual(hidden);
@@ -364,24 +355,16 @@ describe('the notice of a failed job', () => {
 
 describe('DSP selection', () => {
   const module = (id: string): Command => ({ kind: 'dspModule', module: id });
-  const report = (id: string): Command => ({
-    kind: 'dspReport',
-    module: id,
-    source: { kind: 'folder', path: '/r' } as never,
-  });
-
-  test('a module ID like author/name is an edit, with its report copied first when there is one', () => {
+  test('a module ID like author/name is an edit', () => {
     expect(stepsOf(plan(s.saved(), module('me/echo'), {}))).toEqual([
       { kind: 'edit', edit: { edit: 'dspModule', module: 'me/echo' } },
     ]);
-    expect(kindsOf(plan(s.saved(), report('me/echo'), {}))).toEqual(['copyDspReport', 'edit', 'note']);
   });
 
   test('anything else is refused as invalid with the reason, before any effect, and explain says so', () => {
     const refused = { kind: 'refused', why: 'invalid', reason: 'Use a lowercase module ID like author/name.' };
     for (const bad of ['', 'Me/Echo', 'echo']) {
       expect(plan(s.saved(), module(bad), {})).toEqual(refused);
-      expect(plan(s.saved(), report(bad), {})).toEqual(refused);
     }
     expect(explain(s.saved(), module('Me/Echo'))).toEqual({
       visible: true,
