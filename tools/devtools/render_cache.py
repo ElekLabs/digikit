@@ -25,6 +25,8 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from tools.devtools import core_store
+
 ROOT = Path(__file__).resolve().parents[2]
 
 CACHE_VERSION = 1
@@ -101,6 +103,7 @@ IGNORED_ENV: dict[str, str] = {
 }
 
 _KEEP_PREFIXES = ("SHARC_", "DIGI_", "DSP_")
+CORE_LIB_PREFIX = core_store.CORE_LIB_VAR.format("")
 _OUTPUT_FLAGS = frozenset({"--out", "--wav", "--dump-dsp"})
 _SCENARIO_FLAGS = frozenset({"--scenario", "--scenarios"})
 
@@ -152,6 +155,9 @@ def semantic_env(env: Mapping[str, str]) -> dict[str, str]:
         value = env[name]
         if value.startswith("@") and Path(value[1:]).is_file():
             value = "@sha256:" + file_digest(value[1:])
+        elif name.startswith(CORE_LIB_PREFIX) and Path(value).is_file():
+            # the core library by its bytes: one set by hand can be rebuilt at the same path
+            value = "sha256:" + file_digest(value)
         out[name] = value
     return out
 

@@ -12,6 +12,9 @@ import { createSamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
 import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot.tsx';
 import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts';
 import { createEmulatorActions } from './emulator/emulator-actions';
+import { createRecording, type Recording } from './dsp-page/recording/recording';
+import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
+import { createSpeaker, type Speaker } from '@digi/workbench-core/ui/dsp-report/speaker.ts';
 import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
 import { hostWasmSource } from './desktop-wasm';
@@ -34,6 +37,10 @@ export interface DesktopApps {
   /** The entries both are views over; the Transfer page's banner reads them too. */
   logStore: LogStore;
   emulatorActions: ReturnType<typeof createEmulatorActions>;
+  /** What is heard of DSP results and takes: one sound at a time. */
+  speaker: Speaker;
+  /** "Record from target" of the DSP page: it goes on whatever the workbench shows. */
+  recording: Recording;
 }
 
 /** The module build of the real app: its compiler waits through the same asset status the app shows. */
@@ -85,11 +92,14 @@ export function createDesktopApps(
   // the background build's starts and ends are lines of the Log; subscribed before the first answer of the host
   logAssetBuilds(modules.assets, app.env.logJob);
   void modules.assets.refresh();
+  const speaker = createSpeaker();
   return {
     ...tools,
     layout,
     emulatorActions,
     app,
+    speaker,
+    recording: createRecording(app.jobs, speaker, keyValueJournal(storage)),
     firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),
   };
 }

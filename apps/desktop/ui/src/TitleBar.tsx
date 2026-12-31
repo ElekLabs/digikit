@@ -25,6 +25,8 @@ export default function TitleBar(props: {
   router: CommandRouter;
   /** The Workspace menu (a MenuButton), or nothing where there is no workspace. */
   workspace?: JSX.Element;
+  /** Work that goes on beside the page that shows: a recording. */
+  status?: JSX.Element;
   /** The run controls, for the emulator target only. */
   run?: JSX.Element;
   /** The emulator's device and firmware version as one short label. */
@@ -88,6 +90,7 @@ export default function TitleBar(props: {
           router={props.router}
         />
         <span class="sp" data-tauri-drag-region={drag()} />
+        {props.status}
         {props.run}
         <span class="tb-divider" data-tauri-drag-region={drag()} />
         <PanelToggle icon={INSTRUMENTS} command="instruments" router={props.router} platform={props.platform} />

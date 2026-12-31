@@ -1,0 +1,80 @@
+.dsp-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+  color: var(--ink);
+}
+
+.dsp-title-row,
+.dsp-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.dsp-title-row .dku-button,
+.dsp-title-row .dku-select {
+  min-height: 36px;
+}
+
+.dsp-title-row h2 {
+  margin: 0 6px 0 0;
+  font-size: 22px;
+}
+
+/* "Run" becomes "Cancel": the row keeps its places. The line below shows the progress. */
+.dsp-title-row .dsp-run-button {
+  min-width: 96px;
+}
+
+.dsp-space {
+  flex: 1;
+}
+
+.dsp-status {
+  min-height: 30px;
+  margin: 6px 0 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.dsp-warn {
+  color: var(--warn);
+}
+
+.dsp-failure {
+  margin: 0 0 12px;
+  color: var(--bad);
+}
+
+.dsp-failure pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 6px 0 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.dsp-page > p {
+  margin: 6px 0 0;
+}
+
+.dsp-pass {
+  color: var(--ok);
+}
+
+.dsp-fail {
+  color: var(--bad);
+}
+
+.dsp-failure-drawer {
+  height: 100%;
+  overflow: auto;
+}
+
+/* the dock is low: the three lanes and their legend fit */
+.dsp-failure-drawer .dr-lane svg {
+  height: 44px;
+}

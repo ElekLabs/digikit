@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
-import { readBytes, wasmPath } from './support/patchkit-env';
+import { builtWasm, readBytes } from './support/patchkit-env';
 
 test('browser package planning preserves native installation order and refusals', async () => {
-  const kit = await PatchKit.create(readBytes(wasmPath), '{"ports":[],"modules":[]}');
+  const kit = await PatchKit.create(readBytes(builtWasm('patchkit.wasm')), '{"ports":[],"modules":[]}');
   const facts = '{"cores":{"dt2":["image:aa"]}}';
   const plan = (repair: boolean, moduleSupport: boolean, verifiedPackageOnCard: boolean, image = 'aa') =>
     kit.systemPackagePlan({

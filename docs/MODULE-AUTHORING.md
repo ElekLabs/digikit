@@ -156,11 +156,8 @@ Keep the shared conformance result and your listening notes with the WAVs.
 
 ### Test a module in an emulator fixture
 
-In desktop Workbench, choose **Emulator**, select the module in **DSP**, and click
-**Run target test** under **Target fixture**. If an emulator is unloaded, choose the
-device profile there. The fixture boots an isolated sparse card with the module and
-its dependencies, then sets up Track 1. Workbench plays the two captured WAVs in the
-fixture panel and displays the report folder.
+The fixture boots an isolated sparse card with the module and its dependencies, then sets up Track 1.
+It runs from the command line (below); the Workbench's DSP page does not offer it.
 
 Send effects use the same source and change its send from zero to the test amount.
 A master effect compares the same source across two boots, with the effect active in
@@ -179,7 +176,7 @@ mise run wb:cli -- module fixture-test digikit/ascend --device dn2 \
 ```
 
 The output directory contains `target-test.json` and the completed WAV takes.
-The command runs the same native fixture core as the desktop DSP page: the NodeHost
+The command runs the native fixture core: the NodeHost
 (`packages/workbench-core/src/node/fixture-port.ts`) starts the `dsp-fixture` binary (`DIGI_DSP_FIXTURE_BIN`, else a
 release build on demand, `tools/devtools/fixture_launch.ts`) and drives it over stdio. A failed run also leaves
 `failure.oled`, the screen at the failure. The core reserves its own folder under `out/runs/dsp-target-*`; `--out` receives a copy of that folder
@@ -199,11 +196,11 @@ and loads your original project again at the end. The journal of the run is kept
 offers **Restore original project N now** at the next start. The `wb ... target-test --prepared` command still takes a project you prepared
 (stopped, recording off, Track 1's FX send page open with the effect on encoder A, one repeatable sound).
 
-In Workbench, choose the target and the effect under **DSP**. Select the module scenario in
-**Selected target audition**, use the default send test, or open a TOML file with **Open script…**. Enter the test slot and the slot
-of your original project (**Read from log** fills it from the runtime log when the log has one), tick **I have saved my current project**
-and click **Run target test**. The report shows the observed send amounts and audio checks. Use
-**Save target report** and the WAV controls to keep the evidence.
+In Workbench, choose the effect on the **DSP** page and click **Record from target…**. It records the selected target,
+a device or the emulator. Under **Target test**, use the default send test or open a TOML file with **Open Script…**,
+tick **Save project … first** and click **Run Target Test**. The test can keep its project (**Keep the test project**).
+The report shows the observed send amounts and audio checks. Use **Save Target Report** and **Save WAV** to keep the
+evidence.
 
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
 dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.

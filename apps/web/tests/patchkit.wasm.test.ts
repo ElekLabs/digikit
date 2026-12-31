@@ -1,100 +1,21 @@
-// patchkit.wasm and the patchkit command line apply the same modules to the same stock image and must
-// produce byte-identical output (and the same plan). Skips when the wasm, a stock image or the CLI is absent.
+// patchkit.wasm against the patchkit command line without a firmware image: what it embeds, the SHARC+ objects it builds and the .dkmod it
+// reads. The patches of the stock images are patchkit.stock.test.ts.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { portConcern, portIds } from '@digi/devices/ports';
-import { registry } from '@digi/devices/node';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
-import {
-  haveWasmAndImages as need,
-  images,
-  patchkit,
-  py,
-  root,
-  wasmPath,
-  workDir,
-  writeBundle,
-} from './support/patchkit-env.ts';
+import { builtWasm, patchkit, root, workDir } from './support/patchkit-env.ts';
+import { load } from './support/pk-exports.ts';
+
+const wasmPath = builtWasm('patchkit.wasm');
 
 // Most tests here run the patchkit command line with execFileSync (two full patches per image for core/fx).
 // Vitest checks the limit only after a synchronous call returns, so the project's 120 s limit failed a correct
 // test that took 408 s on a loaded machine. The limit fits that work.
 vi.setConfig({ testTimeout: 900_000 });
 
-/** A number of a device: its `[limits]` and its effect places, as the device registry joins them. */
-function limit(dev: 'dt2' | 'dn2', key: string): number {
-  const { limits } = registry().get(dev);
-  assert.ok(Object.hasOwn(limits, key), `${dev}: no limit ${key}`);
-  return limits[key];
-}
-
-type Registry = {
-  name: string;
-  entries: { id: string; index: number; module: string }[];
-  gaps?: number[];
-  count?: number;
-};
-
-/** The exports of patchkit.wasm that these tests call: offsets and lengths in, a status or an offset out. */
-interface PkExports {
-  memory: WebAssembly.Memory;
-  pk_alloc(len: number): number;
-  pk_apply(...args: number[]): number;
-  pk_verify(...args: number[]): number;
-  pk_dkmod_read(...args: number[]): number;
-  pk_dkmod_page(...args: number[]): number;
-  pk_sharc_object(...args: number[]): number;
-  pk_err_ptr(): number;
-  pk_err_len(): number;
-  pk_out_ptr(): number;
-  pk_out_len(): number;
-  pk_plan_ptr(): number;
-  pk_plan_len(): number;
-}
-
-/** The exports as `PkExports`: each name is checked once, so a missing one fails here and by name. */
-function pkExports(raw: WebAssembly.Exports): PkExports {
-  const fn = (name: string) => {
-    const f = raw[name];
-    if (typeof f !== 'function') throw new Error(`${name}: patchkit.wasm has no such export`);
-    return (...args: number[]): number => Number(Reflect.apply(f, undefined, args));
-  };
-  const memory = raw.memory;
-  if (!(memory instanceof WebAssembly.Memory)) throw new Error('patchkit.wasm exports no memory');
-  return {
-    memory,
-    pk_alloc: fn('pk_alloc'),
-    pk_apply: fn('pk_apply'),
-    pk_verify: fn('pk_verify'),
-    pk_dkmod_read: fn('pk_dkmod_read'),
-    pk_dkmod_page: fn('pk_dkmod_page'),
-    pk_sharc_object: fn('pk_sharc_object'),
-    pk_err_ptr: fn('pk_err_ptr'),
-    pk_err_len: fn('pk_err_len'),
-    pk_out_ptr: fn('pk_out_ptr'),
-    pk_out_len: fn('pk_out_len'),
-    pk_plan_ptr: fn('pk_plan_ptr'),
-    pk_plan_len: fn('pk_plan_len'),
-  };
-}
-
-/** The raw exports of patchkit.wasm (`pk_*`), with the helpers that pass bytes in and read results out. */
-async function load() {
-  const { instance } = await WebAssembly.instantiate(new Uint8Array(readFileSync(wasmPath)), {});
-  const x = pkExports(instance.exports);
-  const put = (bytes: ArrayLike<number>): [number, number] => {
-    const p = x.pk_alloc(bytes.length);
-    new Uint8Array(x.memory.buffer, p, bytes.length).set(bytes);
-    return [p, bytes.length];
-  };
-  const get = (ptr: () => number, len: () => number) => new Uint8Array(x.memory.buffer.slice(ptr(), ptr() + len()));
-  const text = (ptr: () => number, len: () => number) => new TextDecoder().decode(get(ptr, len));
-  return { x, put, get, text };
-}
-
 test('patchkit.wasm carries the device files but no port', () => {
-  if (!existsSync(wasmPath)) return;
   const bytes = readFileSync(wasmPath);
   // The device files (devices/*.toml) are embedded whole with their [[firmware]] stock-image hashes: the site identifies a user's firmware by
   // them. The ports (patch anchors) are passed in at run time, so a hash that only a port holds must not be in the wasm.
@@ -117,289 +38,80 @@ test('patchkit.wasm carries the device files but no port', () => {
   }
 });
 
-test.skipIf(!need)('wasm and CLI produce byte-identical output for core/fx', async () => {
-  const work = workDir('pk-wasm-');
-  const bundle = readFileSync(writeBundle(work));
-  const { x, put, get, text } = await load();
-  for (const [name, path] of Object.entries(images)) {
-    const fw = readFileSync(path);
-    const out = join(work, `${name}.syx`);
-    const plan = join(work, `${name}.plan.json`);
-    patchkit('apply', '--firmware', path, '--modules', 'core/fx', '-o', out, '--plan', plan);
-    const [fp, fl] = put(fw);
-    const [bp, bl] = put(bundle);
-    const [ip, il] = put(Buffer.from('core/fx'));
-    const rc = x.pk_apply(fp, fl, bp, bl, ip, il);
-    assert.equal(rc, 0, text(x.pk_err_ptr, x.pk_err_len));
-    const wasmOut = Buffer.from(get(x.pk_out_ptr, x.pk_out_len));
-    const cliOut = readFileSync(out);
-    assert.equal(wasmOut.length, cliOut.length, `${name}: length`);
-    assert.ok(wasmOut.equals(cliOut), `${name}: wasm and CLI output differ`);
-    assert.equal(text(x.pk_plan_ptr, x.pk_plan_len), readFileSync(plan, 'utf8'), `${name}: plan.json differs`);
-    // the page can verify what it made
-    const [op, ol] = put(wasmOut);
-    const [fbp, fbl] = put(fw);
-    assert.equal(x.pk_verify(op, ol, bp, bl, fbp, fbl), 0, text(x.pk_err_ptr, x.pk_err_len));
-    const report = JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len));
-    assert.equal(report.device, name);
-    assert.ok(report.record.modules.some((m: string) => m.startsWith('core/fx@')));
-  }
-});
-
-test.skipIf(!need)(
-  'wasm and CLI produce byte-identical output for core/rows and core/rows on each device',
-  async () => {
-    const work = workDir('pk-wasm-');
-    const bundle = readFileSync(writeBundle(work));
-    const { x, put, get, text } = await load();
-    const mods = 'core/rows,core/rows';
-    for (const dev of ['dt2', 'dn2'] as const) {
-      const out = join(work, `${dev}-machines.syx`);
-      const plan = join(work, `${dev}-machines.plan.json`);
-      patchkit('apply', '--firmware', images[dev], '--modules', mods, '-o', out, '--plan', plan);
-      const [fp, fl] = put(readFileSync(images[dev]));
-      const [bp, bl] = put(bundle);
-      const [ip, il] = put(Buffer.from(mods));
-      assert.equal(x.pk_apply(fp, fl, bp, bl, ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
-      assert.ok(
-        Buffer.from(get(x.pk_out_ptr, x.pk_out_len)).equals(readFileSync(out)),
-        `${dev}: wasm and CLI output differ`,
-      );
-      const wasmPlan = text(x.pk_plan_ptr, x.pk_plan_len);
-      assert.equal(wasmPlan, readFileSync(plan, 'utf8'), `${dev}: plan.json differs`);
-      // core/rows reserves the run-time rows (RC4-4: the machine rows dyn<N>, the parameter blocks dp, fp and fs) and no other module adds rows at patch time
-      const registries = JSON.parse(wasmPlan).registries as Registry[];
-      for (const name of ['machines', 'params']) {
-        const entries = registries.find((r) => r.name === name)?.entries ?? [];
-        assert.ok(entries.length > 0, `${dev}: ${name} has the reserved run-time rows`);
-        for (const e of entries) {
-          assert.equal(e.module.split('@')[0], 'core/rows', `${dev}: ${name} row ${e.id} comes from core/rows`);
-        }
-      }
-    }
-  },
-);
-
-test.skipIf(!need)(
-  'wasm adds core/rows and core/rows as requirements of core/rows like the CLI and the plan reserves the run-time rows',
-  async () => {
-    const work = workDir('pk-wasm-');
-    const { x, put, get, text } = await load();
-    const [bp, bl] = put(readFileSync(writeBundle(work)));
-    // the first parameter code and the stock machine count differ by device (firmware facts); the run-time machine types start at 16 on both
-    const want = {
-      dt2: { stockMachines: 7, firstParam: 275 },
-      dn2: { stockMachines: 5, firstParam: 321 },
-    } as const;
-    const firstType = 16;
-    for (const dev of ['dt2', 'dn2'] as const) {
-      const out = join(work, `${dev}-dynreg.syx`);
-      const plan = join(work, `${dev}-dynreg.plan.json`);
-      // the CLI prints what it added
-      const said = patchkit('apply', '--firmware', images[dev], '--modules', 'core/rows', '-o', out, '--plan', plan);
-      // core/rows is the one module that reserves the rows: only the expansion it needs is added
-      assert.match(said, /applied core\/expansion@[\d.]+, core\/rows@[\d.]+ to /);
-      const [fp, fl] = put(readFileSync(images[dev]));
-      const [ip, il] = put(Buffer.from('core/rows'));
-      assert.equal(x.pk_apply(fp, fl, bp, bl, ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
-      assert.ok(
-        Buffer.from(get(x.pk_out_ptr, x.pk_out_len)).equals(readFileSync(out)),
-        `${dev}: wasm and CLI output differ`,
-      );
-      const wasmPlan = text(x.pk_plan_ptr, x.pk_plan_len);
-      assert.equal(wasmPlan, readFileSync(plan, 'utf8'), `${dev}: plan.json differs`);
-      const registries = JSON.parse(wasmPlan).registries as Registry[];
-      const find = (name: string) => registries.find((r) => r.name === name)!;
-      const machines = find('machines');
-      assert.deepEqual(
-        machines.entries.map((e) => [e.id, e.index]),
-        Array.from({ length: limit(dev, 'machine_rows') }, (_, i) => [`dyn${firstType + i}`, firstType + i]),
-        `${dev}: the reserved run-time machine rows`,
-      );
-      // the rows between the stock types and the first run-time type, then the machine_type_rows that no voice row backs yet
-      const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
-      assert.deepEqual(
-        machines.gaps,
-        [
-          ...range(want[dev].stockMachines, firstType),
-          ...range(firstType + limit(dev, 'machine_rows'), firstType + limit(dev, 'machine_type_rows')),
-        ],
-        `${dev}: the rows between the stock and the run-time types and after them`,
-      );
-      // the gap rows (`gp1`, `gp2`: what a free row of the machine block and of the effect and send blocks is) come after the blocks
-      const all = find('params').entries;
-      const params = all.filter((e) => !e.id.startsWith('gp'));
-      assert.deepEqual(
-        all.filter((e) => e.id.startsWith('gp')).map((e) => e.id),
-        ['gp1', 'gp2'],
-        `${dev}: the two gap rows of the parameter table`,
-      );
-      // the three blocks of the device file: param_rows, fx_slots times 8 (`per`), send_rows
-      const paramRows = limit(dev, 'param_rows') + limit(dev, 'fx_slots') * 8 + limit(dev, 'send_rows');
-      assert.equal(params.length, paramRows, `${dev}: reserved parameter rows (three blocks)`);
-      assert.deepEqual(
-        [params[0].id, params[0].index],
-        ['dp0', want[dev].firstParam],
-        `${dev}: first reserved parameter code`,
-      );
-      // the page rows of the device file, then the gap row `gpg` (what a free page row is) where the device has page rows
-      const pages = registries.find((r) => r.name === 'pages')?.entries ?? [];
-      assert.equal(pages.filter((e) => e.id !== 'gpg').length, limit(dev, 'page_rows'), `${dev}: reserved page rows`);
-    }
-  },
-);
-
-test.skipIf(!need)(
-  'wasm and CLI produce byte-identical output for the primitives (registry, section, hook)',
-  async () => {
-    const work = workDir('pk-wasm-');
-    const bundle = readFileSync(writeBundle(work));
-    const { x, put, get, text } = await load();
-    const out = join(work, 'dt2-rd.syx');
-    const plan = join(work, 'dt2-rd.plan.json');
-    patchkit('apply', '--firmware', images.dt2, '--modules', 'test/registry-demo', '-o', out, '--plan', plan);
-    const [fp, fl] = put(readFileSync(images.dt2));
-    const [bp, bl] = put(bundle);
-    const [ip, il] = put(Buffer.from('test/registry-demo'));
-    assert.equal(x.pk_apply(fp, fl, bp, bl, ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
-    assert.ok(Buffer.from(get(x.pk_out_ptr, x.pk_out_len)).equals(readFileSync(out)), 'wasm and CLI output differ');
-    const wasmPlan = text(x.pk_plan_ptr, x.pk_plan_len);
-    assert.equal(wasmPlan, readFileSync(plan, 'utf8'), 'plan.json differs');
-    const j = JSON.parse(wasmPlan);
-    assert.equal(j.registries[0].count, 2);
-    assert.equal(j.sections[0].appended_rows, 2);
-    assert.equal(j.hooks[0].displaced, 'run');
-    // the demo is Digitakt only: its anchor does not exist on the Digitone II
-    const [dp, dl] = put(readFileSync(images.dn2));
-    assert.equal(x.pk_apply(dp, dl, bp, bl, ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
-    assert.equal(JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len)).hooks, undefined);
-  },
-);
-
-test.skipIf(!need)('wasm adds the requirements of the selection like the CLI', async () => {
-  const work = workDir('pk-wasm-');
-  const { x, put, get, text } = await load();
-  const [bp, bl] = put(readFileSync(writeBundle(work)));
-  for (const [dev, mod] of [
-    ['dt2', 'core/dynfx'],
-    ['dn2', 'core/dynfx'],
-  ] as const) {
-    const out = join(work, `${dev}-machine-only.syx`);
-    // the CLI prints what it added
-    const said = patchkit('apply', '--firmware', images[dev], '--modules', mod, '-o', out);
-    assert.match(said, /added by requires: .*core\/fx/);
-    const [fp, fl] = put(readFileSync(images[dev]));
-    const [ip, il] = put(Buffer.from(mod));
-    assert.equal(x.pk_apply(fp, fl, bp, bl, ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
-    assert.ok(
-      Buffer.from(get(x.pk_out_ptr, x.pk_out_len)).equals(readFileSync(out)),
-      `${dev}: wasm and CLI output differ`,
-    );
-  }
-  // a missing module is refused with the same words
-  const [fp, fl] = put(readFileSync(images.dt2));
-  const [ip, il] = put(Buffer.from('machines/nope'));
-  assert.equal(x.pk_apply(fp, fl, bp, bl, ip, il), 1);
-  assert.match(text(x.pk_err_ptr, x.pk_err_len), /unknown module machines\/nope/);
-});
-
-test.skipIf(!need)('wasm refuses what the CLI refuses', async () => {
-  const work = workDir('pk-wasm-');
-  // the DN2-only oracle holds a firmware word, so it is generated, into this test's own folder: the bundle holds the oracle and no module that another run left in out/modules
-  const oracles = join(work, 'oracles');
-  py('tools.patchkit.pk_oracle_dn2_half', oracles);
-  const bundlePath = writeBundle(work, [oracles]);
-  const { x, put, text } = await load();
-  const [fp, fl] = put(readFileSync(images.dt2));
-  const [bp, bl] = put(readFileSync(bundlePath));
-  const [ip, il] = put(Buffer.from('oracle/dn2-master-half'));
-  assert.equal(x.pk_apply(fp, fl, bp, bl, ip, il), 1);
-  assert.match(text(x.pk_err_ptr, x.pk_err_len), /not compatible/);
-});
-
 // The SHARC+ build runs in the page: the sources of a module as texts in, the `.dko.json` text out, the bytes `patchkit build` writes.
-test.skipIf(!existsSync(wasmPath))(
-  'wasm and CLI build byte-identical SHARC+ objects (a machine and an effect)',
-  async () => {
-    const { x, put, text } = await load();
-    const work = workDir('pk-wasm-sharc-');
-    const modules = [
-      ['tests/fixtures/modules/dyn-fx-gain', 'build/dyn-fx-gain-dsp.dko.json', 'src/dsp/dyn_fx_gain.s'],
-      ['tests/fixtures/modules/sine', 'build/sine-dsp.dko.json', 'src/dsp/sine.s'],
+test('wasm and CLI build byte-identical SHARC+ objects (a machine and an effect)', async () => {
+  const { x, put, text } = await load(wasmPath);
+  const work = workDir('pk-wasm-sharc-');
+  const modules = [
+    ['tests/fixtures/modules/dyn-fx-gain', 'build/dyn-fx-gain-dsp.dko.json', 'src/dsp/dyn_fx_gain.s'],
+    ['tests/fixtures/modules/sine', 'build/sine-dsp.dko.json', 'src/dsp/sine.s'],
+  ];
+  for (const [mod, object, source] of modules) {
+    patchkit('build', join(root, mod), '--force', '--out', work);
+    const expected = readFileSync(join(work, object), 'utf8');
+    // the page has no directories: it passes every file the sources include, by the name they use
+    const dirs = [
+      join(root, mod, 'build/gen'),
+      join(root, mod, 'src'),
+      join(root, 'sdk/dsp/contract'),
+      join(root, 'sdk'),
+      dirname(join(root, mod, source)),
     ];
-    for (const [mod, object, source] of modules) {
-      patchkit('build', join(root, mod), '--force', '--out', work);
-      const expected = readFileSync(join(work, object), 'utf8');
-      // the page has no directories: it passes every file the sources include, by the name they use
-      const dirs = [
-        join(root, mod, 'build/gen'),
-        join(root, mod, 'src'),
-        join(root, 'sdk/dsp/contract'),
-        join(root, 'sdk'),
-        dirname(join(root, mod, source)),
-      ];
-      const includes: Record<string, string> = {};
-      const collect = (t: string) => {
-        for (const m of t.matchAll(/^#include\s+"([^"]+)"[ \t]*$/gm)) {
-          if (m[1] in includes) continue;
-          const f = dirs.map((d) => join(d, m[1])).find((f) => existsSync(f));
-          assert.ok(f, `${m[1]} not found`);
-          includes[m[1]] = readFileSync(f, 'utf8');
-          collect(includes[m[1]]);
-        }
-      };
-      const src = readFileSync(join(root, mod, source), 'utf8');
-      collect(src);
-      const [ip, il] = put(Buffer.from(JSON.stringify({ sources: [src], includes, defines: [] })));
-      assert.equal(x.pk_sharc_object(ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
-      assert.equal(text(x.pk_plan_ptr, x.pk_plan_len), expected, `${mod}: wasm and native objects differ`);
-      assert.equal(JSON.parse(expected).arch, 'sharc');
-    }
-    // a refusal is a message, not a trap
-    const [bp, bl] = put(Buffer.from(JSON.stringify({ sources: ['.SECTION/PM seg_pmco;\nDM(15, I4) = I0;\n'] })));
-    assert.equal(x.pk_sharc_object(bp, bl), 1);
-    assert.match(text(x.pk_err_ptr, x.pk_err_len), /^selas failed:/);
-  },
-);
+    const includes: Record<string, string> = {};
+    const collect = (t: string) => {
+      for (const m of t.matchAll(/^#include\s+"([^"]+)"[ \t]*$/gm)) {
+        if (m[1] in includes) continue;
+        const f = dirs.map((d) => join(d, m[1])).find((f) => existsSync(f));
+        assert.ok(f, `${m[1]} not found`);
+        includes[m[1]] = readFileSync(f, 'utf8');
+        collect(includes[m[1]]);
+      }
+    };
+    const src = readFileSync(join(root, mod, source), 'utf8');
+    collect(src);
+    const [ip, il] = put(Buffer.from(JSON.stringify({ sources: [src], includes, defines: [] })));
+    assert.equal(x.pk_sharc_object(ip, il), 0, text(x.pk_err_ptr, x.pk_err_len));
+    assert.equal(text(x.pk_plan_ptr, x.pk_plan_len), expected, `${mod}: wasm and native objects differ`);
+    assert.equal(JSON.parse(expected).arch, 'sharc');
+  }
+  // a refusal is a message, not a trap
+  const [bp, bl] = put(Buffer.from(JSON.stringify({ sources: ['.SECTION/PM seg_pmco;\nDM(15, I4) = I0;\n'] })));
+  assert.equal(x.pk_sharc_object(bp, bl), 1);
+  assert.match(text(x.pk_err_ptr, x.pk_err_len), /^selas failed:/);
+});
 
-test.skipIf(!existsSync(wasmPath))(
-  'pk_dkmod_read reads a package the command line exported, and refuses a damaged one',
-  async () => {
-    const work = workDir('pk-dkmod-');
-    const file = join(work, 'a.dkmod');
-    patchkit('dkmod', 'export', 'test/sine', '-o', file);
-    const cli = JSON.parse(patchkit('dkmod', 'read', file));
-    const { x, put, text } = await load();
-    const bytes = readFileSync(file);
-    const [p, l] = put(bytes);
-    assert.equal(x.pk_dkmod_read(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
-    assert.deepEqual(JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len)), cli);
-    assert.equal(cli.id, 'test/sine');
-    const damaged = Buffer.from(bytes);
-    damaged[Math.floor(damaged.length / 2)] ^= 0xff;
-    const [dp, dl] = put(damaged);
-    assert.equal(x.pk_dkmod_read(dp, dl), 1);
-    assert.ok(text(x.pk_err_ptr, x.pk_err_len).length > 0);
-  },
-);
+test('pk_dkmod_read reads a package the command line exported, and refuses a damaged one', async () => {
+  const work = workDir('pk-dkmod-');
+  const file = join(work, 'a.dkmod');
+  patchkit('dkmod', 'export', 'test/sine', '-o', file);
+  const cli = JSON.parse(patchkit('dkmod', 'read', file));
+  const { x, put, text } = await load(wasmPath);
+  const bytes = readFileSync(file);
+  const [p, l] = put(bytes);
+  assert.equal(x.pk_dkmod_read(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
+  assert.deepEqual(JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len)), cli);
+  assert.equal(cli.id, 'test/sine');
+  const damaged = Buffer.from(bytes);
+  damaged[Math.floor(damaged.length / 2)] ^= 0xff;
+  const [dp, dl] = put(damaged);
+  assert.equal(x.pk_dkmod_read(dp, dl), 1);
+  assert.ok(text(x.pk_err_ptr, x.pk_err_len).length > 0);
+});
 
-test.skipIf(!existsSync(wasmPath))(
-  'pk_dkmod_page returns the page bundle the command line packed, and refuses a package without one',
-  async () => {
-    const work = workDir('pk-dkmod-page-');
-    const page = Buffer.from('export default { api: 1 };\n');
-    const pageFile = join(work, 'index.js');
-    writeFileSync(pageFile, page);
-    const withPage = join(work, 'with.dkmod');
-    const without = join(work, 'without.dkmod');
-    patchkit('dkmod', 'export', 'test/sine', '--page', pageFile, '-o', withPage);
-    patchkit('dkmod', 'export', 'test/sine', '-o', without);
-    const { x, put, get, text } = await load();
-    const [p, l] = put(readFileSync(withPage));
-    assert.equal(x.pk_dkmod_page(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
-    assert.deepEqual(Buffer.from(get(x.pk_out_ptr, x.pk_out_len)), page);
-    const [q, m] = put(readFileSync(without));
-    assert.equal(x.pk_dkmod_page(q, m), 1);
-    assert.match(text(x.pk_err_ptr, x.pk_err_len), /no page/);
-  },
-);
+test('pk_dkmod_page returns the page bundle the command line packed, and refuses a package without one', async () => {
+  const work = workDir('pk-dkmod-page-');
+  const page = Buffer.from('export default { api: 1 };\n');
+  const pageFile = join(work, 'index.js');
+  writeFileSync(pageFile, page);
+  const withPage = join(work, 'with.dkmod');
+  const without = join(work, 'without.dkmod');
+  patchkit('dkmod', 'export', 'test/sine', '--page', pageFile, '-o', withPage);
+  patchkit('dkmod', 'export', 'test/sine', '-o', without);
+  const { x, put, get, text } = await load(wasmPath);
+  const [p, l] = put(readFileSync(withPage));
+  assert.equal(x.pk_dkmod_page(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
+  assert.deepEqual(Buffer.from(get(x.pk_out_ptr, x.pk_out_len)), page);
+  const [q, m] = put(readFileSync(without));
+  assert.equal(x.pk_dkmod_page(q, m), 1);
+  assert.match(text(x.pk_err_ptr, x.pk_err_len), /no page/);
+});

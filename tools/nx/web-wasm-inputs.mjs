@@ -1,5 +1,5 @@
-// Nx plugin: the TypeScript inputs of `@digi/web:test-wasm` (apps/web/project.json). They are the import closure of
-// apps/web/tests/*.wasm.test.ts (ts-imports.mjs, the walker of the device-test keys), so a new import is an input without a
+// Nx plugin: the TypeScript inputs of `@digi/web:test-wasm` and `:test-host-integration` (apps/web/project.json). They are the import closure
+// of apps/web/tests/*.wasm.test.ts and *.stock.test.ts, one for both targets (ts-imports.mjs, the walker of the device-test keys), so a new import is an input without a
 // hand-kept list, plus the package.json of each workspace package in the closure (its `exports` map decides what an import loads).
 import { execFileSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { packSourceInputs } from './pack-inputs.mjs';
 import { testImportInputs } from './ts-imports.mjs';
 import { graphNodes } from './graph-build.mjs';
 
-const TESTS = 'apps/web/tests/*.wasm.test.ts';
+const TESTS = ['apps/web/tests/*.wasm.test.ts', 'apps/web/tests/*.stock.test.ts'];
 
 /** `{workspaceRoot}/…` inputs: the closure of the wasm tests and the package.json of every package it touches. */
 export const webWasmImports = (workspaceRoot) => {

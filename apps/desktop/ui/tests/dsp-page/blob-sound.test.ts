@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { blobSound } from '../../src/dsp/blob-sound';
+import { blobSound } from '../../src/dsp-page/blob-sound';
 
 test('plays an embedded sound from a blob address and releases it', async () => {
   const made: Blob[] = [];

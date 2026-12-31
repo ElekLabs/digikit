@@ -2,17 +2,14 @@
 // (patchkit.wasm), over a fake device on a virtual clock. The machine's own rules are tested in packages/patchkit-firmware/src/flash_rpc.rs; here:
 // what the page shows, that nothing is flashed before the user says yes, and that leaving or cancelling sends End with commit 0.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { decode8in7, encode8in7 } from '@digi/dk-session';
 import { PatchKit, type PreparedFlash } from '@digi/workbench-core/patch/patchkit-core.ts';
 import type { Answer, FlashState } from '@digi/workbench-core/firmware/firmware-core.ts';
 import { runRpcFlash, type FlowLimits, type RpcOps } from '@digi/workbench-core/firmware/firmware-flow.ts';
+import { builtWasm, readBytes } from './support/patchkit-env.ts';
 
-const wasm = fileURLToPath(new URL('../public/patchkit.wasm', import.meta.url));
-const have = existsSync(wasm);
-const kit = have ? await PatchKit.create(new Uint8Array(readFileSync(wasm)), '{"ports":[],"modules":[]}') : undefined;
+const kit = await PatchKit.create(readBytes(builtWasm('patchkit.wasm')), '{"ports":[],"modules":[]}');
 
 const SIZE = 5000;
 const CHUNK = 2048;
@@ -76,7 +73,7 @@ function fake(opts: Opts = {}) {
       Uint8Array.of(0xf7),
     );
   const ops: RpcOps = {
-    machine: async (image, chunk) => kit!.rpcFlash(image, chunk),
+    machine: async (image, chunk) => kit.rpcFlash(image, chunk),
     send(m) {
       const body = decode8in7(m.subarray(6, m.length - 1));
       const seq = (body[0] << 8) | body[1];
@@ -147,33 +144,29 @@ const run = (
 };
 const message = (s: FlashState) => ('message' in s ? s.message : '');
 
-test(
-  'the image goes over in order, then End 1 follows at once and the restart is checked',
-  { skip: !have },
-  async () => {
-    const f = fake();
-    const p = prepared();
-    const { end, states } = await run(f);
-    assert.equal(end.phase, 'done');
-    assert.deepEqual(f.log, ['start', 'write', 'write', 'write', 'end 1']);
-    assert.deepEqual(Buffer.from(f.stream), Buffer.from(p.image));
-    const phases = [...new Set(states.map((s) => (s.phase === 'rebooting' ? `rebooting:${s.stage}` : s.phase)))];
-    assert.deepEqual(phases, ['sending', 'rebooting:leaving', 'rebooting:returning', 'rebooting:asking', 'done']);
-    const last = states.filter((s) => s.phase === 'sending').at(-1);
-    assert.deepEqual(last?.phase === 'sending' && [last.sent, last.total, last.unit], [SIZE, SIZE, 'bytes']);
-    assert.ok(
-      states.some((s) => s.phase === 'sending' && s.checking),
-      'the page says the device checks the image',
-    );
-    assert.ok(
-      states.some((s) => s.phase === 'sending' && s.flashing),
-      'the page says the device accepted it and the flash follows',
-    );
-    assert.match(message(end), /runtime 0\.5\.2 · image id c5d8ccb27e139cbc matches/);
-  },
-);
+test('the image goes over in order, then End 1 follows at once and the restart is checked', async () => {
+  const f = fake();
+  const p = prepared();
+  const { end, states } = await run(f);
+  assert.equal(end.phase, 'done');
+  assert.deepEqual(f.log, ['start', 'write', 'write', 'write', 'end 1']);
+  assert.deepEqual(Buffer.from(f.stream), Buffer.from(p.image));
+  const phases = [...new Set(states.map((s) => (s.phase === 'rebooting' ? `rebooting:${s.stage}` : s.phase)))];
+  assert.deepEqual(phases, ['sending', 'rebooting:leaving', 'rebooting:returning', 'rebooting:asking', 'done']);
+  const last = states.filter((s) => s.phase === 'sending').at(-1);
+  assert.deepEqual(last?.phase === 'sending' && [last.sent, last.total, last.unit], [SIZE, SIZE, 'bytes']);
+  assert.ok(
+    states.some((s) => s.phase === 'sending' && s.checking),
+    'the page says the device checks the image',
+  );
+  assert.ok(
+    states.some((s) => s.phase === 'sending' && s.flashing),
+    'the page says the device accepted it and the flash follows',
+  );
+  assert.match(message(end), /runtime 0\.5\.2 · image id c5d8ccb27e139cbc matches/);
+});
 
-test('Cancel while the device checks the image sends End 0 and says nothing was written', { skip: !have }, async () => {
+test('Cancel while the device checks the image sends End 0 and says nothing was written', async () => {
   const ctl = new AbortController();
   const f = fake({ onWrite: (n) => n === 3 && ctl.abort() });
   const { end } = await run(f, {}, ctl.signal);
@@ -182,7 +175,7 @@ test('Cancel while the device checks the image sends End 0 and says nothing was 
   assert.deepEqual(f.log.slice(-1), ['end 0']);
 });
 
-test('leaving or cancelling during the send sends End 0 and stops', { skip: !have }, async () => {
+test('leaving or cancelling during the send sends End 0 and stops', async () => {
   const ctl = new AbortController();
   const f = fake({ onWrite: (n) => n === 1 && ctl.abort() });
   const { end } = await run(f, {}, ctl.signal);
@@ -191,7 +184,7 @@ test('leaving or cancelling during the send sends End 0 and stops', { skip: !hav
   assert.equal(f.stream.length, CHUNK);
 });
 
-test('a damaged chunk is sent again; the run goes on', { skip: !have }, async () => {
+test('a damaged chunk is sent again; the run goes on', async () => {
   const f = fake({ damage: { at: CHUNK, times: 2 } });
   const { end } = await run(f);
   assert.equal(end.phase, 'done');
@@ -199,7 +192,7 @@ test('a damaged chunk is sent again; the run goes on', { skip: !have }, async ()
   assert.equal(f.stream.length, SIZE);
 });
 
-test("a device error is shown in the device's words, and End 0 follows", { skip: !have }, async () => {
+test("a device error is shown in the device's words, and End 0 follows", async () => {
   const f = fake({ error: { at: CHUNK, message: 'Checksum error!' } });
   const { end } = await run(f);
   assert.equal(end.phase === 'stopped' && end.reason, 'error');
@@ -208,20 +201,16 @@ test("a device error is shown in the device's words, and End 0 follows", { skip:
   assert.deepEqual(f.log.slice(-1), ['end 0']);
 });
 
-test(
-  'a device that stops answering fails after the timeout, with End 0 and no repeated Write',
-  { skip: !have },
-  async () => {
-    const f = fake({ silentAt: CHUNK });
-    const { end } = await run(f);
-    assert.equal(end.phase === 'stopped' && end.reason, 'error');
-    assert.match(message(end), /stopped answering at byte 2048 of 5000/);
-    assert.deepEqual(f.log, ['start', 'write', 'end 0']);
-    assert.ok(f.t.ms >= 1000 + 2000, 'it waited for the write timeout');
-  },
-);
+test('a device that stops answering fails after the timeout, with End 0 and no repeated Write', async () => {
+  const f = fake({ silentAt: CHUNK });
+  const { end } = await run(f);
+  assert.equal(end.phase === 'stopped' && end.reason, 'error');
+  assert.match(message(end), /stopped answering at byte 2048 of 5000/);
+  assert.deepEqual(f.log, ['start', 'write', 'end 0']);
+  assert.ok(f.t.ms >= 1000 + 2000, 'it waited for the write timeout');
+});
 
-test("a port that refuses the message ends the run with the port's reason", { skip: !have }, async () => {
+test("a port that refuses the message ends the run with the port's reason", async () => {
   const f = fake();
   const { end } = await run(f, {
     send: () => {
