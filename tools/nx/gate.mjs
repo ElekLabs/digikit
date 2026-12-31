@@ -29,7 +29,7 @@ const MERGE_TARGETS = words(
 ).concat(gateTestTargets());
 // What `changed` names: the static checks, the quick tests and the repo checks.
 const QUICK = words(
-  'lint fmt-check rust-fmt rust-clippy typecheck test-host python-checks objects-check catalog-check repo-check',
+  'lint fmt-check rust-fmt rust-clippy typecheck check test-host python-checks objects-check catalog-check repo-check',
 );
 const STATIC_CHECKS = QUICK.filter((t) => !levelNameOf('', t) && t !== 'test-host');
 const OF_LEVEL = (level) => MERGE_TARGETS.filter((t) => levelNameOf('', t) === level);
