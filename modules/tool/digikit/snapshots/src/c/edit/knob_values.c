@@ -32,13 +32,19 @@ static int32_t add(knob_ids *list, dk_param_id id)
     return 0;
 }
 
+static int of_track(const snapshots_calls *calls, dk_param_id id)
+{
+    dk_param_info_t info;
+    return calls->info(id, &info) == 0 && info.scope == DK_PARAM_SCOPE_TRACK;
+}
+
 /* The modules' knobs with a value for each track, then the device's knobs: from the first one of each track until one that is listed. */
 static int32_t list_knobs(knob_ids *list, const snapshots_calls *calls)
 {
     dk_param_id id = {0, 0};
     int32_t r = calls->next(&id);
     for (; r == 0; r = calls->next(&id))
-        if (calls->of_track(id) && add(list, id) != 0)
+        if (of_track(calls, id) && add(list, id) != 0)
             return DK_E_NOMEM;
     if (r == DK_E_BUSY)
         return r;

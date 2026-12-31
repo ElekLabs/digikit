@@ -60,6 +60,26 @@ void recall_off(const way_back *now, const snapshots_calls *calls, recall *out)
     restore(now, 0, calls, out);
 }
 
+void recall_release(const way_back *now, dk_param_id id, uint8_t track,
+                    const snapshots_calls *calls, recall *out)
+{
+    begin(out);
+    out->next.slot = now->slot;
+    out->next.edit = now->edit;
+    for (int i = 0; i < now->knobs.count; i++)
+        knob_list_put(&out->next.knobs, &now->knobs.knobs[i]);
+    const int at = knob_list_find(&now->knobs, id, track);
+    if (at < 0)
+        return;
+    const knob k = now->knobs.knobs[at];
+    int16_t current;
+    if (look(calls, &k, &current, out) != RULES_HERE)
+        return;
+    way_back_forget(&out->next, id, track);
+    if (rules_ours(current, &k) && current != k.before)
+        write(out, &k, k.before, current, 1);
+}
+
 void recall_on(const way_back *now, uint8_t slot, const knob_list *snapshot,
                const snapshots_calls *calls, recall *out)
 {

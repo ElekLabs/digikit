@@ -29,12 +29,6 @@ static int32_t device_first(uint32_t track, dk_param_id *out)
     return dk_device_knobs_first(track, out);
 }
 
-static int of_track(dk_param_id id)
-{
-    dk_param_info_t info;
-    return dk_param_info(id, &info) == 0 && info.scope == DK_PARAM_SCOPE_TRACK;
-}
-
 static int32_t turn_goes_to_step(void)
 {
     return dk_device_knobs_turn_target();
@@ -64,7 +58,7 @@ const snapshots_calls device_calls = {
     .remove = drop,
     .next = dk_param_next,
     .device_first = device_first,
-    .of_track = of_track,
+    .info = dk_param_info,
     .alloc = dk_alloc,
     .free = dk_free,
     .selected_track = dk_selected_track,

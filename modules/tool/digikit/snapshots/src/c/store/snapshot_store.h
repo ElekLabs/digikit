@@ -11,6 +11,10 @@
 int32_t snapshot_store_load(const snapshots_calls *calls, uint8_t slot, knob_list *list);
 /* Keeps the snapshot. 0 or the status of the refused write. */
 int32_t snapshot_store_keep(const snapshots_calls *calls, uint8_t slot, const knob_list *list);
+/* Empties the place. 0, also when it was empty, or the status of the refused write. */
+int32_t snapshot_store_clear(const snapshots_calls *calls, uint8_t slot);
+/* A number of the saved bytes of the place, 0 for an empty one; also for bytes that do not decode. 0, or the status of the read. */
+int32_t snapshot_store_mark(const snapshots_calls *calls, uint8_t slot, uint32_t *mark);
 /* The way back of the kit `kit`, clear when there is none. As `snapshot_store_load`. */
 int32_t snapshot_store_way_back(const snapshots_calls *calls, uint32_t kit, way_back *back);
 /* Keeps the way back of the kit; an empty one is removed. 0 or the status of the refused write. */

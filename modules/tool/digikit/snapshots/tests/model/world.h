@@ -63,7 +63,7 @@ int32_t world_save(const char *key, const void *value, uint32_t len);
 int32_t world_remove(const char *key);
 int32_t world_next(dk_param_id *p);
 int32_t world_device_first(uint32_t track, dk_param_id *out);
-int world_of_track(dk_param_id id);
+int32_t world_info(dk_param_id id, dk_param_info_t *out);
 void *world_alloc(uint32_t bytes);
 void world_free(void *block);
 int32_t world_selected(void);

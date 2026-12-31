@@ -23,6 +23,10 @@ typedef struct recall {
 
 /* What is on is put back: only knobs that still hold what we wrote. A knob that is not there stays in `next`. */
 void recall_off(const way_back *now, const snapshots_calls *calls, recall *out);
+/* One knob of `now` is put back and leaves it, when it still holds what we wrote; one that the hand moved only leaves; one that is not there stays. The rest of
+   `now` stays as it is. */
+void recall_release(const way_back *now, dk_param_id id, uint8_t track,
+                    const snapshots_calls *calls, recall *out);
 /* Snapshot `slot` (1 to 16) with the knobs `snapshot` goes on over `now`, the way back of the live kit: what was on goes back and this one is written, in one
    list, a shared knob once. */
 void recall_on(const way_back *now, uint8_t slot, const knob_list *snapshot,

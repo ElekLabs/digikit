@@ -46,5 +46,13 @@ sources = [
   "src/c/way_back/recall.c",
   "src/c/way_back/way_back.c",
   "src/c/way_back/way_back_code.c",
+  "src/c/snapshot/saved_place.c",
+  "src/c/page/page_changes.c",
+  "src/c/opened/opened_snapshot.c",
+  "src/c/opened/opened_screen.c",
+  "src/c/opened/knob_text.c",
+  "src/c/opened/knob_rows.c",
+  "src/c/menu/panel_menu.c",
+  "src/c/copy/snapshot_clipboard.c",
 ]
 place = "cf.expansion"

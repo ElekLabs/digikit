@@ -2,6 +2,7 @@
    the device's, when `device` is set, those of module 2, items 20 to 25: track 2 has a knob that comes earlier in the list than the first of track 1. */
 #ifndef DK_SNAPSHOTS_FAKE_H
 #define DK_SNAPSHOTS_FAKE_H
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,9 +16,10 @@
 
 static struct {
     int16_t values[ITEMS][16];
-    int gone[ITEMS]; /* knobs that are not there */
-    int busy[ITEMS]; /* knobs whose service is busy */
-    uint32_t knobs;  /* the knobs of the module in the list: MODULE_KNOBS, or more */
+    int gone[ITEMS];  /* knobs that are not there */
+    int busy[ITEMS];  /* knobs whose service is busy */
+    int other[ITEMS]; /* a knob that is gone only for its track */
+    uint32_t knobs;   /* the knobs of the module in the list: MODULE_KNOBS, or more */
     uint32_t kit;
     int32_t pattern, step, selected;
     int32_t unreadable; /* what a load answers */
@@ -131,9 +133,15 @@ static int32_t fake_device_first(uint32_t track, dk_param_id *out)
     return 0;
 }
 
-static int fake_of_track(dk_param_id id)
+/* "Knob 7": the label of an item. A knob that is gone is of a module that is not loaded, unless `other` says that only the track lacks it. */
+static int32_t fake_info(dk_param_id id, dk_param_info_t *out)
 {
-    return id.item != KIT_KNOB;
+    if (fake.gone[id.item] && !fake.other[id.item])
+        return DK_E_NOT_FOUND;
+    memset(out, 0, sizeof *out);
+    snprintf(out->label, sizeof out->label, "Knob %u", (unsigned)id.item);
+    out->scope = id.item == KIT_KNOB ? DK_PARAM_SCOPE_KIT : DK_PARAM_SCOPE_TRACK;
+    return 0;
 }
 
 static void *fake_alloc(uint32_t bytes)
@@ -182,7 +190,7 @@ static const snapshots_calls fake_calls = {
     .remove = fake_remove,
     .next = fake_next,
     .device_first = fake_device_first,
-    .of_track = fake_of_track,
+    .info = fake_info,
     .alloc = fake_alloc,
     .free = fake_free,
     .selected_track = fake_selected,

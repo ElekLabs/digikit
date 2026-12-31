@@ -69,13 +69,31 @@ int32_t snapshot_store_keep_way_back(const snapshots_calls *calls, uint32_t kit,
     return calls->save(key, bytes, way_back_put(back, bytes));
 }
 
-uint32_t snapshot_store_stamp(const way_back *back)
+/* A number of the first `n` of `bytes`, never 0. */
+static uint32_t hash(uint32_t n)
 {
-    if (way_back_empty(back))
-        return 0;
-    const uint32_t n = way_back_put(back, bytes);
     uint32_t stamp = 2166136261u; /* FNV-1a */
     for (uint32_t i = 0; i < n; i++)
         stamp = (stamp ^ bytes[i]) * 16777619u;
     return stamp ? stamp : 1u;
+}
+
+int32_t snapshot_store_clear(const snapshots_calls *calls, uint8_t slot)
+{
+    char key[12];
+    const int32_t r = calls->remove(key_of('s', slot, key));
+    return r == DK_E_SET_NOKEY ? 0 : r;
+}
+
+int32_t snapshot_store_mark(const snapshots_calls *calls, uint8_t slot, uint32_t *mark)
+{
+    char key[12];
+    const int32_t n = read(calls, key_of('s', slot, key));
+    *mark = n > 0 ? hash((uint32_t)n) : 0u;
+    return n < 0 ? n : 0;
+}
+
+uint32_t snapshot_store_stamp(const way_back *back)
+{
+    return way_back_empty(back) ? 0 : hash(way_back_put(back, bytes));
 }

@@ -3,7 +3,9 @@
 #define DK_SNAPSHOTS_PAGE_H
 #include <dk/platform/input_event.h>
 
+#include "../copy/snapshot_clipboard.h"
 #include "../edit/yes_key.h"
+#include "../menu/panel_menu.h"
 #include "../snapshot/snapshots.h"
 
 #define SNAPSHOT_LINE_BYTES 32
@@ -12,12 +14,13 @@ typedef struct snapshot_page {
     uint8_t cursor;  /* 1 to 16 */
     uint8_t on;      /* the snapshot that is on in the live kit, or 0 */
     uint8_t broke;   /* the snapshot whose EDIT broke off in the live kit, or 0 */
-    uint8_t menu;    /* the menu is open */
-    uint8_t row;     /* of the menu */
+    panel_menu menu; /* its items are enum page_menu_row */
     int32_t unknown; /* 0, or why it is not known what is on */
     uint16_t saved;  /* a bit for each snapshot with knobs */
     uint16_t broken; /* a bit for each snapshot whose bytes cannot be read */
     uint8_t knobs[SNAPSHOTS];
+    uint32_t mark[SNAPSHOTS]; /* of what each place holds: what PASTE and CLEAR saw */
+    snapshot_clipboard *clipboard;
     yes_key yes;
     char said
         [SNAPSHOT_LINE_BYTES]; /* words in place of the line, until the next key; empty for none */
@@ -27,13 +30,17 @@ enum snapshot_page_answer {
     SNAPSHOT_PAGE_PASS,
     SNAPSHOT_PAGE_TAKEN,
     SNAPSHOT_PAGE_CLOSE,
-    SNAPSHOT_PAGE_SET,      /* set or put off the snapshot under the cursor */
-    SNAPSHOT_PAGE_EDIT,     /* EDIT of the snapshot under the cursor */
+    SNAPSHOT_PAGE_OPEN, /* show the knobs of the snapshot under the cursor */
+    SNAPSHOT_PAGE_EDIT, /* EDIT of the snapshot under the cursor */
+    SNAPSHOT_PAGE_COPY,
+    SNAPSHOT_PAGE_PASTE,
+    SNAPSHOT_PAGE_CLEAR,
     SNAPSHOT_PAGE_PUT_BACK, /* put back what an EDIT that broke off left */
 };
 
-/* A new page: the cursor on the snapshot that is on, else the first. */
-void snapshot_page_open(snapshot_page *page, const snapshots_calls *calls);
+/* A new page: the cursor on the snapshot that is on, else the first. `clipboard`: where COPY keeps and PASTE takes from. */
+void snapshot_page_open(snapshot_page *page, const snapshots_calls *calls,
+                        snapshot_clipboard *clipboard);
 /* Reads the 16 snapshots and which one is on again: after a snapshot or EDIT wrote. */
 void snapshot_page_load(snapshot_page *page, const snapshots_calls *calls);
 /* One event of the page's keys and turns. */
@@ -45,8 +52,6 @@ void snapshot_page_say(snapshot_page *page, const char *words);
 /* A snapshot's key did `answer`: the cursor goes to it and the line says what its place cannot. */
 void snapshot_page_answered(snapshot_page *page, const snapshots_calls *calls,
                             const snapshots_answer *answer);
-/* Puts back what an EDIT that broke off left, and says why when it cannot. */
-void snapshot_page_put_back(snapshot_page *page, const snapshots_calls *calls);
 /* The EDIT that the page asked for answered `status`: 1 when the page says why and stays. */
 int snapshot_page_edit_refused(snapshot_page *page, int32_t status);
 /* The line under the title: `out` holds SNAPSHOT_LINE_BYTES. */

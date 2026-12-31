@@ -90,6 +90,13 @@ void snapshot_words_max(uint8_t slot, header_line *out)
     dk_text_append(out->words, sizeof out->words, n, "MAX 48 KNOBS");
 }
 
+void snapshot_words_change(const char *did, uint8_t slot, char *out, uint32_t cap)
+{
+    uint32_t n = dk_text_append(out, cap, 0, did);
+    n = dk_text_append(out, cap, n, " SNAPSHOT ");
+    add_number(out, cap, n, slot);
+}
+
 void snapshot_words_saved(uint8_t slot, int empty, header_line *out)
 {
     begin(out, empty ? 0 : &dk_screen_icon_tick);

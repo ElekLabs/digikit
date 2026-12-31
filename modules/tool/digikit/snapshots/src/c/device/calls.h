@@ -21,8 +21,8 @@ typedef struct snapshots_calls {
     /* the knobs, as `dk_param_next` and `dk_device_knobs_first` give them */
     int32_t (*next)(dk_param_id *p);
     int32_t (*device_first)(uint32_t track, dk_param_id *out);
-    /* whether the parameter has one value for each track */
-    int (*of_track)(dk_param_id id);
+    /* the labels and the scope of a parameter */
+    int32_t (*info)(dk_param_id id, dk_param_info_t *out);
     void *(*alloc)(uint32_t bytes);
     void (*free)(void *block);
     int32_t (*selected_track)(void);

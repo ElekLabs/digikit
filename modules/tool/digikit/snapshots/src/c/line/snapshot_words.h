@@ -23,6 +23,8 @@ void snapshot_words_edit(const snapshot_words_edit_line *edit, header_line *out)
 void snapshot_words_warn(const char *words, header_line *out);
 /* "EDIT 3: MAX 48 KNOBS" */
 void snapshot_words_max(uint8_t slot, header_line *out);
+/* "COPY SNAPSHOT 3": what COPY, PASTE or CLEAR did, `did` being its word. */
+void snapshot_words_change(const char *did, uint8_t slot, char *out, uint32_t cap);
 void snapshot_words_saved(uint8_t slot, int empty, header_line *out);
 
 #endif

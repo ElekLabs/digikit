@@ -75,6 +75,36 @@ int32_t snapshots_off(const snapshots_calls *calls)
     return snapshots_carry_out(calls, kit, &work.plan);
 }
 
+/* The live way back in `work.now`; `*on`: whether snapshot `slot` is on there. */
+static int32_t live_on(const snapshots_calls *calls, uint8_t slot, uint32_t *kit, int *on)
+{
+    const int32_t r = live(calls, kit);
+    *on = r == 0 && way_back_on(&work.now) == slot;
+    return r;
+}
+
+int32_t snapshots_put_off(const snapshots_calls *calls, uint8_t slot)
+{
+    uint32_t kit;
+    int on;
+    const int32_t r = live_on(calls, slot, &kit, &on);
+    if (!on)
+        return r;
+    recall_off(&work.now, calls, &work.plan);
+    return snapshots_carry_out(calls, kit, &work.plan);
+}
+
+int32_t snapshots_let_go(const snapshots_calls *calls, uint8_t slot, dk_param_id id, uint8_t track)
+{
+    uint32_t kit;
+    int on;
+    const int32_t r = live_on(calls, slot, &kit, &on);
+    if (!on)
+        return r;
+    recall_release(&work.now, id, track, calls, &work.plan);
+    return snapshots_carry_out(calls, kit, &work.plan);
+}
+
 void snapshots_settle(const snapshots_calls *calls)
 {
     uint32_t kit;

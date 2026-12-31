@@ -134,10 +134,12 @@ int32_t world_device_first(uint32_t track, dk_param_id *out)
     return 0;
 }
 
-int world_of_track(dk_param_id id)
+int32_t world_info(dk_param_id id, dk_param_info_t *out)
 {
     (void)id;
-    return 1;
+    memset(out, 0, sizeof *out);
+    out->scope = DK_PARAM_SCOPE_TRACK;
+    return 0;
 }
 
 void *world_alloc(uint32_t bytes)

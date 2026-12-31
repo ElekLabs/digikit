@@ -5,7 +5,7 @@
 
 #include "../../src/c/edit/edit_session.h"
 #include "../../src/c/keys/slot_key.h"
-#include "../../src/c/page/snapshot_page.h"
+#include "../../src/c/page/page_changes.h"
 #include "../../src/c/store/snapshot_store.h"
 #include "subject.h"
 #include "world.h"
@@ -19,7 +19,7 @@ static const snapshots_calls calls = {
     .remove = world_remove,
     .next = world_next,
     .device_first = world_device_first,
-    .of_track = world_of_track,
+    .info = world_info,
     .sound_mark = world_sound_mark,
     .alloc = world_alloc,
     .free = world_free,
@@ -30,6 +30,7 @@ static const snapshots_calls calls = {
 
 static edit_session session;
 static snapshot_page page;
+static snapshot_clipboard clipboard;
 static int keys;
 
 static int32_t keys_take(void)
@@ -125,7 +126,7 @@ void subject_open(void)
 {
     if (edit_session_on(&session))
         return;
-    snapshot_page_open(&page, &calls);
+    snapshot_page_open(&page, &calls, &clipboard);
 }
 
 void subject_pass(void)

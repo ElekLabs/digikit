@@ -18,7 +18,10 @@ const CORE = [
 ];
 /** And what EDIT adds. */
 const EDIT = ['edit/knob_values', 'edit/edit', 'edit/edit_session', 'line/snapshot_words'];
-const PAGE = ['page/snapshot_page', 'page/page_menu', 'line/snapshot_words'];
+const PAGE = ['page/snapshot_page', 'page/page_menu', 'page/page_changes', 'menu/panel_menu', 'copy/snapshot_clipboard', 'snapshot/saved_place'];
+/** And the opened snapshot, with the fake of the list of a focus. */
+const OPENED = ['opened/opened_snapshot', 'opened/knob_rows', 'opened/knob_text', 'menu/panel_menu', 'snapshot/saved_place'];
+const FAKE_FOCUS = 'sdk/tests/host/fake_focus.c';
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
 function run(driver: string, more: readonly string[], args: readonly string[] = [], optimize?: string) {
@@ -40,7 +43,11 @@ test('the key of a snapshot: on, off, a turned knob, another snapshot, another k
 }, 120_000);
 
 test('the page of the 16: the cursor, what each place holds, YES, the menu and the line', () => {
-  run('page-driver.c', [...sources(...CORE, ...PAGE), TEXT]);
+  run('page-driver.c', [...sources(...CORE, ...PAGE, 'line/snapshot_words'), TEXT]);
+}, 120_000);
+
+test('an opened snapshot: its knobs by track, one track, REMOVE, and a change of a place that is on', () => {
+  run('opened-driver.c', [...sources(...CORE, ...OPENED), FAKE_FOCUS, TEXT]);
 }, 120_000);
 
 test('the EDIT of a snapshot: save, cancel, a new sound, recording, another pattern and project, refusals', () => {
@@ -53,6 +60,6 @@ test('the header line and the key of a snapshot: a note over a source, on the pa
 
 test('the model: all short sequences of operations and seeded long ones keep the invariants', () => {
   const model = ['model/model.c', 'model/world.c', 'model/subject.c'].map((name) => `${MODULE}/tests/${name}`);
-  const parts = sources(...CORE, ...EDIT, ...PAGE.slice(0, 2), 'keys/slot_key');
+  const parts = sources(...CORE, ...EDIT, ...PAGE, 'keys/slot_key');
   run('model/model.c', [...model.slice(1), ...parts, TEXT], ['6000'], '-O2');
 }, 240_000);
