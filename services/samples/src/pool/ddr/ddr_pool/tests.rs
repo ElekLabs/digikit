@@ -230,3 +230,46 @@ fn a_window_reads_the_file_the_block_came_from_and_refuses_another() {
     assert_eq!(step(&mut pairs, &mut cursor), E_CHANGED);
     assert_eq!(fakes::leases(), 0);
 }
+
+/// One window of `handle` over its first 1000 frames through `path`: the code of its only step.
+fn window_of(r: &Rig, handle: &Handle, path: &CStr) -> i32 {
+    let mut pairs = [[0i16; 2]; 4];
+    let mut cursor = 0;
+    let mut run = Box::new(Run::zeroed());
+    let window = Window {
+        first: 0,
+        frames: 1000,
+        out: &mut pairs,
+        cursor: &mut cursor,
+    };
+    window_step(&fakes::reader(), r.loaded, handle, path, window, &mut run)
+}
+
+#[test]
+fn a_cached_sample_that_is_selected_again_still_draws_its_windows() {
+    fakes::put("a", fakes::file(1, 3000, 2));
+    fakes::put("b", fakes::file(2, 3000, 2));
+    let mut r = rig();
+    let (_, first) = r.load(1, 1, c"a");
+    r.run(1);
+    r.pool.release(&first);
+    let (_, b) = r.load(2, 2, c"b");
+    r.run(1);
+    r.pool.release(&b);
+    let (code, again) = r.load(3, 1, c"a");
+    assert_eq!(code, LOADED);
+    assert_ne!(again.token, first.token);
+    assert_eq!(window_of(&r, &again, c"a"), 0);
+}
+
+#[test]
+fn a_window_of_an_equal_file_at_another_place_is_drawn() {
+    fakes::put("a", fakes::file(1, 3000, 2));
+    fakes::put("copy", fakes::file(1, 3000, 2));
+    let mut r = rig();
+    let (_, _first) = r.load(1, 1, c"a");
+    r.run(1);
+    let (code, copy) = r.load(2, 1, c"copy");
+    assert_eq!(code, LOADED);
+    assert_eq!(window_of(&r, &copy, c"copy"), 0);
+}

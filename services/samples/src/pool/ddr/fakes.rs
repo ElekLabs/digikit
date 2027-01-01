@@ -171,6 +171,13 @@ thread_local! {
     static CARD: RefCell<Card> = RefCell::new(Card::default());
 }
 
+/// The fake store's content hash (FNV-1a).
+fn digest(data: &[u8]) -> u32 {
+    data.iter().fold(0x811c_9dc5, |h, &b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
+}
+
 unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
     let path = CStr::from_ptr(path.cast()).to_string_lossy();
     CARD.with_borrow_mut(|card| {
@@ -180,6 +187,7 @@ unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
         (*out).first = i as u32 + 1;
         (*out).size = card.files[i].1.len() as u32;
         (*out).sha = [0; 32];
+        (&mut (*out).sha)[..4].copy_from_slice(&digest(&card.files[i].1).to_be_bytes());
         card.leases += 1;
         i as i32 + 1
     })

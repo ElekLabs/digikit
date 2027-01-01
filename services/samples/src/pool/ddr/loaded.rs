@@ -1,19 +1,22 @@
-//! `LoadedFiles`: the file each ready block was loaded from, for the peak windows. The UI task writes a record when a load ends; the worker
+//! `LoadedFiles`: what each block's pages were read from, for the peak windows. The UI task writes a record when a load ends; the worker
 //! task reads it while it folds a window. A record read while it changes makes the window answer "changed", never a wrong read.
+//!
+//! It knows content only. Which handle of a block is current is the allocator's answer (`Allocator::current`): a cached sample that is
+//! selected again gets a new token and keeps its pages, and so its record.
 use super::allocator::BLOCKS;
 use core::cell::UnsafeCell;
 use core::ptr::{read_volatile, write_volatile};
-use dkrt_abi::store_reader::FileRef;
 
 #[derive(Clone, Copy)]
 pub struct Loaded {
-    pub token: u32,
     pub frames: u32,
     pub channels: u32,
-    pub file: FileRef,
+    /// Bytes of the file and the store's hash of them: what the pages hold, wherever the file lies.
+    pub size: u32,
+    pub hash: u32,
 }
 
-/// All-zero bytes hold no record (`.bss`; token 0 is never issued).
+/// All-zero bytes hold no record (`.bss`).
 pub struct LoadedFiles {
     records: UnsafeCell<[Option<Loaded>; BLOCKS]>,
 }
@@ -39,13 +42,13 @@ impl LoadedFiles {
         unsafe { write_volatile(self.at(block), Some(loaded)) }
     }
 
-    /// The record of `block` while it is the load `token`.
-    pub fn get(&self, block: u32, token: u32) -> Option<Loaded> {
+    /// The record of `block`, once a load into it has ended well.
+    pub fn get(&self, block: u32) -> Option<Loaded> {
         if block as usize >= BLOCKS {
             return None;
         }
         // SAFETY: an element of the array
-        unsafe { read_volatile(self.at(block as usize)) }.filter(|l| l.token == token)
+        unsafe { read_volatile(self.at(block as usize)) }
     }
 
     fn at(&self, block: usize) -> *mut Option<Loaded> {

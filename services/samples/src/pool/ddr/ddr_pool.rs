@@ -216,10 +216,10 @@ impl<D: Dsp + 'static> DdrPool<D> {
                 self.loaded.record(
                     r.block,
                     Loaded {
-                        token: handle.token,
                         frames: handle.frames,
                         channels: handle.channels,
-                        file: r.lease.file(),
+                        size: r.lease.size(),
+                        hash: r.lease.hash(),
                     },
                 );
                 // SAFETY: `load`'s caller keeps `out` until the request is done

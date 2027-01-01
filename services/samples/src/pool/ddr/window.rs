@@ -20,8 +20,8 @@ pub struct Window<'a> {
     pub cursor: &'a mut u32,
 }
 
-/// 1: call again; 0: done; else a negative code. The step leases `path` for the length of its reads and compares it with the file the
-/// block was loaded from, so a replaced file is never read at the old place.
+/// 1: call again; 0: done; else a negative code. The step leases `path` for the length of its reads and compares its content with what
+/// the block was loaded from: a replaced file is not drawn, a copy of the same file is. The caller answers for the handle being current.
 pub fn window_step(
     files: &StoreReader,
     loaded: &LoadedFiles,
@@ -30,7 +30,7 @@ pub fn window_step(
     window: Window<'_>,
     run: &mut Run,
 ) -> i32 {
-    let Some(block) = loaded.get(handle.id, handle.token) else {
+    let Some(block) = loaded.get(handle.id) else {
         return E_LOST;
     };
     let Window {
@@ -51,7 +51,7 @@ pub fn window_step(
     let stride = 2 * block.channels;
     let mut at = *cursor;
     let end = (first + frames).min(at + STEP_BYTES / stride);
-    let size = block.file.size() as usize;
+    let size = block.size as usize;
     if size < HEADER_BYTES || ((size - HEADER_BYTES) / (stride as usize)) < end as usize {
         return E_FORMAT;
     }
@@ -61,7 +61,7 @@ pub fn window_step(
         Err(E_NOMEM) => return E_POOL,
         Err(_) => return E_READ,
     };
-    if !lease.file().same(&block.file) {
+    if lease.size() != block.size || lease.hash() != block.hash {
         return E_CHANGED;
     }
     let Some(mut fold) = Fold::new(first, frames, columns, at.min(first + frames - 1)) else {
