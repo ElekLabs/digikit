@@ -4,12 +4,12 @@
 // a seam that is a step by itself.
 import type { Case, Knobs } from './sweep-cases.ts';
 
-export const PERIOD = 64; // two blocks: the next round of a loop falls into the fade of the last
+const PERIOD = 64; // two blocks: the next round of a loop falls into the fade of the last
 export const FRAMES = 3200;
 export const SINE = Array.from({ length: FRAMES }, (_, n) => Math.round(16000 * Math.sin((2 * Math.PI * n) / PERIOD)));
 
 /** The largest step between two output values of the sine is 0.2 x 2 pi / 64 = 0.02; a hard cut is many times that. */
-export const MAX_STEP = 0.03;
+const MAX_STEP = 0.03;
 
 const word = (frame: number): number => Math.ceil((frame * 32512) / FRAMES);
 const loop = (start: number, play: number): Knobs => ({ start: word(start), end: word(start + PERIOD), loop: 0, xfd: 0, play: play << 8, pitch: 16384 });
@@ -46,6 +46,17 @@ export function jumpCases(): { name: string; case: Case }[] {
 }
 
 /** The largest step between two neighbouring values. */
-export function largestStep(values: readonly number[]): number {
+function largestStep(values: readonly number[]): number {
   return values.reduce((max, v, n) => (n ? Math.max(max, Math.abs(v - values[n - 1]!)) : max), 0);
+}
+
+/** The sine has a peak of 0.2 in the output and is still there in its last period. */
+const LOUD = 0.15;
+
+/** What is wrong with the output of a case: a jump, or silence, which has no jump either. */
+export function faultOf(values: readonly number[]): string | undefined {
+  const step = largestStep(values);
+  if (!(step <= MAX_STEP)) return `a step of ${step.toFixed(3)}`;
+  const peak = values.slice(-PERIOD).reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+  return peak >= LOUD ? undefined : `silent at the end, peak ${peak.toFixed(3)}`;
 }

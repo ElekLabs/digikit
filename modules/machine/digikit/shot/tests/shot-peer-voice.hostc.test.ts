@@ -8,7 +8,7 @@ import path from 'node:path';
 import { PyRandom, noise } from '@digi/sharc-rig-kit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildVoiceHost } from './build-voice-host.ts';
-import { MAX_STEP, SINE, jumpCases, largestStep } from './jump-cases.ts';
+import { SINE, faultOf, jumpCases } from './jump-cases.ts';
 import { LENGTHS, describeCase, sweepCases, type Case, type Knobs } from './sweep-cases.ts';
 
 const module = path.join(import.meta.dirname, '..');
@@ -110,5 +110,9 @@ it('does not jump when markers move again while a short fade runs', () => {
   const jumps = jumpCases();
   const script = [`pcm 0 ${SINE.length} 48000 7 ${pcm}`, 'note 60 100', ...jumps.flatMap((j) => lines(j.case, 0))];
   const played = outputs(run(script), jumps.map((j) => j.case));
-  expect(jumps.flatMap((j, at) => (largestStep(played[at]!) <= MAX_STEP ? [] : [`${j.name}: ${largestStep(played[at]!).toFixed(3)}`]))).toEqual([]);
+  const faults = jumps.flatMap((j, at) => {
+    const fault = faultOf(played[at]!);
+    return fault ? [`${j.name}: ${fault}`] : [];
+  });
+  expect(faults).toEqual([]);
 });
