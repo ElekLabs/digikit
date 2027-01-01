@@ -7,9 +7,10 @@
  * time its block took and so differs with any code added. With sound the two images cannot be compared sample for sample (the effects' modulation
  * runs free, and a note lands on another block): there the header is held to stock's values and each channel of the rows to one level over all rows
  * of a block, which a write into some rows would break. The track of our machine reaches the computer on another way than the rows, so with it
- * playing the header and the rows are stock's at rest, byte for byte (the trailer holds the track meters). The recorder's trim screen is held to stock's by what it shows: the preview's cursor.
+ * loaded the header and the rows are stock's at rest, byte for byte. The recorder's trim screen is held to stock's by what it shows: the preview's cursor.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { trackSetup, type RuntimeEvents } from '@digi/dk-session';
 import { encoder, MS, repoRoot } from '@digi/test-support';
@@ -17,24 +18,21 @@ import { Session, usesRealDspFor } from '@digi/test-support/device';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { daemonBinary, describeOn } from '@digi/regression/runtime/devices.ts';
-import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
+import { buildCard } from '@digi/regression/runtime/card-store.ts';
+import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { seedSettingsCard } from '@digi/regression/runtime/settings-record.ts';
+import { cardPortFile, neededServices, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { afterAll, expect, test } from 'vitest';
 import {
   REPLY_HEADER_BYTES,
-  REPLY_PLAYHEAD_BYTE,
   REPLY_ROW_BYTES,
   REPLY_ROWS,
   REPLY_SAMPLE_BYTES,
   REPLY_STATUS_BYTE,
 } from '../../../../../packages/sharc-rig-kit/src/gen_reply.ts';
-import { seedStockPool } from '../../../../../modules/machine/digikit/shot/tests/shot-support.ts';
-import { storeSampleCard } from '../../../../../modules/machine/digikit/shot/tests/store-sample-card.ts';
-import { NOTE_SECONDS, PLOT, toneWav } from '../../../../../modules/machine/digikit/shot/tests/wave-playhead.ts';
 
 usesRealDspFor('the bytes of the reply record are what the DSP and every hook of ours leave there');
 
@@ -191,9 +189,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     }
   };
 
-  const shot = 'digikit/shot';
-  const SHOT_TRACK = 3;
-  const FOLDER = 'replyrecord';
+  // a run-time machine on a track and a run-time effect in the chain, from a test fixture: their DSP code is called in every block
+  const ID = 'test/commit-demo';
   const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
   let dir: string | undefined;
   afterAll(() => {
@@ -207,60 +204,36 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     safety: { policy: 'off' },
     cards: {
       async cardImage() {
-        const extra = [pack('test/dyn-fx-gain'), ...(sampler ? [pack('test/track-select'), pack('test/stock-pool')] : [])];
-        const made = await storeSampleCard(device, { prefix: 'reply-record', name: 'replyrecord', shotPack: pack(shot), debugPack: pack('digikit/debug'), wav: toneWav(NOTE_SECONDS), extra });
-        dir = made.dir;
-        if (!sampler) {
-          const hex = Buffer.from('replyrecord').toString('hex');
-          seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex]]);
-        }
-        return made.card;
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reply-record-'));
+        // the rig reads the log through the debug module
+        const services = neededServices([moduleArtifact(device, ID), moduleArtifact(device, 'digikit/debug')]).map(({ service, moduleId }) => ({ name: servicePath(service), file: moduleArtifact(device, moduleId) }));
+        const chosen = [pack(ID), pack('digikit/debug')];
+        return buildCard(device, { dir, modules: [cardPortFile(device), ...services, ...chosen], selection: chosen.map((m) => m.name) });
       },
     },
   }).fresh();
 
-  test('with a machine and an effect of ours playing: the same, and the playhead word is ours only while a track is selected', async () => {
+  test('with a machine and an effect of ours loaded and called: the header and the rows are stock\'s', async () => {
     const rt = handle.runtime;
-    const { dk, session, ui } = rt;
+    const { dk, session } = rt;
     await expectRuntimeBoot(rt);
-    const record = await peek(session, lit);
     const events: RuntimeEvents = await rt.listen({ fromBoot: true });
-    const assigned = await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'), { withinMs: 1000 });
+    const assigned = await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(ID, 'cmach'), { withinMs: 1000 });
     const setup = trackSetup(dk, events, { ready: { clock: rt.clock, withinMs: 30_000 }, runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() } });
-    await setup.setMachine(SHOT_TRACK - 1, assigned.args[1]!);
-    const pool = sampler ? (await seedStockPool(rt, FOLDER, ['a'], toneWav(NOTE_SECONDS))).states : [3];
-    expect(pool, 'the pool entry is ready').toEqual([3]);
-    const playhead = (r: number[]) => r.slice(REPLY_PLAYHEAD_BYTE, REPLY_PLAYHEAD_BYTE + 4);
-
-    // the wave page of the SHOT track, and a note on it
-    const overlay = (s: boolean[][]) => placeOf(s, 'play/slot', true) !== undefined;
-    const waveDrawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).filter((row) => row[PLOT.x + 40]).length >= 5;
-    await ui.tap(`TRIG ${SHOT_TRACK}`, { until: { state: () => grid(session), done: (s) => overlay(s) || waveDrawn(s), what: 'TRIG shows a page of SHOT', withinMs: 10_000 } });
-    if (overlay(await grid(session))) await ui.tap('SRC', { until: { state: () => grid(session), done: (s) => !overlay(s), what: 'the page key moves to the wave page', withinMs: 10_000 } });
+    await setup.setMachine(0, assigned.args[1]!);
+    const record = await peek(session, lit);
     await session.client.call('run.mode', { mode: 'paused' });
-    await tap(session, `TRIG ${SHOT_TRACK}`, 100);
-    const open = await records(session, record, PLAY_BLOCKS);
-    expect(open.every((r) => (playhead(r)[2]! & 0x80) !== 0), 'the voice publishes in the playhead word').toBe(true);
-    // track 3 reaches the computer on another way and sends nothing to the effects: every other byte of the record is what stock has at rest
     const stock = await stockSeen();
+    await tap(session, 'TRIG 1', 300);
+    await session.client.inputButton(session.key('TRIG 1'), true);
+    await wait(session, 300);
+    const playing = await records(session, record, PLAY_BLOCKS);
+    await hold(session, 'TRIG 1', false);
+    // the fixture's voice is silent and track 1 sends nothing to the effects: every byte of the header and the rows but ours is what stock has at rest
     const atRest = stock.idle[0]!;
-    const notOurs = (at: number) => !OURS(at) && !LEVEL.includes(at) && !(at >= REPLY_PLAYHEAD_BYTE && at < REPLY_PLAYHEAD_BYTE + 4) && at < TRAILER;
-    const differs = (r: number[]) => r.flatMap((byte, at) => (notOurs(at) && byte !== atRest[at] ? [at] : []));
-    expect(open.map(differs), 'record bytes that differ from stock\'s at rest').toEqual(Array(PLAY_BLOCKS).fill([]));
-    expect(open.map((r) => r[REPLY_STATUS_BYTE + 1]), 'every module has returned at the end of a block').toEqual(Array(PLAY_BLOCKS).fill(0));
-
-    // another track's page: the word is stock's again (nothing previewed yet, so 0), with the machine still sounding. Another parameter page of the same
-    // track does not end the selection (finding 257), and no stock code reads the word there
-    await tap(session, 'TRIG 1', 500);
-    const closed = await records(session, record, IDLE_BLOCKS);
-    expect(closed.map(playhead)).toEqual(Array(IDLE_BLOCKS).fill([0, 0, 0, 0]));
-    expect(closed.map(differs)).toEqual(Array(IDLE_BLOCKS).fill([]));
-    // the fault of before: after a visit of the wave page the preview's cursor stuck
-    if (sampler) {
-      await wait(session, 3000);
-      await tap(session, 'TRIG 1', 300);
-      expectCursorAsStock(await previewCursor(session), stock.cursor!);
-    }
+    const differs = (r: number[]) => r.flatMap((byte, at) => (at < TRAILER && !OURS(at) && !LEVEL.includes(at) && byte !== atRest[at] ? [at] : []));
+    expect(playing.map(differs), 'record bytes that differ from stock\'s at rest').toEqual(Array(PLAY_BLOCKS).fill([]));
+    expect(playing.map((r) => r[REPLY_STATUS_BYTE + 1]), 'every module has returned at the end of a block').toEqual(Array(PLAY_BLOCKS).fill(0));
   });
 
   // after the case above: the rig's emulator runs free while another case runs, and its boot events would be gone from the log

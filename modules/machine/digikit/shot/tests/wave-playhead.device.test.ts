@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { seedStockPool } from './shot-support.ts';
 import { trackSetup, type RuntimeEvents } from '@digi/dk-session';
-import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
@@ -11,7 +11,7 @@ import { seedSettingsCard } from '@digi/regression/runtime/settings-record.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { repoRoot, scheduledTurns } from '@digi/test-support';
+import { repoRoot, scheduledTurns, word } from '@digi/test-support';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
@@ -160,6 +160,10 @@ for (const device of DEVICES)
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: `${device}-lock`,
       });
+      // the word the line follows is the stock firmware's again once the page is left (on the Digitakt II it is the stock sampler's preview position, finding 257):
+      // two blocks after another track's page is drawn the DSP has cleared both records, and nothing was previewed here
+      const record = await word(session, portAnchorAddress(device, device === 'dt2' ? '1.17' : '1.12', 'cf.link.site.reply_copy_lit'));
+      await ui.tap('TRIG 1', { until: { state: () => word(session, record + 8), done: (w) => w === 0, what: 'the playhead word is stock\'s again', withinMs: 5000 } });
       await session.expectNoFault(`wave page playhead on the ${device}`);
     });
   });
