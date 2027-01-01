@@ -32,7 +32,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
 ## Integration tests in CI
 
-The CI job `integration` runs the integration tests that need no firmware, in the toolchain image, in two parts side by side (`host` and `rust`), affected against the same base as the shards, with the gate's file list (`tools/nx/lock-touched.mjs`, "Lockfiles" below). It uses no cache (the repository's cache limit is full with the shards' builds). No firmware and nothing derived from it goes to GitHub: the runner has no stock image, and the job sets `DIGI_REQUIRE_INPUTS=1`, so a test that asks for a missing input fails. The required check `test` waits for both parts.
+The CI job `integration` runs the integration tests that need no firmware, in the toolchain image, in two parts side by side (`host` and `rust`), affected against the same base as the shards, with the gate's file list (`tools/nx/lock-touched.mjs`, "Lockfiles" below). It uses no cache (the repository's cache limit is full with the shards' builds). No firmware and nothing derived from it goes to GitHub: the runner has no stock image, and the job sets `DIGI_REQUIRE_INPUTS=1`, so a test that asks for a missing input fails. The required check `test` waits for both parts. The weekly run and a manual run on `main` compare with the root commit, so both parts run everything, and a part that is skipped there fails the check. A manual run on another branch cannot run them (no job builds the objects of that branch), so it fails the check.
 
 A test says by its name what keeps it on a developer's machine:
 
