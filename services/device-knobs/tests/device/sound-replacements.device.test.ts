@@ -6,9 +6,8 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
-import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
-import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
+import { closeToMain, guestCursor } from '@digi/regression/runtime/menu-cursor.ts';
 import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { ask, WITHIN } from './knob-user.ts';
@@ -148,42 +147,50 @@ function steps(run: CardRig, rt: TestRuntime) {
     (name: string, held: string): Input =>
     (end) =>
       rt.ui.tap(name, { held, until: end });
+  /** A key that moves a cursor or a selection: it ends when the screen shows another picture. */
+  const press = async (name: string, held?: string) => {
+    const before = await rt.session.frameHash();
+    await rt.ui.tap(name, {
+      until: { state: () => rt.session.frameHash(), done: (now: string) => now !== before, what: `${name} changes the screen` },
+      ...(held ? { held } : {}),
+    });
+  };
+  /** A key that opens or closes a view. */
   const opens = async (name: string, what: string, held?: string) => {
     const before = stackKey(await rt.ui.stack());
     await rt.ui.tap(name, { until: { stack: (now) => stackKey(now) !== before, what }, ...(held ? { held } : {}) });
-    await rt.ui.wait({ ms: 700, why: SETTLE });
   };
-  /** The menu of the sounds with its cursor on the row that saves (4) or loads (3) on the Syntakt; PRESET's rows are LOAD and SAVE. */
-  const soundMenu = async (row: 3 | 4) => {
+  /** The row of the menu of the sounds that the cursor is on: the menu keeps it between visits and it starts on the first row. */
+  let menuRow = 0;
+  /** Opens the menu of the sounds and moves the cursor to its row: PRESET has LOAD and SAVE, the Syntakt's SOUND menu has LOAD SOUND and SAVE SOUND as rows 3 and 4. */
+  const soundMenu = async (row: 'load' | 'save') => {
     const syntakt = run.device === 'st';
     await opens(syntakt ? 'SOUND' : 'PRESET', 'the menu of the sounds', syntakt ? 'FUNC' : undefined);
-    // the menu keeps its cursor and does not wrap
-    for (let i = 0; i < 6; i++) await rt.ui.tap('UP', { until: { ms: 100, why: REDRAW } });
-    const downs = syntakt ? row : row - 3;
-    for (let i = 0; i < downs; i++) await rt.ui.tap('DOWN', { until: { ms: 100, why: REDRAW } });
+    const want = (syntakt ? 3 : 0) + (row === 'save' ? 1 : 0);
+    for (; menuRow < want; menuRow++) await press('DOWN');
+    for (; menuRow > want; menuRow--) await press('UP');
   };
   return {
     counts,
     until,
     on,
     opens,
-    selectTrack: (n: number) => rt.ui.tap(`TRIG ${n}`, { held: 'TRK', until: { ms: 400, why: REDRAW } }),
+    selectTrack: (n: number) => press(`TRIG ${n}`, 'TRK'),
     /** Saves the sound of track 1 into the first slot of the library, with the name as offered: PRESET > SAVE, on the Syntakt FUNC + SOUND > SAVE SOUND. */
     async saveSound() {
-      await soundMenu(4);
+      await soundMenu('save');
       await opens('YES', 'the list of slots');
       await opens('YES', 'the name');
       await opens('YES', 'the tags');
       await opens('YES', 'saved');
-      await rt.ui.wait({ ms: 3000, why: SETTLE });
       await closeToMain(rt);
     },
     /** Loads the first sound of the library to track 1: PRESET > LOAD, on the Syntakt FUNC + SOUND > LOAD SOUND, which then asks for the track. */
     async loadSound(end: Until<number[]>) {
-      await soundMenu(3);
+      await soundMenu('load');
       await opens('YES', 'the list of sounds');
       // the library is read from the card
-      await rt.ui.wait({ ms: 1500, why: SETTLE });
+      await rt.ui.wait({ state: () => guestCursor(rt).rows(), done: (rows: number) => rows > 0, what: 'the sounds are listed', withinMs: 20_000 });
       if (run.device === 'st') {
         await opens('YES', 'the question of the track');
         await rt.ui.tap('TRIG 1', { until: end });
@@ -194,8 +201,8 @@ function steps(run: CardRig, rt: TestRuntime) {
     /** FUNC + SRC opens the machine chooser, whose tabs are SRC and FLTR (RIGHT); the next row of the tab. */
     async otherChoice(tab: 'SRC' | 'SYN' | 'FLTR', end: Until<number>) {
       await opens(tab === 'SYN' ? 'SYN' : 'SRC', end.what, 'FUNC');
-      if (tab === 'FLTR') await rt.ui.tap('RIGHT', { until: { ms: 300, why: REDRAW } });
-      await rt.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
+      if (tab === 'FLTR') await press('RIGHT');
+      await press('DOWN');
       // YES chooses and the chooser stays: the mark of the sound shows the choice
       await rt.ui.tap('YES', { until: end });
       await closeToMain(rt);
@@ -220,7 +227,6 @@ function steps(run: CardRig, rt: TestRuntime) {
       await opens('YES', 'the name');
       await opens('YES', 'the tags');
       await opens('YES', 'saved');
-      await rt.ui.wait({ ms: 3000, why: SETTLE });
       await closeToMain(rt);
     },
     async loadKit(end: Until<number[]>) {

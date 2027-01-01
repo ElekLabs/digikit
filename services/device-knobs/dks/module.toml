@@ -1,6 +1,6 @@
 [module]
 id = "core/services/device-knobs"
-version = "0.1.0"
+version = "0.1.1"
 name = "device knobs service"
 category = "core"
 role = "service"
