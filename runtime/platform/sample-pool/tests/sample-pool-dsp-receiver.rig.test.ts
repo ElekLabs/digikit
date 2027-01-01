@@ -24,6 +24,9 @@ const DDR_PAGES = Number(/#define SP_DDR_PAGES (\d+)/.exec(GEN)![1]);
 const CONSTS = { M5: 0, M6: 1, M7: 0xffffffff, M13: 0, M14: 1, M15: 0xffffffff };
 const REGS: Record<string, number> = { ...CONSTS, I6: STACK, I7: STACK, MODE1: 0x10000, IMASKP: 0 };
 const REPLY = 0x20050000;
+// The slot block of core/dsp-link, and in it the word of the slot `pool_rx` (DK_SLOT_POOL_RX of dk_stub.inc).
+const SLOTS = 0x20040000;
+const RX_SLOT = (SLOTS + 20) / 4;
 const REPLY_WORDS = (REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES) / 4;
 const STOCK = 0xcafe1234;
 const u32 = (n: number): number => n >>> 0;
@@ -66,14 +69,32 @@ class Pool {
         includes: INCLUDES,
         base: bases[i]!,
       })),
-      externs: { _sp_boot_back: BACK, _dl_chain_ret: BACK, _test_return: BACK, _sp_port_record: PORT },
+      externs: { _sp_boot_back: BACK, _dl_chain_ret: BACK, _test_return: BACK, _sp_port_record: PORT, _dl_slots: SLOTS },
       returnSw: BACK,
       dataBase: 0x20080000,
     });
     rig.poke(0x3e000, 0x414141);
     rig.poke((PORT + 20) / 4, 0);
     for (const address of [0x30ffe000, 0x30fff008]) rig.poke(address, 0);
-    return new Pool(rig);
+    const pool = new Pool(rig);
+    pool.fill();
+    return pool;
+  }
+
+  /** The two things core/dsp-link does with the service's slot `pool_rx`: fill it once the code is there, zero it before the code goes. */
+  fill(): void {
+    this.rig.poke(RX_SLOT, this.rig.symbols._sp_callback!);
+  }
+
+  release(): void {
+    this.rig.poke(RX_SLOT, 0);
+  }
+
+  /** A receiver loaded again: its own words are as the file has them; the port block stays. */
+  async reload(): Promise<void> {
+    this.rig.poke(this.rig.data._sp_started! / 4, 0);
+    this.fill();
+    await this.tail({ I4: REPLY });
   }
 
   /** The words of data symbols, in one round trip. */
@@ -147,9 +168,9 @@ class Pool {
       R8: o.event ?? 4,
       R12: o.address ?? rx,
     };
-    const r = await this.rig.call('_test_callback', regs, { maxSteps: 30000, readRegs: ['I6', 'I7'] });
+    const r = await this.rig.call('_test_callback', regs, { maxSteps: 30000, readRegs: ['I6', 'I7', 'M13', 'MODE1'] });
     expect(r.halt).toBe('breakpoint');
-    expect([r.regs.I6, r.regs.I7]).toEqual([STACK, STACK]);
+    expect([r.regs.I6, r.regs.I7, r.regs.M13, r.regs.MODE1]).toEqual([STACK, STACK, REGS.M13, REGS.MODE1]);
     return payload;
   }
 
@@ -192,13 +213,18 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
     withPool(async (p) => {
       expect(DDR_BASE_NW32).toBe(0x1014c400); // DDR 0x80531000, the start of the range
       expect(await p.val('_sp_status')).toBe(0);
+      // the boot stream will not fill the buffers: the driver state holds anything until the receiver zeroes it
+      await p.boot();
+      const state = (await p.val('_sp_state')) / 4;
+      for (let i = 0; i < 32; i++) p.rig.poke(state + i, 0xdeadbeef);
       await p.init();
+      expect(await p.rig.peek(state, 32)).toEqual(Array.from({ length: 32 }, () => 0));
       expect(await p.val('_sp_status')).toBe(1);
       expect(await p.val('_sp_started')).toBe(1);
       const v = await p.vals('_test_open_arg0', '_test_open_arg1', '_test_open_size', '_test_setcb_fn', '_test_setcb_context');
       expect([v._test_open_arg0, v._test_open_arg1]).toEqual([0, 1]);
       expect(v._test_open_size).toBe(128);
-      expect(v._test_setcb_fn).toBe(p.rig.symbols._sp_callback);
+      expect(v._test_setcb_fn, 'the driver holds the flashed entry').toBe(p.rig.symbols._sp_rx_hook);
       expect(v._test_setcb_context).toBe(p.rig.data._sp_status);
       const s = await p.vals('_test_submit_config', '_test_submit_arg2');
       expect([s._test_submit_config, s._test_submit_arg2]).toEqual([0, 1]);
@@ -381,6 +407,42 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
       expect(r.halt).toBe('breakpoint');
       const v = await p.vals('_sp_status', '_sp_error');
       expect([v._sp_status, v._sp_error]).toEqual([3, 4]);
+    }),
+  );
+
+  it(
+    'a frame that completes after the release enters no code of the receiver, and arms nothing',
+    withPool(async (p) => {
+      await p.init();
+      await p.sendPage(tag(1, 0));
+      const before = await p.dest(5);
+      p.release(); // the interrupt for the armed receive is still to come
+      await p.sendPage(tag(2, 5));
+      expect(await p.dest(5), 'nothing copied').toEqual(before);
+      const v = await p.vals('_sp_pages', '_sp_status', '_sp_armed', '_test_submit_calls');
+      expect([v._sp_pages, v._sp_status, v._sp_armed, v._test_submit_calls]).toEqual([1, 1, 0, 2]);
+    }),
+  );
+
+  it(
+    'a receiver loaded later takes the open port over, with one receive pending',
+    withPool(async (p) => {
+      await p.init();
+      await p.sendPage(tag(1, 0));
+      // no frame came since the release: the receive of the old one is still pending
+      p.release();
+      await p.reload();
+      let c = await p.vals('_test_open_calls', '_test_setcb_calls', '_test_submit_calls');
+      expect([c._test_open_calls, c._test_setcb_calls, c._test_submit_calls]).toEqual([1, 1, 2]);
+      // a frame was dropped meanwhile: the new one submits again, and goes on from the counters
+      p.release();
+      await p.sendPage(tag(2, 1));
+      await p.reload();
+      c = await p.vals('_test_open_calls', '_test_setcb_calls', '_test_submit_calls');
+      expect([c._test_open_calls, c._test_setcb_calls, c._test_submit_calls]).toEqual([1, 1, 3]);
+      const payload = await p.sendPage(tag(2, 7));
+      expect(await p.dest(7)).toEqual(payload);
+      expect(await p.val('_sp_pages')).toBe(2);
     }),
   );
 

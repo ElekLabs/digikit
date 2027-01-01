@@ -11,7 +11,9 @@
 // A frame with the tag prefix 0xC asks for the acknowledgement and carries no page. Every frame of the sender keeps the request up for
 // SP_REPORT_BLOCKS blocks; while it is up, the block tail writes the acknowledgement into the `pool` words of the reply record
 // ([dsp.reply] of sdk/decl). With no request the record is stock's: a low byte of a row is audio on USB (docs/findings/257). _sp_block is the entry of the tail slot: it saves every register it uses, sets up the
-// LP0 port once and returns through _dl_chain_ret. The port block (_sp_descriptor) and the noncacheable receive window are flashed (core/sample-pool).
+// LP0 port once and returns through _dl_chain_ret. The port block (_sp_descriptor), the noncacheable receive window and the callback the
+// stock driver holds (_sp_rx_hook) are flashed (core/sample-pool): this code is reached only through the two slots the service file fills,
+// `block_tail` and `pool_rx`, which core/dsp-link zeroes before the code is freed. So an unload or a reload leaves no pointer into it.
 #include "dsp/contract/call.inc"
 #include "dsp/contract/dk_reply.inc"
 #include "dsp/contract/dk_sample_port.inc"
@@ -27,6 +29,8 @@
 .EXTERN _sp_submit;
 .EXTERN _sp_port_record;
 .EXTERN _sp_descriptor;
+.EXTERN _sp_rx_hook;
+.EXTERN _sp_rx_leave;
 
 // Interrupts off around a snapshot or the callback's rearm: the local mask of the SDK, exclusion between the callback and the block tail.
 #define SP_LOCK(SAVED) \
@@ -174,15 +178,12 @@ _sp_block:
     // Saved MODE1 (including bank selectors) is restored at the common exit.
     BIT CLR MODE1 0x200000;
     NOP; NOP;
-    // The LP0 port is set up once, from the first block that gets here. Every later block only reports.
+    // From the first block that gets here: open the port once a boot, and have a receive submitted. Every later block only reports.
     R0 = DM(_sp_started);
     R0 = PASS R0;
     IF NE JUMP _sp_reply;
     R0 = DM(_sp_descriptor + DK_SP_BOOT_STATUS);
     R1 = 1; COMP(R0, R1); IF NE JUMP _sp_bad_boot;
-    R0 = IMASKP;
-    R0 = PASS R0;
-    IF NE JUMP _sp_bad_context;
     M5 = 0;
     M6 = 1;
     M7 = -1;
@@ -200,6 +201,12 @@ _sp_block:
     BIT CLR MODE1 0x20A000;
     BIT SET MODE1 0x10000;
     NOP; NOP;
+    R0 = DM(_sp_descriptor + DK_SP_OPENED);
+    R0 = PASS R0;
+    IF NE JUMP _sp_opened_port;
+    R0 = IMASKP;
+    R0 = PASS R0;
+    IF NE JUMP _sp_bad_context;
     // Refuse an owner or active hardware BEFORE any firmware driver mutation.
     R0 = _sp_port_record;
     I4 = R0;
@@ -216,6 +223,11 @@ _sp_block:
     IF NE JUMP _sp_bad_owned;
     R0 = 1;
     DM(_sp_started) = R0;
+    // The driver state is not filled at boot: zero its 128 bytes before the driver gets it.
+    I4 = DM(_sp_descriptor + DK_SP_STATE);
+    R0 = 0;
+    LCNTR = 32, DO _sp_clear UNTIL LCE;
+_sp_clear: DM(I4, M6) = R0;
     R12 = DM(_sp_descriptor + DK_SP_STATE);
     R4 = 0;
     R8 = 1;
@@ -231,10 +243,28 @@ _sp_block:
     R0 = _sp_port_record;
     COMP(R4, R0);
     IF NE JUMP _sp_bad_driver;
-    R8 = _sp_callback;
+    // the driver holds the flashed entry, which comes here through the slot `pool_rx`
+    R8 = _sp_rx_hook;
     R12 = _sp_descriptor + DK_SP_STATUS;
     DK_CALL(_sp_set_callback, _sp_after_callback);
+    R0 = 1;
+    DM(_sp_descriptor + DK_SP_OPENED) = R0;
+_sp_opened_port:
+    R0 = 1;
+    DM(_sp_started) = R0;
+    // a dead link stays dead until a boot
+    R0 = DM(_sp_descriptor + DK_SP_STATUS);
+    R1 = 3;
+    COMP(R0, R1);
+    IF EQ JUMP _sp_reply;
+    // A receive the last receiver submitted is still pending when no frame came since: do not submit a second one.
+    SP_LOCK(R3);
+    R0 = DM(_sp_descriptor + DK_SP_ARMED);
+    R0 = PASS R0;
+    IF NE JUMP _sp_pending;
     DK_CALL(_sp_arm, _sp_after_arm);
+_sp_pending:
+    SP_UNLOCK(R3);
     // armed: the ColdFire may send from here on. A failed submit has set the status to dead.
     R0 = DM(_sp_descriptor + DK_SP_STATUS);
     R0 = PASS R0;
@@ -480,7 +510,11 @@ _sp_arm:
     DK_CALL(_sp_submit, _sp_after_submit);
     MODIFY(I7, 1) (NW);
     R0 = PASS R0;
-    IF EQ JUMP _sp_arm_done;
+    IF NE JUMP _sp_arm_failed;
+    R0 = 1;
+    DM(_sp_descriptor + DK_SP_ARMED) = R0;
+    JUMP _sp_arm_done;
+_sp_arm_failed:
     R0 = 9;
     DM(_sp_descriptor + DK_SP_ERROR) = R0;
     R0 = 3;
@@ -489,7 +523,8 @@ _sp_arm_done:
     DK_RETADDR;
     NOP; NOP; NOP;
     DK_LEAVE(R3, 2);
-// Callback arguments: R4=context (&_sp_status), R8=event (4), R12=normalized RX byte address. The stock driver calls it in interrupt context.
+// Callback arguments: R4=context (&_sp_status), R8=event (4), R12=normalized RX byte address. The stock driver calls _sp_rx_hook (flashed) in
+// interrupt context, which comes here with interrupts off; the exit is _sp_rx_leave.
 _sp_callback:
     DK_ENTER(10);
     DK_SAVE(2, R3);
@@ -605,7 +640,6 @@ _sp_cb_bad:
     R0 = 3;
     DM(_sp_descriptor + DK_SP_STATUS) = R0;
 _sp_cb_done:
-    DK_RETADDR;
     DK_RESTORE(R5, 3);
     DK_RESTORE(R6, 4);
     DK_RESTORE(R7, 5);
@@ -621,7 +655,7 @@ _sp_cb_done:
     I5 = R0;
     DK_RESTORE(R0, 11);
     SP_UNLOCK(R0);
-    DK_LEAVE(R3, 2);
+    JUMP _sp_rx_leave;
 
 .SECTION/DM seg_dmda;
 .PKDATA _sp_save, 292;

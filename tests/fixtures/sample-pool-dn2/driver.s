@@ -1,10 +1,10 @@
 #include "dsp/contract/call.inc"
 .SECTION/PM seg_pmco;
 .GLOBAL _test_callback;
-.EXTERN _sp_callback;
+.EXTERN _sp_rx_hook;
 .EXTERN _sp_port_record;
 _test_callback:
-    DK_CALL(_sp_callback, _test_cb_back);
+    DK_CALL(_sp_rx_hook, _test_cb_back);
     JUMP _test_return;
 .EXTERN _test_return;
 .GLOBAL _sp_open;

@@ -1,4 +1,6 @@
 #include "dsp/contract/call.inc"
+#include "dsp/contract/dk_stub.inc"
+#include "dsp/contract/dk_sample_port.inc"
 // core/sample-pool on the Digitone II 1.12: the boot-time cache window for the LP0 receive buffer.
 // Unchanged from the private proof (core/dsp-lp0-proof, finding 95) except for the names (_lp_ -> _sp_): it runs at boot, before the stock cache
 // enable, and puts one 4,352-byte window around the LP0 descriptor, driver state and receive buffer into the noncacheable range RR4
@@ -6,6 +8,9 @@
 // _sp_boot_status at 0 or 2, which the receiver reads as a dead link (services/samples/dks/dsp/pool-dn2.s).
 .SECTION/PM seg_pmco;
 .GLOBAL _sp_boot_hook;
+.GLOBAL _sp_rx_hook;
+.GLOBAL _sp_rx_leave;
+.EXTERN _dl_slots;
 .EXTERN _sp_boot_back;
 .EXTERN _sp_cache_range;
 _sp_boot_hook:
@@ -321,7 +326,42 @@ _sp_boot_refuse_simd:
     R2 = DM(0x3e000);
     JUMP _sp_boot_back;
 
+// The callback the stock LP0 driver holds: this flashed entry, never code from the card. It jumps to the receiver in the slot `pool_rx` of
+// the slot block, which core/dsp-link fills when the samples service is up and zeroes before that code is freed. It runs with interrupts
+// off from the read of the slot until _sp_rx_leave, so the block handler, which writes the slot, cannot come in between: once the zero is
+// acknowledged nothing is in the old code and nothing enters it. With no receiver the frame is dropped and no receive is submitted again.
+// The receiver is entered with the caller's R4, R8 and R12 and M13 = 0, saves R3 in its frame's slot 2 and ends in `JUMP _sp_rx_leave`.
+_sp_rx_hook:
+    R0 = MODE1;
+    BIT CLR MODE1 0x1000;
+    NOP; NOP;
+    DM(_sp_rx_mode) = R0;
+    R0 = M13;
+    DM(_sp_rx_m13) = R0;
+    M13 = 0;
+    R0 = 0;
+    DM(_sp_armed) = R0;
+    R0 = DM(_dl_slots + DK_SLOT_POOL_RX);
+    R0 = PASS R0;
+    IF EQ JUMP _sp_rx_drop;
+    I12 = R0;
+    NOP; NOP; NOP;
+    JUMP (M13, I12);
+_sp_rx_drop:
+    DK_ENTER(1);
+    DK_SAVE(2, R3);
+_sp_rx_leave:
+    DK_RETADDR;
+    R0 = DM(_sp_rx_m13);
+    M13 = R0;
+    R0 = DM(_sp_rx_mode);
+    MODE1 = R0;
+    NOP; NOP;
+    DK_LEAVE(R3, 2);
+
 .SECTION/DM seg_dmda;
+.VAR _sp_rx_mode = 0;
+.VAR _sp_rx_m13 = 0;
 .PKDATA _sp_boot_save, 292;
 // One 4352-byte aligned DMA window: descriptor [0,28), state [64,192),
 // RX [192,4292), rounded through 4352. 64 bytes allow all word placements.
@@ -343,3 +383,5 @@ _sp_boot_refuse_simd:
 .GLOBAL _sp_pages; .VAR _sp_pages = 0;
 .GLOBAL _sp_last; .VAR _sp_last = 0xd0000000;
 .GLOBAL _sp_handle; .VAR _sp_handle = 0;
+.GLOBAL _sp_opened; .VAR _sp_opened = 0;
+.GLOBAL _sp_armed; .VAR _sp_armed = 0;

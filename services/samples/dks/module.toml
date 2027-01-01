@@ -43,10 +43,18 @@ entry = "pool_lost_fill"
 when = { sample_pool = "stock" }
 
 # The DSP end of the sample pool on a device that owns a DDR range (docs/design/dn2-sample-pool.md): the page receiver, loaded from the card. It runs
-# from the tail slot of core/dsp-link and from the LP0 interrupt; the boot-time cache window and the port block are flashed (core/sample-pool).
+# from the tail slot of core/dsp-link and from the LP0 interrupt; the boot-time cache window, the port block and the interrupt's entry are
+# flashed (core/sample-pool). core/dsp-link writes both slots after the code is acknowledged and zeroes them before it is freed, on every way
+# out: unload, reload, a refused start, a load that failed half way.
 [[fill]]
 slot = "block_tail"
 entry = "_sp_block"
+space = "dsp"
+devices = ["dn2"]
+
+[[fill]]
+slot = "pool_rx"
+entry = "_sp_callback"
 space = "dsp"
 devices = ["dn2"]
 

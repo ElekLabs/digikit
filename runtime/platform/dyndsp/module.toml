@@ -67,7 +67,7 @@ sources = ["src/cf/dyndsp-dn2.s"]
 place = "cf.expansion"
 devices = ["dn2"]
 # the port block of core/sample-pool; 0 in an image without it
-optional = ["_sp_descriptor"]
+optional = ["_sp_descriptor", "_sp_rx_hook", "_sp_rx_leave"]
 
 [object.externs]
 _dd_area = "_dl_area"

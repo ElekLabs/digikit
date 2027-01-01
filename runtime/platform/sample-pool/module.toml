@@ -9,7 +9,7 @@ author = "digikit"
 status = "experimental"
 summary = "The flashed part of the sample backing: DT2 borrows the stock sample pool (dkrt_pool.h, version 1); DN2 carries what the samples service needs for its own DDR range (the DSP boot window and port, the range and the store reader)"
 ports = ["dt2-1.17", "dn2-1.12"]
-requires = ["core/runtime"]
+requires = ["core/runtime", "core/dsp-link"]
 
 [targets]
 "dt2-1.17" = "experimental"
@@ -103,3 +103,10 @@ devices = ["dt2"]
 [[slot]]
 name = "pool_lost"
 devices = ["dt2"]
+
+# The slot through which the LP0 interrupt reaches the receiver on the card (src/dsp/dn2/boot-window.s `_sp_rx_hook`); core/dsp-link fills
+# and zeroes it like its own.
+[[slot]]
+name = "pool_rx"
+space = "dsp"
+devices = ["dn2"]

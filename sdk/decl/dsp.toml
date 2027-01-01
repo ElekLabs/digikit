@@ -20,7 +20,7 @@ entry       = { entry = "I12", return = "I13" }
 # (DK_SLOT_*: byte offsets) from it; the file is part of the service ABI hash. A `[[slot]] space = "dsp"` of an image adapter and a `[[fill]]` of a service name an entry.
 [dsp.slots]
 words = 16
-names = ["voice_render", "voice_unpack", "fx_entry", "fx_send", "block_tail"]
+names = ["voice_render", "voice_unpack", "fx_entry", "fx_send", "block_tail", "pool_rx"]
 
 
 # Our bytes in the DSP's reply record, and who may write them when (docs/findings/257). The record is a header of 7 words, 32 rows (the 32 samples
