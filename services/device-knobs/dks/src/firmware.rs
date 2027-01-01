@@ -1,7 +1,7 @@
 //! [`Fw`]: the firmware as the file reads it. The externs are aliases of `[object.externs]` of `module.toml`; the loader resolves them from the port file.
 use crate::device::DeviceFacts;
 use core::cell::UnsafeCell;
-use dkrt_svc_device_knobs::{Host, KnobFacts, Name, SoundReplacements};
+use dkrt_svc_device_knobs::{Host, KnobFacts, Name, SoundReplacements, SoundsInKit};
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_rt::ImportCore;
@@ -84,10 +84,10 @@ unsafe fn name(at: u32) -> Name {
 }
 
 /// The marks of replaced sounds lie outside the service's owner: a hook may run in another task while a call of the service does.
-struct Counts(UnsafeCell<SoundReplacements>);
+struct ReplacementMarks(UnsafeCell<SoundReplacements>);
 // SAFETY: only `Fw::replacements` makes a reference, with interrupts masked
-unsafe impl Sync for Counts {}
-static COUNTS: Counts = Counts(UnsafeCell::new(SoundReplacements::NONE));
+unsafe impl Sync for ReplacementMarks {}
+static MARKS: ReplacementMarks = ReplacementMarks(UnsafeCell::new(SoundReplacements::NONE));
 
 /// The data block of the project, in which its kits lie.
 fn project_data() -> Option<u32> {
@@ -99,6 +99,12 @@ fn project_data() -> Option<u32> {
     }
     #[cfg(not(target_arch = "m68k"))]
     None
+}
+
+/// The number of the kit whose first sound's record is at `first_sound`: where it lies in the project's data, one number for each kit, the same after a restart;
+/// 0 without a project.
+fn kit_key(first_sound: u32) -> u32 {
+    project_data().map_or(0, |data| first_sound.wrapping_sub(data))
 }
 
 /// The Sound object of `track` in the active kit; 0 before there is one.
@@ -207,8 +213,16 @@ impl Host for Fw {
         let Some(device) = DeviceFacts::of(ImportCore.device_id()) else {
             return 0;
         };
-        project_data().map_or(0, |data| {
-            record.wrapping_add(device.sounds_off).wrapping_sub(data)
+        kit_key(record.wrapping_add(device.sounds_off))
+    }
+
+    fn sounds_in_kit(&self) -> Option<SoundsInKit> {
+        let device = DeviceFacts::of(ImportCore.device_id())?;
+        // the records of the sounds of a kit lie one after the other
+        let (first, second) = (sound_record(0)?.2, sound_record(1)?.2);
+        Some(SoundsInKit {
+            first: device.sounds_off,
+            stride: second.wrapping_sub(first),
         })
     }
 
@@ -229,7 +243,7 @@ impl Host for Fw {
     fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R {
         let mask = ImportCore.irq_mask();
         // SAFETY: interrupts are masked, so no other task and no other hook holds the marks, and `f` calls nothing that comes back here
-        let r = f(unsafe { &mut *COUNTS.0.get() });
+        let r = f(unsafe { &mut *MARKS.0.get() });
         ImportCore.irq_restore(mask);
         r
     }
@@ -271,10 +285,6 @@ impl Host for Fw {
     }
 
     fn live_kit(&self) -> u32 {
-        // where the first track's record lies in the project's data: one number for each kit, the same after a restart
-        // SAFETY: a word of the project's object
-        sound_record(0).map_or(0, |(project, _, record)| {
-            record.wrapping_sub(unsafe { word(project + PROJECT_DATA) })
-        })
+        sound_record(0).map_or(0, |(_, _, record)| kit_key(record))
     }
 }

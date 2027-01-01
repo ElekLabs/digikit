@@ -7,6 +7,15 @@ use dkrt_svc_device_knob_rows::StockRow;
 /// The name of a sound or a kit, as its record holds it.
 pub type Name = [u8; 16];
 
+/// Where the sounds lie in a kit's record.
+#[derive(Clone, Copy)]
+pub struct SoundsInKit {
+    /// The offset of the sound of track 0.
+    pub first: u32,
+    /// The bytes from one sound to the next: the size of a sound's record.
+    pub stride: u32,
+}
+
 pub trait Host {
     /// The facts of the device `id`; `None` for a device without them.
     fn facts(id: u32) -> Option<KnobFacts>;
@@ -27,6 +36,8 @@ pub trait Host {
     fn live_kit(&self) -> u32;
     /// The number that [`Host::live_kit`] gives while the kit of the record at `record` is the live one; 0 without a project.
     fn kit_place(&self, record: u32) -> u32;
+    /// Where the sounds lie in a kit's record, the same in every kit; `None` before there is a kit.
+    fn sounds_in_kit(&self) -> Option<SoundsInKit>;
     /// The Sound object of `track` of the live kit, which the stock writes of one sound name; 0 before there is a kit.
     fn track_sound(&self, track: u32) -> u32;
     /// The live stamp of the project: a load and a New give a new one, a save keeps it (findings 229 and 236); 0 while there is no project.

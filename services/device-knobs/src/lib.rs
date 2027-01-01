@@ -29,7 +29,7 @@ mod turn;
 mod fake;
 
 pub use device_knobs::DeviceKnobs;
-pub use host::{Host, Name};
+pub use host::{Host, Name, SoundsInKit};
 pub use knob::Knob;
 pub use knob_index::{KnobIndex, Rows, KNOBS_MAX};
 pub use label::label;

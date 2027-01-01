@@ -41,7 +41,7 @@ export interface CardRigOptions {
   project?: boolean;
   /** Uploads and project writes are part of the scenario: the card writes may be the store range and the firmware project sectors only (`common_checks_upload`). */
   uploads?: boolean;
-  /** The scenario saves sounds or kits to the +Drive: the stock firmware also writes its sound and kit library (`[card.pools]`). The module store stays checked (the selection copies only), and every other sector below the project sectors stays refused. */
+  /** The scenario saves sounds or kits to the +Drive: the stock firmware also writes its sound and kit library (`[card.pools]`). It adds those areas to what the other options allow (`card-writes.ts`). */
   savesLibrary?: boolean;
   /** Store sectors besides the two selection sectors that the test writes on purpose (Python `store_extra`). */
   storeExtra?: number[];

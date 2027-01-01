@@ -17,6 +17,7 @@ import { selRecords } from './card-record.ts';
 import type { CardRig, CardRigOptions } from './card-rig-api.ts';
 import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
+import { strayWrites } from './card-writes.ts';
 import { libraryAreas, uploadStore } from './device-data.ts';
 import { refuseFreshBoot } from '@digi/test-support/dev/kept-test';
 import { rpc } from './guest-access.ts';
@@ -180,34 +181,14 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     expect(report.flush_hits, 'flush check over every boot: no hit').toBe(0);
     // A blank small card is formatted by the stock firmware (writes below the store area): the test's own
     // "nothing written in the store range" check is the one that counts there, as in Python `run_card_small`.
-    if (o.initial === 'small') {
-      // no card-write policy
-    } else if (o.savesLibrary) {
-      const library = libraryAreas(device);
-      for (const card of report.overlays) {
-        expect(
-          card.invalid_store,
-          `card writes of ${card.path}: nothing in the module store but the selection copies`,
-        ).toEqual([]);
-        expect(
-          card.invalid_low.filter((s) => !library.some(([lo, hi]) => lo <= s && s < hi)),
-          `card writes of ${card.path} below the project sectors: the firmware's sound and kit library only`,
-        ).toEqual([]);
-      }
-    } else if (o.uploads)
+    if (o.initial !== 'small') {
+      const scenario = { uploads: !!o.uploads, library: o.savesLibrary ? libraryAreas(device) : [] };
       for (const card of report.overlays)
         expect(
-          card.outsideStore,
-          `card writes of ${card.path}: the module store range and the firmware project sectors from 0x50000 only`,
-        ).toEqual([]);
-    else
-      for (const card of report.overlays) {
-        expect(
-          card.invalid_store,
-          'card writes in the store range: only the two selection sectors, the settings copies of a settings-writing service and the sectors the scenario writes on purpose',
-        ).toEqual([]);
-        expect(card.invalid_low, 'card writes elsewhere: only the firmware project sectors from 0x50000').toEqual([]);
-      }
+          strayWrites(card, scenario),
+          `card writes of ${card.path}: in the store only the selection copies and what the scenario writes, outside it only the project sectors from 0x50000 and a saved library`,
+        ).toEqual({ inStore: [], outside: [] });
+    }
     o.onClose?.(rig, report);
   };
 

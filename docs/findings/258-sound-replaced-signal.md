@@ -93,7 +93,7 @@ service needs the fact, move the hooks to the runtime core (L2) with one SDK cal
 ## Not measured **[O]**
 
 - A trig with a sound lock: the lock could not be set from the panel (the pool list opens, its cursor does not move).
-- A kit received over SysEx: sent with "send SysEx", then fed back on the main screen; nothing ran.
+- A kit received over SysEx: sent with "send SysEx", then fed back on the main screen; nothing ran. So the service does not notice such a kit.
 - Filter type by hand on the Syntakt; kit library operations on the Syntakt.
 - A panel turn of a continuous knob: on DN2 and ST no value moved in this session (cause not known); MIDI CC is the measured knob path there.
 - A hand edit of a velocity or mod amount: its nested value notifies the Sound through the same caller as a kit switch. The list above does not
@@ -119,7 +119,9 @@ of each kit. Addresses are the sites.
 - The Syntakt has no kit library: its strings and classes name no Load Kit and no `KitLibrary`.
 - Kit load and kit reload are two routines. Load assigns a kit object (`FUN_40036bfc`); reload decodes the saved kit over the kit (DT2 `0x40044536`, DN2
   `0x40040948`, ST `0x4001b070`). The track sound reload is DT2 `0x400484dc`, DN2 `0x400446c2`, ST `0x4001e412`. No reload is hooked.
-- The undo of a cleared sequence also writes the kit back (the same undo routine), so that hook compares the two kits first.
+- The undo of a cleared sequence also writes the kit back (the same undo routine), so that hook compares the two kits sound by sound and marks only the tracks
+  whose sound record differs. The records of a kit's sounds lie one after the other; their size is the distance from the record of track 1 to that of track 2.
+- The kit load hooks are for DT2 and DN2 alone, and required there: a port that lacks their sites is refused when the service is packed.
 - A change of pattern re-points the sounds to another kit record and runs none of these routines.
 - The record of the live kit's value object (`*(KitActive + 0x10)`) does not change with the pattern, so it cannot name the kit. A kit write names its kit by
   where its first sound lies in the project's data: the record plus `[sound_knobs] sounds_off` (`0x34` on DT2 and DN2, `0x2a` on ST).

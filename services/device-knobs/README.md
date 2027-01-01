@@ -14,7 +14,7 @@ The store part `DeviceKnobStore`, through which the parameter directory knows th
 `dk_device_knobs_live_kit` gives a number of the kit whose sounds the calls read. Calling one of the two is what makes the loader load the service.
 
 `dk_device_knobs_replaced` gives the tracks of a kit whose sound the firmware replaced as a whole: a load, paste, clear or undo of a sound, a kit load, and the paste,
-clear and undo of a pattern's kit (`stock_writes.rs`, marked for each kit and track in `sound_replacements.rs`, finding 258). A reload does not mark. A mark stays until
+clear and undo of a pattern's kit (`stock_writes.rs`, marked for each kit and track in `sound_replacements.rs`, finding 258; an undo marks only the tracks whose sound it changes). A reload does not mark. A mark stays until
 `dk_device_knobs_replaced_take`. The marks belong to the project's live stamp (findings 229 and 236): after a load or a New there are none. They are carried over a
 reload of the service (its `State` part). Only one module can take the marks, because a take removes them for every reader; `snapshots` is that module.
 

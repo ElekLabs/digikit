@@ -19,12 +19,24 @@ pub fn kit_written<H: Host>(host: &H, record: u32) {
     mark(host, host.kit_place(record), ALL_TRACKS);
 }
 
-/// Undo writes the kit `copy` over the kit `now` at `record`. The undo of an action that did not change the kit (a cleared sequence) writes the same bytes.
-pub fn kit_restored<H: Host>(host: &H, record: u32, now: &[u8], copy: &[u8]) {
-    // no `!=` of slices: it brings `memcmp` into the file
-    if now.len() != copy.len() || now.iter().zip(copy).any(|(a, b)| a != b) {
-        kit_written(host, record);
-    }
+/// Undo writes the kit `copy` over the kit `now` at `record`: the tracks whose sound differs between the two are marked. The undo of an action that did not
+/// change the kit (a cleared sequence) writes the same bytes. `tracks` is the count of sound tracks.
+pub fn kit_restored<H: Host>(host: &H, tracks: u32, record: u32, now: &[u8], copy: &[u8]) {
+    // where the sounds lie is not known: every track counts
+    let Some(sounds) = host.sounds_in_kit() else {
+        return kit_written(host, record);
+    };
+    let changed = (0..tracks)
+        .filter(|&track| {
+            let at = (sounds.first + track * sounds.stride) as usize;
+            let end = at + sounds.stride as usize;
+            // no `!=` of slices: it brings `memcmp` into the file
+            now.get(at..end)
+                .zip(copy.get(at..end))
+                .is_some_and(|(a, b)| a.iter().zip(b).any(|(a, b)| a != b))
+        })
+        .fold(0, |marks, track| marks | 1 << track);
+    mark(host, host.kit_place(record), changed);
 }
 
 fn mark<H: Host>(host: &H, kit: u32, tracks: u32) {

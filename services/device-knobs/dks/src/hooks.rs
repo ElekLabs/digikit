@@ -29,6 +29,9 @@ pub extern "C" fn dkn_kit_written(record: u32) {
 /// Both are `len` bytes of the firmware's memory.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dkn_kit_copied(record: u32, copy: u32, len: u32) {
+    let Some(limits) = TrackLimits::of(ImportCore.device_id()) else {
+        return;
+    };
     // SAFETY: the caller's
     let (now, copy) = unsafe {
         (
@@ -36,5 +39,5 @@ pub unsafe extern "C" fn dkn_kit_copied(record: u32, copy: u32, len: u32) {
             core::slice::from_raw_parts(DevAddr::new(copy).ptr::<u8>(), len as usize),
         )
     };
-    kit_restored(&Fw::HOOKS, record, now, copy);
+    kit_restored(&Fw::HOOKS, limits.sound_tracks, record, now, copy);
 }

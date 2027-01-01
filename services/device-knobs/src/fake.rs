@@ -1,5 +1,5 @@
 //! A firmware of a few knobs: a machine knob, a knob of each of two filter types, and one every sound has.
-use crate::host::{Host, Name};
+use crate::host::{Host, Name, SoundsInKit};
 use crate::sound_replacements::SoundReplacements;
 use crate::track_knobs::KnobFacts;
 use dkrt_abi::core_api::CoreApi;
@@ -30,13 +30,15 @@ pub struct FakeHost {
     pub stepped: Vec<u32>,
     /// The live stamp of the project, 0 for none.
     pub project: Cell<u32>,
-    pub counts: RefCell<SoundReplacements>,
+    pub marks: RefCell<SoundReplacements>,
 }
 
 /// The project's data: a kit record lies after it.
 pub const DATA: u32 = 0x4100_0000;
 /// Where the first sound lies in a kit record.
 pub const SOUNDS_OFF: u32 = 0x34;
+/// The bytes of one sound's record.
+pub const STRIDE: u32 = 0x40;
 /// The Sound object of the first track of the live kit.
 pub const SOUNDS: u32 = 0x4200_0000;
 
@@ -67,7 +69,7 @@ impl FakeHost {
             held: Cell::new(0),
             stepped: vec![2],
             project: Cell::new(0x0102_0304),
-            counts: RefCell::new(SoundReplacements::NONE),
+            marks: RefCell::new(SoundReplacements::NONE),
         }
     }
 }
@@ -118,6 +120,13 @@ impl Host for FakeHost {
         record.wrapping_add(SOUNDS_OFF).wrapping_sub(DATA)
     }
 
+    fn sounds_in_kit(&self) -> Option<SoundsInKit> {
+        Some(SoundsInKit {
+            first: SOUNDS_OFF,
+            stride: STRIDE,
+        })
+    }
+
     fn track_sound(&self, track: u32) -> u32 {
         SOUNDS + track * 4
     }
@@ -127,7 +136,7 @@ impl Host for FakeHost {
     }
 
     fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R {
-        f(&mut self.counts.borrow_mut())
+        f(&mut self.marks.borrow_mut())
     }
 
     fn pattern(&self) -> u32 {

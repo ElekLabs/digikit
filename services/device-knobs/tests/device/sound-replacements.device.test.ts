@@ -121,6 +121,11 @@ cardRigs(
       await s.opens('PLAY', 'the clear is undone', 'FUNC');
       await unmarked('a cleared sequence and its undo');
 
+      // the same with a knob of track 1 turned in between: the undo brings back another sound of that track alone
+      await s.opens('PLAY', 'the sequence is cleared again', 'FUNC');
+      await turn(77);
+      await marks('the undo of the cleared sequence after a turn', TRACK_1, () => s.on('PLAY', 'FUNC'));
+
       // a mark that was not taken, for a new copy of the service and for the saves
       await s.selectTrack(2);
       await s.until(TRACK_2, 'a cleared sound before the reload', s.on('PLAY', 'TRK'));

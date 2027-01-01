@@ -1,5 +1,5 @@
 use super::{kit_restored, kit_written, sound_written};
-use crate::fake::{FakeHost, DATA, FACTS, SOUNDS, SOUNDS_OFF};
+use crate::fake::{FakeHost, DATA, FACTS, SOUNDS, SOUNDS_OFF, STRIDE};
 use crate::{DeviceKnobs, Host};
 use dkrt_test_support::FakeCore;
 
@@ -37,15 +37,27 @@ fn a_kit_marks_every_track_of_that_kit_alone() {
     assert_eq!(marked(&knobs), 0xffff, "that kit is the live one now");
 }
 
+/// A kit record of eight sounds of the fake, which lie [`STRIDE`] apart from [`SOUNDS_OFF`] on.
+fn kit_bytes() -> Vec<u8> {
+    vec![0; (SOUNDS_OFF + 8 * STRIDE) as usize]
+}
+
 #[test]
-fn an_undo_marks_only_when_it_writes_another_kit() {
+fn an_undo_marks_the_tracks_whose_sound_it_changes() {
     let knobs = knobs();
     // the live kit's record
     let record = DATA + 0x100;
-    kit_restored(knobs.host(), record, &[1, 2], &[1, 2]);
+    let now = kit_bytes();
+    kit_restored(knobs.host(), 8, record, &now, &now);
     assert_eq!(marked(&knobs), 0);
-    kit_restored(knobs.host(), record, &[1, 2], &[1, 3]);
-    assert_eq!(marked(&knobs), 0xffff);
+    let mut copy = kit_bytes();
+    // the last byte of the sound of track 2 and the first of track 5
+    copy[(SOUNDS_OFF + 3 * STRIDE - 1) as usize] = 1;
+    copy[(SOUNDS_OFF + 5 * STRIDE) as usize] = 1;
+    // and a byte of the kit that is of no sound
+    copy[0] = 1;
+    kit_restored(knobs.host(), 8, record, &now, &copy);
+    assert_eq!(marked(&knobs), 1 << 2 | 1 << 5);
 }
 
 #[test]

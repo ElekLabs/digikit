@@ -24,7 +24,7 @@ pools_reason = "modules claim nothing: a knob is read and set by whoever asks"
 "st-1.42" = "experimental"
 
 # The places where the firmware replaces a sound as a whole (ports/fw/project.toml, finding 258), all in task context. Each is a routine of `src/hooks.s` that runs
-# in place of the site and leaves by its tail. The Syntakt has no kit library, so the two kit load hooks are `optional`.
+# in place of the site and leaves by its tail. The Syntakt has no kit library, so the two kit load hooks are for DT2 and DN2 alone.
 [[hook]]
 name = "cf.project.hook.sound_load"
 entry = "dkn_sound_load"
@@ -44,12 +44,12 @@ entry = "dkn_sound_undo"
 [[hook]]
 name = "cf.project.hook.kit_assigned"
 entry = "dkn_kit_assigned"
-optional = true
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.project.hook.kit_filled"
 entry = "dkn_kit_filled"
-optional = true
+devices = ["dt2", "dn2"]
 
 [[firmware]]
 name = "cf.project.site.kit_assign.copy"
