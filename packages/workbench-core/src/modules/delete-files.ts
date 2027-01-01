@@ -5,7 +5,6 @@ import { planDelete } from './services.ts';
 import type { Emit } from './transfer-types.ts';
 import { requireRuntime } from '../card/apply.ts';
 import { readUpdatePhase } from '../card/kept-update.ts';
-import { besideKept } from '../card/unused.ts';
 import { PORT_EXT, isProvider, leafName, listModules, listPorts, listServices } from '../card/paths.ts';
 import { cardFacts } from './card-facts.ts';
 import { errorText } from '@digi/error-text';
@@ -53,10 +52,9 @@ export async function deleteFiles(
           .join(' '),
         kind: 'request',
       });
-    // while an update is open, a kept old file may need a service that no file in place needs
-    const phase = await readUpdatePhase(s, info);
-    const unused = unchecked.length > 0 || phase === 'open' ? [] : plan.delete.filter((p) => !want.includes(p));
-    extra = phase === 'complete' ? await besideKept(s, reader, info, [], unused) : unused;
+    // while the card keeps old files of an update, no service goes on its own (card/unused.ts)
+    const leave = unchecked.length > 0 || (await readUpdatePhase(s, info)) !== 'none';
+    extra = leave ? [] : plan.delete.filter((p) => !want.includes(p));
     kept = plan.kept;
   }
   emit({ event: 'start', device: info.port, paths: want });

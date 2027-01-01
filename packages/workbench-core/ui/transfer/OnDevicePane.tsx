@@ -72,7 +72,6 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
     setLog,
     setProgress,
     setVerified,
-    tickForReplace,
     verified,
   } = app.state;
   const restart = () =>
@@ -88,8 +87,8 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
       }
       setVerified({});
     });
-  /** Only service files are out of date: there is nothing to select, so the card step runs. Install does them too. */
-  const replaceServices = () =>
+  /** Replace what the out-of-date line counts: the card step (card/update.ts). */
+  const replace = () =>
     run('Replacing', async () => {
       const where = app.target.target().kind === 'emulator' ? 'emulator' : 'device';
       let lines: string[] = [];
@@ -146,7 +145,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
       .flatMap((r) => r.card_path ?? []);
   const old = createMemo(() => {
     const v = lastView();
-    return v ? outOfDate(v) : { replace: [], kept: 0, notInLibrary: 0 };
+    return v ? outOfDate(v) : { replace: [], services: [], kept: 0, notInLibrary: 0 };
   });
   const unused = createMemo(() => {
     const v = lastView();
@@ -351,10 +350,10 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
                     !!busy() ||
                     props.coreOnly() ||
                     props.localOnly() ||
-                    old().replace.length + (old().services?.length ?? 0) === 0
+                    old().replace.length + old().services.length === 0
                   }
-                  title={old().replace.length ? 'Select them in the Library, then press Install.' : 'Write them now.'}
-                  onClick={() => (old().replace.length ? tickForReplace(old().replace) : void replaceServices())}
+                  title="Write them now."
+                  onClick={() => void replace()}
                 >
                   Replace
                 </button>

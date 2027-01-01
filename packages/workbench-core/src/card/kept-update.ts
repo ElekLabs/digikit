@@ -1,6 +1,5 @@
-// What an update keeps on the card, as far as every operation needs it: the record, how to read it, and which of three states it says. No record,
-// or an open update: an operation that brings no system package then replaces, moves and deletes nothing on its own. A complete update keeps its
-// record and old files for the way back, and stops nothing. The rules of the update itself are in firmware/update-state.ts.
+// The record of the update that the card keeps, and its state: none, open or complete. An open update holds the card for every operation that brings
+// no system package. The rules of the update itself are in firmware/update-state.ts.
 import { hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import { readStoreFile } from './read.ts';

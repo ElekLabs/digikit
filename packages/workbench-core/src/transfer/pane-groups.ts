@@ -103,7 +103,7 @@ export function unusedServicesText(u: UnusedServices): string {
 }
 
 /** The text of the out-of-date line of the device pane, or '' when nothing is out of date. */
-export function outOfDateText({ replace, kept, notInLibrary, services = [] }: OutOfDate): string {
+export function outOfDateText({ replace, services, kept, notInLibrary }: OutOfDate): string {
   const n = replace.length + kept + notInLibrary;
   const count = (many: number, one: string) => `${many} ${many === 1 ? `${one} is` : `${one}s are`} out of date.`;
   const text = [

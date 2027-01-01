@@ -63,7 +63,6 @@ test('the verdict of the last boot counts for a passing header (another service 
   const states = [...refusedAtBoot].map((s) => ({ ...s, result: E_SVC_ABI }));
   const before = view([source('a/x')], { [A]: file('a/x') }, states);
   expect(before.modules.map(isOutOfDate)).toEqual([true]);
-  expect(outOfDate(before).replace.map((r) => r.id)).toEqual(['a/x']);
   const [installed] = view([source('a/x')], { [A]: file('a/x') }, states, new Set([A])).modules;
   expect(isOutOfDate(installed!)).toBe(false);
   expect(deviceTags(installed!)).toEqual([]);
@@ -72,20 +71,14 @@ test('the verdict of the last boot counts for a passing header (another service 
   expect(isOutOfDate(old!)).toBe(true);
 });
 
-test('a newer card file is not out of date while it loads, and Replace never downgrades one that does not', () => {
+test('a newer card file is not out of date while it loads; one that does not load counts', () => {
   const newer = (runtime: number) => {
     const b = file('a/x', runtime, runtime & 255);
     headers.add(b, { runtime, version: 0x020000 });
     return view([source('a/x')], { [A]: b });
   };
-  expect(outOfDate(newer(DEVICE))).toEqual({ replace: [], kept: 0, notInLibrary: 0 });
-  expect(outOfDate(newer(OLD))).toEqual({ replace: [], kept: 1, notInLibrary: 0 });
-});
-
-test('Replace leaves out a module that the service check refuses', () => {
-  const v = view([source('a/x')], { [A]: file('a/x', OLD) });
-  v.modules[0]!.service_refusal = { module: 'a/x', kind: 'no-port', service: 'fx' };
-  expect(outOfDate(v)).toMatchObject({ replace: [], kept: 1 });
+  expect(outOfDate(newer(DEVICE))).toMatchObject({ kept: 0 });
+  expect(outOfDate(newer(OLD))).toMatchObject({ kept: 1 });
 });
 
 test('a library file that is old itself cannot replace anything, and says so', async () => {
@@ -110,7 +103,7 @@ test('a header that is not read says nothing by itself; the verdict of the last 
   }
 });
 
-test('a card-only file is marked and counted, a second copy is not, and Replace selects neither', () => {
+test('a card-only file is marked and counted, a second copy is not', () => {
   const v = view([source('a/x')], {
     [A]: file('a/x'),
     'modules/fx/a-x.dkm': file('a/x', OLD, 1),
@@ -121,7 +114,6 @@ test('a card-only file is marked and counted, a second copy is not, and Replace 
     ['modules/tool/gone.dkm', true],
   ]);
   const old = outOfDate(v);
-  expect(old.replace).toEqual([]);
   expect(old.notInLibrary).toBe(1);
   expect(outOfDateText(old)).toBe('1 module is out of date. 1 is not in the Library.');
 });

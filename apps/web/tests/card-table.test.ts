@@ -3,7 +3,7 @@
 // and, after a stop at each change, again.
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { BUSY_WAIT_MS } from '@digi/dk-session';
-import { OPERATIONS, ONE, ROWS, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
+import { OPERATIONS, ONE, ROWS, counted, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
 import { needing, service } from './support/dkm.ts';
 
 // a busy answer is asked again after a real wait (2 s in all per request): shortened, the record is the same
@@ -28,6 +28,24 @@ test('the record of each operation over each card', WHOLE_TABLE, async () => {
     }
   }
   await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('card-table.log');
+});
+
+test('the out-of-date line counts what the card step writes, and counts nothing after it', WHOLE_TABLE, async () => {
+  const wrong: string[] = [];
+  for (const row of ROWS) {
+    const dev = deviceOf(row);
+    // a file that the device does not give now leaves the card unread: the page counts nothing until it has it
+    if (row.busy) continue;
+    const line = await counted(dev, row);
+    const out = await run(dev, row, 'current package');
+    // a run that failed or waits for an open update says so itself
+    const result = out.at(-1)!;
+    if (result.startsWith('error') || result.includes('"waiting"')) continue;
+    const written = (JSON.parse(result.slice('result '.length)) as { written: string[] }).written.length;
+    const after = await counted(dev, row);
+    if (line !== written || after !== 0) wrong.push(`${row.name}: line ${line}, written ${written}, after ${after}`);
+  }
+  expect(wrong).toEqual([]);
 });
 
 test('a delete that stopped leaves its service, and the next Install removes it', async () => {

@@ -211,6 +211,7 @@ row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_pa
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
 row {"id":null,"card_path":"services/fx.dks","name":"fx","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","damaged":true,"loaded":false}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+replace {"replace":[],"kept":0,"notInLibrary":0,"services":["services/fx.dks"]}
 marks {"services/fx.dks":"damaged"}
 facts {"incomplete":true}
 ## install
@@ -854,7 +855,6 @@ row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_pa
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"services/old.dks","name":"old","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","unread":true,"loaded":false}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
 marks {"modules/machine/digikit-one.dkm":"damaged"}
 facts {"incomplete":true,"error":"read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))","pending":true}
 ## install
@@ -1336,7 +1336,6 @@ row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_pa
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
 marks {"modules/machine/digikit-one.dkm":"other version","services/fx.dks":"other version"}
 facts {}
 ## install
@@ -1493,9 +1492,7 @@ event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.d
 event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
 event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
-event {"event":"delete","path":"services/old.dks","why":"unused-service"}
 event {"event":"done","restarted":false,"selected":[]}
-change delete services/old.dks
 result {"uploaded":[],"onCard":["digikit/one","digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -1504,12 +1501,8 @@ event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","byt
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
 ## current package
-event {"event":"delete","path":"services/old.dks","why":"unused-service"}
-change delete services/old.dks
 result {"written":[],"updated":[],"notUpdated":[{"name":"old service","reason":"no build for this version"}],"restartDue":false}
 ## flash
-event {"event":"delete","path":"services/old.dks","why":"unused-service"}
-change delete services/old.dks
 result {"written":[],"lines":["Not updated: old service (no build for this version)."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}

@@ -63,6 +63,8 @@ import {
 } from './boot-selection.ts';
 import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../card/update.ts';
+import { isOwnModule } from '../card/update-plan.ts';
+import { isBuilt } from '../modules/library-module.ts';
 import { createRestartDue, type RestartDue } from '../card/restart.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
@@ -438,11 +440,13 @@ export function createTransferBackend({
         if (!providers && brought) throw new Error('the library has no services for this device');
         if (!providers) return { written: [], updated: [], notUpdated: [], restartDue: restart.due() };
         const reader = await needs();
+        let modules: LibraryModule[] = [];
         const load = async (wanted: (deps: InstallDeps) => string[]) => {
           const { library, failed } = await loadCompiled(port, wanted(providers), onEvent, note, signal);
+          modules = library;
           return { library, failed, deps: providers };
         };
-        const run = () =>
+        const step = () =>
           updateCardFiles({
             session: s,
             reader,
@@ -453,7 +457,15 @@ export function createTransferBackend({
             check: () => signal?.throwIfAborted(),
             emit: onEvent,
           });
-        return elsewhere() ? run() : hold(run);
+        if (elsewhere()) return step();
+        return hold(async () => {
+          const done = await step();
+          // as after an Install: the card holds the build of these, so what the last boot said of their files is about the files before
+          const left = new Set(done.notUpdated.map((n) => n.name));
+          for (const m of modules)
+            if (isBuilt(m) && m.path && isOwnModule(m.id) && !left.has(m.id)) installed.add(m.path);
+          return done;
+        });
       };
       if (brought) return attempt(deviceReader.write);
       let last: unknown;

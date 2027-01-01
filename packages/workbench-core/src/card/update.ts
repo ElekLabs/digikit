@@ -1,9 +1,5 @@
-// The one step that brings the card files to the wanted state, on every route: read the card, put our modules where they belong (placement.ts), plan
-// (update-plan.ts), check the room, write and verify, delete the services that no module needs (unused.ts), and say whether a restart is due
-// (restart.ts). A file that already has the bytes is not written, so a run that stops is completed by the next one. It does not know whether a
-// flash came before it.
-// With a package that is brought, it is the step before that package is written: the card files go with it, also while an update is open, and it
-// deletes nothing. Without one, an open update holds the card as it is (kept-update.ts).
+// The card step: brings the card files to what a system package needs, the one brought (before it is written; nothing is deleted) or the one on the
+// card (an open update holds the card then). A file that has the bytes is not written, so the next run completes a stopped one.
 import { fileHashHex, hasCap, storeSpace, type DkEntry, type DkSession } from '@digi/dk-session';
 import { readCardFile } from './read.ts';
 import { wholeHead, type CardFile } from './contents.ts';
@@ -165,8 +161,6 @@ export async function updateCardFiles(input: {
     const other = await runningOther(s, info, reader, {
       services: [...now.values()].filter((e) => e.path.endsWith(SERVICE_EXT)),
       modules: [...heads].flatMap(([path, head]) => (head ? [{ path, head }] : [])),
-      // the files that are this Workbench's build and fit the package, after the writes
-      ours: new Set([...writes, ...plan.kept].map((w) => w.path)),
     });
     if (other.services.length || other.modules.length) restart.set();
   }

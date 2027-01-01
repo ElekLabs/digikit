@@ -1,6 +1,7 @@
 // The merged view: a pure function of what the device holds, what the library holds and the header reader. Either side, or the reader, may be unknown.
-import { resolveServices } from './services.ts';
-import { planProviders } from '../card/providers.ts';
+import { planCardUpdate } from '../card/update-plan.ts';
+import { cardFile } from '../card/contents.ts';
+import { cardReplaces } from './stale-modules.ts';
 import { fmtVersion, hasCap, storeFree } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { deviceRuntime } from './device-runtime.ts';
@@ -113,22 +114,6 @@ export function combineView(
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
   const pending = hasCap(info, 'READ') && card.some((c) => headers[c.path] === undefined);
-  // the service and port files that the card step would write: the same rule (card/providers.ts)
-  let outdatedServices: string[] = [];
-  if (deps && sv && !pending && deps.runtimeIdentity(info).version !== null) {
-    const target = deps.runtimeIdentity(info);
-    const mods = sv.card.filter((c) => c.path.endsWith('.dkm'));
-    const needed = resolveServices(
-      mods.map((c) => ({ id: c.path, needs: c.needs, tableProblem: null })),
-      deps.services,
-      target,
-      deps.runtimeServices,
-      deps.ports,
-    );
-    const held = card.filter((c) => isProvider(c.path));
-    const { files } = planProviders({ held, deps, needed, target, replace: true });
-    outdatedServices = files.filter((f) => !f.listed).map((f) => f.path);
-  }
   const held = loadedClaims(reader, loaded, device.versions ?? {}, card, headers, modules);
   const merged = mergeView(
     reader,
@@ -143,6 +128,25 @@ export function combineView(
     held,
     device.installed,
   );
+  // what the card step would write: its own plan (card/update-plan.ts). A package that cannot say what it is gets nothing.
+  let replaces: TransferView['replaces'];
+  const target = deps?.runtimeIdentity(info);
+  if (deps && target && target.version !== null && !pending) {
+    const files = card.map((c) => cardFile(reader, c, headers[c.path]));
+    const damaged = new Set(files.flatMap((f) => (f.state === 'damaged' ? [f.path] : [])));
+    const plan = planCardUpdate({
+      modules: files.filter((f) => f.path.endsWith('.dkm')),
+      providers: card.filter((c) => isProvider(c.path)),
+      library: checked,
+      failed: [],
+      deps,
+      reader,
+      target,
+    });
+    // the step also writes a file that LIST says is current when it cannot read it back
+    const lost = plan.kept.filter((w) => damaged.has(w.path));
+    replaces = cardReplaces({ ...plan, writes: [...lost, ...plan.writes] }, checked, merged.modules);
+  }
   return {
     ...identity,
     ...merged,
@@ -154,6 +158,6 @@ export function combineView(
     ...(pending ? { facts_pending: true } : {}),
     ...(incompleteCardNeeds ? { incomplete_card_needs: true } : {}),
     ...(deps ? { refusals: refused } : {}),
-    ...(outdatedServices.length ? { outdated_services: outdatedServices } : {}),
+    ...(replaces ? { replaces } : {}),
   };
 }

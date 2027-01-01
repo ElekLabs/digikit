@@ -1,6 +1,5 @@
-// Which service and port files a card must have, and which of them are written: the one rule of the card step, of Install and of a live Load. The
-// files that the modules in `needed` need have to be there. Every other one that the card holds and the library has is brought to the library's
-// build. A file of ours is replaced only when our build fits the package (fit.ts). Pure.
+// Which service and port files a card must have and which are written: one rule for the card step, Install and a live Load. Needed files have to be
+// there; every other one that the library has is brought to its build, when that build fits the package (fit.ts). Pure.
 import { fileHashHex, type DkEntry } from '@digi/dk-session';
 import type { RuntimeIdentity, ServiceFile, PortFile } from '../modules/services.ts';
 import type { InstallDeps } from '../modules/transfer-types.ts';

@@ -415,11 +415,23 @@ export async function run(dev: CardDevice, row: CardRow, operation: string): Pro
   return [...out, ...dev.changed.slice(from).map((c) => `change ${c}`), answer];
 }
 
+/** The card as the Transfer page reads it. */
+async function viewOf(dev: CardDevice, row: CardRow) {
+  const device = await createDeviceReader().read(sessionOf(dev));
+  const library = { device: 'dt2', modules: libraryOf(row), deps: depsFor(row) };
+  return { device: device!, view: combineView(device!, library, headers) };
+}
+
+/** What the out-of-date line says that Replace writes. */
+export async function counted(dev: CardDevice, row: CardRow): Promise<number> {
+  const { replace, services } = outOfDate((await viewOf(dev, row)).view);
+  return replace.length + services.length;
+}
+
 /** The rows of the card listing, as the Transfer page shows them. */
 export async function listing(dev: CardDevice, row: CardRow): Promise<string[]> {
   try {
-    const device = await createDeviceReader().read(sessionOf(dev));
-    const view = combineView(device!, { device: 'dt2', modules: libraryOf(row), deps: depsFor(row) }, headers);
+    const { device, view } = await viewOf(dev, row);
     const rows = [...view.modules.filter((m) => m.on_card !== 'no'), ...view.card_only].map((r) => {
       const { needs: _needs, arena: _arena, dsp: _dsp, warnings: _warnings, fits: _fits, services: _s, ...shown } = r;
       return `row ${JSON.stringify(shown)}`;
@@ -427,12 +439,12 @@ export async function listing(dev: CardDevice, row: CardRow): Promise<string[]> 
     // what the pane asks to replace, and the marks of the Files page
     const outdated = outOfDate(view);
     const { replace, kept, notInLibrary, services } = outdated;
-    const asks = { replace: replace.map((r) => r.id), kept, notInLibrary, ...(services && { services }) };
-    const marks = libraryMarks(headers, device!.card, device!.headers, {
+    const asks = { replace, kept, notInLibrary, ...(services.length && { services }) };
+    const marks = libraryMarks(headers, device.card, device.headers, {
       modules: libraryOf(row),
       deps: depsFor(row),
     });
-    if (replace.length || kept || notInLibrary || services) rows.push(`replace ${JSON.stringify(asks)}`);
+    if (replace.length || kept || notInLibrary || services.length) rows.push(`replace ${JSON.stringify(asks)}`);
     if (marks.size) rows.push(`marks ${JSON.stringify(Object.fromEntries(marks))}`);
     const facts = { incomplete: view.incomplete_card_needs, error: view.read_error, pending: view.facts_pending };
     return [...rows, `facts ${JSON.stringify(facts)}`];
