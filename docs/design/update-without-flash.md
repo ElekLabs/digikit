@@ -55,7 +55,11 @@ Everything that an update needs to go on, or to go back, is on the card. So any 
 
 **The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; rename the old package away and the new one to its place; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the old files and the record are removed, the package first. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files; a new update asks this before its first write. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
 
-**With nothing to bring** (after a flash, at the emulator's start, and on the Transfer page when the package is active already) the same card step (`card/update.ts`) brings the card files to the package on the card: a file of ours that differs from this Workbench's build is replaced when the build fits that package, else it stays and the answer says `needs the update`. Then the services that no module on the card needs are deleted. The Transfer page does not run it while old files are kept.
+**With nothing to bring** (after a flash, at the emulator's start, and after an update) the same card step (`card/update.ts`) brings the card to the package on it: digikit's modules go to their paths (`card/placement.ts`, as Install does), every service and port file of ours that differs from this Workbench's build is replaced when the build fits that package (`card/providers.ts`, also the rule of Install and live Load), and the services that no module needs are deleted. A package that cannot say what it is gets nothing; each file is named `needs the update`. On the Transfer page the line "N modules are out of date" counts the same files; Replace selects the modules for Install, and with only service files it runs the step.
+
+**While an update keeps old files** only that update's own steps replace a card file (`mayReplace`, asked of `update-state.ts` by every other caller). The card step changes nothing then and says that the update is not complete. Install still adds the files that its modules need and that are missing.
+
+**A restart is due** (`card/restart.ts`) when the run wrote a file, or when a loaded service or module is not the card's file: a service by its content hash, a module by its version. Not noticed after a run that stopped before its restart: a module with the same version and other bytes, and a port file.
 
 **Active** is what the device runs: the package reports the content hash of the file it was started from (MODULES, bit 3 of the flags). A package on the card that does not run gets its restart.
 
@@ -73,7 +77,7 @@ Everything that an update needs to go on, or to go back, is on the card. So any 
 
 - **A package too old to report its hash** (every package before this update) is never taken for the new one, so no old file goes while it runs, and Remove Old Files is not offered. For the way back it counts as running the file on the card. When another package was copied over it, the device was not restarted and no old file is kept, that copy is taken for the old one: the way back brings a package that never ran, and the copy is removed after the update. Nothing on the card can tell the two apart.
 - When a Workbench installs such an older package over an open update, only Install System Package ends the update.
-- **B** is done by the update, the way back and Remove Old Files, not by a module install or a flash. Those can fill an empty place first; the kept file is then saved, not lost.
+- **B** is done by the update, the way back and Remove Old Files, not by a module install. It can fill an empty place first; the kept file is then saved, not lost.
 - A stop between the card files and the record of what was written leaves new files that the record does not know. The way back saves them instead of deleting them.
 
 **Not covered.** A package that needs a new function of the core still needs a flash.
