@@ -42,10 +42,10 @@ static void move(const morph_ends *m, const knob *k, recall *out)
     const knob *a = in(m->a, k), *b = in(m->b, k);
     const int16_t at_a = a ? a->target : own, at_b = b ? b->target : own;
     if (morph_is_choice(m->calls, k->id)) {
-        const int was_b = !held || at_a == at_b ? -1
-                          : current == at_b     ? 1
-                          : current == at_a     ? 0
-                                                : -1;
+        const int was_b = !morphing || !held || at_a == at_b ? -1
+                          : current == at_b                  ? 1
+                          : current == at_a                  ? 0
+                                                             : -1;
         entry.target = morph_choice_is_b(m->position, was_b) ? at_b : at_a;
     } else {
         entry.target = morph_number(at_a, at_b, m->position);

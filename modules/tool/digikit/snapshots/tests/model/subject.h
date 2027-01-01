@@ -32,6 +32,12 @@ subject_answer subject_remove(uint8_t slot, uint32_t item, uint32_t track);
 subject_answer subject_copy(uint8_t slot);
 subject_answer subject_paste(uint8_t slot);
 subject_answer subject_clear(uint8_t slot);
+/* Makes snapshot `slot` the A or the B end of MORPH: nothing during EDIT, when the page does not open. */
+subject_answer subject_set_end(int is_b, uint8_t slot);
+/* A value for the parameter of MORPH, and one pass: NOTHING without a change of the position, without A and B, and when neither has a knob. */
+subject_answer subject_morph(int32_t position);
+/* YES on the page of MORPH. */
+subject_answer subject_morph_off(void);
 /* The page opens. */
 void subject_open(void);
 /* One pass of the module's timers. */

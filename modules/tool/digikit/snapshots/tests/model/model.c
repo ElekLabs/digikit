@@ -6,7 +6,9 @@
      D     after off, YES and NO each knob holds what it would hold with no snapshot, unless the hand moved it;
      E     a new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved;
      F     no key stays taken when EDIT is over.
-   Set, off, EDIT, YES, NO, put back and the REMOVE, COPY, PASTE and CLEAR of the page each have their effect stated here. "Nothing happened" passes only where `press`, `finish_edit` and `put_back` name it.
+   MORPH: a knob of A or B is where the position puts it between the two, or between the one and the user's own value; a choice switches at the middle with its
+   dead zone; a knob that the hand turned is written no more until MORPH is off; one thing is on in a kit.
+   Set, off, EDIT, YES, NO, put back, SET A and B, a move and the off of MORPH and the REMOVE, COPY, PASTE and CLEAR of the page each have their effect stated here. "Nothing happened" passes only where `press`, `finish_edit` and `put_back` name it.
    It prints how often each operation and end state occurred, and fails when one never did. */
 #undef NDEBUG
 #include <assert.h>
@@ -37,7 +39,15 @@ typedef struct truth {
     int16_t snap[SLOTS][WORLD_TRACKS][WORLD_ITEMS]; /* what each snapshot holds, or NONE */
     uint8_t on[WORLD_KITS];                         /* the snapshot that is on, 0 for none */
     uint8_t broke[WORLD_KITS]; /* an EDIT broke off there and a knob still holds its value */
+    uint8_t a, b;              /* the ends of MORPH */
+    int32_t position;          /* of MORPH, as the project holds it */
+    int16_t morphed[WORLD_KITS][WORLD_TRACKS]
+                   [WORLD_ITEMS];                        /* what MORPH holds a knob at, or NONE */
+    uint8_t left[WORLD_KITS][WORLD_TRACKS][WORLD_ITEMS]; /* turned under MORPH */
 } truth;
+
+#define MORPH 17 /* in `on` */
+#define END (127 * 256)
 
 /* What the running EDIT must end with. */
 typedef struct edit_truth {
@@ -58,6 +68,8 @@ typedef struct edit_truth {
 static truth now, at_save;
 static edit_truth edit;
 static uint8_t requested; /* the snapshot that the running operation asks for, or 0 */
+static int16_t asked_of_morph[WORLD_TRACKS]
+                             [WORLD_ITEMS]; /* what a move of MORPH asks for, or NONE */
 static uint32_t seed;
 
 static int ours(int k, uint32_t track, uint32_t item);
@@ -114,7 +126,8 @@ static void on_set(uint32_t item, uint32_t track, int32_t value)
 {
     const int k = w.kit;
     const int16_t current = w.live.value[k][track][item];
-    const int asked = requested && now.snap[requested][track][item] == value;
+    const int asked = (requested && now.snap[requested][track][item] == value) ||
+                      asked_of_morph[track][item] == value;
     if (tracing)
         printf("    %s: track %u knob %u = %d, was %d, user's %d\n",
                trail_n ? trail[trail_n - 1] : "", track, item, (int)value, current,
@@ -313,6 +326,15 @@ enum op {
     GRID_OFF,
     TRIG_TURN,
     TRIG_CC,
+    SET_A1,
+    SET_B2,
+    SET_B3,
+    MORPH_A,
+    MORPH_B,
+    MORPH_MID,
+    MORPH_ANY,
+    MORPH_SWEEP,
+    MORPH_OFF_OP,
     OPS
 };
 
@@ -368,6 +390,15 @@ static const char *const names[OPS] = {
     "grid rec off",
     "trig held, turn",
     "trig held, MIDI",
+    "set A 1",
+    "set B 2",
+    "set B 3",
+    "morph to A",
+    "morph to B",
+    "morph near the middle",
+    "morph anywhere",
+    "morph all the time",
+    "morph off",
 };
 
 static long done_count[OPS], refused_count[OPS], nothing_count[OPS], ran_count[OPS];
@@ -403,8 +434,12 @@ static void check_knobs(uint8_t slot, const char *what)
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
             const int k = w.kit;
-            const int16_t want = slot && now.snap[slot][t][item] != NONE ? now.snap[slot][t][item]
-                                                                         : now.own[k][t][item];
+            const int16_t held = slot == MORPH ? now.morphed[k][t][item]
+                                 : slot        ? now.snap[slot][t][item]
+                                               : NONE;
+            const int16_t want = held != NONE && !(slot == MORPH && now.left[k][t][item])
+                                     ? held
+                                     : now.own[k][t][item];
             const int16_t holds = w.live.value[k][t][item];
             if (!world_has(k, item, t) || (w.failed_item == item && (uint32_t)w.failed_track == t))
                 continue;
@@ -748,6 +783,13 @@ static void is_off(void)
     check_knobs(0, "D: after the off of a change a knob does not hold the user's value");
 }
 
+/* Whether the knobs of the live kit hang on snapshot `slot`: it is on, or MORPH is and it is an end. */
+static int hangs(uint8_t slot)
+{
+    const uint8_t on = now.on[w.kit];
+    return on == slot || (on == MORPH && (now.a == slot || now.b == slot));
+}
+
 /* REMOVE of one knob that the snapshot holds. */
 static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_project *before)
 {
@@ -761,7 +803,7 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
     /* few knobs: the last one is met often */
     const uint32_t pick = count ? rnd(count) : 0;
     const uint32_t t = count ? held[pick][0] : 0, item = count ? held[pick][1] : 1;
-    const int on = now.on[k] == slot, last = count == 1;
+    const int on = hangs(slot), morphs = on && now.on[k] == MORPH, last = count == 1;
     const subject_answer a = subject_remove(slot, item, t);
     if (refused(op, a, disturbed, before))
         return;
@@ -785,7 +827,7 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
     last_knob_count += last;
     if (stays) {
         unchanged(before, 0, 0, "STILL ON changed a knob");
-    } else if (on && last) {
+    } else if (on && (last || morphs)) {
         is_off();
     } else if (on) {
         /* that knob alone goes back */
@@ -810,7 +852,7 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
 static void change_place(enum op op, int change, uint8_t slot, int disturbed,
                          const world_project *before)
 {
-    const int on = now.on[w.kit] == slot;
+    const int on = hangs(slot);
     const int nothing = edit.slot || (change == CHANGE_PASTE ? !copied_full : !has_knobs(slot, 0));
     const int was = met(slot);
     const subject_answer a = change == CHANGE_COPY    ? subject_copy(slot)
@@ -850,6 +892,150 @@ static void change_place(enum op op, int change, uint8_t slot, int disturbed,
     check_stored(slot, change == CHANGE_COPY    ? "COPY changed the snapshot"
                        : change == CHANGE_PASTE ? "PASTE: the place does not hold what was copied"
                                                 : "CLEAR: the place is not empty");
+}
+
+/* What a move to `position` writes in the live kit, into `to`: the truth of now with the move done. */
+static void morph_effect(truth *to, int32_t position)
+{
+    const int k = w.kit;
+    const int morphing = now.on[k] == MORPH;
+    int holds = 0;
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++) {
+            const int16_t current = w.live.value[k][t][i],
+                          held = morphing ? now.morphed[k][t][i] : NONE;
+            const int16_t a = now.snap[now.a][t][i], b = now.snap[now.b][t][i];
+            if (morphing && now.left[k][t][i]) {
+                holds = 1;
+                continue;
+            }
+            if (!world_has(k, i, t)) {
+                /* a knob that is not there keeps its way back, that of a snapshot too */
+                if (held == NONE && now.wrote[k][t][i])
+                    to->morphed[k][t][i] = now.written[k][t][i];
+                holds |= held != NONE || now.wrote[k][t][i];
+                continue;
+            }
+            if (a == NONE && b == NONE) {
+                to->morphed[k][t][i] = NONE;
+                if (ours(k, t, i))
+                    to->wrote[k][t][i] = 0;
+                continue;
+            }
+            if (held != NONE && current != held) {
+                to->left[k][t][i] = 1;
+                to->wrote[k][t][i] = 0;
+                holds = 1;
+                continue;
+            }
+            const int16_t own = now.own[k][t][i];
+            const int16_t from = a != NONE ? a : own, onto = b != NONE ? b : own;
+            int16_t want;
+            if (world_choice(i)) {
+                const int was = held == NONE || from == onto ? -1
+                                : held == onto               ? 1
+                                : held == from               ? 0
+                                                             : -1;
+                const int32_t turns = was < 0 ? 64 * 256 : was ? 62 * 256 : 66 * 256;
+                want = position >= turns ? onto : from;
+            } else {
+                const double at = from + (double)(onto - from) * position / END;
+                want = (int16_t)(at < 0 ? at - 0.5 : at + 0.5);
+            }
+            holds = 1;
+            to->morphed[k][t][i] = want;
+            to->written[k][t][i] = want;
+            to->wrote[k][t][i] = want != own;
+            to->under[k][t][i] = own;
+            if (want != current)
+                asked_of_morph[t][i] = want;
+        }
+    to->on[k] = holds ? MORPH : 0;
+    to->broke[k] = 0;
+    to->position = position;
+}
+
+/* Whether a snapshot has a knob at all. */
+static int has_ends(void)
+{
+    return now.a && now.b && (has_knobs(now.a, 0) || has_knobs(now.b, 0));
+}
+
+static void morph_to(enum op op, int32_t position, int disturbed, const world_project *before)
+{
+    static truth moved;
+    const int k = w.kit;
+    const int nothing = edit.slot || position == now.position || !has_ends();
+    moved = now;
+    memset(asked_of_morph, 0xff, sizeof asked_of_morph);
+    if (!nothing)
+        morph_effect(&moved, position);
+    const subject_answer a = subject_morph(position);
+    memset(asked_of_morph, 0xff, sizeof asked_of_morph);
+    if (refused(op, a, disturbed, before))
+        return;
+    if (nothing) {
+        if (a.said != SUBJECT_NOTHING)
+            fail("a move of MORPH with nothing to do did something");
+        unchanged(before, 0, 0, "a move of MORPH with nothing to do changed a knob");
+        return;
+    }
+    if (a.said != SUBJECT_DONE) {
+        fail("nothing happened at a move of MORPH");
+        return;
+    }
+    now = moved;
+    /* a knob that took no write holds what it held, and MORPH holds that */
+    if (w.failed_item && now.morphed[k][w.failed_track][w.failed_item] != NONE) {
+        const int16_t holds = w.live.value[k][w.failed_track][w.failed_item];
+        now.morphed[k][w.failed_track][w.failed_item] = holds;
+        now.written[k][w.failed_track][w.failed_item] = holds;
+        now.wrote[k][w.failed_track][w.failed_item] =
+            holds != now.under[k][w.failed_track][w.failed_item];
+    }
+    check_knobs(now.on[k], "MORPH: a knob is not where the position puts it");
+}
+
+static void morph_off_op(enum op op, int disturbed, const world_project *before)
+{
+    const int on = !edit.slot && now.on[w.kit] == MORPH;
+    const subject_answer a = subject_morph_off();
+    if (refused(op, a, disturbed, before))
+        return;
+    if ((a.said == SUBJECT_DONE) != on) {
+        fail(on ? "MORPH was not put off" : "the off of MORPH did something with MORPH off");
+        return;
+    }
+    if (on)
+        is_off();
+}
+
+static void set_end(enum op op, int is_b, uint8_t slot, int disturbed, const world_project *before)
+{
+    const int on = now.on[w.kit] == MORPH;
+    const subject_answer a = subject_set_end(is_b, slot);
+    if (refused(op, a, disturbed, before))
+        return;
+    if (edit.slot) {
+        if (a.said != SUBJECT_NOTHING)
+            fail("SET A or B during EDIT did something");
+        return;
+    }
+    if (a.said != SUBJECT_DONE) {
+        fail("nothing happened at SET A or B");
+        return;
+    }
+    if (is_b) {
+        now.b = slot;
+        now.a = now.a == slot ? 0 : now.a;
+    } else {
+        now.a = slot;
+        now.b = now.b == slot ? 0 : now.b;
+    }
+    if (on)
+        is_off();
+    else
+        unchanged(before, 0, 0, "SET A or B with MORPH off changed a knob");
 }
 
 /* The stored way back of a kit, empty when the project has none. */
@@ -931,6 +1117,8 @@ static void new_project(void)
     memset(now.snap, 0xff, sizeof now.snap);
     memset(now.on, 0, sizeof now.on);
     memset(now.broke, 0, sizeof now.broke);
+    now.a = now.b = 0;
+    now.position = 0;
     if (loads_anew(&was))
         load_anew();
 }
@@ -1113,9 +1301,46 @@ static void apply(enum op op)
         passes(PASSES);
         w.trig_held = 0;
         break;
+    case SET_A1:
+    case SET_B2:
+    case SET_B3:
+        set_end(op, op != SET_A1, op == SET_A1 ? 1 : op == SET_B2 ? 2 : 3, key_fault, &before);
+        break;
+    case MORPH_A:
+    case MORPH_B:
+        morph_to(op, op == MORPH_A ? 0 : END, key_fault, &before);
+        break;
+    case MORPH_MID:
+        /* a controller that trembles around the middle */
+        morph_to(op, (int32_t)(61 + rnd(7)) * 256, key_fault, &before);
+        break;
+    case MORPH_ANY:
+        morph_to(op, (int32_t)rnd(128) * 256, key_fault, &before);
+        break;
+    case MORPH_SWEEP:
+        /* an LFO or a CC that moves it at every pass, also in small and fast steps */
+        for (int n = 0; n < 12 && !broken_run; n++) {
+            before = w.live;
+            morph_to(op, (int32_t)rnd(128) * 256, fault || key_fault, &before);
+            w.failed_item = 0;
+        }
+        break;
+    case MORPH_OFF_OP:
+        morph_off_op(op, key_fault, &before);
+        break;
     default:
         break;
     }
+}
+
+/* What MORPH held is gone from a kit where it is off. */
+static void forget_morph(void)
+{
+    for (int k = 0; k < WORLD_KITS; k++)
+        if (now.on[k] != MORPH) {
+            memset(now.morphed[k], 0xff, sizeof now.morphed[k]);
+            memset(now.left[k], 0, sizeof now.left[k]);
+        }
 }
 
 /* A fault lasts for the one operation after it; its passes run with it too. */
@@ -1125,6 +1350,7 @@ static void step(enum op op)
     if (script_n < SCRIPT)
         script[script_n++] = (int)op;
     apply(op);
+    forget_morph();
     look_for_new_sounds();
     if (edit.slot)
         count_new_knobs();
@@ -1175,8 +1401,10 @@ static void reset(uint32_t with_seed)
     memset(&now, 0, sizeof now);
     memcpy(now.own, w.live.value, sizeof now.own);
     memset(now.snap, 0xff, sizeof now.snap);
+    memset(now.morphed, 0xff, sizeof now.morphed);
     memset(&edit, 0, sizeof edit);
     requested = 0;
+    memset(asked_of_morph, 0xff, sizeof asked_of_morph);
     clip_full = 0;
     copied_full = 0;
     trail_n = 0;
@@ -1237,6 +1465,9 @@ static void finish(void)
         if (subject_broke()) {
             if (subject_put_back().said != SUBJECT_DONE)
                 fail("refused, undisturbed: put back at the end");
+        } else if (subject_on() == MORPH) {
+            if (subject_morph_off().said != SUBJECT_DONE)
+                fail("refused, undisturbed: off of MORPH at the end");
         } else if (subject_on()) {
             const uint8_t slot = subject_on();
             if (subject_press(slot).said != SUBJECT_OFF)
@@ -1289,11 +1520,16 @@ int main(int argc, char **argv)
     const int random_runs = argc > 1 ? atoi(argv[1]) : 6000;
     long sequences = 0, steps = 0;
     /* all sequences of up to SHORT operations, from the start and with a snapshot on */
-    for (int start = 0; start < 2; start++) {
+    for (int start = 0; start < 3; start++) {
         for (long code = 0; code < (long)OPS * OPS * OPS; code++) {
             reset((uint32_t)code + 1u);
-            if (start)
+            if (start == 1)
                 step(PRESS1);
+            if (start == 2) {
+                step(SET_A1);
+                step(SET_B2);
+                step(MORPH_MID);
+            }
             long c = code;
             for (int i = 0; i < SHORT && !broken_run; i++, c /= OPS, steps++)
                 step((enum op)(c % OPS));
@@ -1341,6 +1577,8 @@ int main(int argc, char **argv)
            last_knob_count, still_on_count);
     never += !last_knob_count + !still_on_count;
     for (int op = REMOVE1; op <= SNAP_CLEAR3; op++)
+        never += !done_count[op];
+    for (int op = SET_A1; op <= MORPH_OFF_OP; op++)
         never += !done_count[op];
     printf("  EDIT ended by a new sound %ld, with more than 48 knobs %ld\n", new_sound_ends,
            overflowed);

@@ -58,6 +58,8 @@ typedef struct world {
 extern world w;
 
 dk_param_id world_id(uint32_t item);
+/* Whether the knob is a choice. */
+int world_choice(uint32_t item);
 int world_has(int kit, uint32_t item, uint32_t track);
 int32_t world_sound_mark(uint32_t track, uint32_t *mark);
 int32_t world_get(dk_param_id id, uint32_t track, int32_t *value);

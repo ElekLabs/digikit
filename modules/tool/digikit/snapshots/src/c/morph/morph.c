@@ -42,28 +42,18 @@ int32_t morph_move(const snapshots_calls *calls, int32_t position)
 
 void morph_pass(morph *m, const snapshots_calls *calls, int editing)
 {
-    const uint32_t project = calls->project();
-    if (!project)
-        return;
-    if (project != m->project) {
-        snapshot_ends ends;
-        if (snapshot_store_ends(calls, &ends) != 0)
-            return;
-        m->project = project;
-        m->value = m->applied = ends.position;
-        m->status = 0;
-        return;
-    }
+    snapshot_ends ends;
     const int32_t value = m->value;
-    if (value == m->applied)
-        return;
-    if (editing) {
+    if (value == m->applied) {
+        if (snapshot_store_ends(calls, &ends) == 0)
+            m->value = m->applied = ends.position;
+    } else if (editing) {
         m->value = m->applied;
-        return;
+    } else {
+        m->status = morph_move(calls, value);
+        if (m->status != DK_E_BUSY)
+            m->applied = value;
     }
-    m->status = morph_move(calls, value);
-    if (m->status != DK_E_BUSY)
-        m->applied = value;
 }
 
 int32_t morph_off(const snapshots_calls *calls)

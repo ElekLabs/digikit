@@ -5,14 +5,13 @@
 #include "../snapshot/snapshots.h"
 
 typedef struct morph {
-    int32_t value;    /* the position, 0 (A) to MORPH_END (B): the cell of the parameter */
-    int32_t applied;  /* the position that was acted on last */
-    uint32_t project; /* whose position it is, 0 before the first pass */
-    int32_t status;   /* 0, or why the last move wrote nothing */
+    int32_t value;   /* the position, 0 (A) to MORPH_END (B): the cell of the parameter */
+    int32_t applied; /* the position that was acted on last */
+    int32_t status;  /* 0, or why the last move wrote nothing */
 } morph;
 
-/* One pass: takes the position of a project that came, else moves to a new `value`. While `editing` the knobs are EDIT's, and a new value is dropped. A move that
-   the device is too busy for is tried again at the next pass. */
+/* One pass: moves to a new `value`; with none it takes the position that the project holds, so that a project that came shows its own. While `editing` the knobs
+   are EDIT's, and a new value is dropped. A move that the device is too busy for is tried again at the next pass. */
 void morph_pass(morph *m, const snapshots_calls *calls, int editing);
 /* Moves the knobs of the live kit to `position` and puts MORPH on there. 0, or why nothing was written: DK_E_STATE without A and B, DK_E_SET_NOKEY when both
    are empty. */

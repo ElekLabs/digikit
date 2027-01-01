@@ -151,10 +151,15 @@ int32_t world_device_first(uint32_t track, dk_param_id *out)
     return 0;
 }
 
+int world_choice(uint32_t item)
+{
+    return item % 4 == 0;
+}
+
 int32_t world_info(dk_param_id id, dk_param_info_t *out)
 {
-    (void)id;
     memset(out, 0, sizeof *out);
+    out->flags = world_choice(id.item) ? DK_PARAM_INFO_CHOICE : 0;
     out->scope = DK_PARAM_SCOPE_TRACK;
     return 0;
 }
