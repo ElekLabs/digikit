@@ -2,13 +2,11 @@
 import { DkError, DkSession, fileHashHex, hasCap } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { keyWarnings } from './fit.ts';
-import { buildFits, portsFit } from '../card/fit.ts';
 import {
   moduleFacts,
   nameHash,
   resolveServices,
   tableProblem,
-  type Need,
   type PortFile,
   type ServiceFile,
   type ServiceRefusal,
@@ -23,11 +21,10 @@ import { cardHeader, matchCard, type MatchFile } from '../card/match.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
 import { isBuilt } from './library-module.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
-import { cardFacts } from './card-facts.ts';
+import { removeUnusedServices } from './unused-services.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { loadsName } from './loads-name.ts';
 import { deviceRuntime } from './device-runtime.ts';
-import { isCancelled } from './backend.ts';
 
 /**
  * Before the upload, one `{ event: 'keys', id, text }` for each key rule a module of `ids` breaks (`keyWarnings`, fit.ts: the Rust rules of `pk_keys_check`): a key twice, a key that a module
@@ -289,7 +286,7 @@ export async function install(
     if (await putModule(s, reader, info, m, have, emit)) uploaded.push(m.id);
     else onCard.push(m.id);
   }
-  if (deps && canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
+  if (deps) await removeUnusedServices(s, reader, info, library, emit);
   emit({ event: 'done', restarted: false, selected: [] });
   return {
     uploaded,
@@ -299,103 +296,4 @@ export async function install(
     ...(deps || refused.length ? { refused } : {}),
     ...(conflicts.length ? { conflicts } : {}),
   };
-}
-
-/**
- * The Flash job's share (`firmware-state.ts`, after the runtime answers): each `.dks` and `.dkport` on the card that the workbench has a file for is replaced when the card holds other bytes
- * (a flashed runtime can carry another service ABI). A file the workbench has none for stays; a failed upload or verify stops the run.
- * A service is replaced only when the workbench's file fits the package that runs from the card (`buildFits`, and `portsFit` for a port file): an old package keeps its services,
- * as after Put Old System Package Back. When the device does not say which package that is, no service is replaced.
- * Then each `.dks` and `.dkport` that no module on the card needs is deleted. Returns the paths replaced.
- */
-export async function refreshServices(
-  s: DkSession,
-  reader: HeaderReader,
-  deps: InstallDeps,
-  library: LibraryModule[],
-  emit: Emit = () => {},
-): Promise<string[]> {
-  const info = await s.info();
-  requireRuntime(info);
-  const runtime = deps.runtimeIdentity(info);
-  const fitting = runtime.version === null ? [] : deps.services.filter((f) => buildFits(f, runtime));
-  const mine = new Map<string, { id: string; bytes: Uint8Array }>([
-    ...fitting.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
-    ...(runtime.version !== null && portsFit(deps.services, runtime) ? deps.ports : []).map(
-      (f) => [f.path, { id: f.stem, bytes: f.bytes }] as const,
-    ),
-  ]);
-  const replaced: string[] = [];
-  for (const c of [...(await listServices(s, info)), ...(await listPorts(s, info))]) {
-    const f = mine.get(c.path);
-    if (!f) continue;
-    const bytes = f.bytes;
-    const hash = fileHashHex(bytes);
-    if (c.size === bytes.length && c.hash === hash) continue;
-    emit({ event: 'upload', id: f.id, kind: 'service', path: c.path, bytes: bytes.length });
-    await putCardFile(s, reader, c.path, bytes, uploadProgress(emit, f.id, bytes.length, 'service'));
-    await verifyStored(s, info, { id: f.id, path: c.path, hash, kind: 'service' }, emit);
-    replaced.push(c.path);
-  }
-  // and the stale ones go: no module on the card needs them
-  if (canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
-  return replaced;
-}
-
-/**
- * A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. It comes
- * after the writes that the caller asked for, so it never fails them: nothing is deleted while the needs of a file are unknown, or when the card
- * does not give all that is needed to know them (busy, no reply).
- */
-async function removeUnusedServices(
-  s: DkSession,
-  reader: HeaderReader,
-  info: DkInfoFull,
-  library: LibraryModule[],
-  emit: Emit,
-): Promise<void> {
-  for (const path of await unusedProviders(s, reader, info, library)) {
-    emit({ event: 'delete', path, why: 'unused-service' });
-    await s.delete(path);
-  }
-}
-
-/** The `.dks` and `.dkport` files of the card that no `.dkm` there needs; none when that can't be known. */
-async function unusedProviders(
-  s: DkSession,
-  reader: HeaderReader,
-  info: DkInfoFull,
-  library: LibraryModule[],
-): Promise<string[]> {
-  try {
-    const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
-    const facts = await cardFacts(s, reader, card, library);
-    if (facts.unknown.length) return [];
-    const wanted = neededHashes(facts.needs, facts.provides);
-    return card.flatMap(({ path }) => {
-      const hash = facts.provides[path];
-      return hash === undefined || wanted.has(hash) ? [] : [path];
-    });
-  } catch (e) {
-    if (isCancelled(e)) throw e;
-    return [];
-  }
-}
-
-/** Whether the device answers READ (the headers of its card files can be read). */
-const canReadHeaders = (info: DkInfoFull): boolean => hasCap(info, 'READ');
-
-/** The service name hashes the files on the card hard-need: those of the `.dkm` files, and of the `.dks` files they need, and so on. */
-function neededHashes(needs: { path: string; needs: Need[] }[], provides: Record<string, number>): Set<number> {
-  const wanted = new Set<number>();
-  const byHash = new Map(Object.entries(provides).map(([path, hash]) => [hash, path]));
-  const queue = needs.filter((n) => n.path.endsWith('.dkm')).flatMap((n) => n.needs);
-  while (queue.length) {
-    const n = queue.pop()!;
-    if (!n.hard || wanted.has(n.hash32)) continue;
-    wanted.add(n.hash32);
-    const path = byHash.get(n.hash32);
-    if (path) queue.push(...(needs.find((x) => x.path === path)?.needs ?? []));
-  }
-  return wanted;
 }

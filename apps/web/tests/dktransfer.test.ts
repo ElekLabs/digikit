@@ -32,7 +32,6 @@ import {
   install,
   libraryModule as anyModule,
   migrateModuleFolders,
-  refreshServices,
   restartDevice,
   uploadProgress,
 } from '@digi/workbench-core/modules/dktransfer.ts';
@@ -733,27 +732,6 @@ test('buildView with services: no port file for the firmware refuses the modules
     [['someone/pluck', 'no-port']],
   );
   assert.equal(v.modules[0].services?.[0]?.state, 'not on device');
-});
-
-test('refreshServices (Flash): a .dks or .dkport on the card with other bytes is replaced, an equal one and one the workbench lacks stay', async () => {
-  const fx = service('fx');
-  const lfo = service('lfo', PORT_NEED);
-  const port = portFile('dt-1');
-  const dev = new FakeDevice();
-  dev.files.set('modules/m.dkm', needing('x/m', ['fx', 'lfo']));
-  dev.files.set('services/fx.dks', Buffer.from('old build'));
-  dev.files.set('services/lfo.dks', lfo.bytes);
-  dev.files.set('services/other.dks', Buffer.from('not ours'));
-  dev.files.set('ports/dt-1.dkport', Buffer.from('old port'));
-  const events: TransferEvent[] = [];
-  const replaced = await refreshServices(session(dev), headers, depsOf([fx, lfo], { ports: [port] }), [], (e) =>
-    events.push(e),
-  );
-  assert.deepEqual(replaced.toSorted(), ['ports/dt-1.dkport', 'services/fx.dks']);
-  assert.deepEqual(dev.files.get('services/fx.dks'), fx.bytes);
-  assert.deepEqual(dev.files.get('ports/dt-1.dkport'), port.bytes);
-  assert.deepEqual(dev.files.get('services/other.dks'), Buffer.from('not ours'));
-  assert.ok(events.some((e) => e.event === 'verify' && e.kind === 'service' && e.ok));
 });
 
 test('install with services: a .dks that no module on the card needs any more is deleted', async () => {

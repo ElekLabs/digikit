@@ -3,6 +3,7 @@ import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
 import { CMD } from '@digi/dk-session/gen_proto';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import { updateCardFiles } from '@digi/workbench-core/card/update.ts';
+import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
 import {
   combineView,
   createDeviceReader,
@@ -13,7 +14,7 @@ import {
 import { outOfDate } from '@digi/workbench-core/modules/stale-modules.ts';
 import { libraryMarks } from '@digi/workbench-core/target-ops/store.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
-import { nameHash } from '@digi/workbench-core/modules/services.ts';
+import { nameHash, serviceFileOf } from '@digi/workbench-core/modules/services.ts';
 import type { InstallDeps, LibraryModule, TransferEvent } from '@digi/workbench-core/modules/transfer-types.ts';
 import {
   FW,
@@ -60,8 +61,13 @@ const one = await lib('digikit/one');
 const two = await lib('digikit/two');
 /** Builds of a newer package: a runtime of 0.3 refuses on 0.2. */
 const newer = [await lib('digikit/one', 1, 0x300), await lib('digikit/two', 1, 0x300)];
+const newerFxBytes = fx.bytes.slice();
+newerFxBytes[0x70] ^= 1;
+headers.derive(fx.bytes, newerFxBytes, { runtime: 0x300 });
+const newerFx = serviceFileOf(headers, 'fx', newerFxBytes, fileHashHex(newerFxBytes))!;
 
-const older = (id: string, salt: number) => dkm(id, { machine: 1, version: 0x000101, salt });
+const older = (id: string, salt: number) =>
+  withTable(dkm(id, { machine: 1, version: 0x000101, salt }), 0, [[nameHash('fx'), V1_0, true]]);
 const olderFx = withTable(dkm('svc/fx', { size: 640 }), 1, PORT_NEED, [nameHash('fx'), V1_0]);
 const other = needing('em/other', ['gone']);
 const noHeader = new Uint8Array(700).fill(9);
@@ -81,12 +87,15 @@ for (const [name, bytes] of [
   ['port', port.bytes],
   ['one-newer', newer[0].bytes],
   ['two-newer', newer[1].bytes],
+  ['fx-newer', newerFxBytes],
   ['one-older', older('digikit/one', 3)],
   ['two-older', older('digikit/two', 4)],
   ['fx-older', olderFx],
 ] as const)
   label(name, bytes);
 const labelOf = (bytes: Uint8Array): string => LABELS.get(fileHashHex(bytes)) ?? `${bytes.length} bytes`;
+
+const ID_OF: Record<string, string> = { [ONE]: 'digikit/one', [TWO]: 'digikit/two' };
 
 export class CardDevice extends FakeDevice {
   /** The changes done so far; after `stopAfter` of them nothing is answered. */
@@ -98,6 +107,12 @@ export class CardDevice extends FakeDevice {
   busy = new Set<string>();
   /** As `busy`, from the first change of the card on. */
   busyAfterChange = new Set<string>();
+
+  /** What the runtime loads: the modules of the selection that are on the card. */
+  override boot(): void {
+    super.boot();
+    this.loaded = this.selection.flatMap((p) => (this.files.has(p) ? (ID_OF[p] ?? []) : []));
+  }
 
   override send(msg: Uint8Array): void {
     if (this.changed.length >= this.stopAfter) throw new DkError({ error: 'cable out', kind: 'cancelled' });
@@ -184,6 +199,8 @@ export const ROWS: CardRow[] = [
   },
   { name: 'missing service', files: { [FX]: undefined } },
   { name: 'stale service', files: { [FX]: olderFx } },
+  { name: 'older module', files: { [ONE]: older('digikit/one', 3) } },
+  { name: 'newer module', files: { [ONE]: newer[0].bytes } },
   { name: 'busy device', files: {}, busy: [ONE] },
   {
     name: 'service busy during the cleanup',
@@ -222,7 +239,8 @@ export const ROWS: CardRow[] = [
     files: {
       [TWO]: undefined,
       'digikit/update': record,
-      'digikit/update-old/modules/machine/digikit-two.dkm': older('digikit/two', 4),
+      // an old file that needs no service: the delete of the other module takes the service with it
+      'digikit/update-old/modules/machine/digikit-two.dkm': dkm('digikit/two', { machine: 1, salt: 4 }),
     },
     selection: [ONE],
   },
@@ -246,7 +264,8 @@ export function deviceOf(row: CardRow): CardDevice {
 const libraryOf = (row: CardRow): LibraryModule[] => row.library ?? [one, two];
 
 const depsFor = (row: CardRow): InstallDeps =>
-  depsOf([fx], {
+  // the services are of the same build as the modules
+  depsOf([row.library ? newerFx : fx], {
     ports: [port],
     needsOf,
     runtimeIdentity: (info) => ({
@@ -281,6 +300,32 @@ export const OPERATIONS: Record<string, Operation> = {
     ),
   'live load': (dev, row, out) =>
     ensureNeededServices(sessionOf(dev), headers, [ONE, TWO], depsFor(row), (e) => out.push(...eventLine(e))),
+  // the card step where no package is brought: after a flash, at the emulator's start, from Transfer
+  'current package': (dev, row, out) =>
+    updateCardFiles({
+      session: sessionOf(dev),
+      reader: headers,
+      load: async () => ({ library: libraryOf(row), failed: [], deps: depsFor(row) }),
+      emit: (e) => out.push(...eventLine(e)),
+    }),
+  // the whole setup after a flash: the card step, then the default modules in one install, with one restart
+  flash: async (dev, row, out) => {
+    // the device is up since the flash, with what the card had then
+    if (!dev.changed.length) {
+      dev.boot();
+      dev.bootReports = true;
+    }
+    const result = await setupAfterFlash({
+      session: sessionOf(dev),
+      device: 'dt2',
+      ids: ['digikit/one', 'digikit/two'],
+      modules: libraryOf(row),
+      deps: depsFor(row),
+      reader: headers,
+      emit: (e) => out.push(...eventLine(e)),
+    });
+    return result.ok ? { written: result.written, lines: result.lines } : result;
+  },
   delete: (dev, _row, out) => deleteFiles(sessionOf(dev), headers, [ONE], (e) => out.push(...eventLine(e))),
   update: (dev, row, out) =>
     updateCardFiles({

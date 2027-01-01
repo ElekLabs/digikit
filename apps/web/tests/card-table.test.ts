@@ -15,7 +15,10 @@ beforeAll(() => {
 });
 afterAll(() => vi.restoreAllMocks());
 
-test('the record of each operation over each card', async () => {
+/** Each test runs an operation over the whole table: some seconds of work, more on a loaded machine. A hang guard. */
+const WHOLE_TABLE = { timeout: 60_000 };
+
+test('the record of each operation over each card', WHOLE_TABLE, async () => {
   const lines: string[] = [];
   for (const row of ROWS) {
     lines.push(`# ${row.name}`, '## listing', ...(await listing(deviceOf(row), row)));
@@ -70,6 +73,7 @@ async function unsteady(row: CardRow, operation: string): Promise<string[]> {
 
 test.each(Object.keys(OPERATIONS))(
   '%s: a second run changes nothing; a run stopped after any change ends the same',
+  WHOLE_TABLE,
   async (operation) => {
     const found: Record<string, string[]> = {};
     for (const row of ROWS) {

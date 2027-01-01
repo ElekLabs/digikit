@@ -141,9 +141,9 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
       if (!opts.emu) console.error('wb: if the device re-enumerated during the setup, reconnect and run: wb info');
       return 1;
     }
-    const { info, loaded, confirmed, replacedServices, lines } = result;
+    const { info, loaded, confirmed, written, lines } = result;
     for (const line of lines) say(line);
-    say(`runtime ${info.runtime}, image ${info.fw_id ?? 'unknown'}; services replaced: ${replacedServices.length}`);
+    say(`runtime ${info.runtime}, image ${info.fw_id ?? 'unknown'}; card files written: ${written.length}`);
     say(`loaded: ${loaded.join(', ') || 'none'}`);
     say(`confirmed: ${confirmed.map((id) => `${id} loaded`).join(', ') || 'no modules asked for'}`);
     return 0;

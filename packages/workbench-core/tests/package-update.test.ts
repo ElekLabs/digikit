@@ -8,7 +8,8 @@ import { restorePackage } from '../src/firmware/package-restore.ts';
 import { PackageNotStartedError, updatePackage } from '../src/firmware/package-update.ts';
 import { deviceRuntime } from '../src/modules/device-runtime.ts';
 import type { HeaderReader } from '../src/modules/header-reader.ts';
-import { ensureNeededServices, refreshServices } from '../src/modules/install.ts';
+import { updateCardFiles } from '../src/card/update.ts';
+import { ensureNeededServices } from '../src/modules/install.ts';
 import { nameHash, serviceFileOf } from '../src/modules/services.ts';
 import type { TransferEvent } from '../src/modules/transfer-types.ts';
 import { CardFilesError, FlashNeededError, type SystemPackage } from '../src/runtime/activate-system-package.ts';
@@ -310,6 +311,9 @@ test('a package that did not start is not started again without a word', async (
 const headers = {
   header: (bytes: Uint8Array) => ({
     size: bytes.length,
+    name: 'em/module',
+    version: 0,
+    group: null,
     role: bytes[0] === MODULE_NEEDS[0] ? 0 : 1,
     abi: bytes[1] ?? 0,
     runtime: 0,
@@ -336,7 +340,13 @@ test('after the way back nothing writes a service or a port file that the old pa
     runtimeServices: new Set<number>(),
     runtimeIdentity: deviceRuntime,
   };
-  expect(await refreshServices(dev.session, headers, deps, [])).not.toContain(port);
+  const load = async () => ({ library: [], failed: [], deps });
+  const now = await updateCardFiles({ session: dev.session, reader: headers, load });
+  expect(now.written).toEqual([]);
+  expect(now.notUpdated.filter((n) => n.reason === 'needs the update').map((n) => n.name)).toEqual([
+    'a service',
+    'dt2-1.17 port file',
+  ]);
   const events: TransferEvent[] = [];
   dev.card.set(MODULE, MODULE_NEEDS);
   await ensureNeededServices(dev.session, headers, [MODULE], deps, (e) => events.push(e));

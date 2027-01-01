@@ -1,4 +1,4 @@
-// The Provisioner (packages/workbench-core/src/firmware/provisioner.ts): package, services, defaults in that order, with the skips. The two callers'
+// The Provisioner (packages/workbench-core/src/firmware/provisioner.ts): package, card files, defaults in that order, with the skips. The two callers'
 // own tests (firmware-state.test.ts, apps/desktop/ui/tests/emulator-firmware.test.ts) run it over their routes.
 import assert from 'node:assert/strict';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -21,13 +21,14 @@ beforeEach(() => {
 const pkg = { runtime: 1, bytes: new Uint8Array(), plan: async () => [] };
 const identity = { device: 'dt2', imageId: 'abc' };
 
+const wrote = (...written: string[]) => ({ written, updated: [], notUpdated: [] });
+
 function setup(over: Partial<ProvisionTarget> = {}) {
   const target: ProvisionTarget = {
     check: vi.fn(),
     progress: vi.fn(),
     session: async () => ({}) as never,
-    updateCardFiles: vi.fn(async () => (order.push('card files'), ['Card files updated: 2.'])),
-    refreshServices: vi.fn(async () => (order.push('services'), ['a.dks'])),
+    updateCardFiles: vi.fn(async () => (order.push('card files'), wrote('a.dks'))),
     log: vi.fn(),
     ...over,
   };
@@ -37,7 +38,7 @@ function setup(over: Partial<ProvisionTarget> = {}) {
   return { target, installer };
 }
 
-test('runs the package, then the services, then the defaults', async () => {
+test('runs the package, then the card files, then the defaults, which restart when a file was written', async () => {
   const { target, installer } = setup();
   const done = vi.fn();
   const out = await provision(target, installer, {
@@ -46,17 +47,19 @@ test('runs the package, then the services, then the defaults', async () => {
     systemPackage: { read: async () => pkg, identity, done },
     defaults: true,
   });
-  assert.deepEqual(order, ['package', 'services', 'defaults']);
+  assert.deepEqual(order, ['package', 'card files', 'defaults']);
+  // no package is brought to the card files: the one on the card is the wanted state
+  expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(undefined, expect.anything());
   assert.equal(out.packageChanged, true);
   expect(done).toHaveBeenCalledWith(true);
-  expect(installer.run).toHaveBeenCalledWith('dt2', expect.objectContaining({ where: 'emulator' }));
-  expect(target.log).toHaveBeenCalledWith({ level: 'info', text: 'services replaced: a.dks' });
+  expect(installer.run).toHaveBeenCalledWith('dt2', expect.objectContaining({ where: 'emulator', replaced: true }));
+  expect(target.log).toHaveBeenCalledWith({ level: 'info', text: 'Card files updated: 1.' });
 });
 
 test('without a package step or with the defaults skipped, only the other steps run', async () => {
   const a = setup();
   await provision(a.target, a.installer, { device: 'dt2', where: 'device', defaults: true });
-  assert.deepEqual(order, ['services', 'defaults']);
+  assert.deepEqual(order, ['card files', 'defaults']);
   expect(activate).not.toHaveBeenCalled();
   order.length = 0;
   const b = setup();
@@ -66,8 +69,10 @@ test('without a package step or with the defaults skipped, only the other steps 
     systemPackage: { read: async () => pkg, identity },
     defaults: false,
   });
-  assert.deepEqual(order, ['package', 'services']);
+  assert.deepEqual(order, ['package', 'card files']);
   assert.deepEqual(out.defaults, { kind: 'skipped' });
+  // nothing restarts the runtime for the file that was written
+  assert.equal(out.cardLines.at(-1), 'Restart the device to load them.');
 });
 
 test('a failed package throws and nothing after it runs', async () => {
@@ -82,13 +87,13 @@ test('a failed package throws and nothing after it runs', async () => {
     }),
     /no space/,
   );
-  expect(target.refreshServices).not.toHaveBeenCalled();
+  expect(target.updateCardFiles).not.toHaveBeenCalled();
   expect(installer.run).not.toHaveBeenCalled();
 });
 
-test('a failed service refresh is logged and the defaults still run', async () => {
+test('card files that cannot be written with no package to write are logged, and the defaults still run', async () => {
   const { target, installer } = setup({
-    refreshServices: async () => {
+    updateCardFiles: async () => {
       throw new Error('card busy');
     },
   });
@@ -102,7 +107,7 @@ test('a failed service refresh is logged and the defaults still run', async () =
   assert.deepEqual(order, ['defaults']);
 });
 
-test('the package step runs inside the target wrapper, and a changed target stops the run before the services', async () => {
+test('the package step runs inside the target wrapper, and a changed target stops the run before the card files', async () => {
   const wrapped = vi.fn();
   const check = vi
     .fn()
@@ -124,7 +129,7 @@ test('the package step runs inside the target wrapper, and a changed target stop
     /firmware changed/,
   );
   expect(wrapped).toHaveBeenCalledOnce();
-  expect(target.refreshServices).not.toHaveBeenCalled();
+  expect(target.updateCardFiles).not.toHaveBeenCalled();
 });
 
 /** The package step with a restart due: it asks for what goes on the card first. */
@@ -143,13 +148,13 @@ const bootPlan = {
   systemPackage: { read: async () => pkg, identity },
 } as const;
 
-test('with a restart due, the card files go up before the package, and the services are not refreshed again', async () => {
+test('with a restart due, the card files go up before the package, and the card files are not read again', async () => {
   activate.mockImplementation(restartDue);
   const { target, installer } = setup();
   const out = await provision(target, installer, { ...bootPlan, defaults: true });
   assert.deepEqual(order, ['card files', 'package', 'defaults']);
   expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(pkg, expect.anything());
-  assert.deepEqual(out.cardLines, ['Card files updated: 2.']);
+  assert.deepEqual(out.cardLines, ['Card files updated: 1.']);
 });
 
 test('card files that cannot be updated stop the run before the package', async () => {
@@ -166,25 +171,25 @@ test('card files that cannot be updated stop the run before the package', async 
   assert.deepEqual(order, []);
 });
 
-test("'if-needed' refreshes the services only when the package changed or modules are to be installed", async () => {
+test("'if-needed' reads the card only when the package changed or modules are to be installed", async () => {
   const a = setup();
   await provision(a.target, a.installer, {
     device: 'dt2',
     where: 'emulator',
     defaults: false,
-    services: 'if-needed',
+    cardFiles: 'if-needed',
   });
-  expect(a.target.refreshServices).not.toHaveBeenCalled();
-  expect(a.target.progress).not.toHaveBeenCalledWith(undefined, 'Refreshing services');
+  expect(a.target.updateCardFiles).not.toHaveBeenCalled();
+  expect(a.target.progress).not.toHaveBeenCalledWith(undefined, 'Checking card files');
 
   const b = setup();
   await provision(b.target, b.installer, {
     device: 'dt2',
     where: 'emulator',
     defaults: true,
-    services: 'if-needed',
+    cardFiles: 'if-needed',
   });
-  expect(b.target.refreshServices).toHaveBeenCalledOnce();
+  expect(b.target.updateCardFiles).toHaveBeenCalledOnce();
 
   const c = setup();
   await provision(c.target, c.installer, {
@@ -192,9 +197,9 @@ test("'if-needed' refreshes the services only when the package changed or module
     where: 'emulator',
     systemPackage: { read: async () => pkg, identity },
     defaults: false,
-    services: 'if-needed',
+    cardFiles: 'if-needed',
   });
-  expect(c.target.refreshServices).toHaveBeenCalledOnce();
+  expect(c.target.updateCardFiles).toHaveBeenCalledOnce();
 
   activate.mockImplementation(async () => false);
   const d = setup();
@@ -203,22 +208,20 @@ test("'if-needed' refreshes the services only when the package changed or module
     where: 'emulator',
     systemPackage: { read: async () => pkg, identity },
     defaults: false,
-    services: 'if-needed',
+    cardFiles: 'if-needed',
   });
-  expect(d.target.refreshServices).not.toHaveBeenCalled();
+  expect(d.target.updateCardFiles).not.toHaveBeenCalled();
 });
 
-test('a cancel reaches the service refresh through the target signal and stops the run before the defaults', async () => {
+test('a cancel reaches the card step through the target signal and stops the run before the defaults', async () => {
   const stop = new AbortController();
   let seen: AbortSignal | undefined;
   const { target, installer } = setup({
     signal: stop.signal,
-    refreshServices: (signal) =>
-      new Promise<string[]>((_resolve, reject) => {
-        seen = signal;
-        signal?.addEventListener('abort', () => reject(new Error('refresh retry loop stopped')), {
-          once: true,
-        });
+    updateCardFiles: () =>
+      new Promise((_resolve, reject) => {
+        seen = stop.signal;
+        stop.signal.addEventListener('abort', () => reject(new Error('the card step stopped')), { once: true });
       }),
   });
   const run = provision(target, installer, { device: 'dt2', where: 'emulator', defaults: true });

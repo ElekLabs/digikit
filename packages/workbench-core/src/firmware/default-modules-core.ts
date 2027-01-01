@@ -1,6 +1,6 @@
 // Default modules: run-time modules the desktop workbench installs and enables together with the firmware (the edition's list, edition/edition.ts).
 // The pure part, with no DOM and no Tauri: the user's unticked choices and the install run over a few operations (tested with fakes). The run:
-// wait until the runtime answers, upload and verify each ticked module, then add them to the boot selection (every entry that is there stays) and
+// wait until the runtime answers, install the ticked modules in one run, then add them to the boot selection (every entry that is there stays) and
 // restart once. A failure names the module; the firmware flash itself is not undone.
 
 import { errorText } from '@digi/error-text';
@@ -69,8 +69,11 @@ export interface DefaultOps {
   pathOf(id: string): string | undefined;
   /** Resolves once the runtime answers INFO; throws when it does not in time. */
   waitForRuntime(): Promise<void>;
-  /** Upload and verify one module; `same` when the card already had the same file. */
-  upload(id: string): Promise<'uploaded' | 'same'>;
+  /**
+   * Install `ids` in one run, each uploaded and verified unless the card has the same file; `next` is called before each module, and what it throws
+   * stops the run. Answers the ids that were uploaded. Throws `DefaultModuleError` for a module that cannot be installed.
+   */
+  install(ids: string[], next: (id: string) => void): Promise<string[]>;
   /** The ids of the modules loaded now. */
   loaded(): Promise<string[]>;
   /** Add the paths to the boot selection; every entry that is there stays. Writes nothing when all are in it. Answers why when it cannot be written. */
@@ -112,6 +115,8 @@ export async function installDefaults(
   opts: {
     signal?: AbortSignal;
     stillBooting?: () => boolean | Promise<boolean>;
+    /** Files on the card were replaced before this run: what is loaded is the file before. */
+    replaced?: boolean;
     /** A line of the result that the person must see: the selection was not changed. */
     warn?: (text: string) => void;
   } = {},
@@ -119,12 +124,14 @@ export async function installDefaults(
   if (ids.length === 0) return [];
   const lines: string[] = [];
   const total = ids.length + 2;
-  const wrap = async <T>(id: string, step: Promise<T>): Promise<T> => {
+  const wrap = async <T>(id: string | (() => string), step: Promise<T>): Promise<T> => {
     try {
       return await step;
     } catch (e) {
       if ((e as { kind?: string })?.kind === 'cancelled') throw e;
-      throw e instanceof DefaultModuleError ? e : new DefaultModuleError(id, errorText(e));
+      throw e instanceof DefaultModuleError
+        ? e
+        : new DefaultModuleError(typeof id === 'string' ? id : id(), errorText(e));
     }
   };
   progress({ text: 'Preparing the modules', done: 0, total });
@@ -132,35 +139,40 @@ export async function installDefaults(
   requireBuilt(ids, failures, (id) => ops.pathOf(id));
   progress({ text: 'Waiting for the runtime to answer', done: 0, total });
   await wrap(ids[0]!, ops.waitForRuntime());
-  const uploaded = new Set<string>();
-  for (const [i, id] of ids.entries()) {
+  /** The module the install is at: a failure that names none is its. */
+  let at = ids[0]!;
+  const next = (id: string): void => {
     if (opts.signal?.aborted) throw cancelled();
-    progress({ text: `Installing ${id} (${i + 1} of ${ids.length})`, done: i + 1, total });
-    const result = await wrap(id, ops.upload(id));
-    if (result === 'uploaded') uploaded.add(id);
-    lines.push(`${id}: ${result === 'same' ? 'already on the card' : 'uploaded'}`);
-  }
+    at = id;
+    const i = ids.indexOf(id) + 1;
+    progress({ text: `Installing ${id} (${i} of ${ids.length})`, done: i, total });
+  };
+  if (opts.signal?.aborted) throw cancelled();
+  const uploaded = new Set(await wrap(() => at, ops.install(ids, next)));
+  for (const id of ids) lines.push(`${id}: ${uploaded.has(id) ? 'uploaded' : 'already on the card'}`);
   const loaded = await wrap(ids[0]!, ops.loaded());
   // a module not loaded yet, or one whose file on the card was just replaced (the loaded copy is the old build): the restart loads the card's file
   const missing = ids.filter((id) => !loaded.includes(id) || uploaded.has(id));
-  if (missing.length === 0) {
+  if (missing.length === 0 && !opts.replaced) {
     lines.push('already enabled');
     return lines;
   }
-  progress({ text: `Enabling ${missing.join(', ')}: restarting the runtime`, done: ids.length + 1, total });
+  const what = missing.length ? `Enabling ${missing.join(', ')}` : 'Loading the new card files';
+  progress({ text: `${what}: restarting the runtime`, done: ids.length + 1, total });
   const paths = ids.map((id) => ops.pathOf(id)!);
-  const blocked = await wrap(missing[0]!, ops.addToSelection(paths));
+  const blocked = await wrap(missing[0] ?? ids[0]!, ops.addToSelection(paths));
   if (blocked) {
     lines.push(blocked);
     opts.warn?.(blocked);
   }
   // also with a blocked selection: the restart loads the files that were replaced
-  const after = await wrap(missing[0]!, ops.restart(opts));
+  const after = await wrap(missing[0] ?? ids[0]!, ops.restart(opts));
   const still = missing.filter((id) => !after.includes(id));
   if (still.length && !blocked)
     throw new DefaultModuleError(still[0]!, 'it is not loaded after the restart (see the Log for the reason)');
   const enabled = missing.filter((id) => after.includes(id));
   if (enabled.length) lines.push(`enabled ${enabled.join(', ')} (restarted once)`);
+  else if (!missing.length) lines.push('restarted once');
   progress({ text: 'Default modules installed', done: total, total });
   return lines;
 }

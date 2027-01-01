@@ -3,7 +3,7 @@
 // the command line (`wb flash`, flash-setup.ts).
 import { DkError, type DkSession } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
-import type { DefaultOps } from './default-modules-core.ts';
+import { DefaultModuleError, type DefaultOps } from './default-modules-core.ts';
 import {
   install,
   restartDevice,
@@ -59,11 +59,20 @@ export function sessionOps(
     },
     pathOf: (id) => library.find((m) => m.id === id)?.path,
     waitForRuntime: () => waitForRuntime(s),
-    async upload(id) {
-      const r = await install(s, headers, [id], library, undefined, deps);
-      if (r.refused?.length) throw new Error(refusedText(r.refused[0]!));
-      if (r.conflicts) throw new Error(conflictText(r.conflicts));
-      return r.uploaded.includes(id) ? 'uploaded' : 'same';
+    async install(ids, next) {
+      const r = await install(
+        s,
+        headers,
+        ids,
+        library,
+        (e) => {
+          if (e.event === 'upload' && e.kind !== 'service') next(String(e.id));
+        },
+        deps,
+      );
+      if (r.refused?.length) throw new DefaultModuleError(r.refused[0]!.module, refusedText(r.refused[0]!));
+      if (r.conflicts) throw new DefaultModuleError(r.conflicts[0]!.id, conflictText(r.conflicts));
+      return r.uploaded;
     },
     loaded: async () => (await s.modules()).map((m) => m.name),
     async addToSelection(paths) {

@@ -282,14 +282,13 @@ function outdatedPackage() {
 
 test('after a runtime change the card files go up before the package, and there is one restart', async () => {
   const { session, systemPackage } = outdatedPackage();
-  const { runtime, refreshServices, updateCardFiles, boot } = mountFirmware({}, { kind: 'emulator' }, systemPackage);
+  const { runtime, updateCardFiles, boot } = mountFirmware({}, { kind: 'emulator' }, systemPackage);
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator', image_id: 'fixture' } });
   await boot(pin({ path: '/tmp/stock.syx' }));
   expect(session.restart).toHaveBeenCalledOnce();
   expect(runtime.restart).not.toHaveBeenCalled();
   expect(updateCardFiles).toHaveBeenCalledOnce();
   expect(updateCardFiles).toHaveBeenCalledBefore(session.put);
-  expect(refreshServices).not.toHaveBeenCalled();
 });
 
 test('a patched boot without an image id writes no system package', async () => {
@@ -392,12 +391,12 @@ test('a verified flash patch set follows the same image through restart but not 
   expect(firmwarePatchSetLabel(firmware.info()!)).toBe('Prepatched · patch set unknown');
 });
 
-test('a boot with no package to check and no ticked default sets nothing up and refreshes no services', async () => {
-  const { runtime, installer, refreshServices, jobs, boot } = mountFirmware();
+test('a boot with no package to check and no ticked default sets nothing up and reads no card', async () => {
+  const { runtime, installer, updateCardFiles, jobs, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
   expect(await boot(plain('/tmp/emulator.syx'))).toMatchObject({ kind: 'running', setup: 'done' });
   expect(jobs.busy('emulator')).toBe(false);
-  expect(refreshServices).not.toHaveBeenCalled();
+  expect(updateCardFiles).not.toHaveBeenCalled();
   expect(installer.run).not.toHaveBeenCalled();
 });
 
@@ -548,24 +547,24 @@ test('a stop that arrives once the controller has loaded the image ends cancelle
   expect(mounted.firmware.status(), 'the snapshot is applied, so the emulator is known to run').toBe(snapshot.status);
 });
 
-test('a stop of the setup reaches the service refresh: the load ends cancelled and started, before the defaults', async () => {
+test('a stop of the setup reaches the card step: the load ends cancelled and started, before the defaults', async () => {
   const mounted = mountFirmware();
-  const { runtime, installer, ticked, refreshServices } = mounted;
+  const { runtime, installer, ticked, updateCardFiles } = mounted;
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
   ticked.mockReturnValue(['test/module']);
-  let refreshSignal: AbortSignal | undefined;
-  refreshServices.mockImplementation(
-    (_device, stop) =>
-      new Promise<string[]>((_resolve, reject) => {
-        refreshSignal = stop;
-        stop?.addEventListener('abort', () => reject(stop.reason), { once: true });
+  let cardSignal: AbortSignal | undefined;
+  updateCardFiles.mockImplementation(
+    (_pkg, stop) =>
+      new Promise((_resolve, reject) => {
+        cardSignal = stop;
+        stop.addEventListener('abort', () => reject(stop.reason), { once: true });
       }),
   );
   const { stop, done } = stoppable(mounted);
-  await vi.waitFor(() => expect(refreshSignal).toBeDefined());
-  expect(refreshSignal?.aborted).toBe(false);
+  await vi.waitFor(() => expect(cardSignal).toBeDefined());
+  expect(cardSignal?.aborted).toBe(false);
   stop.abort();
-  expect(refreshSignal?.aborted).toBe(true);
+  expect(cardSignal?.aborted).toBe(true);
   expect(await done).toMatchObject({ kind: 'cancelled', started: true });
   expect(mounted.jobs.busy('emulator')).toBe(false);
   expect(installer.run).not.toHaveBeenCalled();

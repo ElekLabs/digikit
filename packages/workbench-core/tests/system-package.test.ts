@@ -526,7 +526,6 @@ function setupFlash() {
     },
   });
   app.target.startOn({ kind: 'midi', port: 'MIDI' });
-  const refresh = vi.spyOn(app.backend, 'refreshServices').mockResolvedValue([]);
   // the read before the flash is not what these tests look at, and its INFO would use up theirs
   vi.spyOn(app.backend, 'bootSelection').mockResolvedValue({ kind: 'unknown', why: 'test' });
   const cardFiles = vi
@@ -573,14 +572,14 @@ function setupFlash() {
   };
   fw.state.setRoute('menu');
   fw.state.setPrepared({ kind: 'ready', name: 'stock.syx', size: 1, p });
-  return { fw, session, send, refresh, cardFiles, install, packageSource, release, imageId };
+  return { fw, session, send, cardFiles, install, packageSource, release, imageId };
 }
 
 afterEach(() => vi.useRealTimers());
 
 test('the desktop flash snapshots the package before upload; after releasing raw MIDI it updates the card files, the package and the defaults', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  const { fw, session, send, refresh, cardFiles, install, packageSource, release } = setupFlash();
+  const { fw, session, send, cardFiles, install, packageSource, release } = setupFlash();
   const run = fw.state.startFlash();
   await vi.runAllTimersAsync();
   await run;
@@ -592,12 +591,12 @@ test('the desktop flash snapshots the package before upload; after releasing raw
   expect(release).toHaveBeenCalledBefore(cardFiles);
   expect(cardFiles).toHaveBeenCalledBefore(session.put);
   expect(session.restart).toHaveBeenCalledBefore(install);
-  expect(refresh).not.toHaveBeenCalled();
+  expect(cardFiles).toHaveBeenCalledOnce();
 });
 
 test('a different INFO image after a successful flash leaves the flash done and skips package and module writes', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  const { fw, session, refresh, install, imageId } = setupFlash();
+  const { fw, session, cardFiles, install, imageId } = setupFlash();
   session.info
     .mockResolvedValueOnce({ ...info, image_id: imageId })
     .mockResolvedValue({ ...info, image_id: 'different' });
@@ -609,7 +608,7 @@ test('a different INFO image after a successful flash leaves the flash done and 
     lines: expect.arrayContaining([expect.stringMatching(/System package setup failed.*target firmware changed/i)]),
   });
   expect(session.put).not.toHaveBeenCalled();
-  expect(refresh).not.toHaveBeenCalled();
+  expect(cardFiles).not.toHaveBeenCalled();
   expect(install).not.toHaveBeenCalled();
 });
 

@@ -25,6 +25,10 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+result {"written":[],"updated":[],"notUpdated":[]}
+## flash
+result {"written":[],"lines":[]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -65,6 +69,18 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -109,6 +125,18 @@ event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","byt
 event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
 change put services/fx.dks = fx
 result []
+## current package
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["services/fx.dks"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -151,6 +179,18 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":[],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
@@ -159,7 +199,10 @@ change delete modules/machine/digikit-one.dkm
 result {"deleted":["modules/machine/digikit-one.dkm"]}
 ## update
 replacing 
-result {"written":[],"updated":[],"notUpdated":[{"name":"digikit-one","reason":"unreadable"}]}
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":[],"notUpdated":[]}
 # bad sector in a service
 ## listing
 row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
@@ -190,6 +233,18 @@ event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","byt
 event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
 change put services/fx.dks = fx
 result []
+## current package
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["services/fx.dks"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"unchecked","paths":["services/fx.dks"]}
@@ -232,6 +287,18 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
@@ -240,7 +307,10 @@ change delete modules/machine/digikit-one.dkm
 result {"deleted":["modules/machine/digikit-one.dkm"]}
 ## update
 replacing 
-result {"written":[],"updated":[],"notUpdated":[{"name":"digikit-one","reason":"unreadable"}]}
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
 # no header at our path
 ## listing
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
@@ -268,6 +338,18 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
@@ -275,8 +357,11 @@ event {"event":"done","deleted":["modules/machine/digikit-one.dkm"]}
 change delete modules/machine/digikit-one.dkm
 result {"deleted":["modules/machine/digikit-one.dkm"]}
 ## update
-replacing 
-result {"written":[],"updated":[],"notUpdated":[{"name":"digikit-one","reason":"unreadable"}]}
+replacing modules/machine/digikit-one.dkm
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
 # module of another author
 ## listing
 row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
@@ -306,6 +391,10 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+result {"written":[],"updated":[],"notUpdated":[{"name":"em/other","reason":"no build for this version"}]}
+## flash
+result {"written":[],"lines":["Not updated: em/other (no build for this version)."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -346,6 +435,10 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+result {"written":[],"updated":[],"notUpdated":[{"name":"em/other","reason":"unreadable"}]}
+## flash
+result {"written":[],"lines":["Not updated: em/other (unreadable)."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -388,6 +481,11 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+result {"written":[],"updated":[],"notUpdated":[{"name":"digikit/one","reason":"copy"}]}
+## flash
+change delete modules/tool/one-again.dkm
+result {"written":[],"lines":["Not updated: digikit/one (copy)."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm","modules/tool/one-again.dkm"]}
@@ -424,6 +522,13 @@ change rename modules/digikit-two.dkm modules/machine/digikit-two.dkm
 result {"uploaded":[],"onCard":["digikit/one","digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 error read: E_NOFILE (that path is not in the store)
+## current package
+result {"written":[],"updated":[],"notUpdated":[]}
+## flash
+change rename modules/digikit-two.dkm modules/machine/digikit-two.dkm
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":[],"lines":[]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/digikit-two.dkm"]}
@@ -462,6 +567,19 @@ change put modules/machine/digikit-two.dkm = two
 result {"uploaded":["digikit/two"],"onCard":["digikit/one"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 error read: E_NOFILE (that path is not in the store)
+## current package
+event {"event":"upload","id":"digikit/two","path":"modules/digikit-two.dkm","bytes":900}
+event {"event":"verify","id":"digikit/two","path":"modules/digikit-two.dkm","ok":true}
+change put modules/digikit-two.dkm = two
+result {"written":["modules/digikit-two.dkm"],"updated":["digikit/two"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/two","path":"modules/digikit-two.dkm","bytes":900}
+event {"event":"verify","id":"digikit/two","path":"modules/digikit-two.dkm","ok":true}
+change put modules/digikit-two.dkm = two
+change rename modules/digikit-two.dkm modules/machine/digikit-two.dkm
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/digikit-two.dkm"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/digikit-two.dkm"]}
@@ -504,6 +622,18 @@ event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","byt
 event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
 change put services/fx.dks = fx
 result []
+## current package
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["services/fx.dks"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
@@ -546,6 +676,18 @@ event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","byt
 event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
 change put services/fx.dks = fx
 result []
+## current package
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+change put services/fx.dks = fx
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["services/fx.dks"],"lines":["Card files updated: 1."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -560,6 +702,117 @@ event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
 event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
 change put services/fx.dks = fx
 result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
+# older module
+## listing
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
+row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
+row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
+marks {"modules/machine/digikit-one.dkm":"other version"}
+facts {}
+## install
+event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
+event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
+event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
+event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
+event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
+event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
+event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
+event {"event":"done","restarted":false,"selected":[]}
+change put modules/machine/digikit-one.dkm = one
+result {"uploaded":["digikit/one"],"onCard":["digikit/two"],"selected":[],"restarted":false,"refused":[]}
+## live load
+event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
+event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
+event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
+event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
+result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1."]}
+## delete
+event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
+event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
+event {"event":"keep","path":"ports/dt-1.dkport","by":["modules/machine/digikit-two.dkm"]}
+event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
+event {"event":"done","deleted":["modules/machine/digikit-one.dkm"]}
+change delete modules/machine/digikit-one.dkm
+result {"deleted":["modules/machine/digikit-one.dkm"]}
+## update
+replacing modules/machine/digikit-one.dkm
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+# newer module
+## listing
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"other version","loaded":false,"other_runtime":"module built for runtime 0.3.0, device runs 0.2.4: update the device runtime","card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
+row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
+row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
+marks {"modules/machine/digikit-one.dkm":"other version"}
+facts {}
+## install
+event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
+event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
+event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
+event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
+event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
+event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
+event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
+event {"event":"done","restarted":false,"selected":[]}
+change put modules/machine/digikit-one.dkm = one
+result {"uploaded":["digikit/one"],"onCard":["digikit/two"],"selected":[],"restarted":false,"refused":[]}
+## live load
+event {"event":"refuse","refusal":{"module":"modules/machine/digikit-one.dkm","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
+event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
+event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the card"}
+event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
+event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
+result [{"module":"modules/machine/digikit-one.dkm","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}]
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1."]}
+## delete
+event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
+event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
+event {"event":"keep","path":"ports/dt-1.dkport","by":["modules/machine/digikit-two.dkm"]}
+event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
+event {"event":"done","deleted":["modules/machine/digikit-one.dkm"]}
+change delete modules/machine/digikit-one.dkm
+result {"deleted":["modules/machine/digikit-one.dkm"]}
+## update
+replacing modules/machine/digikit-one.dkm
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
 # busy device
 ## listing
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
@@ -571,6 +824,10 @@ facts {"error":"read: E_BUSY (a task is still inside the module, or the store is
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
 ## live load
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
+## current package
+error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
+## flash
+result {"ok":false,"step":"defaults","message":"digikit/one: read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))"}
 ## delete
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
 ## update
@@ -605,6 +862,18 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[{"name":"old service","reason":"no build for this version"}]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["modules/machine/digikit-one.dkm"],"lines":["Card files updated: 1.","Not updated: old service (no build for this version)."]}
 ## delete
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
 ## update
@@ -643,6 +912,16 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
+## flash
+event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.dkm","bytes":900}
+event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
+change put modules/machine/digikit-one.dkm = one
+result {"ok":false,"step":"defaults","message":"digikit/one: read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))"}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -688,6 +967,14 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+event {"event":"delete","path":"services/old.dks","why":"unused-service"}
+change delete services/old.dks
+result {"written":[],"updated":[],"notUpdated":[{"name":"old service","reason":"no build for this version"}]}
+## flash
+event {"event":"delete","path":"services/old.dks","why":"unused-service"}
+change delete services/old.dks
+result {"written":[],"lines":["Not updated: old service (no build for this version)."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
@@ -731,6 +1018,22 @@ event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","byt
 event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true,"kind":"service"}
 change put services/fx.dks = fx
 result []
+## current package
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+event {"event":"delete","path":"services/old.dks","why":"unused-service"}
+change put services/fx.dks = fx
+change delete services/old.dks
+result {"written":["services/fx.dks"],"updated":[],"notUpdated":[{"name":"old service","reason":"no build for this version"}]}
+## flash
+event {"event":"upload","id":"fx","path":"services/fx.dks","bytes":800}
+event {"event":"verify","id":"fx","path":"services/fx.dks","ok":true}
+event {"event":"delete","path":"services/old.dks","why":"unused-service"}
+change put services/fx.dks = fx
+change delete services/old.dks
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":["services/fx.dks"],"lines":["Card files updated: 1.","Not updated: old service (no build for this version)."]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
@@ -745,9 +1048,9 @@ change put services/fx.dks = fx
 result {"written":["services/fx.dks"],"updated":[],"notUpdated":[{"name":"old service","reason":"no build for this version"}]}
 # old package put back
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"service_refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"service_refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
+row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
 marks {"modules/machine/digikit-one.dkm":"other version","modules/machine/digikit-two.dkm":"other version","services/fx.dks":"other version"}
 facts {}
@@ -756,9 +1059,17 @@ event {"event":"refuse","refusal":{"module":"digikit/one","service":"runtime","k
 event {"event":"refuse","refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
 result {"uploaded":[],"onCard":[],"selected":[],"restarted":false,"refused":[{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"},{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}]}
 ## live load
-result []
+event {"event":"refuse","refusal":{"module":"modules/machine/digikit-one.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"}}
+event {"event":"refuse","refusal":{"module":"modules/machine/digikit-two.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"}}
+result [{"module":"modules/machine/digikit-one.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"},{"module":"modules/machine/digikit-two.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"}]
+## current package
+result {"written":[],"updated":[],"notUpdated":[{"name":"digikit/one","reason":"needs the update"},{"name":"digikit/two","reason":"needs the update"},{"name":"fx service","reason":"needs the update"}]}
+## flash
+result {"ok":false,"step":"defaults","message":"digikit/one: not installed: built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
+event {"event":"keep","path":"services/fx.dks","by":["digikit/saved/modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
+event {"event":"keep","path":"ports/dt-1.dkport","by":["digikit/saved/modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
 event {"event":"done","deleted":["modules/machine/digikit-one.dkm"]}
 change delete modules/machine/digikit-one.dkm
@@ -771,15 +1082,15 @@ event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.d
 event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
 event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
-change put services/fx.dks = fx
+change put services/fx.dks = fx-newer
 change put modules/machine/digikit-one.dkm = one-newer
 change put modules/machine/digikit-two.dkm = two-newer
 result {"written":["services/fx.dks","modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"],"updated":["digikit/one","digikit/two"],"notUpdated":[]}
 # older package, never updated
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"service_refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"service_refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
+row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
 marks {"modules/machine/digikit-one.dkm":"other version","modules/machine/digikit-two.dkm":"other version","services/fx.dks":"other version"}
 facts {}
@@ -788,9 +1099,17 @@ event {"event":"refuse","refusal":{"module":"digikit/one","service":"runtime","k
 event {"event":"refuse","refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
 result {"uploaded":[],"onCard":[],"selected":[],"restarted":false,"refused":[{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"},{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}]}
 ## live load
-result []
+event {"event":"refuse","refusal":{"module":"modules/machine/digikit-one.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"}}
+event {"event":"refuse","refusal":{"module":"modules/machine/digikit-two.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"}}
+result [{"module":"modules/machine/digikit-one.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"},{"module":"modules/machine/digikit-two.dkm","service":"fx","kind":"fingerprint","runtime":"0.2.4","builtFor":"0.3.0","serviceAbi":"00000000"}]
+## current package
+result {"written":[],"updated":[],"notUpdated":[{"name":"digikit/one","reason":"needs the update"},{"name":"digikit/two","reason":"needs the update"},{"name":"fx service","reason":"needs the update"}]}
+## flash
+result {"ok":false,"step":"defaults","message":"digikit/one: not installed: built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
+event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
+event {"event":"keep","path":"ports/dt-1.dkport","by":["modules/machine/digikit-two.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
 event {"event":"done","deleted":["modules/machine/digikit-one.dkm"]}
 change delete modules/machine/digikit-one.dkm
@@ -803,7 +1122,7 @@ event {"event":"upload","id":"digikit/one","path":"modules/machine/digikit-one.d
 event {"event":"verify","id":"digikit/one","path":"modules/machine/digikit-one.dkm","ok":true}
 event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.dkm","bytes":900}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
-change put services/fx.dks = fx
+change put services/fx.dks = fx-newer
 change put modules/machine/digikit-one.dkm = one-newer
 change put modules/machine/digikit-two.dkm = two-newer
 result {"written":["services/fx.dks","modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"],"updated":["digikit/one","digikit/two"],"notUpdated":[]}
@@ -834,10 +1153,14 @@ event {"event":"skip","id":"dt-1","kind":"service","reason":"same hash on the ca
 event {"event":"upload","id":"fx","kind":"service","path":"services/fx.dks","bytes":800}
 event {"event":"skip","id":"fx","kind":"service","reason":"same hash on the card"}
 result []
+## current package
+result {"written":[],"updated":[],"notUpdated":[]}
+## flash
+result {"written":[],"lines":[]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
-event {"event":"keep","path":"services/fx.dks","by":["modules/machine/digikit-two.dkm"]}
-event {"event":"keep","path":"ports/dt-1.dkport","by":["modules/machine/digikit-two.dkm"]}
+event {"event":"keep","path":"services/fx.dks","by":["digikit/update-old/modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
+event {"event":"keep","path":"ports/dt-1.dkport","by":["digikit/update-old/modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}
 event {"event":"done","deleted":["modules/machine/digikit-one.dkm"]}
 change delete modules/machine/digikit-one.dkm
@@ -867,6 +1190,13 @@ change put modules/machine/digikit-two.dkm = two
 result {"uploaded":["digikit/two"],"onCard":["digikit/one"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 error read: E_NOFILE (that path is not in the store)
+## current package
+result {"written":[],"updated":[],"notUpdated":[]}
+## flash
+change put modules/machine/digikit-two.dkm = two
+change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
+change restart
+result {"written":[],"lines":[]}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"delete","path":"modules/machine/digikit-one.dkm"}

@@ -82,6 +82,7 @@ export interface FirmwareEnv {
       opts?: {
         signal?: AbortSignal;
         stillBooting?: () => boolean | Promise<boolean>;
+        replaced?: boolean;
         warn?: (text: string) => void;
       },
     ): Promise<string[]>;
