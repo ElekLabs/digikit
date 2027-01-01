@@ -6,6 +6,31 @@
 
 .SECTION/PM seg_pmco;
 _dk_loop_reads_short:
+    // The pieces of the fade lie where the step's sign says. Where the sample does not have them there (the step turned
+    // round, see "way" in sample/loop_reads.inc), the reads stand still: 0 is forwards, -2^-23 frames backwards.
+    R0 = DM(_dk_loop_reads_step);
+    R0 = PASS R0;
+    IF LT JUMP _dk_loop_reads_short_way_back;
+    R0 = DM(_dk_loop_reads_first);        // forwards the pieces begin at first - fade
+    R1 = DM(_dk_loop_reads_fade);
+    COMP(R0, R1);
+    IF GE JUMP _dk_loop_reads_short_way_kept;
+    R0 = -1;
+    DM(_dk_loop_reads_step) = R0;
+    R0 = -512;
+    DM(_dk_loop_reads_step_frac) = R0;
+    JUMP _dk_loop_reads_short_way_kept;
+_dk_loop_reads_short_way_back:
+    R0 = DM(_dk_loop_reads_end);          // backwards they end at end + fade
+    R1 = DM(_dk_loop_reads_fade);
+    R0 = R0 + R1;
+    R1 = DM(_dk_loop_reads_frames);
+    COMP(R0, R1);
+    IF LE JUMP _dk_loop_reads_short_way_kept;
+    R0 = 0;
+    DM(_dk_loop_reads_step) = R0;
+    DM(_dk_loop_reads_step_frac) = R0;
+_dk_loop_reads_short_way_kept:
     R0 = DM(_dk_loop_reads_pl);
     DM(_dk_sinc6_base_l) = R0;
     R0 = DM(_dk_loop_reads_pr);

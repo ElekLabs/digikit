@@ -2,8 +2,12 @@
 // from start with no fade does not come here.
 //
 // The positions of the reads are the path of the reader, wrapped into the loop [first, end). What a read sees:
-//   limits   the frames that may be read: forward [min(start, first - fade), end), backwards [start, end + fade). A frame
-//            outside is read as the nearest one inside. A read that is tested against the limits alone is "straight".
+//   limits   the frames that may be read: forward [min(start, first - fade), end), backwards [start, end + fade), in both
+//            inside the sample. A frame outside is read as the nearest one inside. A read that is tested against the limits
+//            alone is "straight".
+//   way      the reads go by the sign of the step. The fade is cut to the frames the sample has on the side that the rate
+//            gives, and a sharp fall of the rate turns the step round for a block (sample/pcm16_stereo_fine.inc). The limits
+//            hold such a block inside the sample; a short loop, which mixes whole pieces, stands still instead.
 //   lead-in  until the note has gone round (_dk_loop_reads_entered 0), the reads before first + 2 forwards, at or above
 //            end - 3 backwards, are straight.
 //   no fade  behind the lead-in the loop is read as a loop (sample/sinc6_stream.inc).
@@ -17,7 +21,7 @@
 // _dk_loop_reads (private entry: CALL, returns with RTS): the registers of _dk_sinc6_stream for R8 reads (an even count):
 // R7, R9 position; R10, R5 step; R12, R6 start and end; R3 the loop's length, or 0 when the reads do not wrap; I1, I3 the
 // planes; I2 the output, a static buffer (its pointer moves by bytes), with a word of room behind it. The caller sets
-// _dk_loop_reads_first, _fade, _inv (the step of the fade, sample/loop_fade.inc) and _entered (1: the note has been round
+// _dk_loop_reads_first, _fade, _inv (the step of the fade, sample/loop_fade.inc), _frames (the sample's) and _entered (1: the note has been round
 // this loop, or the run starts round it).
 // Clobbers what _dk_sinc6_stream does, and R6, R8, R12, I2. M5 = 0, M6 = 1.
 //
@@ -151,9 +155,13 @@ _dk_loop_reads_limits:
     R1 = DM(_dk_loop_reads_first);
     R1 = R1 - R0;
     R12 = MIN(R12, R1);
+    R1 = 0;
+    R12 = MAX(R12, R1);
     JUMP _dk_loop_reads_limits_set;
 _dk_loop_reads_limits_back:
     R6 = R6 + R0;
+    R1 = DM(_dk_loop_reads_frames);
+    R6 = MIN(R6, R1);
 _dk_loop_reads_limits_set:
     R3 = 0;
     R13 = 0;
@@ -206,6 +214,7 @@ _dk_loop_reads_count_end: R13 = LSHIFT R13 BY -1;
 .VAR _dk_loop_reads_first;
 .VAR _dk_loop_reads_fade;
 .VAR _dk_loop_reads_inv;
+.VAR _dk_loop_reads_frames;
 .VAR _dk_loop_reads_entered;
 .VAR _dk_loop_reads_at;
 .VAR _dk_loop_reads_frac;

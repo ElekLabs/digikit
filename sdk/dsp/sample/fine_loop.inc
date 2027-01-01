@@ -19,6 +19,8 @@ _dk_fine_take_loop:
     DM(DK_FINE_L_FIRST, I5) = R12;
     DM(_dk_loop_reads_first) = R12;
     DM(_dk_loop_reads_fade) = R0;
+    R1 = DM(DK_FINE_L_FRAMES, I5);
+    DM(_dk_loop_reads_frames) = R1;
     R0 = DM(0, I4);                       // asked
     R1 = DM(1, I4);
     R2 = DM(4, I4);                       // the fade in force

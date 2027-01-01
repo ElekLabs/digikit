@@ -49,6 +49,7 @@ SIZES = {
     "_dk_loop_reads_first": 1,
     "_dk_loop_reads_fade": 1,
     "_dk_loop_reads_inv": 1,
+    "_dk_loop_reads_frames": 1,
     "_dk_loop_reads_entered": 1,
     "_dk_loop_reads_at": 1,
     "_dk_loop_reads_frac": 1,
