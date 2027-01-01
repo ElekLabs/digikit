@@ -15,7 +15,8 @@ int knob_list_find(const knob_list *list, dk_param_id id, uint8_t track)
 {
     for (int i = 0; i < list->count; i++) {
         const knob *k = &list->knobs[i];
-        if (k->track == track && k->id.module == id.module && k->id.item == id.item)
+        /* the item first: it differs in most knobs */
+        if (k->id.item == id.item && k->track == track && k->id.module == id.module)
             return i;
     }
     return -1;

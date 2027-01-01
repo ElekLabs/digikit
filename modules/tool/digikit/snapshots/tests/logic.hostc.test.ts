@@ -1,6 +1,8 @@
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { expect, test } from 'vitest';
 
+import { buildModel } from './model/build.ts';
+
 const MODULE = 'modules/tool/digikit/snapshots';
 const TEXT = 'runtime/apps/ui-components/src/text.c';
 const sources = (...names: string[]) => names.map((name) => `${MODULE}/src/c/${name}.c`);
@@ -72,8 +74,6 @@ test('the header line and the key of a snapshot: a note over a source, on the pa
   run('line-driver.c', [...sources(...CORE, ...EDIT, 'line/header_state', 'keys/slot_key'), TEXT]);
 }, 120_000);
 
-test('the model: all short sequences of operations and seeded long ones keep the invariants', () => {
-  const model = ['model/model.c', 'model/world.c', 'model/subject.c'].map((name) => `${MODULE}/tests/${name}`);
-  const parts = sources(...CORE, ...new Set([...EDIT, ...SCREENS]), 'keys/slot_key');
-  run('model/model.c', [...model.slice(1), ...parts, FAKE_FOCUS, TEXT], ['6000'], '-O2');
-}, 240_000);
+test('the model: all sequences of two operations, those that once found a fault and seeded long ones keep the invariants', () => {
+  expect(buildModel().run({ timeoutMs: 60_000 }).status).toBe(0);
+}, 120_000);

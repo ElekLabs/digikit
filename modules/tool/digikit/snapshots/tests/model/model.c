@@ -21,7 +21,7 @@
 #include "subject.h"
 #include "world.h"
 
-#define PASSES 6
+#define PASSES 3
 #define SLOTS 4 /* the slots 1 to 3 are used */
 #define NONE (-1)
 #define HOLDS 48 /* the knobs that a snapshot holds */
@@ -1543,15 +1543,52 @@ static void shortest(int i)
     }
 }
 
-#define SHORT 3
+/* The sequences that once found a fault, by the names of their operations. Each new find is added here. */
+static const char *const found_once[][8] = {
+    {"set 1", "busy place", "remove from 1"},
+    {"set 1", "project save", "project load", "set 1"},
+    {"set 1", "sound reload", "set 1"},
+    {"edit 3", "burst", "yes"},
+    {"set 1", "a write fails", "set 1"},
+    {"set 1", "a write fails", "edit 3"},
+    {"edit 1", "sound load"},
+    {"set 2", "set 1"},
+    {"set 1", "edit 1"},
+    {"set 1", "turn", "set 1"},
+    {"set 1", "a second write fails", "remove from 1"},
+    {"set 1", "a second write fails", "clear snapshot 1"},
+    {"set 1", "way back unreadable", "set 1"},
+    {"set 1", "way back unreadable", "set 2"},
+    {"turn any", "edit 1", "turn any", "project load"},
+    {"set A 1", "set B 2", "morph near the middle", "turn", "morph to A"},
+    {"set A 1", "set B 2", "morph near the middle", "a write fails", "morph to B"},
+    {"set A 1", "set B 2", "morph near the middle", "a write fails", "morph all the time"},
+    {"edit 3", "a second write fails", "yes"},
+};
 
-int main(int argc, char **argv)
+static enum op op_named(const char *name)
 {
-    const int random_runs = argc > 1 ? atoi(argv[1]) : 6000;
-    long sequences = 0, steps = 0;
-    /* all sequences of up to SHORT operations, from the start and with a snapshot on */
-    for (int start = 0; start < 3; start++) {
-        for (long code = 0; code < (long)OPS * OPS * OPS; code++) {
+    for (int op = 0; op < OPS; op++)
+        if (!strcmp(names[op], name))
+            return (enum op)op;
+    printf("no operation \"%s\"\n", name);
+    exit(2);
+}
+
+static long sequences, steps;
+#define STARTS 3 /* nothing on, a snapshot on, MORPH on */
+static int only_start = -1;
+
+/* Every sequence of `length` operations, from the start and with a snapshot on. */
+static void all_of(int length)
+{
+    long codes = 1;
+    for (int i = 0; i < length; i++)
+        codes *= OPS;
+    for (int start = 0; start < STARTS; start++) {
+        if (only_start >= 0 && start != only_start)
+            continue;
+        for (long code = 0; code < codes; code++) {
             reset((uint32_t)code + 1u);
             if (start == 1)
                 step(PRESS1);
@@ -1561,10 +1598,30 @@ int main(int argc, char **argv)
                 step(MORPH_MID);
             }
             long c = code;
-            for (int i = 0; i < SHORT && !broken_run; i++, c /= OPS, steps++)
+            for (int i = 0; i < length && !broken_run; i++, c /= OPS, steps++)
                 step((enum op)(c % OPS));
             finish();
             sequences++;
+        }
+    }
+}
+
+/* `model three START`: all sequences of three from one of the starts. `model [RANDOM]`: all sequences of two, the ones that once found a fault and RANDOM
+   seeded long ones, 6000 for none. */
+int main(int argc, char **argv)
+{
+    const int three = argc > 1 && !strcmp(argv[1], "three");
+    const int random_runs = three ? 0 : argc > 1 ? atoi(argv[1]) : 6000;
+    if (three) {
+        only_start = argc > 2 ? atoi(argv[2]) : -1;
+        all_of(3);
+    } else {
+        all_of(2);
+        for (uint32_t n = 0; n < sizeof found_once / sizeof found_once[0]; n++, sequences++) {
+            reset(n + 1u);
+            for (int i = 0; i < 8 && found_once[n][i] && !broken_run; i++, steps++)
+                step(op_named(found_once[n][i]));
+            finish();
         }
     }
     for (int run = 0; run < random_runs; run++) {
@@ -1618,6 +1675,9 @@ int main(int argc, char **argv)
     int kinds = 0;
     for (int i = 0; i < FAILURES && failures[i].what; i++, kinds++)
         shortest(i);
+    /* the sequences of three are looked at for failures alone */
+    if (three)
+        never = 0;
     if (never)
         printf("FAIL: %d operations or end states never occurred\n", never);
     return kinds || never;

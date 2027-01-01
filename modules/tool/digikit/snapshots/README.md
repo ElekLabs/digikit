@@ -25,4 +25,4 @@ module is unloaded. Not built yet: effect knobs.
 
 MORPH moves the knobs from snapshot A to snapshot B. A knob that you turn stays yours until you put MORPH off. A control change moves MORPH: LEARN ACTION of MIDI MAPPINGS offers it.
 
-The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts and the model test), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.
+The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts, and the model test over all sequences of two operations, the named ones that once found a fault and 6,000 random ones: a new find is added to `found_once` in `tests/model/model.c`), `tests/model.integration.test.ts` (all sequences of three: `pnpm nx:pilot run digikit/snapshots:test-host-integration`), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.
