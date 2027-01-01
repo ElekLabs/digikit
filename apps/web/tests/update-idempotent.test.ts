@@ -239,7 +239,7 @@ const KEPT_SERVICE = service('old').bytes;
 /** A complete update, before the device was flashed: the old package, module and service are kept. */
 const completeUpdate = () => {
   const dev = openUpdate();
-  const record = JSON.parse(new TextDecoder().decode(dev.files.get('digikit/update')!));
+  const record = JSON.parse(new TextDecoder().decode(dev.files.get('digikit/update')));
   const oldModule = needing('digikit/one', ['old']);
   dev.files.set('services/old.dks', KEPT_SERVICE);
   dev.files.set(`digikit/update-old/${ONE}`, oldModule);
