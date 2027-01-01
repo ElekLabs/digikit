@@ -1,6 +1,7 @@
 /* snapshot_store: see snapshot_store.h. The key `s1` to `s16` holds a version byte and the groups of the snapshot; `ab` holds A, B and the position; `w` and the
-   number of a kit holds the way back of that kit. A way back of MORPH can be longer than a setting: then MORE is set in its slot byte and `x` and the kit's
-   number hold the rest. */
+   number of a kit holds the way back of that kit. A way back of MORPH can be longer than a setting: then MORE is set in its slot byte, and `x` or, with IN_Y,
+   `y` and the kit's number hold the rest. A new second part takes the key that the saved way back does not name, so the saved pair stays whole until one write,
+   that of the first part, takes its place. */
 #include "snapshot_store.h"
 
 #include <dk/core/status.h>
@@ -11,6 +12,7 @@
 #define VERSION 1u
 #define PART 1024u /* the most bytes of one setting */
 #define MORE 0x40u /* in the slot byte of a way back: there is a second part */
+#define IN_Y 0x20u /* with MORE: it is in `y`, not in `x` */
 
 /* One buffer for all the reads and writes: the UI task */
 static uint8_t bytes[WAY_BACK_MAX];
@@ -71,15 +73,24 @@ int32_t snapshot_store_keep_ends(const snapshots_calls *calls, const snapshot_en
     return calls->save("ab", out, sizeof out);
 }
 
-/* The two parts of the way back of `kit` in `bytes`: their length, 0 for none, or the status. */
-static int32_t read_way_back(const snapshots_calls *calls, uint32_t kit)
+/* The first part of the way back of `kit` in `bytes`: as `read_key`; in `second` the letter of the key of its second part, 0 for none. */
+static int32_t read_first_part(const snapshots_calls *calls, uint32_t kit, char *second)
 {
     char key[12];
     const int32_t n = read_key(calls, key_of('w', kit, key));
-    if (n != (int32_t)PART || !(bytes[1] & MORE))
+    *second = n == (int32_t)PART && (bytes[1] & MORE) ? (bytes[1] & IN_Y) ? 'y' : 'x' : 0;
+    return n;
+}
+
+/* The two parts of the way back of `kit` in `bytes`: their length, 0 for none, or the status. */
+static int32_t read_way_back(const snapshots_calls *calls, uint32_t kit)
+{
+    char key[12], second;
+    const int32_t n = read_first_part(calls, kit, &second);
+    if (!second)
         return n;
-    bytes[1] &= (uint8_t)~MORE;
-    const int32_t rest = calls->load(key_of('x', kit, key), bytes + PART, sizeof bytes - PART);
+    bytes[1] &= (uint8_t)~(MORE | IN_Y);
+    const int32_t rest = calls->load(key_of(second, kit, key), bytes + PART, sizeof bytes - PART);
     return rest < 0 ? rest : n + rest;
 }
 
@@ -99,26 +110,40 @@ static int32_t drop_key(const snapshots_calls *calls, const char *key)
     return r == DK_E_SET_NOKEY ? 0 : r;
 }
 
+/* Removes a second part that no way back names. Best effort: one that stays is read by no one, and the next one of its key writes over it. */
+static void drop_second(const snapshots_calls *calls, char second, uint32_t kit)
+{
+    char key[12];
+    if (second)
+        drop_key(calls, key_of(second, kit, key));
+}
+
 int32_t snapshot_store_keep_way_back(const snapshots_calls *calls, uint32_t kit,
                                      const way_back *back)
 {
-    char key[12];
+    char key[12], old;
     if (way_back_empty(back)) {
         const int32_t r = drop_key(calls, key_of('w', kit, key));
-        /* a second part that stays is read by no one */
-        if (r == 0)
-            drop_key(calls, key_of('x', kit, key));
+        if (r == 0) {
+            drop_second(calls, 'x', kit);
+            drop_second(calls, 'y', kit);
+        }
         return r;
     }
+    const int32_t read = read_first_part(calls, kit, &old);
+    if (read < 0)
+        return read;
     const uint32_t n = way_back_put(back, bytes);
-    if (n > PART) {
-        /* the second part first: a project that refuses it keeps the way back that it had */
-        const int32_t r = calls->save(key_of('x', kit, key), bytes + PART, n - PART);
+    const char second = n > PART ? old == 'x' ? 'y' : 'x' : 0;
+    if (second) {
+        const int32_t r = calls->save(key_of(second, kit, key), bytes + PART, n - PART);
         if (r != 0)
             return r;
-        bytes[1] |= MORE;
+        bytes[1] |= (uint8_t)(second == 'y' ? MORE | IN_Y : MORE);
     }
-    return calls->save(key_of('w', kit, key), bytes, n > PART ? PART : n);
+    const int32_t r = calls->save(key_of('w', kit, key), bytes, second ? PART : n);
+    drop_second(calls, r == 0 ? old : second, kit);
+    return r;
 }
 
 /* A number of the first `n` of `bytes`, never 0. */

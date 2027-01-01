@@ -35,6 +35,7 @@ static struct {
     int32_t refuse_place;    /* what a save or removal of a snapshot answers */
     int32_t refuse_way_back; /* what a save or removal of a way back answers */
     int full;                /* a full project: no save that takes more room */
+    int refuse_in;           /* the save or removal that this counts down to is refused, once */
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
@@ -93,6 +94,11 @@ static int32_t fake_load(const char *key, void *out, uint32_t cap)
     return (int32_t)fake.settings[at].len;
 }
 
+static int refused_now(void)
+{
+    return fake.refuse_in && !--fake.refuse_in;
+}
+
 static int32_t fake_save(const char *key, const void *value, uint32_t len)
 {
     if (fake.refuse)
@@ -101,6 +107,8 @@ static int32_t fake_save(const char *key, const void *value, uint32_t len)
         return fake.refuse_place;
     if (fake.refuse_way_back && key[0] == 'w')
         return fake.refuse_way_back;
+    if (refused_now())
+        return DK_E_SET_FULL;
     int at = find(key);
     if (fake.full && (at < 0 || len > fake.settings[at].len))
         return DK_E_SET_FULL;
@@ -123,6 +131,8 @@ static int32_t fake_remove(const char *key)
         return fake.refuse_place;
     if (fake.refuse_way_back && key[0] == 'w')
         return fake.refuse_way_back;
+    if (refused_now())
+        return DK_E_BUSY;
     memset(&fake.settings[at], 0, sizeof fake.settings[at]);
     return 0;
 }

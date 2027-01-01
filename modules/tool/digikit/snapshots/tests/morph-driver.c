@@ -132,7 +132,50 @@ static void the_pass_acts_once_and_only_on_a_new_position(void)
     assert(m.value == STEP(5) && V(3) == 100);
 }
 
-/* 96 knobs of many modules and tracks: the way back takes two settings, and a project that refuses the second keeps the one it had */
+/* A way back of `count` knobs, told apart by `from`. 96 knobs take two settings, 2 take one, 0 is none. */
+static const way_back *a_way_back(way_back *back, uint32_t count, int16_t from)
+{
+    way_back_clear(back);
+    back->slot = WAY_BACK_MORPH;
+    for (uint32_t i = 0; i < count; i++) {
+        const knob k = {{0x10000000u + i / 3u, 0x80000000u + i},
+                        (uint8_t)(i % 16u),
+                        (int16_t)(from + (int16_t)i),
+                        (int16_t)-i,
+                        0};
+        assert(knob_list_put(&back->knobs, &k, KNOB_LIST_MAX) == 0);
+    }
+    return back;
+}
+
+/* Each write of a new way back refused in turn: the saved one is the old one whole, or the new one whole. */
+static void a_refused_write_leaves_a_whole_way_back(void)
+{
+    static const uint32_t sizes[] = {0, 2, KNOB_LIST_MAX};
+    static way_back old, now, read;
+    for (int from = 0; from < 3; from++)
+        for (int to = 0; to < 3; to++)
+            for (int saves = 1; saves <= 2; saves++) /* the old second part in either key */
+                for (int at = 1; at <= 4; at++) {
+                    fake_reset();
+                    for (int i = 0; i < saves; i++)
+                        assert(snapshot_store_keep_way_back(
+                                   &fake_calls, 100, a_way_back(&old, sizes[from], 10)) == 0);
+                    a_way_back(&now, sizes[to], 500);
+                    fake.refuse_in = at;
+                    const int32_t r = snapshot_store_keep_way_back(&fake_calls, 100, &now);
+                    assert(snapshot_store_way_back(&fake_calls, 100, &read) == 0);
+                    assert(snapshot_store_stamp(&read) ==
+                           snapshot_store_stamp(r == 0 ? &now : &old));
+                    /* and the next write takes */
+                    fake.refuse_in = 0;
+                    assert(snapshot_store_keep_way_back(&fake_calls, 100, &now) == 0);
+                    assert(snapshot_store_way_back(&fake_calls, 100, &read) == 0);
+                    assert(snapshot_store_stamp(&read) == snapshot_store_stamp(&now));
+                }
+}
+
+/* 96 knobs of many modules and tracks: the way back takes two settings */
 static void a_long_way_back_takes_two_settings(void)
 {
     static way_back back, read;
@@ -155,7 +198,7 @@ static void a_long_way_back_takes_two_settings(void)
         assert(read.knobs.knobs[i].left == back.knobs.knobs[i].left);
     way_back_clear(&back);
     assert(snapshot_store_keep_way_back(&fake_calls, 100, &back) == 0);
-    assert(find("w100") < 0 && find("x100") < 0);
+    assert(find("w100") < 0 && find("x100") < 0 && find("y100") < 0);
 }
 
 int main(void)
@@ -166,5 +209,6 @@ int main(void)
     one_thing_is_on_and_an_end_that_changes_puts_morph_off();
     the_pass_acts_once_and_only_on_a_new_position();
     a_long_way_back_takes_two_settings();
+    a_refused_write_leaves_a_whole_way_back();
     return 0;
 }
