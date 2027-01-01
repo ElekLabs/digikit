@@ -1,6 +1,6 @@
 # The device model
 
-Status: design, 2027-01-02, waits for Em. No code. Facts from a reading of `origin/main`; nothing was run.
+Status: design, 2027-01-02. Em said yes to steps 1 and 2 and to this structure, "as long as it's extensible in the future"; they are being built. Facts from a reading of `origin/main`; nothing was run.
 
 ## What it is
 
@@ -48,6 +48,17 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
 4. **Routes from the data.** `fx` takes its routes from the chain data instead of its own list, if it costs no memory worth naming.
 
 Steps 1 and 2 come before the filter service, because the filters need the answer of step 2. Step 3 comes after the first filter.
+
+## What it opens later (ideas, each with its own yes)
+
+Every track, part, route and site has a stable id (`track.amp`, `send.delay`). Whatever else knows an id can be joined to the picture:
+
+- **Cost:** the profiler adds up instructions per stage already (`packages/dkprof/src/stage.rs`, `[[chain.stage.part]]`). The picture shows
+  them on the boxes. Emulator: all parts. Device: our own modules, as the DSP link measures them.
+- **Who holds a knob:** the hand, a snapshot, MORPH, a MIDI mapping, an LFO.
+- **Does it fit:** before a module is installed: is its place free, does its cost fit beside the others, is there memory.
+- **After a crash:** the box of the module that ran when the DSP stopped (the reply record names it).
+- **Into the firmware:** from a box to its functions, for work on digikit itself.
 
 ## Left out, until something needs it
 
