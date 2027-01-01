@@ -94,6 +94,8 @@ device_knobs_ui_states = "cf.window.fn.ui_states"
 device_knobs_live_rec = "cf.project.fn.live_rec"
 device_knobs_grid_rec = "cf.project.fn.grid_rec"
 device_knobs_key_down = "cf.input.fn.key_down"
+# The offset of the project's live stamp in its data: a number, not an address.
+device_knobs_live_stamp_off = "cf.project.value.live_stamp_off"
 # The tails of the hooks: the displaced instructions, then the rest of the stock code.
 device_knobs_t_sound_load = "hook.cf.project.hook.sound_load.tail"
 device_knobs_t_sound_paste = "hook.cf.project.hook.sound_paste.tail"

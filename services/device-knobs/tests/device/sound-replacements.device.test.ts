@@ -4,7 +4,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
-import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
+import { createProject, loadProject, savePanelProject, saveProjectAs } from '@digi/regression/runtime/project-menus.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
 import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
@@ -12,13 +12,19 @@ import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { ask, WITHIN } from './knob-user.ts';
 
-// The number of replaced sounds of a track (finding 258): which operations of the firmware move it, and which do not. Only the firmware shows where it writes a sound.
+// The marks of replaced sounds (finding 258): which operations of the firmware mark a track, and which do not, and which project the marks belong to. Only the firmware
+// shows where it writes a sound and when it gives the project another live stamp.
+
+/** The marks: a bit for each track, bit 0 for track 1. */
+const TRACK_1 = 1;
+const TRACK_2 = 2;
+const EVERY_TRACK = 0xffff;
 
 /** The filter frequency of each device: the name of the knob (as device-knobs.device.test.ts) and its stock CC on channel 1. */
 const CUTOFF = { dt2: { item: (7 << 8) | 36, cc: 74 }, dn2: { item: (5 << 8) | 67, cc: 16 }, st: { item: (47 << 8) | 28, cc: 74 } } as const;
 
 cardRigs(
-  'a sound that is replaced as a whole moves its number',
+  'a sound that is replaced as a whole marks its track',
   { devices: ['dt2', 'dn2', 'st'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, savesLibrary: true, relaxFs: true, stallMs: 4000 },
   (run: CardRig) => {
     const spec = () => {
@@ -26,7 +32,7 @@ cardRigs(
       return { modules, selection: modules.map((id) => run.mod(id).name), stableBlocks: 300 };
     };
 
-    test('a load, paste, clear, undo and kit load count; a turn, rename, save, machine, filter, reload and pattern change do not', async () => {
+    test('a load, paste, clear, undo and kit load mark; a turn, save, machine, filter, reload and pattern change do not, and another project has no mark', async () => {
       const rt = await run.load('sound-replacements', spec());
       const s = steps(run, rt);
       // the Syntakt has no kit library, its sounds no filter type to choose, and its machines are on SYN
@@ -39,21 +45,22 @@ cardRigs(
       };
       const mark = async () => (await ask(run, rt, 'm', 0)).value;
       const kit = async () => (await ask(run, rt, 'f', 0)).kit;
-      let want = await s.counts();
-      /** After `input`, which ends on these numbers, those of tracks 1 and 2 are the earlier ones plus `add`. */
-      const counted = async (what: string, add: readonly [number, number], input: () => Input) => {
-        want = [want[0] + add[0], want[1] + add[1]];
+      /** After `input`, which ends on these marks of the live kit, takes them: none is left. */
+      const marks = async (what: string, want: number, input: () => Input) => {
         await s.until(want, what, input());
+        await ask(run, rt, 't', 0, 0, want);
+        expect(await s.marked(), `${what}: taken`).toBe(0);
       };
-      /** An action that is done, which left the numbers as they were. */
-      const unchanged = async (what: string) => expect(await s.counts(), what).toEqual(want);
+      /** An action that is done, which marked nothing. */
+      const unmarked = async (what: string) => expect(await s.marked(), what).toBe(0);
 
+      await unmarked('a fresh start');
       await turn(40);
       await s.saveSound();
       await turn(50);
-      await unchanged('a turned knob and a saved sound');
+      await unmarked('a turned knob and a saved sound');
 
-      await counted('a sound loaded from the library', [1, 0], () => (end) => s.loadSound(end));
+      await marks('a sound loaded from the library', TRACK_1, () => (end) => s.loadSound(end));
 
       await turn(60);
       const otherMark = async (tab: 'SRC' | 'SYN' | 'FLTR', what: string) => {
@@ -62,16 +69,16 @@ cardRigs(
       };
       await otherMark(syntakt ? 'SYN' : 'SRC', 'another machine');
       if (!syntakt) await otherMark('FLTR', 'another filter type');
-      await unchanged('a machine and a filter type chosen by hand');
+      await unmarked('a machine and a filter type chosen by hand');
       // the saved sound again: its filter has the knob that the rest of the test turns
-      await counted('the sound loaded again', [1, 0], () => (end) => s.loadSound(end));
+      await marks('the sound loaded again', TRACK_1, () => (end) => s.loadSound(end));
 
       await s.opens('RECORD', 'the sound of track 1 is copied', 'TRK');
       await s.selectTrack(2);
-      await counted('a pasted sound', [0, 1], () => s.on('STOP', 'TRK'));
-      await counted('the undo of the paste', [0, 1], () => s.on('STOP', 'TRK'));
-      await counted('a cleared sound', [0, 1], () => s.on('PLAY', 'TRK'));
-      await counted('the undo of the clear', [0, 1], () => s.on('PLAY', 'TRK'));
+      await marks('a pasted sound', TRACK_2, () => s.on('STOP', 'TRK'));
+      await marks('the undo of the paste', TRACK_2, () => s.on('STOP', 'TRK'));
+      await marks('a cleared sound', TRACK_2, () => s.on('PLAY', 'TRK'));
+      await marks('the undo of the clear', TRACK_2, () => s.on('PLAY', 'TRK'));
       await s.selectTrack(1);
 
       // TEMP SAVE, a turn and the reload of the pattern from it; then the reload of one track's sound
@@ -81,44 +88,58 @@ cardRigs(
       await closeToMain(rt);
       await turn(70);
       await rt.ui.tap('NO', { held: 'FUNC', until: { state: cutoff, done: (v) => v === 40 << 8, what: 'the temporary save is back' } });
-      await unchanged('a reload of the pattern');
+      await unmarked('a reload of the pattern');
       await s.saveProject();
       await turn(70);
       await s.reloadTrack({ state: cutoff, done: (v) => v === 40 << 8, what: 'the saved sound of the track is back' });
-      await unchanged('a reload of the sound of a track');
+      await unmarked('a reload of the sound of a track');
 
       if (!syntakt) {
         await s.saveKit();
-        await unchanged('a saved kit');
-        await counted('another kit loaded', [1, 1], () => (end) => s.loadKit(end));
+        await unmarked('a saved kit');
+        await marks('another kit loaded', EVERY_TRACK, () => (end) => s.loadKit(end));
       }
 
       const first = await kit();
       const other = { state: kit, done: (k: number) => k !== first, what: 'the kit of pattern 2' };
       const back = { state: kit, done: (k: number) => k === first, what: 'the kit of pattern 1' };
       await s.pattern(2, other);
-      const second = await s.counts();
+      await unmarked('the kit of pattern 2');
       await s.pattern(1, back);
-      await unchanged('a change of pattern and back');
+      await unmarked('a change of pattern and back');
 
       // a copied pattern brings its kit to the other pattern, and the undo takes it back
       await s.opens('RECORD', 'the pattern is copied', 'FUNC');
       await s.pattern(2, other);
-      await s.until([second[0] + 1, second[1] + 1], 'a pasted pattern', s.on('STOP', 'FUNC'));
-      await s.until([second[0] + 2, second[1] + 2], 'the undo of the pasted pattern', s.on('STOP', 'FUNC'));
+      await marks('a pasted pattern', EVERY_TRACK, () => s.on('STOP', 'FUNC'));
+      await marks('the undo of the pasted pattern', EVERY_TRACK, () => s.on('STOP', 'FUNC'));
       await s.pattern(1, back);
-      await unchanged('the numbers of pattern 1');
+      await unmarked('the marks of pattern 1');
 
       // a cleared sequence and its undo write the same kit back
       await s.opens('PLAY', 'the sequence is cleared', 'FUNC');
       await s.opens('PLAY', 'the clear is undone', 'FUNC');
-      await unchanged('a cleared sequence and its undo');
+      await unmarked('a cleared sequence and its undo');
 
-      // a new copy of the service has the numbers of the old one, and counts on
-      expect(await run.usb(rt, (dk) => dk.reloadAndWait(servicePath('device-knobs')))).toEqual({ result: 0, unloaded: true });
-      await unchanged('a reload of the service');
+      // a mark that was not taken, for a new copy of the service and for the saves
       await s.selectTrack(2);
-      await counted('a cleared sound after the reload', [0, 1], () => s.on('PLAY', 'TRK'));
+      await s.until(TRACK_2, 'a cleared sound before the reload', s.on('PLAY', 'TRK'));
+      expect(await run.usb(rt, (dk) => dk.reloadAndWait(servicePath('device-knobs')))).toEqual({ result: 0, unloaded: true });
+      expect(await s.marked(), 'the new copy of the service has the mark').toBe(TRACK_2);
+      await s.saveProject();
+      expect(await s.marked(), 'a saved project').toBe(TRACK_2);
+      await saveProjectAs(rt, 1);
+      expect(await s.marked(), 'a project saved as another one').toBe(TRACK_2);
+
+      // another project: none of the marks, and its own from then on
+      await loadProject(rt, 0, { from: 1, saved: [0, 1], dirty: 'discard' });
+      await unmarked('a loaded project, which the load itself does not mark');
+      await s.selectTrack(2);
+      await s.until(TRACK_2, 'a cleared sound of the loaded project', s.on('PLAY', 'TRK'));
+      await createProject(rt, [0, 1]);
+      await unmarked('a new project');
+      await s.selectTrack(2);
+      await marks('a cleared sound of the new project', TRACK_2, () => s.on('PLAY', 'TRK'));
       await rt.session.expectNoFault('sound-replacements');
     });
   },
@@ -131,15 +152,15 @@ interface Until<T> {
   what: string;
   withinMs?: number;
 }
-/** A panel input that ends on the numbers of tracks 1 and 2. */
-type Input = (end: Until<number[]>) => Promise<void>;
+/** A panel input that ends on the marks of the live kit. */
+type Input = (end: Until<number>) => Promise<void>;
 
-/** The panel flows of the test and the numbers of tracks 1 and 2. */
+/** The panel flows of the test and the marks of the live kit. */
 function steps(run: CardRig, rt: TestRuntime) {
-  const counts = async (): Promise<[number, number]> => [(await ask(run, rt, 'c', 0)).value, (await ask(run, rt, 'c', 1)).value];
-  /** The panel input whose end is the two numbers. */
-  const until = async (want: readonly number[], what: string, input: Input) => {
-    await input({ state: counts, done: (now: number[]) => now[0] === want[0] && now[1] === want[1], what, withinMs: 20_000 });
+  const marked = async () => (await ask(run, rt, 'c', 0)).value;
+  /** The panel input whose end is these marks. */
+  const until = async (want: number, what: string, input: Input) => {
+    await input({ state: marked, done: (now: number) => now === want, what, withinMs: 20_000 });
   };
   /** The key `name` with `held` down. */
   const on =
@@ -170,7 +191,7 @@ function steps(run: CardRig, rt: TestRuntime) {
     for (; menuRow > want; menuRow--) await press('UP');
   };
   return {
-    counts,
+    marked,
     until,
     on,
     opens,
@@ -185,7 +206,7 @@ function steps(run: CardRig, rt: TestRuntime) {
       await closeToMain(rt);
     },
     /** Loads the first sound of the library to track 1: PRESET > LOAD, on the Syntakt FUNC + SOUND > LOAD SOUND, which then asks for the track. */
-    async loadSound(end: Until<number[]>) {
+    async loadSound(end: Until<number>) {
       await soundMenu('load');
       await opens('YES', 'the list of sounds');
       if (run.device === 'st') {
@@ -226,7 +247,7 @@ function steps(run: CardRig, rt: TestRuntime) {
       await opens('YES', 'saved');
       await closeToMain(rt);
     },
-    async loadKit(end: Until<number[]>) {
+    async loadKit(end: Until<number>) {
       await kitMenu(rt, 0);
       await opens('YES', 'the list of kits');
       await kitSlotOne(rt);

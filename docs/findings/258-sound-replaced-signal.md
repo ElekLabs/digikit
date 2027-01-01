@@ -101,8 +101,8 @@ service needs the fact, move the hooks to the runtime core (L2) with one SDK cal
 
 ## The sites that device-knobs hooks **[D]**
 
-The service does not watch `Sound::notify` or return addresses. It hooks the routines themselves (`ports/fw/project.toml`, `cf.project.site.*`), and counts for each
-kit and track. Addresses are the sites.
+The service does not watch `Sound::notify` or return addresses. It hooks the routines themselves (`ports/fw/project.toml`, `cf.project.site.*`), and marks the tracks
+of each kit. Addresses are the sites.
 
 | Write | Routine (DT2, DN2, ST) | Site: DT2, DN2, ST |
 | --- | --- | --- |
@@ -123,6 +123,20 @@ kit and track. Addresses are the sites.
 - A change of pattern re-points the sounds to another kit record and runs none of these routines.
 - The record of the live kit's value object (`*(KitActive + 0x10)`) does not change with the pattern, so it cannot name the kit. A kit write names its kit by
   where its first sound lies in the project's data: the record plus `[sound_knobs] sounds_off` (`0x34` on DT2 and DN2, `0x2a` on ST).
-- Measured on the emulator with the hooks (`sound-replacements.device.test.ts`, DT2, DN2 and ST): each write above moves the number of its tracks; a knob, a
+- Measured on the emulator with the hooks (`sound-replacements.device.test.ts`, DT2, DN2 and ST): each write above marks its tracks; a knob, a
   saved sound or kit, a chosen machine or filter type, a temporary and a track reload, a pattern change, a cleared sequence with its undo and a reload of the
   service do not. Not measured: kit load to an empty pattern, SysEx kit load, a kit or pattern clear.
+
+## Which project the marks belong to **[D]**
+
+A project load puts other kits at the same places, so the marks need a fact that changes with it: the **live stamp**, `*(data + 8)` with `data = *(Project + 0x10)`
+([finding 229](229-project-slot-records.md), [236](236-fx-values-outside-stock-files.md) section 7: a load and a New give a new stamp; a save, a save-as and an edit keep
+it). The port value `cf.project.value.live_stamp_off` reads the offset from the stamp writer (DT2 `0x40041c96`, DN2 `0x4003e38c`, ST `0x400183d6`: one hash,
+displacement 8). Marks of another stamp are none; a hook needs no second site, and nothing has to clear the marks.
+
+## One taker
+
+A reader takes the marks away (`dk_device_knobs_replaced_take`), so only one module can: `snapshots`. A second one would take them from the first without a notice,
+and the service cannot know its caller (an export gets no module). At the second real use, give each mark a stamp of one running count of the service and let each
+reader keep the stamp that it saw last (with the live stamp, so another project starts again).
+

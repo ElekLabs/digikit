@@ -5,7 +5,7 @@
 //! - `track_knobs`: [`TrackKnobs`] and [`KnobFacts`], which knobs a track has now.
 //! - `label`: the name a person reads of a knob.
 //! - `sound_mark`: which sound a track holds, as one number.
-//! - `sound_replacements`: [`SoundReplacements`], how often the sound of a track was replaced as a whole.
+//! - `sound_replacements`: [`SoundReplacements`], the tracks whose sound was replaced as a whole.
 //! - `stock_writes`: the writes of the firmware that replace a sound, as the hooks tell them.
 //! - `turn`: [`Turn`], where a turn of a knob goes now.
 //! - `host`: [`Host`], the firmware as the service reads it.

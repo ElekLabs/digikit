@@ -72,29 +72,35 @@ pub unsafe extern "C" fn dk_device_knobs_sound_mark(track: u32, out: *mut u32) -
         )
 }
 
-/// `dk_device_knobs_replacements`.
+/// `dk_device_knobs_replaced`.
 ///
 /// # Safety
 /// `out` is NULL or a word.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_device_knobs_replacements(track: u32, out: *mut u32) -> i32 {
+pub unsafe extern "C" fn dk_device_knobs_replaced(kit: u32, out: *mut u32) -> i32 {
     // SAFETY: the caller's word
     let Some(out) = (unsafe { out.as_mut() }) else {
         return E_RANGE;
     };
-    if !TrackLimits::of(ImportCore.device_id()).is_some_and(|l| track < l.sound_tracks) {
-        return E_RANGE;
-    }
     DK_SVC_OWNER
-        .with(|s| s.sound_replacements(&ImportCore, Track(track)))
+        .with(|s| s.replaced(&ImportCore, kit))
         .unwrap_or(Err(E_BUSY))
         .map_or_else(
             |status| status,
-            |count| {
-                *out = count;
+            |tracks| {
+                *out = tracks;
                 0
             },
         )
+}
+
+/// `dk_device_knobs_replaced_take`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_device_knobs_replaced_take(kit: u32, tracks: u32) -> i32 {
+    DK_SVC_OWNER
+        .with(|s| s.take_replaced(&ImportCore, kit, tracks))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |()| 0)
 }
 
 /// `dk_device_knobs_turn_target`: the [`Turn`] of now as a number.

@@ -25,7 +25,9 @@ pub trait Host {
     fn kit_place(&self, record: u32) -> u32;
     /// The Sound object of `track` of the live kit, which the stock writes of one sound name; 0 before there is a kit.
     fn track_sound(&self, track: u32) -> u32;
-    /// Run `f` on the counts of replaced sounds, with no other task in them.
+    /// The live stamp of the project: a load and a New give a new one, a save keeps it (findings 229 and 236); 0 while there is no project.
+    fn project_stamp(&self) -> u32;
+    /// Run `f` on the marks of replaced sounds, with no other task in them.
     fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R;
     /// The selected pattern, 0 to 127: the pattern of the active kit.
     fn pattern(&self) -> u32;

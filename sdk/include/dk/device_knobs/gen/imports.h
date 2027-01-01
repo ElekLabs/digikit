@@ -45,18 +45,31 @@ uint32_t dk_device_knobs_live_kit(void);
 int32_t dk_device_knobs_live_pattern(void);
 
 /**
- * Gives a number for a track of the live kit. The number changes when the user loads, pastes or
- * clears a sound or a kit, undoes that, or loads another kit. A reload does not change it. Compare
- * it with the number that you saw before.
+ * Gives the tracks of a kit whose sound the user replaced: a load, paste, clear or undo of a sound
+ * or a kit. The mark of a track stays until dk_device_knobs_replaced_take, and another project has
+ * no marks.
  *
- * @param track the track, from 0. Analog tracks and the FX track are refused
- * @param out receives the number; not changed on an error
- * @return 0, or a negative error. DK_E_RANGE: `out` is NULL, or the track may not be named.
- * DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again.
+ * @param kit a number of dk_device_knobs_live_kit
+ * @param tracks receives a bit for each track, bit 0 for track 1; not changed on an error
+ * @return 0, or a negative error. DK_E_RANGE: `tracks` is NULL. DK_E_SET_NO_PROJECT: there is no
+ * project yet. DK_E_BUSY: the service is busy. Call again.
  * @since device-knobs 0.1.0
  * @note Context: ui.
  */
-int32_t dk_device_knobs_replacements(uint32_t track, uint32_t *out);
+int32_t dk_device_knobs_replaced(uint32_t kit, uint32_t *tracks);
+
+/**
+ * Takes the marks of these tracks of a kit away. Call it after you saved what you did about them.
+ * Only one module can take the marks.
+ *
+ * @param kit a number of dk_device_knobs_live_kit
+ * @param tracks the bits that dk_device_knobs_replaced gave
+ * @return 0, or a negative error. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the
+ * service is busy. Call again.
+ * @since device-knobs 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_device_knobs_replaced_take(uint32_t kit, uint32_t tracks);
 
 /**
  * Gives a number of the sound that a track of the live kit holds, made from its machine type, its

@@ -56,7 +56,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i3
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 269] = [
+pub const IMPORT_NAMES: [&str; 270] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -308,7 +308,8 @@ pub const IMPORT_NAMES: [&str; 269] = [
     "dk_device_knobs_first",
     "dk_device_knobs_live_kit",
     "dk_device_knobs_live_pattern",
-    "dk_device_knobs_replacements",
+    "dk_device_knobs_replaced",
+    "dk_device_knobs_replaced_take",
     "dk_device_knobs_sound_mark",
     "dk_device_knobs_turn_target",
     "dk_midi_actions",
@@ -492,7 +493,7 @@ pub const BUILTIN_NAMES: [&str; 159] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 62] = [
+pub const PROVIDED: [(&str, &str); 63] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -537,7 +538,8 @@ pub const PROVIDED: [(&str, &str); 62] = [
     ("device-knobs", "dk_device_knobs_first"),
     ("device-knobs", "dk_device_knobs_live_kit"),
     ("device-knobs", "dk_device_knobs_live_pattern"),
-    ("device-knobs", "dk_device_knobs_replacements"),
+    ("device-knobs", "dk_device_knobs_replaced"),
+    ("device-knobs", "dk_device_knobs_replaced_take"),
     ("device-knobs", "dk_device_knobs_sound_mark"),
     ("device-knobs", "dk_device_knobs_turn_target"),
     ("midi", "dk_midi_actions"),

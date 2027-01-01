@@ -6,11 +6,12 @@ use dkrt_sdk::api;
 const _: api::DkDeviceKnobsFirstFn = crate::exports::dk_device_knobs_first;
 const _: api::DkDeviceKnobsLiveKitFn = crate::exports::dk_device_knobs_live_kit;
 const _: api::DkDeviceKnobsLivePatternFn = crate::exports::dk_device_knobs_live_pattern;
-const _: api::DkDeviceKnobsReplacementsFn = crate::exports::dk_device_knobs_replacements;
+const _: api::DkDeviceKnobsReplacedFn = crate::exports::dk_device_knobs_replaced;
+const _: api::DkDeviceKnobsReplacedTakeFn = crate::exports::dk_device_knobs_replaced_take;
 const _: api::DkDeviceKnobsSoundMarkFn = crate::exports::dk_device_knobs_sound_mark;
 const _: api::DkDeviceKnobsTurnTargetFn = crate::exports::dk_device_knobs_turn_target;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 6] {
+pub fn exports() -> [(u32, *const u8); 7] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_device_knobs_first") },
@@ -25,8 +26,12 @@ pub fn exports() -> [(u32, *const u8); 6] {
             crate::exports::dk_device_knobs_live_pattern as *const u8,
         ),
         (
-            const { dkrt_svc_rt::name_hash("dk_device_knobs_replacements") },
-            crate::exports::dk_device_knobs_replacements as *const u8,
+            const { dkrt_svc_rt::name_hash("dk_device_knobs_replaced") },
+            crate::exports::dk_device_knobs_replaced as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_device_knobs_replaced_take") },
+            crate::exports::dk_device_knobs_replaced_take as *const u8,
         ),
         (
             const { dkrt_svc_rt::name_hash("dk_device_knobs_sound_mark") },

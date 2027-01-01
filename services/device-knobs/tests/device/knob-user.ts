@@ -16,7 +16,7 @@ export interface Answer {
 }
 
 /** One request of the fixture, served in the UI task. */
-export function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'n' | 'm' | 'c', track: number, item = 0, value = 0): Promise<Answer> {
+export function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'n' | 'm' | 'c' | 't', track: number, item = 0, value = 0): Promise<Answer> {
   return run.usb(rt, async (dk) => {
     const read = async (): Promise<Answer> => {
       const b = Buffer.from((await dk.request(0x0e, Buffer.from('q'))).body);

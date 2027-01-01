@@ -222,6 +222,17 @@ mark = "D"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.value.live_stamp_off"
+cpu = "cf"
+kind = "value"
+addr = 8
+src = 0x40018406
+len = 2
+sha256 = "b4c43b50bf245bd727623e3c775a8fcfb8d823d00b57dd65f7f79dd33f126315"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
 name = "cf.project.value.project_ptr"
 cpu = "cf"
 kind = "value"

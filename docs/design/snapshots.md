@@ -32,10 +32,11 @@ while a snapshot is on gives the user's own values back with the same key.
 snapshot. The new sound plays as it was made. Off leaves that track alone and the other tracks go back as before. The next on applies to the new sound. A turned knob,
 a rename, a save and a machine or filter type changed by hand change nothing. After an undo of a paste the track stays let go.
 
-**The fact** is `dk_device_knobs_replacements(track)`, a number of a track of the live kit (finding 258). The module keeps the number it saw at on and compares it. It
-changes by a load, paste, clear and undo of a sound, by a kit load, by the paste, clear and undo of a pattern's kit, and by nothing else. A reload (kit, temporary,
-track sound, page) does not change it: it brings saved values back, and rule A judges them. A pattern or project change does not change it: each kit has its own
-numbers. A reload of the service keeps the numbers; the service starts fresh only when the modules that use it do.
+**The fact** is `dk_device_knobs_replaced(kit)`: the tracks of a kit whose sound was replaced, as marks that stay until the module takes them
+(`dk_device_knobs_replaced_take`) (finding 258). The module keeps no memory of its own. A load, paste, clear and undo of a sound, a kit load and the paste, clear and
+undo of a pattern's kit mark; nothing else does. A reload (kit, temporary, track sound, page) does not: it brings saved values back, and rule A judges them. A change
+of pattern does not: each kit has its own marks. The marks belong to the project's live stamp, so a loaded or new project has none. A reload of the service keeps
+them; they are gone with the power.
 
 **Known limits, accepted.**
 - The user saves a knob at a value, changes it, then sets a snapshot that holds exactly the saved value, and reloads: the knob holds what we wrote, so off writes

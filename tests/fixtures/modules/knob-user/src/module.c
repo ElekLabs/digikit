@@ -4,7 +4,8 @@
      0x0e  request: op (u8), track (u8), item (BE32), value (BE32), 10 bytes. 'f' the first knob of the track; 'r' the knob `item` of the track: its value and label;
                     's' sets it; 'l' gives the whole item number of the knob whose name (the low 16 bits) is `item`;
                     'n' walks the list of the modules' parameters from the start and counts the knobs of the device in it; 'm' the mark of the track's sound, in `value`;
-                    'c' the number of replaced sounds of the track, in `value`;
+                    'c' the marked tracks of the live kit, in `value`;
+                    't' takes the marks of the tracks in `value`;
                     'q' nothing: only the answer.
            reply:   done (u8), result (BE32), item (BE32), value (BE32), live kit (BE32), label (32 bytes): 49 bytes. */
 #include <dk/core/bytes.h>
@@ -33,9 +34,13 @@ static void serve(void)
         return;
     }
     if (op == 'c') {
-        uint32_t count = 0;
-        result = dk_device_knobs_replacements(track, &count);
-        got = (int32_t)count;
+        uint32_t tracks = 0;
+        result = dk_device_knobs_replaced(dk_device_knobs_live_kit(), &tracks);
+        got = (int32_t)tracks;
+        return;
+    }
+    if (op == 't') {
+        result = dk_device_knobs_replaced_take(dk_device_knobs_live_kit(), (uint32_t)value);
         return;
     }
     result = dk_device_knobs_first(track, &id);

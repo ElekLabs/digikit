@@ -18,6 +18,8 @@ extern "C" {
     fn device_knobs_live_rec(ui_states: u32) -> u32;
     fn device_knobs_grid_rec(ui_states: u32) -> u32;
     fn device_knobs_key_down(key: u32) -> u32;
+    /// Not a byte: its address is the offset of the live stamp in the project's data.
+    static device_knobs_live_stamp_off: u8;
 }
 
 /// The data block of the project, in which its kits lie: `*(project + 0x10)` (finding 236).
@@ -76,7 +78,7 @@ unsafe fn name(at: u32) -> Name {
     out
 }
 
-/// The counts of replaced sounds lie outside the service's owner: a hook may run in another task while a call of the service does.
+/// The marks of replaced sounds lie outside the service's owner: a hook may run in another task while a call of the service does.
 struct Counts(UnsafeCell<SoundReplacements>);
 // SAFETY: only `Fw::replacements` makes a reference, with interrupts masked
 unsafe impl Sync for Counts {}
@@ -181,9 +183,19 @@ impl Host for Fw {
         track_sound_object(track)
     }
 
+    fn project_stamp(&self) -> u32 {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: a word of the project's data; the offset is a number of the port file
+        return project_data().map_or(0, |data| unsafe {
+            word(data + core::hint::black_box(DevAddr::of_static(&device_knobs_live_stamp_off).get()))
+        });
+        #[cfg(not(target_arch = "m68k"))]
+        0
+    }
+
     fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R {
         let mask = ImportCore.irq_mask();
-        // SAFETY: interrupts are masked, so no other task and no other hook holds the counts, and `f` calls nothing that comes back here
+        // SAFETY: interrupts are masked, so no other task and no other hook holds the marks, and `f` calls nothing that comes back here
         let r = f(unsafe { &mut *COUNTS.0.get() });
         ImportCore.irq_restore(mask);
         r

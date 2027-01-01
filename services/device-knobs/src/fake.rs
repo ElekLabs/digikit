@@ -26,6 +26,8 @@ pub struct FakeHost {
     pub named: Cell<(u8, u8)>,
     /// The firmware's id of the key that is held, 0 for none.
     pub held: Cell<u32>,
+    /// The live stamp of the project, 0 for none.
+    pub project: Cell<u32>,
     pub counts: RefCell<SoundReplacements>,
 }
 
@@ -61,6 +63,7 @@ impl FakeHost {
             grid: Cell::new(false),
             named: Cell::new((b'A', b'K')),
             held: Cell::new(0),
+            project: Cell::new(0x0102_0304),
             counts: RefCell::new(SoundReplacements::NONE),
         }
     }
@@ -106,6 +109,10 @@ impl Host for FakeHost {
 
     fn track_sound(&self, track: u32) -> u32 {
         SOUNDS + track * 4
+    }
+
+    fn project_stamp(&self) -> u32 {
+        self.project.get()
     }
 
     fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R {

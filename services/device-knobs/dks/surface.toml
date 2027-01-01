@@ -15,8 +15,12 @@ name = "dk_device_knobs_live_pattern"
 sig = "i32 ()"
 
 [[import]]
-name = "dk_device_knobs_replacements"
+name = "dk_device_knobs_replaced"
 sig = "i32 (u32, u32 *)"
+
+[[import]]
+name = "dk_device_knobs_replaced_take"
+sig = "i32 (u32, u32)"
 
 [[import]]
 name = "dk_device_knobs_sound_mark"

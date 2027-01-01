@@ -1,103 +1,120 @@
-//! [`SoundReplacements`]: how often the sound of a track of a kit was replaced as a whole. A reader compares the number with the one it saw before.
+//! [`SoundReplacements`]: the tracks of each kit whose sound was replaced as a whole. A mark stays until the reader takes it.
 //!
-//! The counts live as long as the service's file; a reload of the service carries them ([`SoundReplacements::export`]). A new start begins at 0, which happens only
-//! when the modules that use the service start new too.
+//! The marks belong to the project as it was loaded, which its live stamp names: a load and a New give a new stamp, a save keeps it. The marks of another stamp are
+//! none. They live as long as the service's file; a reload of the service carries them ([`SoundReplacements::export`]).
 
-/// The tracks of a kit that have a count. A device with fewer tracks leaves the rest at 0.
-pub const TRACKS: usize = 16;
-/// The kits that can have a count: the 128 of a project and its temporary one.
+/// The kits that can have a mark: the 128 of a project and its temporary one.
 pub const KITS: usize = 129;
-/// The bytes of one kit in the exported form: its place and a count for each track, big-endian.
-const ENTRY: usize = 4 + 2 * TRACKS;
-/// The most bytes of the exported form.
-pub const EXPORT_MAX: usize = KITS * ENTRY;
+/// The bytes of one kit in the exported form: its place and its tracks, big-endian.
+const ENTRY: usize = 8;
+/// The most bytes of the exported form: the stamp and every kit.
+pub const EXPORT_MAX: usize = 4 + KITS * ENTRY;
 
 #[derive(Clone, Copy)]
-struct Counts {
-    /// Where the kit lies in the project's data. No kit lies at 0, so 0 is a free entry.
+struct Marks {
+    /// Where the kit lies in the project's data.
     kit: u32,
-    tracks: [u16; TRACKS],
+    /// Bit `t`: track `t`. An entry with no bit is free.
+    tracks: u32,
 }
 
-const FREE: Counts = Counts {
-    kit: 0,
-    tracks: [0; TRACKS],
-};
+const FREE: Marks = Marks { kit: 0, tracks: 0 };
 
 pub struct SoundReplacements {
-    kits: [Counts; KITS],
+    /// The live stamp of the project that the marks belong to.
+    stamp: u32,
+    kits: [Marks; KITS],
 }
 
 impl SoundReplacements {
-    /// No replacement yet. All its bytes are zero.
-    pub const NONE: SoundReplacements = SoundReplacements { kits: [FREE; KITS] };
+    /// No mark. All its bytes are zero.
+    pub const NONE: SoundReplacements = SoundReplacements {
+        stamp: 0,
+        kits: [FREE; KITS],
+    };
 
-    /// The entry of `kit`, a free one taken for it.
-    fn entry(&mut self, kit: u32) -> Option<&mut Counts> {
-        let at = self.kits.iter().position(|c| c.kit == kit || c.kit == 0)?;
-        let found = self.kits.get_mut(at)?;
-        found.kit = kit;
-        Some(found)
+    /// The entry of `kit` of the project `stamp`, if it has a mark.
+    fn entry(&mut self, stamp: u32, kit: u32) -> Option<&mut Marks> {
+        if stamp != self.stamp {
+            return None;
+        }
+        self.kits.iter_mut().find(|m| m.tracks != 0 && m.kit == kit)
     }
 
-    /// The sound of `track` of the kit at `kit` is another one now.
-    pub fn replaced(&mut self, kit: u32, track: u32) {
-        if kit == 0 {
+    /// The sounds of `tracks` of the kit at `kit` are other ones now. `stamp` and `kit` are 0 while there is no project: nothing is marked.
+    pub fn mark(&mut self, stamp: u32, kit: u32, tracks: u32) {
+        if stamp == 0 || kit == 0 || tracks == 0 {
             return;
         }
-        if let Some(count) = self
-            .entry(kit)
-            .and_then(|c| c.tracks.get_mut(track as usize))
-        {
-            *count = count.wrapping_add(1);
+        if stamp != self.stamp {
+            // field by field: a copy of `NONE` would put the table on the stack
+            self.stamp = stamp;
+            for m in &mut self.kits {
+                m.tracks = 0;
+            }
+        }
+        if let Some(m) = self.entry(stamp, kit) {
+            m.tracks |= tracks;
+        } else if let Some(free) = self.kits.iter_mut().find(|m| m.tracks == 0) {
+            *free = Marks { kit, tracks };
         }
     }
 
-    /// Every sound of the kit at `kit` is another one now.
-    pub fn kit_replaced(&mut self, kit: u32) {
-        for track in 0..TRACKS as u32 {
-            self.replaced(kit, track);
+    /// The marked tracks of the kit at `kit`.
+    pub fn marked(&self, stamp: u32, kit: u32) -> u32 {
+        if stamp != self.stamp {
+            return 0;
         }
-    }
-
-    /// The count of `track` of the kit at `kit`.
-    pub fn count(&self, kit: u32, track: u32) -> u32 {
         self.kits
             .iter()
-            .find(|c| c.kit == kit)
-            .and_then(|c| c.tracks.get(track as usize))
-            .map_or(0, |n| u32::from(*n))
+            .find(|m| m.tracks != 0 && m.kit == kit)
+            .map_or(0, |m| m.tracks)
     }
 
-    /// Write the counts into `out`; the bytes written.
+    /// The reader has seen to the marks of `tracks` of the kit at `kit`.
+    pub fn take(&mut self, stamp: u32, kit: u32, tracks: u32) {
+        if let Some(m) = self.entry(stamp, kit) {
+            m.tracks &= !tracks;
+        }
+    }
+
+    /// Write the marks into `out`; the bytes written.
     pub fn export(&self, out: &mut [u8]) -> usize {
-        let mut len = 0;
-        for (counts, bytes) in self
+        let Some((stamp, entries)) = out.split_first_chunk_mut::<4>() else {
+            return 0;
+        };
+        *stamp = self.stamp.to_be_bytes();
+        let mut len = stamp.len();
+        for (marks, bytes) in self
             .kits
             .iter()
-            .filter(|c| c.kit != 0)
-            .zip(out.as_chunks_mut::<ENTRY>().0)
+            .filter(|m| m.tracks != 0)
+            .zip(entries.as_chunks_mut::<ENTRY>().0)
         {
-            let (place, tracks) = bytes.split_at_mut(4);
-            place.copy_from_slice(&counts.kit.to_be_bytes());
-            for (n, two) in counts.tracks.iter().zip(tracks.as_chunks_mut::<2>().0) {
-                *two = n.to_be_bytes();
-            }
+            let (kit, tracks) = bytes.split_at_mut(4);
+            kit.copy_from_slice(&marks.kit.to_be_bytes());
+            tracks.copy_from_slice(&marks.tracks.to_be_bytes());
             len += ENTRY;
         }
         len
     }
 
-    /// Take the counts of `bytes`, which [`SoundReplacements::export`] wrote.
+    /// Take the marks of `bytes`, which [`SoundReplacements::export`] wrote.
     pub fn import(&mut self, bytes: &[u8]) {
-        for (counts, entry) in self.kits.iter_mut().zip(bytes.as_chunks::<ENTRY>().0) {
-            let (place, tracks) = entry.split_at(4);
-            counts.kit = place.iter().fold(0, |v, b| v << 8 | u32::from(*b));
-            for (n, two) in counts.tracks.iter_mut().zip(tracks.as_chunks::<2>().0) {
-                *n = u16::from_be_bytes(*two);
-            }
+        let Some((stamp, entries)) = bytes.split_first_chunk::<4>() else {
+            return;
+        };
+        self.stamp = u32::from_be_bytes(*stamp);
+        for (marks, entry) in self.kits.iter_mut().zip(entries.as_chunks::<ENTRY>().0) {
+            let (kit, tracks) = entry.split_at(4);
+            marks.kit = word(kit);
+            marks.tracks = word(tracks);
         }
     }
+}
+
+fn word(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0, |v, b| v << 8 | u32::from(*b))
 }
 
 #[cfg(test)]

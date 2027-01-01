@@ -1,23 +1,33 @@
-//! The counts of replaced sounds as the owner gives them out: the number of a track of the live kit, and the `State` part, by which a reload of the service keeps
-//! every number. A new start of the service starts the modules that use it new too: they are its consumers.
+//! The marks of replaced sounds as the owner gives them out and takes them back, and the `State` part, by which a reload of the service keeps them.
 use super::DeviceKnobs;
 use crate::host::Host;
 use crate::sound_replacements::EXPORT_MAX;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::parameter::Track;
 use dkrt_abi::provider::{State, Status};
 use dkrt_sdk::proto::E_SET_NO_PROJECT;
 
-/// The layout of the exported counts.
+/// The layout of the exported marks.
 const VERSION: u16 = 1;
 
 impl<H: Host> DeviceKnobs<H> {
-    pub fn sound_replacements<C: CoreApi>(&self, _: &C, track: Track) -> Result<u32, Status> {
-        let kit = self.host.live_kit();
-        if kit == 0 {
-            return Err(E_SET_NO_PROJECT);
+    /// The marked tracks of the kit `kit`, a number of [`Host::live_kit`].
+    pub fn replaced<C: CoreApi>(&self, _: &C, kit: u32) -> Result<u32, Status> {
+        let stamp = self.project()?;
+        Ok(self.host.replacements(|r| r.marked(stamp, kit)))
+    }
+
+    /// The reader has seen to the marks of `tracks` of the kit `kit`.
+    pub fn take_replaced<C: CoreApi>(&self, _: &C, kit: u32, tracks: u32) -> Result<(), Status> {
+        let stamp = self.project()?;
+        self.host.replacements(|r| r.take(stamp, kit, tracks));
+        Ok(())
+    }
+
+    fn project(&self) -> Result<u32, Status> {
+        match self.host.project_stamp() {
+            0 => Err(E_SET_NO_PROJECT),
+            stamp => Ok(stamp),
         }
-        Ok(self.host.replacements(|r| r.count(kit, track.0)))
     }
 }
 
