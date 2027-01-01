@@ -341,7 +341,8 @@ test('after the way back nothing writes a service or a port file that the old pa
     runtimeIdentity: deviceRuntime,
   };
   const load = async () => ({ library: [], failed: [], deps });
-  const now = await updateCardFiles({ session: dev.session, reader: headers, load });
+  const mayReplace = async () => true;
+  const now = await updateCardFiles({ mayReplace, session: dev.session, reader: headers, load });
   expect(now.written).toEqual([]);
   expect(now.notUpdated.filter((n) => n.reason === 'needs the update').map((n) => n.name)).toEqual([
     'a service',
@@ -349,7 +350,7 @@ test('after the way back nothing writes a service or a port file that the old pa
   ]);
   const events: TransferEvent[] = [];
   dev.card.set(MODULE, MODULE_NEEDS);
-  await ensureNeededServices(dev.session, headers, [MODULE], deps, (e) => events.push(e));
+  await ensureNeededServices(dev.session, headers, [MODULE], { ...deps, mayReplace }, (e) => events.push(e));
   expect(events.flatMap((e) => (e.event === 'refuse' ? [serviceRefusalText(e.refusal!)] : []))).toEqual([
     expect.stringContaining('The device needs the update'),
   ]);

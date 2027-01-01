@@ -9,6 +9,7 @@ import { activateSystemPackage, type SystemPackage } from '../runtime/activate-s
 import type { FirmwareRun } from './env.ts';
 import type { InstallOutcome, InstallOptions, ModuleInstaller } from './module-installer.ts';
 import { cardUpdateLines, type CardUpdateResult } from '../card/update.ts';
+import { createRestartDue, restartLines, type RestartDue } from '../card/restart.ts';
 import { errorText } from '@digi/error-text';
 
 /** What the Provisioner needs of the runtime that is up: its session, the card's files, the log and the progress line. */
@@ -23,7 +24,11 @@ export interface ProvisionTarget {
    * The card files to the wanted state (`updateCardFiles`): to the version of `pkg`, before it is written (when a restart is due), else to the
    * package on the card.
    */
-  updateCardFiles(pkg: SystemPackage | undefined, progress: ProvisionTarget['progress']): Promise<CardUpdateResult>;
+  updateCardFiles(
+    pkg: SystemPackage | undefined,
+    progress: ProvisionTarget['progress'],
+    restart: RestartDue,
+  ): Promise<CardUpdateResult>;
   /** Capture independent restart evidence before the guest RESTART of the package. */
   beforeRestart?: () => Promise<() => Promise<void>>;
   /** The emulator controller's `status`: the package restart waits on while it shows a boot moving (`bootProgress`) instead of timing out. */
@@ -73,8 +78,12 @@ export async function provision(
   let packageChanged: boolean | undefined;
   /** What the card file step did, once it ran. */
   let card: CardUpdateResult | undefined;
-  const bring = async (pkg: SystemPackage | undefined, report: ProvisionTarget['progress']): Promise<void> => {
-    card = await target.updateCardFiles(pkg, report);
+  const bring = async (
+    pkg: SystemPackage | undefined,
+    report: ProvisionTarget['progress'],
+    restart: RestartDue = createRestartDue(),
+  ): Promise<void> => {
+    card = await target.updateCardFiles(pkg, report, restart);
     for (const line of cardUpdateLines(card)) log({ level: 'info', text: line });
   };
   if (plan.systemPackage) {
@@ -102,13 +111,13 @@ export async function provision(
     sp.done?.(packageChanged);
   }
   check();
-  /** The files written with no package restart after them: what is loaded is still the file before. */
+  /** No package restart follows the card step, and the device runs something else than the card holds (also when the step threw). */
   let replaced = false;
   if (!card && (plan.cardFiles !== 'if-needed' || packageChanged || plan.defaults)) {
     progress(undefined, 'Checking card files');
+    const restart = createRestartDue();
     try {
-      await bring(undefined, progress);
-      replaced = card!.written.length > 0;
+      await bring(undefined, progress, restart);
     } catch (e) {
       // a cancel stops the run; any other failure is logged and the defaults still run
       target.signal?.throwIfAborted();
@@ -117,6 +126,8 @@ export async function provision(
         text: `Card files: ${errorText(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
       });
     }
+    // the step's value, or after a throw what it had said by then
+    replaced = restart.due() || !!(card as CardUpdateResult | undefined)?.restartDue;
   }
   check();
   const defaults: InstallOutcome = plan.defaults
@@ -129,7 +140,7 @@ export async function provision(
       })
     : { kind: 'skipped' };
   const cardLines = card ? cardUpdateLines(card) : [];
-  // no install restarts the runtime: the person is told
-  if (replaced && defaults.kind === 'skipped') cardLines.push('Restart the device to load them.');
+  // no install restarted the runtime: the person is told
+  cardLines.push(...restartLines(replaced && defaults.kind !== 'done'));
   return { packageChanged, cardLines, defaults };
 }

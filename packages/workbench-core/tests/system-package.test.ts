@@ -443,7 +443,8 @@ test('post-restart confirmation survives a native MIDI IPC rejection while the p
   const { session, check, pkg } = setupActivation();
   // the reads before PUT, RETRY and RESTART, and the first one
   for (let i = 0; i < 4; i++) session.info.mockResolvedValueOnce(info);
-  session.info.mockRejectedValueOnce('MIDI port closed');
+  // the transport gives a failure of the link as this (midi-transport.ts)
+  session.info.mockRejectedValueOnce(new DkError({ error: 'MIDI port closed', kind: 'transport' }));
   await expect(activateSystemPackage(session, pkg, { check })).resolves.toBe(true);
   expect(await session.clock.now()).toBeGreaterThan(0);
   expect(session.modules).toHaveBeenCalledTimes(2);
@@ -530,7 +531,7 @@ function setupFlash() {
   vi.spyOn(app.backend, 'bootSelection').mockResolvedValue({ kind: 'unknown', why: 'test' });
   const cardFiles = vi
     .spyOn(app.backend, 'updateCardFiles')
-    .mockResolvedValue({ written: [], updated: [], notUpdated: [] });
+    .mockResolvedValue({ written: [], updated: [], notUpdated: [], restartDue: false });
   const install = vi.fn(async () => []);
   let next = 0;
   const packageSource = vi.fn(async () => pkg);

@@ -1,7 +1,9 @@
 // The SysEx path of a real device: a MIDI port the app opens through the host's `ports.midi` (`midi_port.rs`, midir), as a transport of the
 // TypeScript protocol client (`DkSession`), shaped like desktop-transport.ts. The native side moves whole messages and starts no process.
-// The transport owns the link: it opens the port, opens it again when the device re-enumerated (`recover`) and closes it.
-import type { DkTransport } from '@digi/dk-session';
+// The transport owns the link: it opens the port, opens it again when the device re-enumerated (`recover`) and closes it. The host rejects with
+// plain strings or errors; every failure of the link leaves here as a `DkError` of kind 'transport'.
+import { DkError, type DkTransport } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 import type { MidiHost } from './host.ts';
 
 export class MidiPortTransport implements DkTransport {
@@ -19,6 +21,16 @@ export class MidiPortTransport implements DkTransport {
     }
   }
 
+  /** A command of the host, its failure as the one error of the link. */
+  private static async link<T>(command: Promise<T>): Promise<T> {
+    try {
+      return await command;
+    } catch (e) {
+      if (e instanceof DkError) throw e;
+      throw new DkError({ error: errorText(e), kind: 'transport' });
+    }
+  }
+
   /** `port` is the name of a port that is already open on `midi` (`open` does both). */
   private readonly midi: MidiHost;
   private readonly port: string;
@@ -29,13 +41,13 @@ export class MidiPortTransport implements DkTransport {
 
   /** Open the named port and return the transport on it. */
   static async open(midi: MidiHost, port: string): Promise<MidiPortTransport> {
-    await midi.open(port);
+    await MidiPortTransport.link(midi.open(port));
     return new MidiPortTransport(midi, port);
   }
 
   async send(msg: Uint8Array): Promise<void> {
     if (this.closing) throw new Error('The MIDI port is closed.');
-    await this.track(this.writes, this.midi.send(msg));
+    await this.track(this.writes, MidiPortTransport.link(this.midi.send(msg)));
   }
 
   /** One write of the port per message: the port moves whole messages, so none lands inside a SysEx message. */
@@ -56,7 +68,7 @@ export class MidiPortTransport implements DkTransport {
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      const got = await this.track(this.reads, this.midi.recv(timeoutMs));
+      const got = await this.track(this.reads, MidiPortTransport.link(this.midi.recv(timeoutMs)));
       return got.byteLength ? new Uint8Array(got) : null;
     } finally {
       signal?.removeEventListener('abort', onAbort);

@@ -40,6 +40,12 @@ const canMigrate = (info: DkInfoFull): boolean => hasCap(info, 'RENAME') && hasC
 const isModuleFile = (path: string): boolean => /^modules\/([^/]+\/)?[^/]+\.dkm$/.test(path);
 const isFlat = (path: string): boolean => /^modules\/[^/]+\.dkm$/.test(path);
 
+/** Whether a module file may not be where it belongs: from paths and ids that are read already, so that a card in order costs no request. */
+export const anyMisplaced = (
+  files: readonly { path: string; id?: string }[],
+  want: ReadonlyMap<string, string>,
+): boolean => files.some((f) => isFlat(f.path) || (want.get(f.id ?? '') ?? f.path) !== f.path);
+
 /**
  * The moves of module files to their module paths (docs/design/taxonomy.md, "Card layout"), from reads alone. Only two kinds of file move: one of the old flat layout
  * `modules/<name>.dkm` whose type is known, and one of a module of `want` (module id to store path) wherever it is. No other file moves between folders.

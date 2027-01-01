@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { DkError, DkSession } from '@digi/dk-session';
 import { CMD } from '@digi/dk-session/gen_proto';
-import { FakeDevice } from '@digi/test-support/fakedevice';
+import { BootedDevice } from './support/booted-device.ts';
 import { expect, test } from 'vitest';
 import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
 import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
@@ -24,7 +24,7 @@ const moduleName = (file: Uint8Array): string => {
 const leaf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** A fake device that boots what its selection names, and that can lose the cable right after a change. */
-class Device extends FakeDevice {
+class Device extends BootedDevice {
   /** The changes done so far; after `stopAfter` of them nothing is answered. */
   changed: string[] = [];
   stopAfter = Infinity;
@@ -45,6 +45,7 @@ class Device extends FakeDevice {
   load(): void {
     const there = this.selection.filter((p) => this.files.get(p)?.length);
     this.loaded = there.map((p) => moduleName(this.files.get(p)!));
+    this.takeCard();
     this.loadFailures = this.selection.map((p) => ({ name: leaf(p), result: there.includes(p) ? 0 : -1, state: 1 }));
   }
 }

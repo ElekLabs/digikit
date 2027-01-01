@@ -21,7 +21,7 @@ beforeEach(() => {
 const pkg = { runtime: 1, bytes: new Uint8Array(), plan: async () => [] };
 const identity = { device: 'dt2', imageId: 'abc' };
 
-const wrote = (...written: string[]) => ({ written, updated: [], notUpdated: [] });
+const wrote = (...written: string[]) => ({ written, updated: [], notUpdated: [], restartDue: written.length > 0 });
 
 function setup(over: Partial<ProvisionTarget> = {}) {
   const target: ProvisionTarget = {
@@ -49,7 +49,7 @@ test('runs the package, then the card files, then the defaults, which restart wh
   });
   assert.deepEqual(order, ['package', 'card files', 'defaults']);
   // no package is brought to the card files: the one on the card is the wanted state
-  expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(undefined, expect.anything());
+  expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(undefined, expect.anything(), expect.anything());
   assert.equal(out.packageChanged, true);
   expect(done).toHaveBeenCalledWith(true);
   expect(installer.run).toHaveBeenCalledWith('dt2', expect.objectContaining({ where: 'emulator', replaced: true }));
@@ -153,7 +153,7 @@ test('with a restart due, the card files go up before the package, and the card 
   const { target, installer } = setup();
   const out = await provision(target, installer, { ...bootPlan, defaults: true });
   assert.deepEqual(order, ['card files', 'package', 'defaults']);
-  expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(pkg, expect.anything());
+  expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(pkg, expect.anything(), expect.anything());
   assert.deepEqual(out.cardLines, ['Card files updated: 1.']);
 });
 

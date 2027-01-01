@@ -63,6 +63,8 @@ import {
 } from './boot-selection.ts';
 import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../card/update.ts';
+import { createRestartDue, type RestartDue } from '../card/restart.ts';
+import { mayReplaceFiles } from '../firmware/update-record.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -400,7 +402,8 @@ export function createTransferBackend({
         if (target() !== selected) throw new Error('The selected target changed.');
         const now = await opened();
         if (now.info.port !== info.port) throw new Error('The connected device changed.');
-        const out = await asked(() => install(now.s, reader, ids, library, onEvent, deps));
+        const providers = deps && { ...deps, mayReplace: mayReplaceFiles(now.s) };
+        const out = await asked(() => install(now.s, reader, ids, library, onEvent, providers));
         const { uploaded, onCard, refused = [], conflicts = [] } = out;
         // the card holds the build of each of these (sent now, or the same file there already)
         const done = new Set([...uploaded, ...onCard]);
@@ -419,8 +422,14 @@ export function createTransferBackend({
       where: 'device' | 'emulator' = 'device',
       note?: Note,
       signal?: AbortSignal,
-      /** The paths of the files that will be replaced, before the first write (`updateCardFiles`). */
-      replacing?: (paths: string[]) => Promise<void>,
+      /**
+       * `replacing` and `restart` of `updateCardFiles`. One `restart` serves all tries: a file that an earlier one wrote still asks for its
+       * restart.
+       */
+      {
+        replacing,
+        restart = createRestartDue(),
+      }: { replacing?: (paths: string[]) => Promise<void>; restart?: RestartDue } = {},
     ): Promise<CardUpdateResult> {
       // the emulator's card is not the one read while another target is selected
       const elsewhere = () => where === 'emulator' && target().kind !== 'emulator';
@@ -429,7 +438,7 @@ export function createTransferBackend({
         const { port } = await asked(() => s.info());
         const providers = await installDeps(port);
         if (!providers && brought) throw new Error('the library has no services for this device');
-        if (!providers) return { written: [], updated: [], notUpdated: [] };
+        if (!providers) return { written: [], updated: [], notUpdated: [], restartDue: restart.due() };
         const reader = await needs();
         const load = async (wanted: (deps: InstallDeps) => string[]) => {
           const { library, failed } = await loadCompiled(port, wanted(providers), onEvent, note, signal);
@@ -440,8 +449,10 @@ export function createTransferBackend({
             session: s,
             reader,
             load,
+            mayReplace: replacing ? async () => true : mayReplaceFiles(s),
             brought,
             replacing,
+            restart,
             check: () => signal?.throwIfAborted(),
             emit: onEvent,
           });
@@ -547,7 +558,8 @@ export function createTransferBackend({
         // a Load first puts the services the module needs on the card when it lacks them (the library's); the runtime then refuses for its own reasons
         if (op === 'load') {
           const deps = await installDeps((await s.info()).port);
-          if (deps) await ensureNeededServices(s, await needs(), paths, deps, onEvent);
+          const providers = deps && { ...deps, mayReplace: mayReplaceFiles(s) };
+          if (providers) await ensureNeededServices(s, await needs(), paths, providers, onEvent);
         }
         return liveModules(s, op, paths, onEvent);
       });

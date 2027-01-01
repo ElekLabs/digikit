@@ -72,6 +72,7 @@ test('a module whose service is not on the card gets it uploaded before the load
     services: [machines],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
+    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -95,6 +96,7 @@ test('a service file the card already has with the same hash is read back and no
     services: [machines],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
+    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -118,6 +120,7 @@ test('a need no service of the library meets is a refusal, and nothing is upload
     services: [],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
+    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -159,7 +162,7 @@ test('the library files of a device list the services and port files by their st
   expect(listed.every((f) => f.hash.length > 0)).toBe(true);
 });
 
-test('a service that runs is never uploaded: a different file is told as held, the same file as running; one that does not run is replaced; a runtime that lists none leaves it to the card', async () => {
+test('a service file that differs is replaced, also while it runs: then it is told as held', async () => {
   const oldBytes = file(1, { provides: 'machines' });
   const newBytes = file(1, { provides: 'machines' });
   const machines = serviceFileOf(headers, 'machines', newBytes, fileHashHex(newBytes))!;
@@ -167,6 +170,7 @@ test('a service that runs is never uploaded: a different file is told as held, t
     services: [machines],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
+    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -180,19 +184,22 @@ test('a service that runs is never uploaded: a different file is told as held, t
   };
   // it runs and no module on the card or loaded needs it: the list says so, not a guess from the modules
   const differs = await run([{ name: 'machines', hash: fileHashHex(oldBytes).slice(0, 8) }]);
-  expect(differs.puts).toEqual([]);
+  expect(differs.puts).toEqual(['services/machines.dks']);
   expect(differs.events).toContainEqual({
     event: 'held',
     id: 'machines',
     kind: 'service',
     path: 'services/machines.dks',
   });
-  const same = await run([{ name: 'machines', hash: fileHashHex(newBytes).slice(0, 8) }]);
-  expect(same.puts).toEqual([]);
-  expect(same.events.map((e) => e.event)).not.toContain('held');
-  // nothing runs under that name: the stale card file is replaced
-  expect((await run([{ name: 'lfo', hash: '00000000' }])).puts).toEqual(['services/machines.dks']);
-  expect((await run([])).puts).toEqual(['services/machines.dks']);
-  // a runtime that does not list services: nothing is known to run
-  expect((await run(null)).puts).toEqual(['services/machines.dks']);
+  // what runs is the file that is written, nothing runs under that name, or the runtime lists no services: nothing to say
+  for (const running of [
+    [{ name: 'machines', hash: fileHashHex(newBytes).slice(0, 8) }],
+    [{ name: 'lfo', hash: '00000000' }],
+    [],
+    null,
+  ]) {
+    const out = await run(running);
+    expect(out.puts).toEqual(['services/machines.dks']);
+    expect(out.events.map((e) => e.event)).not.toContain('held');
+  }
 });

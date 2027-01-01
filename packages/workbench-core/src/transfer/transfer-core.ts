@@ -247,7 +247,7 @@ export function eventText(e: TransferEvent): string {
     case 'skip':
       return `${e.kind === 'service' ? (e.path ?? e.id) : e.id}: already on the card, not uploaded`;
     case 'held':
-      return `${e.path ?? e.id} is running and differs from the workbench's copy: it updates on its next reload`;
+      return `${e.path ?? e.id} is running. The new file loads at the next restart.`;
     case 'progress':
       return `Uploading ${e.kind === 'service' ? (e.path ?? e.id) : e.id}`;
     case 'refuse':

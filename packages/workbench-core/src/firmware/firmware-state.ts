@@ -478,10 +478,10 @@ export function createFirmwareState({
     own: Pick<ProvisionTarget, 'check' | 'session'> & Partial<ProvisionTarget>,
   ): ProvisionTarget => ({
     progress: () => {},
-    updateCardFiles: async (pkg, progress) => {
+    updateCardFiles: async (pkg, progress, restart) => {
       const note = (text: string) => progress(undefined, text);
       const onEvent = (e: TransferEvent) => note(eventText(e));
-      return transfer.backend.updateCardFiles(pkg, onEvent, where, note, own.signal);
+      return transfer.backend.updateCardFiles(pkg, onEvent, where, note, own.signal, { restart });
     },
     log: env.log,
     controllerStatus: where === 'emulator' ? env.emulatorFlash?.status : undefined,

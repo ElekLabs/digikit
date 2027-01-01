@@ -21,6 +21,7 @@ import {
   wroteRecord,
   type Begun,
   type Running,
+  updateOpen,
 } from './update-state.ts';
 
 export function createUpdateRecord(session: DkSession) {
@@ -139,6 +140,14 @@ export function createUpdateRecord(session: DkSession) {
   };
 }
 export type UpdateRecord = ReturnType<typeof createUpdateRecord>;
+
+/** The answer to `mayReplace` of everyone who writes card files and is not an update's own step. */
+export const mayReplaceFiles =
+  (session: DkSession) =>
+  async (info: DkInfoFull): Promise<boolean> => {
+    const files = await session.list(hasCap(info, 'FOLDERS') ? RECORD_PATH : undefined);
+    return !updateOpen(new Map(files.map((e) => [e.path, e.hash])));
+  };
 
 /** For a person: the files that were not deleted. */
 export const savedLines = (record: UpdateRecord): string[] =>

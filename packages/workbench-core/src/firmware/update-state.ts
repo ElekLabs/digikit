@@ -36,6 +36,8 @@ const NEW = 'digikit/update-new/';
 export const isUpdateFolder = (path: string): boolean => path.startsWith('digikit/update-');
 const name = (path: string): string => (path === PACKAGE ? 'system.dksp' : path);
 const placeOf = (kept: string): string => (kept === 'system.dksp' ? PACKAGE : kept);
+/** Whether an update keeps old files on the card: then only its own steps replace a card file. */
+export const updateOpen = (card: Card): boolean => card.has(RECORD_PATH);
 /** Where the old file of `path` is kept. */
 export const oldPath = (path: string): string => `${OLD}${name(path)}`;
 const newPath = (path: string): string => `${NEW}${name(path)}`;

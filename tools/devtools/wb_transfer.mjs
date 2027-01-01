@@ -18,6 +18,7 @@
 // the one whose FW item equals the device's `fw_id`; with none, a module that needs a service is refused (this firmware version is not supported yet).
 // `--restart` then adds the installed modules to the device's boot selection (the modules already selected stay; `--replace-selection` makes the selection exactly these), restarts the device, waits for the boot and checks that MODULES lists them (exit 1 when
 // one is missing). `restart` alone restarts with the selection the device has. `--library DIR` reads the `.dkm` files from DIR/<device>/ instead of out/modules/<device>/. One JSON object per event, like the pane's progress (`--format text` prints the pane's lines).
+import { mayReplaceFiles } from '../../packages/workbench-core/src/firmware/update-record.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import {
   deleteFiles,
@@ -103,7 +104,7 @@ export async function transferCommand({ host, root, session, sub, rest, opts, fa
   const needs = await DkNeeds.create(wasm);
   const library = await loadHostLibrary(host.library, info.port, needs);
   const { modules } = library;
-  const deps = hostInstallDeps(library, needs);
+  const deps = { ...hostInstallDeps(library, needs), mayReplace: mayReplaceFiles(session) };
   const r = await install(session, needs, rest, modules, emit, deps);
   const left = new Set(notInstalled(r));
   const chosen = rest.filter((id) => !left.has(id));

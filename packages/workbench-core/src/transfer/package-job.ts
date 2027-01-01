@@ -58,11 +58,11 @@ export function createPackageJobs(app: TransferApp) {
             session: await binding.session(),
             pkg,
             again,
-            updateCardFiles: (replacing, current) => {
+            updateCardFiles: (replacing) => {
               const note = (text: string) => progress(undefined, text);
               const onEvent = (e: TransferEvent) => note(eventText(e));
-              const brought = current ? undefined : pkg;
-              return app.backend.updateCardFiles(brought, onEvent, where, note, signal, replacing);
+              const brought = replacing ? pkg : undefined;
+              return app.backend.updateCardFiles(brought, onEvent, where, note, signal, { replacing });
             },
             check: binding.check,
             signal,

@@ -184,13 +184,15 @@ const update = (w: World, bytes: Uint8Array): Promise<PackageUpdateResult> => {
     pkg,
     check: () => {},
     updateCardFiles: (replacing) =>
-      cardStep(
-        w.dev,
-        pkg,
-      )(async (paths) => {
-        taken(w)(paths);
-        await replacing(paths);
-      }),
+      cardStep(w.dev, pkg)(
+        replacing &&
+          (async (paths) => {
+            taken(w)(paths);
+            await replacing(paths);
+          }),
+        // the step for the package that runs names no paths ahead: each file it uploads is taken the same way
+        replacing ? undefined : (e) => void (e.event === 'upload' && taken(w)([String(e.path)])),
+      ),
   });
 };
 

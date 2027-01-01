@@ -4,17 +4,25 @@ import { type HeaderReader } from './header-reader.ts';
 import { keyWarnings } from './fit.ts';
 import {
   moduleFacts,
-  nameHash,
   resolveServices,
   tableProblem,
   type PortFile,
   type ServiceFile,
   type ServiceRefusal,
 } from './services.ts';
-import type { DkEntry, DkInfoFull, DkService } from '@digi/dk-session';
-import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
-import { requireRuntime, keepsBytes, putCardFile, uploadProgress, verifyStored } from '../card/apply.ts';
-import { listModules, SERVICE_EXT, servicePath, listServices, listPorts } from '../card/paths.ts';
+import type { DkEntry, DkInfoFull } from '@digi/dk-session';
+import type { BuiltModule, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
+import {
+  requireRuntime,
+  keepsBytes,
+  putCardFile,
+  uploadProgress,
+  verifyStored,
+  writeCardFiles,
+} from '../card/apply.ts';
+import { planProviders, type ProviderDeps, type Wanted } from '../card/providers.ts';
+import { runningOther } from '../card/restart.ts';
+import { listModules, SERVICE_EXT, listServices, listPorts } from '../card/paths.ts';
 import { readStoreFile, readCardFile } from '../card/read.ts';
 import { cardFile, onCardFile } from '../card/contents.ts';
 import { cardHeader, matchCard, type MatchFile } from '../card/match.ts';
@@ -22,7 +30,6 @@ import { longPathOf, resolveModules } from './install-plan.ts';
 import { isBuilt } from './library-module.ts';
 import { planMigration, applyMigration, type Migration } from '../card/placement.ts';
 import { removeUnusedServices } from '../card/unused.ts';
-import { systemPackageReads } from '../runtime/system-package.ts';
 import { loadsName } from './loads-name.ts';
 import { deviceRuntime } from './device-runtime.ts';
 
@@ -73,57 +80,37 @@ async function warnAboutKeys(
 }
 
 /**
- * The services that run now, by the hash of their name: the runtime's own list (MODULES with the services flag), needed by a loaded module or not. Empty when the runtime does
- * not list services (a host then cannot tell, and treats none as running), or runs without its system package (nothing is loaded then).
+ * The service and port files of the card to what Install and a live Load need of them (`planProviders`): a file that the card keeps (the same hash
+ * in LIST, and the same bytes when it is read back) is skipped, and each written file is verified. A service that runs and was written is named in a
+ * `held` event: it loads at the next restart.
  */
-async function runningServices(s: DkSession, info: DkInfoFull): Promise<Map<number, DkService>> {
-  const loaded = await systemPackageReads(info).command('MODULES', () => s.loaded());
-  return new Map((loaded?.services ?? []).map((svc) => [nameHash(svc.name), svc]));
-}
-
-/**
- * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: a file the card keeps (the same hash in LIST, and
- * the same bytes when it is read back) is skipped, one that reads back otherwise is written again, and each written file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
- * workbench's file differs from the one it was loaded from a `held` event says it takes effect at the next reload of that service.
- */
-async function uploadProviders(
+async function putProviders(
   s: DkSession,
   reader: HeaderReader,
   info: DkInfoFull,
-  order: ServiceFile[],
-  port: PortFile | null,
+  deps: ProviderDeps,
+  needed: { order: ServiceFile[]; port: PortFile | null },
   emit: Emit,
 ): Promise<void> {
-  const files: { id: string; path: string; bytes: Uint8Array }[] = [
-    ...(port ? [{ id: port.stem, path: port.path, bytes: port.bytes }] : []),
-    ...order.map((f) => ({ id: f.stem, path: servicePath(f.stem), bytes: f.bytes })),
-  ];
-  const onCard = new Map([...(await listServices(s, info)), ...(await listPorts(s, info))].map((c) => [c.path, c]));
-  let running: Map<number, DkService> | undefined;
+  const held = [...(await listServices(s, info)), ...(await listPorts(s, info))];
+  const target = deps.runtimeIdentity(info);
+  const { files } = planProviders({ held, deps, needed, target, mayReplace: await deps.mayReplace(info) });
+  const writes: Wanted[] = [];
   for (const f of files) {
-    const hash = fileHashHex(f.bytes);
-    const there = onCard.get(f.path);
-    const listed = !!there && there.size === f.bytes.length && there.hash === hash;
-    if (listed && (await keepsBytes(s, info, f))) {
-      emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
-      emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
+    if (!f.listed || !(await keepsBytes(s, info, f))) {
+      writes.push(f);
       continue;
     }
-    // a damaged file is written again also under a running service: the bytes are the ones LIST names
-    if (!listed && f.path.endsWith(SERVICE_EXT)) {
-      running ??= await runningServices(s, info);
-      const live = running.get(nameHash(f.id));
-      if (live) {
-        if (hash.startsWith(live.hash))
-          emit({ event: 'skip', id: f.id, kind: 'service', reason: 'running the same file' });
-        else emit({ event: 'held', id: f.id, kind: 'service', path: f.path });
-        continue;
-      }
-    }
     emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
-    await putCardFile(s, reader, f.path, f.bytes, uploadProgress(emit, f.id, f.bytes.length, 'service'));
-    await verifyStored(s, info, { id: f.id, path: f.path, hash, kind: 'service' }, emit);
+    emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
   }
+  await writeCardFiles({ session: s, reader, writes, emit });
+  const services = writes.filter((f) => f.path.endsWith(SERVICE_EXT));
+  if (!services.length) return;
+  const card = services.map((f) => ({ path: f.path, hash: fileHashHex(f.bytes) }));
+  const running = (await runningOther(s, info, reader, { services: card, modules: [] })).services;
+  for (const f of services)
+    if (running.includes(f.id)) emit({ event: 'held', id: f.id, kind: 'service', path: f.path });
 }
 
 /**
@@ -134,7 +121,7 @@ export async function ensureNeededServices(
   s: DkSession,
   reader: HeaderReader,
   paths: string[],
-  deps: InstallDeps,
+  deps: ProviderDeps,
   emit: Emit = () => {},
 ): Promise<ServiceRefusal[]> {
   const info = await s.info();
@@ -157,7 +144,7 @@ export async function ensureNeededServices(
   }
   const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
   for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
-  if (plan.order.length || plan.port) await uploadProviders(s, reader, info, plan.order, plan.port, emit);
+  if (plan.order.length || plan.port) await putProviders(s, reader, info, deps, plan, emit);
   return plan.refused;
 }
 
@@ -192,7 +179,8 @@ async function putModule(
  * With `deps` the install is service-aware: (1) each module's NEEDS are checked against the workbench's services, the port file of the device's firmware and
  * the runtime; a module that fails is named in a `refuse` event and left out, the others go on (when none is left, only the refusals are emitted); (2) the port
  * file whose FW item equals the device's `fw_id` is uploaded to `ports/<stem>.dkport` and each needed service as built to `services/<stem>.dks` (the same bytes on
- * the card are skipped) and verified, before any module is uploaded; (3) the modules as without `deps`; (4) a `.dks` or `.dkport` on the card that no `.dkm` on the
+ * the card are skipped) and verified, before any module is uploaded, and every other service and port file of the card is brought to the library's
+ * build (`planProviders`); (3) the modules as without `deps`; (4) a `.dks` or `.dkport` on the card that no `.dkm` on the
  * card hard-needs any more is deleted (none while the needs of a file on the card are unknown).
  *
  * A module whose module path holds another file is left out and returned in `conflicts`.
@@ -203,7 +191,7 @@ export async function install(
   ids: string[],
   library: LibraryModule[],
   emit: Emit = () => {},
-  deps?: InstallDeps,
+  deps?: ProviderDeps,
 ): Promise<{
   uploaded: string[];
   onCard: string[];
@@ -275,7 +263,7 @@ export async function install(
   }
   await applyMigration(s, info, migration, emit);
   emit({ event: 'start', device: info.port, modules: ids });
-  if (deps && (order.length || port)) await uploadProviders(s, reader, info, order, port, emit);
+  if (deps) await putProviders(s, reader, info, deps, { order, port }, emit);
   const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
   // the modules of the device's selection (the next boot loads them together with the new file): LOADS names them by file name
   const selected = new Set(hasCap(info, 'LOADS') ? (await s.loadStates()).map((x) => x.name) : []);

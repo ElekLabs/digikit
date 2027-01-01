@@ -1,8 +1,9 @@
 // The one table of cards: what a card can hold, as a fake device that records every change of it, and the operations that read and write it.
 import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
 import { CMD } from '@digi/dk-session/gen_proto';
-import { FakeDevice } from '@digi/test-support/fakedevice';
+import { BootedDevice } from './booted-device.ts';
 import { updateCardFiles } from '@digi/workbench-core/card/update.ts';
+import { mayReplaceFiles } from '@digi/workbench-core/firmware/update-record.ts';
 import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
 import {
   combineView,
@@ -97,7 +98,7 @@ const labelOf = (bytes: Uint8Array): string => LABELS.get(fileHashHex(bytes)) ??
 
 const ID_OF: Record<string, string> = { [ONE]: 'digikit/one', [TWO]: 'digikit/two' };
 
-export class CardDevice extends FakeDevice {
+export class CardDevice extends BootedDevice {
   /** The changes done so far; after `stopAfter` of them nothing is answered. */
   changed: string[] = [];
   stopAfter = Infinity;
@@ -112,6 +113,7 @@ export class CardDevice extends FakeDevice {
   override boot(): void {
     super.boot();
     this.loaded = this.selection.flatMap((p) => (this.files.has(p) ? (ID_OF[p] ?? []) : []));
+    this.takeCard();
   }
 
   override send(msg: Uint8Array): void {
@@ -230,6 +232,11 @@ export const ROWS: CardRow[] = [
     library: newer,
   },
   {
+    name: 'second copy, another build',
+    files: { 'modules/tool/one-again.dkm': older('digikit/one', 3), [ONE]: older('digikit/one', 5) },
+  },
+  { name: 'package that says nothing', files: { [ONE]: older('digikit/one', 3), [FX]: olderFx }, version: null },
+  {
     name: 'a failed start',
     files: { 'digikit/update': record, 'digikit/update-old/modules/machine/digikit-one.dkm': older('digikit/one', 3) },
     version: null,
@@ -289,25 +296,34 @@ const eventLine = (e: TransferEvent): string[] => (e.event === 'progress' ? [] :
 type Operation = (dev: CardDevice, row: CardRow, out: string[]) => Promise<unknown>;
 
 export const OPERATIONS: Record<string, Operation> = {
-  install: (dev, row, out) =>
-    install(
-      sessionOf(dev),
+  install: (dev, row, out) => {
+    const session = sessionOf(dev);
+    const deps = { ...depsFor(row), mayReplace: mayReplaceFiles(session) };
+    return install(
+      session,
       headers,
       ['digikit/one', 'digikit/two'],
       libraryOf(row),
       (e) => out.push(...eventLine(e)),
-      depsFor(row),
-    ),
-  'live load': (dev, row, out) =>
-    ensureNeededServices(sessionOf(dev), headers, [ONE, TWO], depsFor(row), (e) => out.push(...eventLine(e))),
+      deps,
+    );
+  },
+  'live load': (dev, row, out) => {
+    const session = sessionOf(dev);
+    const deps = { ...depsFor(row), mayReplace: mayReplaceFiles(session) };
+    return ensureNeededServices(session, headers, [ONE, TWO], deps, (e) => out.push(...eventLine(e)));
+  },
   // the card step where no package is brought: after a flash, at the emulator's start, from Transfer
-  'current package': (dev, row, out) =>
-    updateCardFiles({
-      session: sessionOf(dev),
+  'current package': (dev, row, out) => {
+    const session = sessionOf(dev);
+    return updateCardFiles({
+      session,
       reader: headers,
       load: async () => ({ library: libraryOf(row), failed: [], deps: depsFor(row) }),
+      mayReplace: mayReplaceFiles(session),
       emit: (e) => out.push(...eventLine(e)),
-    }),
+    });
+  },
   // the whole setup after a flash: the card step, then the default modules in one install, with one restart
   flash: async (dev, row, out) => {
     // the device is up since the flash, with what the card had then
@@ -327,11 +343,13 @@ export const OPERATIONS: Record<string, Operation> = {
     return result.ok ? { written: result.written, lines: result.lines } : result;
   },
   delete: (dev, _row, out) => deleteFiles(sessionOf(dev), headers, [ONE], (e) => out.push(...eventLine(e))),
+  // the update's own step
   update: (dev, row, out) =>
     updateCardFiles({
       session: sessionOf(dev),
       reader: headers,
       load: async () => ({ library: libraryOf(row), failed: [], deps: depsFor(row) }),
+      mayReplace: async () => true,
       brought: { runtime: row.library ? 0x300 : RUNTIME, bytes: PACKAGE },
       replacing: async (paths) => void out.push(`replacing ${paths.join(' ')}`),
       emit: (e) => out.push(...eventLine(e)),

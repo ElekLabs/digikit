@@ -1,5 +1,5 @@
 // The services and port files of the card that no module there needs: the delete of them, which comes after the writes of an Install or a card step.
-import { hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import { hasCap, type DkEntry, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Need } from '../modules/services.ts';
 import type { Emit, LibraryModule } from '../modules/transfer-types.ts';
@@ -18,10 +18,12 @@ export async function removeUnusedServices(
   info: DkInfoFull,
   library: LibraryModule[],
   emit: Emit,
+  /** The module, service and port files of the card, for a caller that knows them; else they are listed. */
+  listing?: DkEntry[],
 ): Promise<void> {
   // without READ the headers of the card files cannot be read
   if (!hasCap(info, 'READ')) return;
-  for (const path of await unusedProviders(s, reader, info, library)) {
+  for (const path of await unusedProviders(s, reader, info, library, listing)) {
     emit({ event: 'delete', path, why: 'unused-service' });
     await s.delete(path);
   }
@@ -33,9 +35,14 @@ async function unusedProviders(
   reader: HeaderReader,
   info: DkInfoFull,
   library: LibraryModule[],
+  listing?: DkEntry[],
 ): Promise<string[]> {
   try {
-    const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
+    const card = listing ?? [
+      ...(await listModules(s, info)),
+      ...(await listServices(s, info)),
+      ...(await listPorts(s, info)),
+    ];
     const facts = await cardFacts(s, reader, card, library);
     if (facts.unknown.length) return [];
     const wanted = neededHashes(facts.needs, facts.provides);

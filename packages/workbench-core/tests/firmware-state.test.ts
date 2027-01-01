@@ -141,7 +141,7 @@ test.each(['firmware', 'route'] as const)(
 );
 
 test.each([false, true])('holds both job groups through the emulator flash and setup (restore=%s)', async (restore) => {
-  const updateCardFiles = vi.fn(async () => ({ written: [], updated: [], notUpdated: [] }));
+  const updateCardFiles = vi.fn(async () => ({ written: [], updated: [], notUpdated: [], restartDue: false }));
   const install = vi.fn(async () => ['module']);
   const readPackage = vi.fn();
   const targetValue = { kind: 'emulator' };
@@ -232,7 +232,7 @@ test('reports verified emulator setup through package check, card files, and def
   } as unknown as TransferApp['target'];
   const updateCardFiles = vi.fn(async () => {
     await cardFiles.pending;
-    return { written: [], updated: [], notUpdated: [] };
+    return { written: [], updated: [], notUpdated: [], restartDue: false };
   });
   const install = vi.fn<NonNullable<FirmwareEnv['defaultModules']>['install']>(
     async (_where, _device, _ids, progress) => {
