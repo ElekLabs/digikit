@@ -60,6 +60,21 @@ Every track, part, route and site has a stable id (`track.amp`, `send.delay`). W
 - **After a crash:** the box of the module that ran when the DSP stopped (the reply record names it).
 - **Into the firmware:** from a box to its functions, for work on digikit itself.
 
+## What can move out of the services (Em asked, 2027-01-02)
+
+The line: a service keeps what is true **now** and everything that **does** something in the firmware. What is always true of a device, or
+follows from facts alone, is a question to the model. Something moves when a second reader needs the same answer, not before: code that a
+service uses is copied into its file, so a shared rule costs bytes in each of them.
+
+| Today in | What | Second reader | When |
+| --- | --- | --- | --- |
+| `device-knobs` `track_knobs.rs` | which knobs a track has with this machine and this filter type | the filters, the Workbench's picture | step 2, and with the filters |
+| `fx` `placement.rs` | which routes this device offers an effect (the rule itself is in the model already) | the picture, "does it fit" | step 4 |
+| `fx` `page_plan.rs` | where the knobs of an effect appear | the Workbench, the next kind of module with pages | with the filters, if they need it |
+| `sequencer` `record.rs`, `track_length.rs` | 128 steps, written twice | none outside yet | when a second reader comes |
+
+Stays in the services: hooks, memory, values, what is loaded, what the user has chosen, every write, and when it happens.
+
 ## Left out, until something needs it
 
 The sequencer's numbers, long parameter lists, the stock knobs' names (they stay in the firmware), inserts per track.
