@@ -37,16 +37,26 @@ def noise(frames, seed):
     return np.random.default_rng(seed).integers(-32768, 32768, frames).astype(int)
 
 
-def mix(linked, routine, planes, weights):
-    """Run `routine` over `planes` (out L, in L, out R, in R): (mixed L, mixed R, instructions)."""
+UNTOUCHED = 0x7ABC
+
+
+def mix(linked, routine, planes, weights, down=False):
+    """Run `routine` over `planes` (out L, in L, out R, in R): (mixed L, mixed R, instructions). The mixed frames and the
+    two behind them start as UNTOUCHED; `down` goes from the last frame to the first."""
     frames = len(planes[0])
     session = pk_sharc.CallSession([linked], 0xB9F000)
     for plane, base in zip(planes, (OUT_L, IN_L, OUT_R, IN_R), strict=True):
-        for i, word in enumerate(np.frombuffer(plane.astype("<i2"), "<u4")):
+        whole = np.resize(plane.astype("<i2"), frames + frames % 2)
+        for i, word in enumerate(np.frombuffer(whole.tobytes(), "<u4")):
             session.poke(base + i, int(word))
-    regs = dict(CONSTS, R15=frames // 2)
+    words_out = frames // 2 + 1
+    for base in (MIX_L, MIX_R):
+        for i in range(words_out):
+            session.poke(base + i, UNTOUCHED * 0x10001)
+    regs = dict(CONSTS, R15=frames, M4=-2 & 0xFFFFFFFF if down else 2)
+    first = 2 * (frames - 2) if down else 0  # the lower frame of the first pair
     for n, base in enumerate((OUT_L, IN_L, OUT_R, IN_R, MIX_L, MIX_R)):
-        regs[f"I{n}"] = 4 * base
+        regs[f"I{n}"] = 4 * base + first
     for name, value in weights.items():
         regs[name] = value & 0xFFFFFFFF
     result = session.call(routine, regs, max_steps=20000, read_regs=("MODE1",))
@@ -54,24 +64,30 @@ def mix(linked, routine, planes, weights):
     assert result["regs"]["MODE1"] == CONSTS["MODE1"]
     got = []
     for base in (MIX_L, MIX_R):
-        words = [session.peek(base + i) for i in range(frames // 2)]
-        got.append(np.frombuffer(np.array(words, "<u4").tobytes(), "<i2").astype(int))
+        words = [session.peek(base + i) for i in range(words_out)]
+        halves = np.frombuffer(np.array(words, "<u4").tobytes(), "<i2").astype(int)
+        assert set(halves[frames:].tolist()) == {UNTOUCHED}
+        got.append(halves[:frames])
     return got[0], got[1], result["instructions"]
 
 
-@pytest.mark.parametrize("frames", [2, 128])
-def test_frames_are_mixed_at_half_scale_and_never_clip(linked, frames):
+@pytest.mark.parametrize("down", [False, True])
+@pytest.mark.parametrize("frames", [1, 2, 3, 127, 128])
+def test_frames_are_mixed_at_half_scale_and_never_clip(linked, frames, down):
+    # an odd count has its last frame alone
     planes = [noise(frames, seed) for seed in range(4)]
     planes[0][:2] = planes[1][:2] = 32767
-    a, b = int(0.707 * Q31), int(0.707 * Q31)
-    weights = {name: 0 for name in ("R9", "R10", "R12", "R13")}
-    weights |= {"S" + name[1:]: 0 for name in list(weights)}
-    weights |= {"R8": a, "S8": a, "R11": b, "S11": b}
-    left, right, _ = mix(linked, "_dk_loop_mix_frames", planes, weights)
+    # PEx takes the lower frame of a pair, PEy the upper, each with its own weights
+    x = int(0.707 * Q31), int(0.707 * Q31)
+    y = int(0.6 * Q31), int(0.8 * Q31)
+    weights = {kind + n: 0 for kind in "RS" for n in ("9", "10", "12", "13")}
+    weights |= {"R8": x[0], "R11": x[1], "S8": y[0], "S11": y[1]}
+    left, right, _ = mix(linked, "_dk_loop_mix_frames", planes, weights, down)
     for got, out, in_ in ((left, *planes[0:2]), (right, *planes[2:4])):
-        want = [
-            rounded(2 * (int(out[i]) * a + int(in_[i]) * b)) >> 1 for i in range(frames)
-        ]
+        want = []
+        for i in range(frames):
+            a, b = x if i % 2 == (frames % 2 if down else 0) else y
+            want.append(rounded(2 * (int(out[i]) * a + int(in_[i]) * b)) >> 1)
         assert got.tolist() == want
 
 

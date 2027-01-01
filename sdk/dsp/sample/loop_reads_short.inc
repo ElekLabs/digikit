@@ -46,8 +46,7 @@ _dk_loop_reads_short:
     R0 = R0 AND R1;                       // PEx's first frame: none in forward, two steps in backwards
     CALL _dk_loop_curve;
     R2 = DM(_dk_loop_reads_fade);
-    R15 = R2 + 1;
-    R15 = LSHIFT R15 BY -1;
+    R15 = PASS R2;                        // the mixer takes exactly these frames
     R4 = DM(_dk_loop_reads_len);
     R0 = DM(_dk_loop_reads_step);
     R0 = PASS R0;
