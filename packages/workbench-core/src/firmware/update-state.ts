@@ -124,7 +124,8 @@ export function beginRecord(held: Begun | undefined, to: string, card: Card, run
   const old = stays ? kept : runningHash(card, running);
   const ours = [...new Set([...(held?.files[PACKAGE]?.ours ?? []), to])];
   // `left` is what one update left: a later one writes its own
-  const { complete, back: _, left, ...open } = held ?? {};
+  // the moves are followed by now (update-record.ts `begin`), so an update that goes on has none to tell of
+  const { complete, back: _, left, moves: __, ...open } = held ?? {};
   const core = stays ? held.core : running.core;
   const goesOn = !complete && held?.to === to;
   return {

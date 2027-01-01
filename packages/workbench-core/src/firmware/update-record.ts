@@ -11,7 +11,7 @@ import {
   type DkSession,
 } from '@digi/dk-session';
 import { listModules, listPorts, listServices, MODULES_FOLDER } from '../card/paths.ts';
-import { readRecord } from '../card/kept-update.ts';
+import { readRecord, writeRecord } from '../card/kept-update.ts';
 import { isDamagedRead } from '../card/read.ts';
 import { freeText } from '../modules/backend.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
@@ -65,11 +65,8 @@ export function createUpdateRecord(session: DkSession) {
     if (begun) await run(followMoves(begun, await card()).renames);
   }
 
-  /** `before` and `back` are not written: the names of the files say them. */
-  const put = (path: string, begun: Begun) =>
-    session.put(path, new TextEncoder().encode(JSON.stringify({ ...begun, before: undefined, back: undefined })));
   const write = async (begun: Begun) => {
-    await put(RECORD_PATH, begun);
+    await writeRecord(session, RECORD_PATH, begun);
     await drop(BACK_PATH);
   };
 
@@ -113,12 +110,10 @@ export function createUpdateRecord(session: DkSession) {
   /** Write the record of an update to `to`, before its first change of the card. */
   async function begin(to: string, running: Running): Promise<Begun> {
     const held = await read();
-    if (held && !replaces(held, to, await card(), running)) {
-      await follow();
-      await run(reopenMoves(held, await card()));
-    }
+    await follow();
+    if (held && !replaces(held, to, await card(), running)) await run(reopenMoves(held, await card()));
     const begun = beginRecord(held, to, await card(), running);
-    if (begun.before) await put(BEFORE_PATH, begun.before);
+    if (begun.before) await writeRecord(session, BEFORE_PATH, begun.before);
     await write(begun);
     return begun;
   }

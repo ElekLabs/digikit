@@ -14,6 +14,7 @@ import {
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
 import { cardUpdateLines, type CardUpdateResult } from '../card/update.ts';
 import { restartLines } from '../card/restart.ts';
+import { NoRoomForMovesError } from '../card/kept-update.ts';
 import { errorText } from '@digi/error-text';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
@@ -172,10 +173,10 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
   try {
     now = open ? undefined : await input.settleCardFiles?.();
   } catch (e) {
-    // the update is done: its result stands, and the failure is said
-    if (!changed) throw e;
+    // the update is done: its result stands, and the failure is said. A card too full for a move changed nothing of an active one
+    if (!changed && !(e instanceof NoRoomForMovesError)) throw e;
     signal?.throwIfAborted();
-    failedNow = `Card files: ${errorText(e)}.`;
+    failedNow = `Card files: ${errorText(e).replace(/\.$/, '')}.`;
   }
   const after = [
     ...(now ? [...cardUpdateLines(now), ...restartLines(now.restartDue)] : []),

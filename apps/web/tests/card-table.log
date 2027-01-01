@@ -1623,13 +1623,13 @@ row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services",
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
 facts {}
 ## install
-error Not enough card space to move the module files. Nothing was changed.
+error Not enough card space to move the module files. Nothing was changed. Remove Old Files gives more room.
 ## live load
 error read: E_NOFILE (that path is not in the store)
 ## current package
-error Not enough card space to move the module files. Nothing was changed.
+error Not enough card space to move the module files. Nothing was changed. Remove Old Files gives more room.
 ## flash
-result {"ok":false,"step":"defaults","message":"digikit/one: Not enough card space to move the module files. Nothing was changed."}
+result {"ok":false,"step":"defaults","message":"digikit/one: Not enough card space to move the module files. Nothing was changed. Remove Old Files gives more room."}
 ## delete
 event {"event":"start","device":"dt2","paths":["modules/machine/digikit-one.dkm"]}
 event {"event":"keep","path":"services/fx.dks","by":["modules/digikit-two.dkm"]}

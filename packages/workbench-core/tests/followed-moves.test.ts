@@ -14,6 +14,8 @@ import {
   moduleOf,
   MOVED_MODULE,
   moveModule,
+  packageOf,
+  type Build,
   type Device,
 } from './update-fake-device.ts';
 
@@ -63,6 +65,16 @@ const updated = async () => {
   await updatePackage({ session: dev.session, pkg, check: () => {}, updateCardFiles: cardStep(dev, pkg) });
   return dev;
 };
+const update = (dev: Device, build: number, settle?: () => Promise<never>) => {
+  const pkg = brought(packageOf(build as Build));
+  return updatePackage({
+    session: dev.session,
+    pkg,
+    check: () => {},
+    updateCardFiles: cardStep(dev, pkg),
+    settleCardFiles: settle,
+  });
+};
 const back = (dev: Device, said: string[] = []) =>
   restorePackage({
     session: dev.session,
@@ -98,4 +110,23 @@ test('the way back puts the old file where the module was moved to and says so',
   ]);
   expect(dev.card.get(MOVED_MODULE)).toEqual(moduleOf(BUILD.A));
   expect([...dev.card.keys()].filter((p) => p === MODULE || /^digikit\/(update|saved)/.test(p))).toEqual([]);
+});
+
+test('the next update takes the old files of a moved module away: none is saved', async () => {
+  const dev = await updated();
+  await moveModule(dev);
+  await update(dev, BUILD.C);
+  expect([...dev.card.keys()].filter((p) => p.startsWith('digikit/saved'))).toEqual([]);
+});
+
+test('an update that is active already is not failed by a card too full for a move', async () => {
+  const dev = await updated();
+  dev.state.free = 0;
+  const out = await update(dev, BUILD.B, async () => {
+    await moveModule(dev);
+    throw new Error('the move went through');
+  });
+  expect(out.lines).toContain(
+    'Card files: Not enough card space to move the module files. Nothing was changed. Remove Old Files gives more room.',
+  );
 });
