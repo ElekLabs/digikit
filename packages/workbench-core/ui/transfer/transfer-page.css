@@ -455,6 +455,14 @@
   color: var(--status-error-text);
   background: var(--status-error-fill);
 }
+/* the line after a complete update: the buttons of the error box, without its colour */
+.transfer-page .kept {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
 .transfer-page .err {
   display: flex;
   align-items: center;

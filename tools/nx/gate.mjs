@@ -234,26 +234,23 @@ function sharded(commands, text, durations, explain) {
 }
 
 // What levels `all` and `integration` leave to CI: the calls that run the rest, and the targets left out.
-function leftToCi(commands, { projects, diff, targets }) {
-  const known = { testTargets: TEST.targets, integration: diff[0] !== '--files' };
+function leftToCi(commands, { projects, targets }) {
   // CI has no stock image: the stock tests stay here. Without CI's part, rust-tests-integration runs them.
-  const stock = known.integration ? ['rust-tests-stock'] : [];
-  const { calls, left } = ciSplit([...targets, ...stock], projects, known);
+  const { calls, left } = ciSplit([...targets, 'rust-tests-stock'], projects, { testTargets: TEST.targets });
   const [command] = commands;
   const narrowed = calls.map((call) => ({
     ...command,
     targets: call.targets,
     flags: call.only ? [...command.flags, '--exclude', call.only.map((n) => `!${n}`).join(',')] : command.flags,
   }));
-  return { commands: narrowed, left: left.join(', '), integration: known.integration };
+  return { commands: narrowed, left: left.join(', ') };
 }
 
 // The line of a split. Level `integration` asked nobody, so it says what CI will run, not what CI ran.
-function leftLine(level, { left, integration }) {
+function leftLine(level, { left }) {
   if (level === 'integration')
     return `left to CI, which runs them on the PR: ${left}; (part): see --exclude. To run them here: mise run test:integration -- --with-ci`;
-  const why = integration ? '' : '; a lock or manifest changed, so integration runs here';
-  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}${why}; (part): see --exclude`;
+  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}; (part): see --exclude`;
 }
 
 // The host commands of a level, as `nx` arguments. `ci`: the projects and whether
@@ -273,7 +270,7 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }, c
       flags: ['--exclude', '!tag:rust-cached'],
     });
   commands = commands.filter((c) => c.targets.length);
-  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, diff, targets }) : undefined;
+  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, targets }) : undefined;
   if (split) commands = split.commands;
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
@@ -358,10 +355,9 @@ function baseGap() {
 // Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
 const gapOf = ({ explain }, facts) => (explain ? undefined : (baseGap() ?? ciGap(facts, process.env)));
 
-// Why CI may not run what level `integration` would leave to it, or undefined. A lock or manifest change can be missed by the
-// selection of the CI job `integration`, and a change of the toolchain image's recipe skips that job (ci.yml).
+// Why CI may not run what level `integration` would leave to it, or undefined: a change of the toolchain image's recipe skips the
+// CI job `integration` (ci.yml).
 function unrunGap(root) {
-  if (diffArgs(process.env.DIGI_GATE_BASE, undefined, root)[0] === '--files') return 'a lock or manifest changed';
   const listed = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { cwd: root, encoding: 'utf8' });
   if (listed.status !== 0) return 'tools/ci/toolchain-tag.sh failed, so it is unknown whether CI runs integration';
   const recipe = listed.stdout.split('\n');

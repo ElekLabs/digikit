@@ -16,8 +16,11 @@ import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 export const SERVICE = 'services/a.dks';
 export const MODULE = 'modules/a.dkm';
 
-/** The builds. O and H are packages that another Workbench brings; H is older and reports no hash. */
-export const BUILD = { A: 1, B: 2, C: 3, O: 4, H: 5 } as const;
+/**
+ * The builds. O and H are packages that another Workbench brings; H is older and reports no hash. P differs from the others only in the package:
+ * an update to it changes no card file.
+ */
+export const BUILD = { A: 1, B: 2, C: 3, O: 4, H: 5, P: 6 } as const;
 export type Build = (typeof BUILD)[keyof typeof BUILD];
 export const FLAVOUR = { good: 0, noStart: 1, hangs: 2, refuses: 3 } as const;
 export type Flavour = (typeof FLAVOUR)[keyof typeof FLAVOUR];
@@ -61,6 +64,8 @@ export interface DeviceState {
   safe: boolean;
   hung: boolean;
   free: number;
+  /** The name of the flashed core: a flash changes it. */
+  core: string;
   /** The builds that are too old to say the hash of their file. */
   hashless: ReadonlySet<number>;
 }
@@ -78,6 +83,7 @@ const fresh = (): DeviceState => ({
   safe: false,
   hung: false,
   free: 1_000_000,
+  core: 'core',
   hashless: new Set([BUILD.H]),
 });
 
@@ -172,7 +178,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     return {
       port: 'dt2',
       runtime: 0x1507,
-      core_name: 'core',
+      core_name: state.core,
       image_id: 'image',
       caps: (1 << CAP.MODULES) | (1 << CAP.LOADS) | (1 << CAP.VERIFY) | (1 << CAP.RENAME),
       safe_mode: !state.started || state.safe,
@@ -315,14 +321,15 @@ export const cardStep =
   async (replacing: (paths: string[]) => Promise<void>) => {
     const build = pkg.bytes[0] as Build;
     const bytes = serviceOf(build);
+    const empty = build === BUILD.P;
     return updateCardFiles({
       session: dev.session,
       reader,
       load: async () => ({
-        library: [(await libraryModule(reader, moduleOf(build)))!],
+        library: empty ? [] : [(await libraryModule(reader, moduleOf(build)))!],
         failed: [],
         deps: {
-          services: [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
+          services: empty ? [] : [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
           ports: [],
           runtimeServices: new Set<number>(),
           runtimeIdentity: deviceRuntime,

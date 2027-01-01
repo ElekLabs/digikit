@@ -23,17 +23,14 @@ const SKIPPING = ['python-tests'];
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
   console.log(`--exclude=tag:integration-local,${HOST_PART_SKIPS.join(',')} -t ${HOST_PART.join(' ')}`);
 
-/**
- * Whether CI runs `target` of the project. `testTargets`: what the level `test` names. `integration` is false when the job
- * `integration` may select less than the gate does (a lock or root manifest change: it runs `affected --base`, lock-touched.mjs).
- */
-export const ciRuns = ({ name, tags = [] }, target, { testTargets, integration = true }) => {
+/** Whether CI runs `target` of the project. `testTargets`: what the level `test` names. */
+export const ciRuns = ({ name, tags = [] }, target, { testTargets }) => {
   const has = (tag) => tags.includes(tag);
   if (has('rust-local') || (has('test-local') && target.includes('test'))) return false;
-  const ownCrate = integration && has('rust') && !has('integration-local');
+  const ownCrate = has('rust') && !has('integration-local');
   if (target === 'rust-tests') return has('rust-cached') || ownCrate;
   if (target === 'rust-tests-integration') return ownCrate;
-  if (HOST_PART.includes(target)) return integration && !has('integration-local') && !HOST_PART_SKIPS.includes(name);
+  if (HOST_PART.includes(target)) return !has('integration-local') && !HOST_PART_SKIPS.includes(name);
   return testTargets.includes(target) && !SKIPPING.includes(target);
 };
 
