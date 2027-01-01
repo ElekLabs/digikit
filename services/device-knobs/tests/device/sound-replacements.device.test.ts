@@ -19,7 +19,7 @@ const CUTOFF = { dt2: { item: (7 << 8) | 36, cc: 74 }, dn2: { item: (5 << 8) | 6
 
 cardRigs(
   'a sound that is replaced as a whole moves its number',
-  { devices: ['dt2', 'dn2', 'st'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 4000 },
+  { devices: ['dt2', 'dn2', 'st'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, savesLibrary: true, relaxFs: true, stallMs: 4000 },
   (run: CardRig) => {
     const spec = () => {
       const modules = ['digikit/debug', 'test/knob-user'];

@@ -182,7 +182,13 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     // "nothing written in the store range" check is the one that counts there, as in Python `run_card_small`.
     if (o.initial === 'small') {
       // no card-write policy
-    } else if (o.uploads)
+    } else if (o.savesLibrary)
+      for (const card of report.overlays)
+        expect(
+          card.invalid_store,
+          `card writes of ${card.path}: nothing in the module store but the selection copies`,
+        ).toEqual([]);
+    else if (o.uploads)
       for (const card of report.overlays)
         expect(
           card.outsideStore,
