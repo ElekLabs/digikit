@@ -49,11 +49,11 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     { path: 'modules/other.dkm', size: 700, hash: 'aa' }, // not from the library
     { path: 'modules/junk.dkm', size: 9, hash: 'bb' },
   ];
-  const headers: Record<string, Uint8Array | null> = {
-    'modules/machine/someone-machine.dkm': mach,
-    'modules/tool/someone-tool.dkm': tool,
-    'modules/other.dkm': dkm('someone/effect', { fx: 1, size: 700 }),
-    'modules/junk.dkm': null,
+  const headers = {
+    'modules/machine/someone-machine.dkm': { head: mach },
+    'modules/tool/someone-tool.dkm': { head: tool },
+    'modules/other.dkm': { head: dkm('someone/effect', { fx: 1, size: 700 }) },
+    'modules/junk.dkm': { head: new Uint8Array(0), failed: true as const },
   };
   // the device has 1000 bytes of DSP area, 50 of them in one free piece (a loaded module sits in the rest)
   const pool = (id: string, limit: number, used: number, largest: number) => ({

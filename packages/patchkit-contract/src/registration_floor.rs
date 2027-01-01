@@ -3,9 +3,10 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    command_part_runtime, declaration_tables_runtime, declaration_tables_services, large_arena_runtime,
-    module_bindings_runtime, module_exports_runtime, module_menu_row_runtime, parameters_part_runtime,
-    processor_part_runtime, resident_query_runtime, service_registration_runtime,
+    action_numbers_runtime, command_part_runtime, setting_words_runtime, declaration_tables_runtime, declaration_tables_services,
+    device_knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
+    module_menu_row_runtime, parameters_part_runtime, processor_part_runtime,
+    resident_query_runtime, service_registration_runtime,
 };
 
 /// The module arena of a runtime before `large_arena` (sdk/decl/version.toml): a fact about released runtimes, not a limit of this one.
@@ -30,10 +31,16 @@ pub struct RegistrationFloor {
     pub command_part: bool,
     /// The file carries the parameter store part (`PART_PARAMETERS`), which an older runtime would not find.
     pub parameters_part: bool,
+    /// The file carries the knob store part (`PART_DEVICE_KNOBS`), which an older runtime would not ask.
+    pub device_knobs_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
     pub module_identity: bool,
+    /// The file is a content module with a numbered action: an older runtime refuses the word as a reserved field.
+    pub action_numbers: bool,
+    /// The file is a content module with a setting that names its word: an older runtime refuses the field.
+    pub setting_words: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
     /// The file is a content module with declaration tables: an older runtime would load it and read none of them.
@@ -46,7 +53,10 @@ pub struct RegistrationFloor {
 
 /// The services a content module's declaration tables require, each at the first version that takes them (an older one would load the module with nothing in it):
 /// `machines` for a module that declares a machine, `fx` for one that declares an effect.
-pub fn declaration_needs(machines: bool, effects: bool) -> impl Iterator<Item = (&'static str, u32)> {
+pub fn declaration_needs(
+    machines: bool,
+    effects: bool,
+) -> impl Iterator<Item = (&'static str, u32)> {
     let (machines_floor, fx_floor) = declaration_tables_services();
     [
         machines.then_some(("machines", machines_floor)),
@@ -82,6 +92,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let knobs = if self.device_knobs_part {
+            device_knobs_part_runtime()
+        } else {
+            0
+        };
         let exports = if self.module_exports || self.module_identity {
             module_exports_runtime()
         } else {
@@ -89,6 +104,16 @@ impl RegistrationFloor {
         };
         let bindings = if self.module_bindings {
             module_bindings_runtime()
+        } else {
+            0
+        };
+        let numbers = if self.action_numbers {
+            action_numbers_runtime()
+        } else {
+            0
+        };
+        let words = if self.setting_words {
+            setting_words_runtime()
         } else {
             0
         };
@@ -114,8 +139,11 @@ impl RegistrationFloor {
             .max(processor)
             .max(command)
             .max(parameters)
+            .max(knobs)
             .max(exports)
             .max(bindings)
+            .max(numbers)
+            .max(words)
     }
 }
 

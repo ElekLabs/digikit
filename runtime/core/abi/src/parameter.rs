@@ -4,6 +4,18 @@
 use crate::platform::DeviceProfile;
 use crate::profiles;
 
+/// The module part of the id of a knob of the device itself: no module's, whose ids hold a `/`. The service that owns those knobs answers for it.
+pub const DEVICE_KNOBS: u32 = dkheader::name_hash("device");
+
+/// The scope of a device knob, by the kind in the top 4 bits of its item number; `None` for a kind that does not exist. Kind 0 is a knob of a sound track. An
+/// effect's knob or a parameter without a track takes another kind.
+pub const fn device_scope(item: u32) -> Option<u8> {
+    match item >> 28 {
+        0 => Some(SCOPE_TRACK),
+        _ => None,
+    }
+}
+
 /// The bytes of a label, with its NUL padding: the longest label of the parameter declarations (docs/design/parameter-table.md).
 pub const LABEL_BYTES: usize = 32;
 /// The bytes of a short label, as `LABEL_BYTES`.
@@ -13,8 +25,12 @@ pub const SHORT_LABEL_BYTES: usize = 16;
 pub const SCOPE_TRACK: u8 = 1;
 /// `ParameterInfo::scope`: one value for the kit (an effect's knob), stored on the device's FX track.
 pub const SCOPE_KIT: u8 = 2;
+/// `ParameterInfo::scope`: one value of a module, on no track: a setting that the module keeps in a word of its own.
+pub const SCOPE_MODULE: u8 = 3;
 /// `ParameterInfo::flags`: an LFO may not move it.
 pub const PARAMETER_NO_LFO: u8 = 2;
+/// `ParameterInfo::flags`: a choice (a list or a picker), not a number.
+pub const PARAMETER_CHOICE: u8 = 4;
 
 /// The values the firmware's row of a parameter holds: raw, the knob value times 256.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -33,7 +49,7 @@ pub struct ParameterInfo {
     pub short_label: [u8; SHORT_LABEL_BYTES],
     /// `min`, `max` and `def` of the C struct.
     pub range: ParameterRange,
-    /// `SCOPE_TRACK` or `SCOPE_KIT`.
+    /// `SCOPE_TRACK`, `SCOPE_KIT` or `SCOPE_MODULE`.
     pub scope: u8,
     pub flags: u8,
     pub reserved: [u8; 2],

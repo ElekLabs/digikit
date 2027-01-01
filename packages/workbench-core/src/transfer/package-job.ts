@@ -4,6 +4,7 @@ import type { PackageOffer } from '../firmware/package-offer.ts';
 import { removeOldFiles } from '../firmware/package-remove.ts';
 import { restorePackage } from '../firmware/package-restore.ts';
 import { PackageNotStartedError, updatePackage } from '../firmware/package-update.ts';
+import { allRead } from '../firmware/way-back-warnings.ts';
 import type { TransferApp } from './app.ts';
 import { eventText, type TransferEvent } from './transfer-core.ts';
 
@@ -12,6 +13,8 @@ export interface PackageJobResult {
   lines: string[];
   /** Why a flash is needed; nothing was changed. */
   flashNeeded?: string;
+  /** What the user has to read before the way back; nothing was changed. */
+  warnings?: string[];
 }
 
 interface OnTarget {
@@ -53,16 +56,17 @@ export function createPackageJobs(app: TransferApp) {
     install: (again = false) =>
       onTarget('Installing system package', async ({ binding, where, signal }) => {
         const pkg = await update.package();
+        const note = (text: string) => progress(undefined, text);
+        const onEvent = (e: TransferEvent) => note(eventText(e));
+        const cardStep = (brought?: typeof pkg, replacing?: (paths: string[]) => Promise<void>) =>
+          app.backend.updateCardFiles(brought, onEvent, where, note, signal, { replacing });
         try {
           return await updatePackage({
             session: await binding.session(),
             pkg,
             again,
-            updateCardFiles: (replacing) => {
-              const note = (text: string) => progress(undefined, text);
-              const onEvent = (e: TransferEvent) => note(eventText(e));
-              return app.backend.updateCardFiles(pkg, onEvent, where, note, signal, replacing);
-            },
+            updateCardFiles: (replacing) => cardStep(pkg, replacing),
+            settleCardFiles: () => cardStep(),
             check: binding.check,
             signal,
             progress,
@@ -73,9 +77,16 @@ export function createPackageJobs(app: TransferApp) {
           throw new Error(`${e.message} Then press ${button}.`, { cause: e });
         }
       }),
-    putBack: () =>
+    /** `read`: the warnings that the page has shown. Another warning stops the way back again. */
+    putBack: (read: readonly string[] = []) =>
       onTarget('Putting the old system package back', async ({ binding, signal }) =>
-        restorePackage({ session: await binding.session(), check: binding.check, signal, progress }),
+        restorePackage({
+          session: await binding.session(),
+          check: binding.check,
+          signal,
+          progress,
+          proceed: async (warnings) => allRead(warnings, read),
+        }),
       ),
     removeOld: () =>
       onTarget('Removing the old files', async ({ binding }) => removeOldFiles({ session: await binding.session() })),

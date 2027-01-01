@@ -78,7 +78,7 @@ rule.dt2 = { kind = "cf_func", hash = "254d9fca9141d9a4f7f2308730fafa3a", offset
 rule.dn2 = { kind = "cf_func", hash = "ad9a012d7c22efe3de4430746f3ad4cf", offset = 0x0, len = 10 }
 rule.st = { kind = "cf_func", hash = "a37144e7d8e5d9412e3ac84a34df4328", offset = 0x0, len = 10 }
 mark = "D"
-users = ["core/rows"]
+users = ["core/rows", "core/services/device-knobs"]
 doc = "Accessor of the second per-code table: value-class objects built at boot. On Syntakt the index is in d1 and the stride is 84 bytes."
 
 [[site]]

@@ -34,7 +34,7 @@ const view = (
     Object.entries(files).map(([path, bytes]) => card(path, bytes ?? new Uint8Array(1))),
     [],
     null,
-    Object.fromEntries(Object.entries(files).filter(([, b]) => b !== undefined)) as Record<string, Uint8Array>,
+    Object.fromEntries(Object.entries(files).flatMap(([p, b]) => (b ? [[p, { head: b }]] : []))),
     states,
     undefined,
     DEVICE,
@@ -52,9 +52,9 @@ test('a source module whose card file this runtime refuses is out of date; a cur
   expect(isOutOfDate(current!)).toBe(false);
 });
 
-test('a built library module whose bytes differ from the card file is out of date', async () => {
-  const lib = (await libraryModule(headers, file('a/x', DEVICE, 1)))!;
-  const [row] = view([lib], { [A]: file('a/x') }).modules;
+test('a built module of digikit whose bytes differ from the card file is out of date', async () => {
+  const lib = (await libraryModule(headers, file('digikit/x', DEVICE, 1)))!;
+  const [row] = view([lib], { 'modules/tool/digikit-x.dkm': file('digikit/x') }).modules;
   expect(row!.on_card).toBe('other version');
   expect(isOutOfDate(row!)).toBe(true);
 });
@@ -63,7 +63,6 @@ test('the verdict of the last boot counts for a passing header (another service 
   const states = [...refusedAtBoot].map((s) => ({ ...s, result: E_SVC_ABI }));
   const before = view([source('a/x')], { [A]: file('a/x') }, states);
   expect(before.modules.map(isOutOfDate)).toEqual([true]);
-  expect(outOfDate(before).replace.map((r) => r.id)).toEqual(['a/x']);
   const [installed] = view([source('a/x')], { [A]: file('a/x') }, states, new Set([A])).modules;
   expect(isOutOfDate(installed!)).toBe(false);
   expect(deviceTags(installed!)).toEqual([]);
@@ -72,20 +71,14 @@ test('the verdict of the last boot counts for a passing header (another service 
   expect(isOutOfDate(old!)).toBe(true);
 });
 
-test('a newer card file is not out of date while it loads, and Replace never downgrades one that does not', () => {
+test('a newer card file is not out of date while it loads; one that does not load counts', () => {
   const newer = (runtime: number) => {
     const b = file('a/x', runtime, runtime & 255);
     headers.add(b, { runtime, version: 0x020000 });
     return view([source('a/x')], { [A]: b });
   };
-  expect(outOfDate(newer(DEVICE))).toEqual({ replace: [], kept: 0, notInLibrary: 0 });
-  expect(outOfDate(newer(OLD))).toEqual({ replace: [], kept: 1, notInLibrary: 0 });
-});
-
-test('Replace leaves out a module that the service check refuses', () => {
-  const v = view([source('a/x')], { [A]: file('a/x', OLD) });
-  v.modules[0]!.service_refusal = { module: 'a/x', kind: 'no-port', service: 'fx' };
-  expect(outOfDate(v)).toMatchObject({ replace: [], kept: 1 });
+  expect(outOfDate(newer(DEVICE))).toMatchObject({ kept: 0 });
+  expect(outOfDate(newer(OLD))).toMatchObject({ kept: 1 });
 });
 
 test('a library file that is old itself cannot replace anything, and says so', async () => {
@@ -110,7 +103,7 @@ test('a header that is not read says nothing by itself; the verdict of the last 
   }
 });
 
-test('a card-only file is marked and counted, a second copy is not, and Replace selects neither', () => {
+test('a card-only file is marked and counted, a second copy is not', () => {
   const v = view([source('a/x')], {
     [A]: file('a/x'),
     'modules/fx/a-x.dkm': file('a/x', OLD, 1),
@@ -121,7 +114,22 @@ test('a card-only file is marked and counted, a second copy is not, and Replace 
     ['modules/tool/gone.dkm', true],
   ]);
   const old = outOfDate(v);
-  expect(old.replace).toEqual([]);
   expect(old.notInLibrary).toBe(1);
   expect(outOfDateText(old)).toBe('1 module is out of date. 1 is not in the Library.');
+});
+
+test('what the lists tag out of date is what the line counts; a loading build of another author only differs', async () => {
+  const ids = ['digikit/x', 'a/y', 'a/z'];
+  const library = await Promise.all(ids.map(async (id) => (await libraryModule(headers, file(id, DEVICE, 1)))!));
+  const v = view(library, {
+    'modules/tool/digikit-x.dkm': file('digikit/x'),
+    'modules/tool/a-y.dkm': file('a/y'),
+    'modules/tool/a-z.dkm': file('a/z', OLD),
+  });
+  for (const tags of [localTags, deviceTags]) {
+    const tagged = v.modules.filter((r) => tags(r).some((t) => t.text === 'out of date')).map((r) => r.id);
+    expect(tagged.toSorted()).toEqual(['a/z', 'digikit/x']);
+    expect(tags(v.modules.find((r) => r.id === 'a/y')!).map((t) => t.text)).toContain('differs');
+  }
+  expect(outOfDateText(outOfDate(v))).toBe('2 modules are out of date.');
 });

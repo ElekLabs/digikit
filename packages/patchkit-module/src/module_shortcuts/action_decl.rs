@@ -10,7 +10,7 @@ pub(super) const ACTION_ENTRY_BYTES: u32 = shortcuts::ACTION_DEF_BYTES_V1;
 const ID: u32 = shortcuts::ACTION_DEF_ID;
 const LABEL: u32 = shortcuts::ACTION_DEF_LABEL;
 const KIND: u32 = shortcuts::ACTION_DEF_KIND;
-const RESERVED_A: u32 = shortcuts::ACTION_DEF_RESERVED_A;
+const COUNT: u32 = shortcuts::ACTION_DEF_COUNT;
 const RESERVED_B: u32 = shortcuts::ACTION_DEF_RESERVED_B;
 const ON: u32 = shortcuts::ACTION_DEF_ON;
 const OFF: u32 = shortcuts::ACTION_DEF_OFF;
@@ -32,6 +32,8 @@ pub struct Trigger {
 pub struct ActionDecl {
     id: String,
     label: String,
+    /// 0 or 1: a plain action; n: the action has the numbers 0 to n - 1.
+    count: u32,
     trigger: Trigger,
     arg: Option<u32>,
     /// The `id` of the page the action applies to; `None` for a global action (also an entry of version 1, which has no `scope`).
@@ -76,10 +78,9 @@ impl ActionDecl {
                 "{who}: kind {kind} is not DK_ACTION_TRIGGER: an action has no value, declare a parameter for one"
             ));
         }
-        for (field, name) in [(RESERVED_A, "reserved_a"), (RESERVED_B, "reserved_b")] {
-            if r.plain(at + field, &format!("{who} {name}"))? != 0 {
-                return Err(err!("{who}: {name} is reserved: leave it 0"));
-            }
+        let count = r.plain(at + COUNT, &format!("{who} count"))?;
+        if r.plain(at + RESERVED_B, &format!("{who} reserved_b"))? != 0 {
+            return Err(err!("{who}: reserved_b is reserved: leave it 0"));
         }
         // a pointer in the reserved word (the old `set`) carries a relocation, so it is read as one
         if r.target(at + RESERVED_C, &format!("{who} reserved_c"))?
@@ -94,6 +95,7 @@ impl ActionDecl {
         Ok(ActionDecl {
             id,
             label,
+            count,
             trigger,
             arg,
             scope,
@@ -123,6 +125,10 @@ impl ActionDecl {
     }
     pub fn label(&self) -> &str {
         &self.label
+    }
+    /// How many numbers the action has; 0 or 1 is a plain action.
+    pub fn count(&self) -> u32 {
+        self.count
     }
     pub fn trigger(&self) -> Trigger {
         self.trigger

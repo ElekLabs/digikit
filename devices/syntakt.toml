@@ -721,3 +721,9 @@ name = "level"
 kind = "encoder"
 codes = [9]
 layout = "single"
+
+# The knobs of a sound track, by the owner word of their stock parameter rows (services/device-knobs; finding 148 for the filter type).
+[sound_knobs]
+sounds_off = 0x2a  # where the first sound's record lies in a kit's record (finding 258)
+machine_owners = 45
+common = [45, 47, 48, 59, 60]  # amp, filter, portamento, LFO 1 and 2 of a digital track; 53 and 54 are the analog tracks'

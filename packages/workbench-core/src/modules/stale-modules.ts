@@ -1,8 +1,9 @@
 // The modules of a card that the runtime refused because they were built for another runtime or ABI, and what the workbench can do about each.
 // The runtime is the judge: this reads only the load codes it reports (`E_CONTRACT`, `E_SVC_ABI`) and the card's rows; it holds no acceptance rule of its own.
-// It also owns what "out of date" means on the Transfer page (`isOutOfDate`), over the rows of the list.
+// It also owns what "out of date" means on the Transfer page, over the rows of the list (`isOutOfDate`) and the card step's plan (`outOfDate`).
 import { E_CONTRACT, E_SVC_ABI, moduleReason, stateModule, type ModuleState } from '@digi/dk-session';
-import type { TransferRow, TransferView } from './transfer-types.ts';
+import type { LibraryModule, TransferRow, TransferView } from './transfer-types.ts';
+import { isOwnModule, type CardUpdatePlan } from '../card/update-plan.ts';
 import { loadsName } from './loads-name.ts';
 
 /** The load codes of a module built for another runtime or ABI: a rebuild from the library can fix them (every other refusal needs another remedy). */
@@ -70,31 +71,55 @@ export function staleModules(loadStates: readonly ModuleState[], cardRows: reado
 }
 
 /**
- * The card file of this row is out of date: this runtime does not load it because it was built for another one, or it differs from a library build that
- * could replace it (one that is not older than it, and that the runtime loads).
+ * The one rule of "out of date", for the tags of both lists and the line: this runtime does not load the card file, whoever wrote it, or it is a
+ * module of digikit's and the file differs from a library build that the runtime loads.
  */
 export const isOutOfDate = (
-  r: Pick<TransferRow, 'on_card' | 'other_runtime' | 'card_newer' | 'library_old'>,
-): boolean => r.other_runtime !== undefined || (r.on_card === 'other version' && !r.card_newer && !r.library_old);
+  r: Pick<TransferRow, 'id' | 'on_card' | 'other_runtime' | 'card_newer' | 'library_old'>,
+): boolean =>
+  r.other_runtime !== undefined ||
+  (!!r.id && isOwnModule(r.id) && !r.library_old && (r.on_card === 'other version' || !!r.card_newer));
 
-/** Whether an install of the library row would update an out-of-date file: the type is known, the service check passes, and it neither downgrades nor
- * puts back a build the runtime does not load. */
-const replaceable = (r: TransferRow): boolean =>
-  r.group !== null && !r.service_refusal && !r.card_newer && !r.library_old;
+/**
+ * What the card step would replace (`plan`), which is what Replace replaces. A source module is not built to look: it counts when the step wants its
+ * build and its row says that the card file is another one.
+ */
+export function cardReplaces(
+  plan: CardUpdatePlan,
+  library: readonly LibraryModule[],
+  rows: readonly TransferRow[],
+): NonNullable<TransferView['replaces']> {
+  const source = new Set(library.flatMap((m) => (m.uncompiled ? [m.id] : [])));
+  const wanted = new Set(
+    plan.notUpdated.flatMap((n) => (n.reason === 'no build for this version' && source.has(n.name) ? [n.name] : [])),
+  );
+  const unbuilt = rows.flatMap((r) =>
+    r.id && wanted.has(r.id) && (r.on_card !== 'yes' || r.other_runtime !== undefined || r.card_newer) ? [r.id] : [],
+  );
+  return {
+    modules: [...plan.writes.flatMap((w) => (w.kind ? [] : [w.id])), ...unbuilt],
+    services: plan.writes.flatMap((w) => (w.kind ? [w.path] : [])),
+  };
+}
 
-/** The out-of-date modules of the list: `replace` the library rows an install can update, `kept` how many it cannot, `notInLibrary` the card files with no library module. */
+/**
+ * What of the card is out of date: `replace` the modules and `services` the service and port files that Replace writes, `kept` the other modules
+ * that are out of date, which Replace cannot write, `notInLibrary` the card files with no library module.
+ */
 export interface OutOfDate {
-  replace: TransferRow[];
+  replace: string[];
+  services: string[];
   kept: number;
   notInLibrary: number;
 }
 
-export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only'>): OutOfDate {
-  const old = view.modules.filter(isOutOfDate);
-  const replace = old.filter(replaceable);
+export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only' | 'replaces'>): OutOfDate {
+  const { modules: replace = [], services = [] } = view.replaces ?? {};
+  const going = new Set(replace);
   return {
     replace,
-    kept: old.length - replace.length,
+    services,
+    kept: view.modules.filter((r) => isOutOfDate(r) && !going.has(r.id!)).length,
     notInLibrary: view.card_only.filter((r) => r.not_in_library && isOutOfDate(r)).length,
   };
 }

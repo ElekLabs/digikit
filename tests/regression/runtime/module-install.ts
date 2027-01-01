@@ -3,7 +3,7 @@ import { fileHashHex, poll, RUNTIME_SERVICE_NAMES, RuntimeEvents, type DkSession
 import { libraryModuleOf, nodeHeaderReader, type Device } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import { install } from '@digi/workbench-core/modules/install.ts';
-import { conflictText } from '@digi/workbench-core/modules/migration.ts';
+import { conflictText } from '@digi/workbench-core/card/placement.ts';
 import { nameHash, portFileOf, serviceFileOf } from '@digi/workbench-core/modules/services.ts';
 import type { InstallDeps } from '@digi/workbench-core/modules/transfer-types.ts';
 import { timePhase } from '../timing.ts';

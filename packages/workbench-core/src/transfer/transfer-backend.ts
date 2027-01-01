@@ -8,7 +8,7 @@ import { deviceRuntime } from '../modules/device-runtime.ts';
 import { createDeviceReader } from '../modules/device-listing.ts';
 import { libraryMarks, type LibraryMark } from '../target-ops/store.ts';
 import { setFitReader } from '../modules/fit.ts';
-import { RUNTIME_SERVICE_NAMES, fileHashHex, fmtVersion, storePath } from '@digi/dk-session';
+import { DkError, RUNTIME_SERVICE_NAMES, fileHashHex, fmtVersion, storePath } from '@digi/dk-session';
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
 import { NoRuntimeError, isCancelled, isTimeout } from '../modules/backend.ts';
 import {
@@ -20,7 +20,7 @@ import {
   type ServiceFile,
   type ServiceRefusal,
 } from '../modules/services.ts';
-import type { Migration } from '../modules/migration.ts';
+import type { Migration } from '../card/placement.ts';
 import {
   PORT_EXT,
   SERVICE_EXT,
@@ -38,7 +38,6 @@ import {
   readStoreFile,
   removeModuleFile,
   restartDevice,
-  refreshServices,
   type DeviceListing,
   type InstallDeps,
   type LibraryListing,
@@ -63,7 +62,10 @@ import {
   type BootSelectionResult,
 } from './boot-selection.ts';
 import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
-import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
+import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../card/update.ts';
+import { isOwnModule } from '../card/update-plan.ts';
+import { isBuilt } from '../modules/library-module.ts';
+import { createRestartDue, type RestartDue } from '../card/restart.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -410,40 +412,87 @@ export function createTransferBackend({
       });
     },
     /**
-     * The card files to the version of the package `brought`, before it is written (`updateCardFiles`): the modules are compiled where they need it,
-     * then written. `where` picks the selected target or the emulator.
+     * The card files to the wanted state (`updateCardFiles`): to the package `brought`, before it is written, else to the package on the card.
+     * The modules are compiled where the card needs them. `where` picks the selected target or the emulator. With nothing brought the runtime may
+     * still be booting, so a run that the device fails is tried again for about a minute; without services in the library nothing happens then.
      */
     async updateCardFiles(
-      brought: BroughtPackage,
+      brought: BroughtPackage | undefined,
       onEvent: (e: TransferEvent) => void,
       where: 'device' | 'emulator' = 'device',
       note?: Note,
       signal?: AbortSignal,
-      /** The paths of the files that will be replaced, before the first write (`updateCardFiles`). */
-      replacing?: (paths: string[]) => Promise<void>,
+      /**
+       * `replacing` and `restart` of `updateCardFiles`. One `restart` serves all tries: a file that an earlier one wrote still asks for its
+       * restart.
+       */
+      {
+        replacing,
+        restart = createRestartDue(),
+      }: { replacing?: (paths: string[]) => Promise<void>; restart?: RestartDue } = {},
     ): Promise<CardUpdateResult> {
-      const s = where === 'emulator' ? await emulatorSession() : await asked(running);
-      const { port } = await asked(() => s.info());
-      const reader = await needs();
-      const load = async (ids: string[]) => {
-        const { library, failed, files } = await loadCompiled(port, ids, onEvent, note, signal);
-        const deps = await installDeps(port, files);
-        if (!deps) throw new Error('the library has no services for this device');
-        return { library, failed, deps };
-      };
-      const run = () =>
-        updateCardFiles({
-          session: s,
-          reader,
-          load,
-          brought,
-          replacing,
-          check: () => signal?.throwIfAborted(),
-          emit: onEvent,
-        });
       // the emulator's card is not the one read while another target is selected
-      if (where === 'emulator' && target().kind !== 'emulator') return run();
-      return deviceReader.write(run);
+      const elsewhere = () => where === 'emulator' && target().kind !== 'emulator';
+      const attempt = async (hold: <T>(run: () => Promise<T>) => Promise<T>): Promise<CardUpdateResult> => {
+        const s = where === 'emulator' ? await emulatorSession() : await asked(running);
+        const { port } = await asked(() => s.info());
+        const providers = await installDeps(port);
+        if (!providers && brought) throw new Error('the library has no services for this device');
+        if (!providers) return { written: [], updated: [], notUpdated: [], restartDue: restart.due() };
+        const reader = await needs();
+        let modules: LibraryModule[] = [];
+        const load = async (wanted: (deps: InstallDeps) => string[]) => {
+          const { library, failed } = await loadCompiled(port, wanted(providers), onEvent, note, signal);
+          modules = library;
+          return { library, failed, deps: providers };
+        };
+        const step = () =>
+          updateCardFiles({
+            session: s,
+            reader,
+            load,
+            brought,
+            replacing,
+            restart,
+            check: () => signal?.throwIfAborted(),
+            emit: onEvent,
+          });
+        if (elsewhere()) return step();
+        return hold(async () => {
+          const done = await step();
+          // as after an Install: the card holds the build of these, so what the last boot said of their files is about the files before
+          const left = new Set(done.notUpdated.map((n) => n.name));
+          for (const m of modules)
+            if (isBuilt(m) && m.path && !left.has(m.id) && (isOwnModule(m.id) || done.updated.includes(m.id)))
+              installed.add(m.path);
+          return done;
+        });
+      };
+      if (brought) return attempt(deviceReader.write);
+      let last: unknown;
+      /** The device that is read was held: it is listed again once, at the end. */
+      const read = { held: false };
+      const hold = <T>(run: () => Promise<T>): Promise<T> => {
+        read.held = true;
+        return deviceReader.hold(run);
+      };
+      try {
+        for (let i = 0; i < 30; i++) {
+          signal?.throwIfAborted();
+          try {
+            return await attempt(hold);
+          } catch (e) {
+            // only the device may answer otherwise on the next try; a cancel, or a library that cannot be read, is thrown
+            if (isCancelled(e) || !(e instanceof DkError)) throw e;
+            last = e;
+            signal?.throwIfAborted();
+            await sleepOrAbort(2000, signal);
+          }
+        }
+        throw last;
+      } finally {
+        if (read.held) deviceReader.changed();
+      }
     },
     /** The reader of module, service and port headers, for a caller that writes card files. */
     headerReader: needs,
@@ -469,49 +518,6 @@ export function createTransferBackend({
         return await readBootSelection(s);
       } catch (e) {
         return { kind: 'unknown', why: errorText(e) };
-      }
-    },
-    /**
-     * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
-     * the card need are replaced, the unused ones deleted (`refreshServices`); `where` picks the selected target or the emulator. Nothing happens without services in the library.
-     */
-    async refreshServices(
-      device: string,
-      onEvent: (e: TransferEvent) => void,
-      where: 'device' | 'emulator' = 'device',
-      signal?: AbortSignal,
-    ): Promise<string[]> {
-      const deps = await installDeps(device);
-      if (!deps) return [];
-      let last: unknown;
-      /** The device that is read was held: it is listed again once, at the end. */
-      let held = false;
-      try {
-        for (let i = 0; i < 30; i++) {
-          signal?.throwIfAborted();
-          try {
-            // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
-            const { s, port } =
-              where === 'emulator'
-                ? { s: await emulatorSession(), port: device }
-                : await opened().then((o) => ({ s: o.s, port: o.info.port }));
-            const library = await loadLibrary(port);
-            const reader = await needs();
-            const refresh = () => asked(() => refreshServices(s, reader, deps, library, onEvent));
-            // the emulator's card is not the one read while another target is selected
-            if (where === 'emulator' && target().kind !== 'emulator') return await refresh();
-            held = true;
-            return await deviceReader.hold(refresh);
-          } catch (e) {
-            if (isCancelled(e)) throw e;
-            last = e;
-            signal?.throwIfAborted();
-            await sleepOrAbort(2000, signal);
-          }
-        }
-        throw last;
-      } finally {
-        if (held) deviceReader.changed();
       }
     },
     /** DELETE the files from the card (one request each, confirmed with LIST). The device's selection is not touched. */

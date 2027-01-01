@@ -3,7 +3,9 @@
 mod capture;
 mod check;
 mod list;
+mod mode;
 
 pub use capture::{dk_shortcuts_capture, dk_shortcuts_capture_cancel, dk_shortcuts_capture_result};
 pub use check::dk_shortcuts_check;
 pub use list::{dk_shortcuts_list, dk_shortcuts_revision};
+pub use mode::{dk_shortcuts_mode_begin, dk_shortcuts_mode_end};

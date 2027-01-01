@@ -15,6 +15,8 @@ Image: st 1.42, peer wire version 9 at the time, 10 since (`runtime/platform/pee
 
   `sharc` is not a mode of this device: `dspOnDevice` (test-support `session-policy.ts`, the one mapping of device capability and asked mode, used by `Session.start` and `rigPlan`) turns it into `cold`, the peer program. `DIGI_DSP_FORCE` (the SHARC link-memory equivalence proof) applies to a SHARC device only; a peer-CPU device keeps its declared mode. A peer-CPU device has no code channel, so its `link` refuses `startEmpty`. The daemon takes the mode as it does elsewhere, `--dsp link|zero` (no ColdFire snapshot: the device boots every image cold); the default of a daemon without the flag stays the peer program, so the workbench and the desktop app keep the peer and its audio.
 
+- **[C]** (2027-01-01) Until this date a busy MAIN lost audio frames in `link` and `zero`. The run batches were cut at the frame deadline only with a peer CPU, so the frame source skipped frames (`frames_dropped`, none merged): 203 of 6,900 while a module kept the UI task busy, which ran the sequencer about 3 % slow. Batches now end at the deadline. Syntakt timing measured in `link` or `zero` between 2026-12-18 and this fix is in doubt where MAIN was busy: the LED write rate of [205](205-trig-leds-and-trig-writes.md) ("210 a second on the ST"), and the block rate above, which was read with MAIN idle. Peer program (`cold`) runs were not affected.
+
 ## What the link model answers
 
 `PeerWireModel` (`packages/emulator/periph/src/peer_wire/`) is a port of the receiver's mailbox code (`peer/frame.c`, `host_body.h`, `pool_body.h`) as data, run once for each frame the frame source fires after the boot handshake:

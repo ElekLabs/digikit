@@ -33,7 +33,7 @@ The module saves nothing: the mappings and LEARN belong to the midi service.
 | `mapping_list.c` | the mappings as the service lists them, in the order of the screen |
 | `action_list.c` | the actions of the loaded modules, as the midi service lists them from the core |
 | `action_picker.c` | the list that LEARN ACTION opens |
-| `menu_exit.c` | the way out of the menus for LEARN |
+| `dk/platform/menu_exit.h` | the way out of the menus for LEARN (shared, from the SDK) |
 | `mapping_rows.c` | the rows of the detail list over the list: all of it or one group, with headings |
 | `mapping_info.c`, `mapping_text.c` | the name and the state of a mapping, and its texts |
 | `mapping_refusal.c` | why the service did not do a thing, and the words for it |

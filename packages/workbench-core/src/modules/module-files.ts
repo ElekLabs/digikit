@@ -1,7 +1,7 @@
 // A module's own files under data/<module id>/ on the card: path rules, list, put and remove.
 import { DkError, DkSession, hasCap, isFolderEntry } from '@digi/dk-session';
 import type { DkEntry } from '@digi/dk-session';
-import { requireRuntime } from './card-store.ts';
+import { requireRuntime } from '../card/apply.ts';
 
 /** The store folder of a module's own files (sdk/include/dk/platform/data.h): `data/<module id>/`. */
 export const moduleFilesFolder = (moduleId: string): string => `data/${moduleId}/`;

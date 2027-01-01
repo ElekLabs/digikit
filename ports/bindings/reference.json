@@ -1020,7 +1020,9 @@
       "users": [
         "core/runtime",
         "core/services/machines",
-        "core/ui"
+        "core/ui",
+        "core/services/device-knobs",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -10673,7 +10675,8 @@
       "users": [
         "core/rows",
         "core/runtime",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -12953,7 +12956,8 @@
       },
       "subsystem": "param",
       "users": [
-        "core/rows"
+        "core/rows",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.param.fn.t2",
@@ -17156,6 +17160,122 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x400f6df8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400f6fc4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400f55e8",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c2154",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_selected_index",
+        "rust": "dkfw::pattern::selected_index"
+      },
+      "cpu": "cf",
+      "doc": "The index of the selected pattern, clamped to 0..127, the second call of `current_pattern`. DT2 1.17 0x400f55e8. Finding 213 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.selected_index",
+      "rule": {
+        "dn2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "dt2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "st": {
+          "kind": "cf_call",
+          "len": 4
+        }
+      },
+      "sig": "i32 (u32 states)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4018aa20",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4018ad00",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4019995c",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4016eb0a",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_sequencer_states",
+        "rust": "dkfw::pattern::sequencer_states"
+      },
+      "cpu": "cf",
+      "doc": "The singleton getter of the sequencer states, the first call of `current_pattern`. DT2 1.17 0x4019995c.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.sequencer_states",
+      "rule": {
+        "dn2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "dt2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "st": {
+          "kind": "cf_call",
+          "len": 4
+        }
+      },
+      "sig": "u32 ()",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40054850",
             "len": 4
           }
@@ -17594,12 +17714,135 @@
       "sig": "u32 (u32 project)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.project.fn.kit_of",
         "dkrt.fw.kit_of"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40055cca",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40055cca",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005ac1e",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c2f02",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_project_grid_rec",
+        "rust": "dkfw::project::grid_rec"
+      },
+      "cpu": "cf",
+      "doc": "Whether grid recording is on: two bytes of `UIStates` (+0x269 and +0x270 on DT2 and DN2, +0x161 and +0x168 on ST 1.42). The low byte of the result is the answer. A turn with a TRIG held then goes into that step, else into the sound (measured in the emulator on all three). Findings 147, 205. DT2 1.17 0x4005ac1e, DN2 1.12 0x40055cca, ST 1.42 0x400c2f02.",
+      "file": "devices/fw/project.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.project.fn.grid_rec",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *ui_states)",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40055dec",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40055dec",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005ad40",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c3016",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_project_live_rec",
+        "rust": "dkfw::project::live_rec"
+      },
+      "cpu": "cf",
+      "doc": "Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016.",
+      "file": "devices/fw/project.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.project.fn.live_rec",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *ui_states)",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -17848,7 +18091,8 @@
       "users": [
         "core/runtime",
         "core/services/sequencer",
-        "core/services/midi"
+        "core/services/midi",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.project.fn.get",
@@ -18068,6 +18312,220 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40031d12"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d12"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036c38"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "Another kit is loaded to the live kit (Kit Load, SysEx kit load). The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_assigned",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "d0"
+        ]
+      },
+      "site": "cf.project.site.kit_assign.copy",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40032b68"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40032b68"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40037a0c"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000f1be"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A kit is cleared. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_cleared",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "d0"
+        ]
+      },
+      "site": "cf.project.site.kit_clear.init",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4008482a"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4008482a"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4008eb36"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "A loaded kit is copied to an empty pattern's kit. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_filled",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "d0"
+        ]
+      },
+      "site": "cf.project.site.kit_load_empty.copy",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004687c"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004687c"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4004a700"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001fb9c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A pasted pattern brings its kit. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_pasted",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "d0"
+        ]
+      },
+      "site": "cf.project.site.pattern_paste.kit_copy",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400407de"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400407de"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400443cc"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001ae4c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The undo writes a kept kit back; the hook sees the kit before and the copy. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_restored",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "a0",
+          "d0"
+        ]
+      },
+      "site": "cf.project.site.pattern_undo.kit_copy",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x400f6dba"
           }
         ],
@@ -18236,6 +18694,170 @@
     },
     {
       "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d6e2"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d6e2"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005203c"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025b42"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A cleared sound is on a track. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.sound_clear",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.sound_clear.notify",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031cac"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031cac"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036bd0"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000ecb4"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A sound from the library is on a track. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.sound_load",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.sound_load.notify",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d860"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d860"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400521ba"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025924"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A pasted sound is on a track. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.sound_paste",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.sound_paste.notify",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d0ea"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d0ea"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40051f16"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025a4a"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The undo brought the earlier sound of a track back. The routine keeps every register and the flags.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.sound_undo",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.sound_undo.notify",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dt2-1.17": [
           {
             "addr": "0x40041b1c"
@@ -18379,6 +19001,160 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40031d12",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d12",
+            "len": 8
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036c38",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "Finding 258: in the assignment of a kit to the live kit (the function of `cf.page.site.kit_assign.copied`), before it: `move.l D0,-(SP); jsr memcpy` (8 bytes; DT2 0x40036c38, DN2 0x40031d12). D0 = the kit record written.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.kit_assign.copy",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 60
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 60
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40032b68",
+            "len": 10
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40032b68",
+            "len": 10
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40037a0c",
+            "len": 10
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000f1be",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the clear of one kit (Clear kit data, Clear whole pattern), `move.l D3,-(SP); move.l D0,-(SP); jsr init` (10 bytes; DT2 0x40037a0c, DN2 0x40032b68); ST 0x4000f1be `move.l D0,-(SP); jsr init` (8 bytes). D0 = the kit record that is made new.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.kit_clear.init",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 10,
+          "offset": 48
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 10,
+          "offset": 48
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 24
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4008482a",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4008482a",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4008eb36",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "Finding 258: the copy of a loaded kit into the kit of an empty pattern (the job Kit Load to all empty patterns), `movea.l D6,A0; move.l D0,-(SP); jsr (A0)` (6 bytes; DT2 0x4008eb36, DN2 0x4008482a). D0 = the kit record written.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.kit_load_empty.copy",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 222
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 332
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x400f6dba",
             "len": 8
           }
@@ -18428,6 +19204,118 @@
       "subsystem": "project",
       "users": [
         "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004687c",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004687c",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4004a700",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001fb9c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the paste of patterns, the copy of the kit: `move.l D1,-(SP); move.l D0,-(SP); jsr (A5)` (6 bytes; DT2 0x4004a700, DN2 0x4004687c, ST 0x4001fb9c). D0 = the kit record written.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.pattern_paste.kit_copy",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 398
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 398
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 398
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400407de",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400407de",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400443cc",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001ae4c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the undo of a pattern paste or clear, the copy of the kit back: `move.l A0,-(SP); move.l D0,-(SP); jsr (A4)` (6 bytes; DT2 0x400443cc, DN2 0x400407de, ST 0x4001ae4c). D0 = the kit record, A0 = the copy it gets, 0(SP) = the bytes of a kit.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.pattern_undo.kit_copy",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 220
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 220
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 220
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -18596,6 +19484,230 @@
       "subsystem": "project",
       "users": [
         "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d6e2",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d6e2",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005203c",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025b42",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the clear and redo of clear of a track's sound, the `movea.l (0x10,A0),A0; jsr (A0)` of the notify call (6 bytes; DT2 0x4005203c, DN2 0x4004d6e2, ST 0x40025b42). 0(SP) = the Sound object.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.sound_clear.notify",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 242
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 242
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 196
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031cac",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031cac",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036bd0",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000ecb4",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the library load of a sound (`KitActive::vfunc_30`), the `movea.l (0x10,A0),A0; jsr (A0)` that tells the track's Sound object it changed (6 bytes; DT2 0x40036bd0, DN2 0x40031cac, ST 0x4000ecb4). The record is written; 0(SP) = the Sound object. Only a load that succeeded reaches it.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.sound_load.notify",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 264
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 276
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 212
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d860",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d860",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400521ba",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025924",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the paste and redo of paste of a track's sound, `lea (-0x4,A6),A2; jsr (A0)` (ST `lea (-0x10,A6),A2`), the notify call after the copy (6 bytes; DT2 0x400521ba, DN2 0x4004d860, ST 0x40025924). 0(SP) = the Sound object.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.sound_paste.notify",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 152
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 152
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 502
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d0ea",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d0ea",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40051f16",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025a4a",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Finding 258: in the undo of a sound paste or clear, the `movea.l (0x10,A0),A0; jsr (A0)` of the notify call after the copy back (6 bytes; DT2 0x40051f16, DN2 0x4004d0ea, ST 0x40025a4a). 0(SP) = the Sound object.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.sound_undo.notify",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 212
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 212
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 212
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -24444,7 +25556,8 @@
       "subsystem": "view",
       "users": [
         "core/digikit-menu",
-        "core/services/midi"
+        "core/services/midi",
+        "core/services/shortcuts"
       ],
       "was": [
         "cf.menu.fn.brain",
@@ -26206,7 +27319,8 @@
       "sig": "u8 *()",
       "subsystem": "window",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -26264,6 +27378,63 @@
       "subsystem": "window",
       "users": [
         "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40206264",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4020671c",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021cd50",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40240cb4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The vtable pointer that the ConfirmWindow constructor stores at +0 of its object (the immediate of `move.l #vptr,(a2)`); the anchor is that vtable. A device test recognises a ConfirmWindow on top of the view stack by it (the [ui.boot_window] confirm_vptr fact of the device file).",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.confirm_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "tests/regression",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -26377,6 +27548,63 @@
       "subsystem": "window",
       "users": [
         "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4020693c",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40206df4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021d428",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4024138c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The vtable pointer that the MultiChoiceWindow constructor stores at +0 of its object (the immediate of `move.l #vptr,(A6)` after the base constructors); the anchor is that vtable. A device test recognises a choice popup (`dk_ui_choice`) on top of the view stack by it.",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.multichoice_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "tests/regression",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -32464,7 +33692,7 @@
       "name": "param"
     },
     {
-      "count": 4,
+      "count": 6,
       "cpu": "cf",
       "file": "devices/fw/pattern.toml",
       "meaning": "the pattern objects of the project: the current pattern, a track's object and its per-step trig setters",
@@ -32478,7 +33706,7 @@
       "name": "peer"
     },
     {
-      "count": 21,
+      "count": 41,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",
@@ -32548,7 +33776,7 @@
       "name": "view"
     },
     {
-      "count": 21,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/window.toml",
       "meaning": "popups and dialogs",

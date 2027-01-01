@@ -22,7 +22,7 @@ use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::module_owner::ModuleOwner;
-use dkrt_sdk::{limits, E_FORMAT, E_NOT_FOUND, OK};
+use dkrt_sdk::{limits, E_FORMAT, E_NOT_FOUND, E_RANGE, OK};
 
 pub(crate) struct Directory {
     /// The view of the module in each record, from `hold` to `withdraw`. An empty slot is all zero, so the static is `.bss`.
@@ -188,15 +188,20 @@ impl Directory {
     }
 
     /// The callback a press (`down`) or a release of `target` runs, holding the load generation its module has now, so that another file in the record never runs it.
-    /// `Ok(None)` when the action has nothing for that edge, `E_NOT_FOUND` when the module is gone or does not declare it.
+    /// `Ok(None)` when the action has nothing for that edge, `E_NOT_FOUND` when the module is gone or does not declare it,
+    /// `E_RANGE` for a number that a numbered action does not have.
     pub(crate) fn resolve<C: CoreApi>(
         &self,
         core: &C,
         target: TargetId,
+        index: u32,
         down: bool,
     ) -> Result<Option<ModuleCallback>, i32> {
         let mut a = Action::EMPTY;
         let owner = self.find(target, &mut a).ok_or(E_NOT_FOUND)?;
+        if a.count > 1 && index >= a.count {
+            return Err(E_RANGE);
+        }
         let function = if down { a.on } else { a.off };
         if function == 0 {
             return Ok(None);
@@ -210,7 +215,7 @@ impl Directory {
     }
 
     /// Run the action `target` names as its module: a press (`down`) runs its `on`, a release its `off`, each with `index` (for a key group, the place of the key). `OK` also when the
-    /// action has nothing for this edge. `E_NOT_FOUND` runs nothing. The directory is let go before the module runs, so the module may ask it. UI task only.
+    /// action has nothing for this edge. `E_NOT_FOUND` and `E_RANGE` run nothing. The directory is let go before the module runs, so the module may ask it. UI task only.
     pub(crate) fn fire<C: CoreApi>(
         directory: &RefCell<Directory>,
         core: &C,
@@ -219,7 +224,7 @@ impl Directory {
         down: bool,
     ) -> i32 {
         // its own statement: the borrow ends here
-        let call = directory.borrow().resolve(core, target, down);
+        let call = directory.borrow().resolve(core, target, index, down);
         match call {
             Ok(Some(callback)) => callback.call(core, index),
             Ok(None) => OK,

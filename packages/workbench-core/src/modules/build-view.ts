@@ -1,4 +1,7 @@
 // The merged view: a pure function of what the device holds, what the library holds and the header reader. Either side, or the reader, may be unknown.
+import { planCardUpdate } from '../card/update-plan.ts';
+import { cardFile } from '../card/contents.ts';
+import { cardReplaces } from './stale-modules.ts';
 import { fmtVersion, hasCap, storeFree } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { deviceRuntime } from './device-runtime.ts';
@@ -8,7 +11,7 @@ import { loadedClaims } from './holders.ts';
 import { checkModules, needsOfManifest, serviceRefusalOf, type CompatibilityTarget } from '../library/compatibility.ts';
 import type { TransferRow, TransferView, InstallDeps, LibraryModule } from './transfer-types.ts';
 import { type ServiceView, mergeView } from './transfer-view.ts';
-import { leafName } from './card-store.ts';
+import { leafName, isProvider } from '../card/paths.ts';
 import { factsOf } from './card-facts.ts';
 import type { DeviceListing } from './device-listing.ts';
 
@@ -125,6 +128,25 @@ export function combineView(
     held,
     device.installed,
   );
+  // what the card step would write: its own plan (card/update-plan.ts). A package that cannot say what it is gets nothing.
+  let replaces: TransferView['replaces'];
+  const target = deps?.runtimeIdentity(info);
+  if (deps && target && target.version !== null && !pending) {
+    const files = card.map((c) => cardFile(reader, c, headers[c.path]));
+    const damaged = new Set(files.flatMap((f) => (f.state === 'damaged' ? [f.path] : [])));
+    const plan = planCardUpdate({
+      modules: files.filter((f) => f.path.endsWith('.dkm')),
+      providers: card.filter((c) => isProvider(c.path)),
+      library: checked,
+      failed: [],
+      deps,
+      reader,
+      target,
+    });
+    // the step also writes a file that LIST says is current when it cannot read it back
+    const lost = plan.kept.filter((w) => damaged.has(w.path));
+    replaces = cardReplaces({ ...plan, writes: [...lost, ...plan.writes] }, checked, merged.modules);
+  }
   return {
     ...identity,
     ...merged,
@@ -136,5 +158,6 @@ export function combineView(
     ...(pending ? { facts_pending: true } : {}),
     ...(incompleteCardNeeds ? { incomplete_card_needs: true } : {}),
     ...(deps ? { refusals: refused } : {}),
+    ...(replaces ? { replaces } : {}),
   };
 }

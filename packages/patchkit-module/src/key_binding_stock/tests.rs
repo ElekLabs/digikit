@@ -108,6 +108,17 @@ fn two_bindings_of_one_module_with_overlapping_keys_under_one_hold_key_are_refus
 }
 
 #[test]
+fn a_key_group_with_more_keys_than_a_numbered_action_has_numbers_is_refused() {
+    let group = |count| BindingKeys::new("Set", TRK, GROUP_TRACK).numbered(count);
+    // the group has 3 keys; 0 and 1 are a plain action
+    for count in [0, 1, 3, 16] {
+        check(&["da"], &[group(count)]).unwrap();
+    }
+    let e = check(&["da"], &[group(2)]).unwrap_err();
+    assert!(e.0.contains("\"Set\"") && e.0.contains("2 numbers"), "{}", e.0);
+}
+
+#[test]
 fn bindings_that_share_no_key_or_no_hold_key_pass_the_check() {
     // another hold key, and another press key under the same hold key
     check(

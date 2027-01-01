@@ -32,5 +32,5 @@ export function resolveModules(
 }
 
 /** What a default-module install reports of a module the service check refused. */
-export const refusedText = (r: Pick<ServiceRefusal, 'service' | 'kind'>): string =>
-  `not installed: it needs the ${r.service} service and the workbench has no matching one (${r.kind})`;
+export const refusedText = (r: Pick<ServiceRefusal, 'service' | 'kind' | 'why'>): string =>
+  `not installed: ${r.why ?? `it needs the ${r.service} service and the workbench has no matching one (${r.kind})`}`;

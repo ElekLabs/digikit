@@ -6,9 +6,9 @@
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
 use crate::bindings::{Binding, KeyBindings};
 pub use crate::chords::Verdict;
-use crate::chords::{ChordMatcher, KeyFlags, Precedence};
+use crate::chords::{ChordMatcher, KeyFlags, ModePress, Precedence};
 use crate::key_range::KeyRange;
-use crate::page::TopPage;
+use crate::page::OnTop;
 use crate::pending_calls::PendingCalls;
 use crate::subscription::{subscribe, KeyRoutine};
 use core::marker::PhantomData;
@@ -16,7 +16,7 @@ use core::mem::MaybeUninit;
 use dkrt_abi::binding::ActionInfo;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::provider::{Provider, Status, Ticker};
+use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::OK;
 
@@ -83,8 +83,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     /// End a capture whose page is no longer on top: a page that closed, or whose module was unloaded. A key press asks too (`on_key`), so no key is ever taken for a page that is gone.
     fn end_capture_off_page<C: CoreApi>(&mut self, core: &C) {
         if self.chords.has_capture() {
-            let top = R::top_page(core);
-            self.chords.keep_capture_on(top.as_ref());
+            self.chords.keep_capture_on(R::on_top(core).page());
         }
     }
 
@@ -113,7 +112,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     /// One key event of the panel for the dispatch hook: `code` is the key's id in the event, `flags` the event's flags word (read with `[input.key_flags]`) of the device
     /// `core` runs as; a device the table does not know passes everything. It decides and queues the module's calls; it runs no module code (the UI pass does, `Ticker::tick`).
     ///
-    /// A press that begins a chord asks core/ui which page is on top, once (`KeyRoutine::top_page`); the chord keeps the answer until its keys are up (`ChordScope`), and `Precedence` decides over it what may
+    /// A press that begins a chord asks core/ui which page is on top, once (`KeyRoutine::on_top`); the chord keeps the answer until its keys are up (`ChordScope`), and `Precedence` decides over it what may
     /// fire at the press that completes a binding. A release, a repeat and a key no binding waits for never ask.
     ///
     /// The table is not read here: the key walker runs no project or settings code. A key between a change and the next tick is matched against the table as it was, and nothing
@@ -124,13 +123,61 @@ impl<R: KeyRoutine> Shortcuts<R> {
             return Verdict::Pass;
         };
         let key = p.logical_key(code);
+        let class = KeyFlags::classify(&p, flags);
+        // the screen is read once for a key, by whoever needs it first
+        let mut seen = None;
+        if self.mode_takes(core, &p, key, class, &mut seen) {
+            return Verdict::Swallow;
+        }
         self.on_key(
             &p,
             code,
-            KeyFlags::classify(&p, flags),
-            || R::top_page(core),
-            |page| Precedence::at_press(core, &p, page, key, flags),
+            class,
+            || seen.unwrap_or_else(|| R::on_top(core)),
+            |top| Precedence::at_press(core, &p, top, key, flags),
         )
+    }
+
+    /// The mode's part of a key event: whether the mode takes this press. A taken key is held for the bindings but fires none, and its release queues the mode's call
+    /// (`on_key` still sees that release). With a capture waiting, the key is the capture's. `seen` receives what was on top, when it was read.
+    fn mode_takes<C: CoreApi>(
+        &mut self,
+        core: &C,
+        profile: &DeviceProfile,
+        key: u32,
+        flags: u32,
+        seen: &mut Option<OnTop>,
+    ) -> bool {
+        if key == 0 || flags & KeyFlags::REPEAT != 0 {
+            return false;
+        }
+        let mode = R::mode();
+        if flags & KeyFlags::RELEASE != 0 {
+            if let Some(call) = mode.with(core, |m| m.release(key)) {
+                self.pending.defer_key(call);
+            }
+            return false;
+        }
+        // the screen is read only for a key that a mode has
+        if self.chords.capturing() || !mode.with(core, |m| m.has(key)) {
+            return false;
+        }
+        let top = *seen.insert(R::on_top(core));
+        // free: the main page, and no other key that the firmware sees held besides the mode's own
+        let free = top == OnTop::Main
+            && !self.chords.held().any(|other| {
+                other != key
+                    && !mode.with(core, |m| m.has(other))
+                    && R::key_down(core, profile.key_code(other))
+            });
+        let ModePress::Taken(call) = mode.with(core, |m| m.press(key, free)) else {
+            return false;
+        };
+        self.chords.hold(key, &self.bindings, top);
+        if let Some(call) = call {
+            self.pending.defer_key(call);
+        }
+        true
     }
 
     /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.
@@ -141,8 +188,8 @@ impl<R: KeyRoutine> Shortcuts<R> {
         profile: &DeviceProfile,
         code: u32,
         flags: u32,
-        ask: impl FnOnce() -> Option<TopPage>,
-        rule: impl FnOnce(Option<TopPage>) -> Precedence,
+        ask: impl FnOnce() -> OnTop,
+        rule: impl FnOnce(OnTop) -> Precedence,
     ) -> Verdict {
         let key = profile.logical_key(code);
         if key == 0 {
@@ -159,19 +206,18 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if flags & KeyFlags::REPEAT != 0 {
             return Verdict::Pass;
         }
-        // the page on top is asked once per key press, by whoever needs it first
+        // what is on top is asked once per key press, by whoever needs it first
         let mut ask = Some(ask);
-        let mut top: Option<Option<TopPage>> = None;
-        let mut page = || *top.get_or_insert_with(|| ask.take().and_then(|f| f()));
+        let mut top: Option<OnTop> = None;
+        let mut on_top = || *top.get_or_insert_with(|| ask.take().map_or(OnTop::Other, |f| f()));
         // a capture belongs to the page that started it: with that page gone or covered it ends here, and this key is an ordinary one
         if self.chords.has_capture() {
-            let now = page();
-            self.chords.keep_capture_on(now.as_ref());
+            self.chords.keep_capture_on(on_top().page());
         }
         if self.chords.capturing() {
             return self.chords.press_captured(key, |k| group_of(profile, k));
         }
-        let (verdict, fires) = self.chords.press(key, &self.bindings, page, rule);
+        let (verdict, fires) = self.chords.press(key, &self.bindings, on_top, rule);
         for fire in fires.iter() {
             self.pending.defer(fire);
         }
@@ -197,6 +243,11 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
         // SAFETY: every field of `Shortcuts` is valid as zero bytes (integers, `None` callbacks, null pointers, the closed gate, a marker).
         unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
         subscribe::<C, R>(core)
+    }
+
+    /// A module that goes, at an unload or before a reload, takes its mode with it.
+    fn detach(&mut self, core: &C, consumer: ConsumerId) {
+        R::mode().with(core, |m| m.end(consumer.get()));
     }
 }
 

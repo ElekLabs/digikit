@@ -112,6 +112,17 @@ mark = "D"
 rule = "fw/window:cf_ptr"
 
 [[anchor]]
+name = "cf.window.site.confirm_vptr_lit"
+cpu = "cf"
+kind = "data"
+addr = 0x40240cb4
+src = 0x400f6190
+len = 4
+sha256 = "9a16f9f2eb6dc8286f68a8d6d153b216f1576bb2471343183731c46cad26f5ed"
+mark = "D"
+rule = "fw/window:cf_ptr"
+
+[[anchor]]
 name = "cf.window.site.message_cb_vptr_lit"
 cpu = "cf"
 kind = "data"
@@ -131,6 +142,17 @@ src = 0x40062e2a
 len = 4
 sha256 = "8eec9a3b88ec1a2c27362042d5db3189319dcecf6cb1a3a36c63eb1a75ca2e08"
 mark = "O"
+rule = "fw/window:cf_ptr"
+
+[[anchor]]
+name = "cf.window.site.multichoice_vptr_lit"
+cpu = "cf"
+kind = "data"
+addr = 0x4024138c
+src = 0x400fb94a
+len = 4
+sha256 = "0a172640113875ca3163c1ffdde3263cfa40354fae4b7166a6f177b6413eeb39"
+mark = "D"
 rule = "fw/window:cf_ptr"
 
 [[anchor]]

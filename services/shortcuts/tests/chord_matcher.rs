@@ -3,6 +3,7 @@ use dkrt_svc_shortcuts::bindings::{Binding, KeyBindings};
 use dkrt_svc_shortcuts::chords::{ChordMatcher, Precedence, Verdict};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
+use dkrt_svc_shortcuts::page::OnTop;
 
 const TRK: u32 = 1;
 const TRIG1: u32 = 3;
@@ -25,18 +26,29 @@ fn a_press_in_a_group_reports_its_index_and_a_press_without_the_hold_key_passes(
     t.bind(group(1));
     let mut m = ChordMatcher::new();
     assert_eq!(
-        m.press(TRIG1 + 1, &t, || None, |_| Precedence::global_only())
-            .0,
+        m.press(
+            TRIG1 + 1,
+            &t,
+            || OnTop::Other,
+            |_| Precedence::global_only()
+        )
+        .0,
         Verdict::Pass,
         "no hold key"
     );
     m.release(TRIG1 + 1, &t);
     assert_eq!(
-        m.press(TRK, &t, || None, |_| Precedence::global_only()).0,
+        m.press(TRK, &t, || OnTop::Other, |_| Precedence::global_only())
+            .0,
         Verdict::Pass,
         "the hold key is never claimed"
     );
-    let (verdict, fires) = m.press(TRIG1 + 2, &t, || None, |_| Precedence::global_only());
+    let (verdict, fires) = m.press(
+        TRIG1 + 2,
+        &t,
+        || OnTop::Other,
+        |_| Precedence::global_only(),
+    );
     assert_eq!(verdict, Verdict::Swallow);
     assert_eq!(indexes(&fires), [2]);
     assert!(m.active(&t).is_some());
@@ -47,10 +59,15 @@ fn a_second_press_of_the_group_ends_the_first_press_before_it_starts() {
     let mut t = KeyBindings::new();
     t.bind(group(1));
     let mut m = ChordMatcher::new();
-    m.press(TRK, &t, || None, |_| Precedence::global_only());
-    m.press(TRIG1, &t, || None, |_| Precedence::global_only());
+    m.press(TRK, &t, || OnTop::Other, |_| Precedence::global_only());
+    m.press(TRIG1, &t, || OnTop::Other, |_| Precedence::global_only());
     // while the first press is still down: its `off` (index 0) comes before the `on` of the new press (index 1)
-    let (verdict, fires) = m.press(TRIG1 + 1, &t, || None, |_| Precedence::global_only());
+    let (verdict, fires) = m.press(
+        TRIG1 + 1,
+        &t,
+        || OnTop::Other,
+        |_| Precedence::global_only(),
+    );
     assert_eq!(verdict, Verdict::Swallow);
     assert_eq!(indexes(&fires), [0, 1]);
 }
@@ -60,14 +77,19 @@ fn the_release_of_the_press_key_or_the_hold_key_ends_the_binding_once() {
     let mut t = KeyBindings::new();
     t.bind(group(1));
     let mut m = ChordMatcher::new();
-    m.press(TRK, &t, || None, |_| Precedence::global_only());
-    m.press(TRIG1 + 1, &t, || None, |_| Precedence::global_only());
+    m.press(TRK, &t, || OnTop::Other, |_| Precedence::global_only());
+    m.press(
+        TRIG1 + 1,
+        &t,
+        || OnTop::Other,
+        |_| Precedence::global_only(),
+    );
     assert_eq!(m.release(TRIG1 + 1, &t).map(|f| f.index), Some(1));
     assert!(m.active(&t).is_none());
     assert!(m.release(TRK, &t).is_none(), "nothing is active any more");
     // the hold key's release ends an active binding as well
-    m.press(TRK, &t, || None, |_| Precedence::global_only());
-    m.press(TRIG1, &t, || None, |_| Precedence::global_only());
+    m.press(TRK, &t, || OnTop::Other, |_| Precedence::global_only());
+    m.press(TRIG1, &t, || OnTop::Other, |_| Precedence::global_only());
     assert_eq!(m.release(TRK, &t).map(|f| f.index), Some(0));
 }
 
@@ -76,8 +98,8 @@ fn an_active_binding_is_followed_to_its_new_place_and_ends_without_a_call_when_i
     let mut t = KeyBindings::new();
     t.bind(group(4));
     let mut m = ChordMatcher::new();
-    m.press(TRK, &t, || None, |_| Precedence::global_only());
-    m.press(TRIG1, &t, || None, |_| Precedence::global_only());
+    m.press(TRK, &t, || OnTop::Other, |_| Precedence::global_only());
+    m.press(TRIG1, &t, || OnTop::Other, |_| Precedence::global_only());
     let was = m.active(&t).copied();
     // the table is built again with another module's binding before it
     let mut moved = KeyBindings::new();
@@ -101,7 +123,7 @@ fn the_page_is_asked_when_a_chord_starts_and_kept_until_all_its_keys_are_up() {
     let asked = Cell::new(0);
     let page = || {
         asked.set(asked.get() + 1);
-        Some(TopPage::new(
+        OnTop::Page(TopPage::new(
             ModuleOwner::from_id(1).unwrap(),
             7,
             0,
@@ -110,8 +132,8 @@ fn the_page_is_asked_when_a_chord_starts_and_kept_until_all_its_keys_are_up() {
         ))
     };
     let seen = Cell::new(None);
-    let rule = |p: Option<TopPage>| {
-        seen.set(p);
+    let rule = |top: OnTop| {
+        seen.set(top.page().copied());
         Precedence::global_only()
     };
     let mut m = ChordMatcher::new();
@@ -135,14 +157,12 @@ fn the_page_is_asked_when_a_chord_starts_and_kept_until_all_its_keys_are_up() {
 }
 
 /// A page that counts how often it is asked for.
-fn counting_page(
-    asked: &core::cell::Cell<u32>,
-) -> impl Fn() -> Option<dkrt_svc_shortcuts::page::TopPage> + Copy + '_ {
+fn counting_page(asked: &core::cell::Cell<u32>) -> impl Fn() -> OnTop + Copy + '_ {
     use dkrt_sdk::module_owner::ModuleOwner;
     use dkrt_svc_shortcuts::page::TopPage;
     move || {
         asked.set(asked.get() + 1);
-        Some(TopPage::new(
+        OnTop::Page(TopPage::new(
             ModuleOwner::from_id(1).unwrap(),
             7,
             0,

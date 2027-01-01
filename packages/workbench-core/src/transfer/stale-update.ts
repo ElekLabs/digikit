@@ -2,7 +2,7 @@
 // refused file with its library module, and the update (install from the library, then ONE restart). Both go through the transfer backend: its install
 // builds the module from source, uploads it with the services and port file it needs and verifies it; `addToBootSelection` restarts and reads the verdict.
 import type { ModuleState } from '@digi/dk-session';
-import { conflictText } from '../modules/migration.ts';
+import { conflictText } from '../card/placement.ts';
 import type { TransferEvent, TransferRow } from '../modules/transfer-types.ts';
 import type { TransferBackendApp } from './transfer-backend.ts';
 import { eventText } from './transfer-core.ts';

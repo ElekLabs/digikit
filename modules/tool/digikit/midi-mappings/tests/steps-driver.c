@@ -13,6 +13,14 @@
 static learn_steps steps;
 static learn_screen header;
 static dk_midi_learn state;
+
+/* the names of the groups ask for it: no setting here */
+int32_t dk_param_info(dk_param_id p, dk_param_info_t *out)
+{
+    (void)p;
+    (void)out;
+    return -1;
+}
 static int32_t track;
 static const char *action = "";
 

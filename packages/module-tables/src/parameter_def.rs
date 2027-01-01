@@ -120,4 +120,9 @@ impl<'m, M: Memory> ParameterDef<'m, M> {
     pub fn arg(&self) -> Option<u32> {
         self.0.pointer(layout::PARAMETER_DEF_ARG)
     }
+
+    /// Whether `arg` is set, the word of a setting.
+    pub fn has_word(&self) -> bool {
+        self.arg().is_some()
+    }
 }

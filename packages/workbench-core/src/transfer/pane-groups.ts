@@ -60,8 +60,10 @@ export function portLine(view: TransferView): PortLine | undefined {
   if (view.facts_pending) return undefined;
   const files = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only].filter(isPortRow);
   const stale = files.filter((r) => r.for_firmware !== undefined).map((r) => r.card_path!);
-  const good = files.find((r) => r.for_firmware === undefined);
+  const fitting = files.filter((r) => r.for_firmware === undefined);
+  const good = fitting.find((r) => !r.damaged);
   if (good) return { state: 'ok', text: `port ${portStem(good.card_path!)} ✓`, stale };
+  if (fitting.length) return { state: 'missing', text: 'port file damaged', stale };
   if (files.length)
     return {
       state: 'other',
@@ -101,9 +103,13 @@ export function unusedServicesText(u: UnusedServices): string {
 }
 
 /** The text of the out-of-date line of the device pane, or '' when nothing is out of date. */
-export function outOfDateText({ replace, kept, notInLibrary }: OutOfDate): string {
+export function outOfDateText({ replace, services, kept, notInLibrary }: OutOfDate): string {
   const n = replace.length + kept + notInLibrary;
-  if (!n) return '';
-  const text = `${n} ${n === 1 ? 'module is' : 'modules are'} out of date.`;
-  return notInLibrary ? `${text} ${notInLibrary} ${notInLibrary === 1 ? 'is' : 'are'} not in the Library.` : text;
+  const count = (many: number, one: string) => `${many} ${many === 1 ? `${one} is` : `${one}s are`} out of date.`;
+  const text = [
+    ...(n ? [count(n, 'module')] : []),
+    ...(services.length ? [count(services.length, 'service file')] : []),
+    ...(notInLibrary ? [`${notInLibrary} ${notInLibrary === 1 ? 'is' : 'are'} not in the Library.`] : []),
+  ];
+  return text.join(' ');
 }

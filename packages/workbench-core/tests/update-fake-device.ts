@@ -5,19 +5,23 @@
 import { DkError, fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CAP } from '@digi/dk-session/gen_proto';
-import { updateCardFiles } from '../src/firmware/card-update.ts';
+import { updateCardFiles } from '../src/card/update.ts';
 import { deviceRuntime } from '../src/modules/device-runtime.ts';
 import { ROLE_MODULE, ROLE_SERVICE, type HeaderReader } from '../src/modules/header-reader.ts';
 import { libraryModule } from '../src/modules/library-module.ts';
 import { nameHash, serviceFileOf } from '../src/modules/services.ts';
+import type { Emit } from '../src/modules/transfer-types.ts';
 import type { SystemPackage } from '../src/runtime/activate-system-package.ts';
 import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 
 export const SERVICE = 'services/a.dks';
 export const MODULE = 'modules/a.dkm';
 
-/** The builds. O and H are packages that another Workbench brings; H is older and reports no hash. */
-export const BUILD = { A: 1, B: 2, C: 3, O: 4, H: 5 } as const;
+/**
+ * The builds. O and H are packages that another Workbench brings; H is older and reports no hash. P differs from the others only in the package:
+ * an update to it changes no card file.
+ */
+export const BUILD = { A: 1, B: 2, C: 3, O: 4, H: 5, P: 6 } as const;
 export type Build = (typeof BUILD)[keyof typeof BUILD];
 export const FLAVOUR = { good: 0, noStart: 1, hangs: 2, refuses: 3 } as const;
 export type Flavour = (typeof FLAVOUR)[keyof typeof FLAVOUR];
@@ -30,6 +34,8 @@ export const userModule = (n: number, newer: boolean) => Uint8Array.of(newer ? 9
 
 const VERSION = { older: 0x50, library: 0x100, newer: 0x900 };
 /** What the header of a card file says: a service (10..19) or a build of the one module. */
+const versionOf = (bytes: Uint8Array): number =>
+  bytes[0] === 80 ? VERSION.older : bytes[0] === 90 ? VERSION.newer : VERSION.library;
 export const reader = {
   header: (bytes: Uint8Array) => {
     const kind = bytes[0]!;
@@ -38,7 +44,7 @@ export const reader = {
       size: bytes.length,
       role: service ? ROLE_SERVICE : ROLE_MODULE,
       name: service ? 'a' : 'digikit/a',
-      version: kind === 80 ? VERSION.older : kind === 90 ? VERSION.newer : VERSION.library,
+      version: versionOf(bytes),
       runtime: 0,
       abi: 0,
       group: 'Tools',
@@ -61,8 +67,12 @@ export interface DeviceState {
   safe: boolean;
   hung: boolean;
   free: number;
+  /** The name of the flashed core: a flash changes it. */
+  core: string;
   /** The builds that are too old to say the hash of their file. */
   hashless: ReadonlySet<number>;
+  /** The card files of the last boot that stayed up. */
+  ran: { service?: Uint8Array; module?: Uint8Array };
 }
 
 const fresh = (): DeviceState => ({
@@ -78,7 +88,9 @@ const fresh = (): DeviceState => ({
   safe: false,
   hung: false,
   free: 1_000_000,
+  core: 'core',
   hashless: new Set([BUILD.H]),
+  ran: { service: serviceOf(BUILD.A), module: moduleOf(BUILD.A) },
 });
 
 /** Card files are never changed in place, so each is hashed once. */
@@ -162,6 +174,8 @@ export function fakeDevice(state: DeviceState = fresh()) {
     // it stays up, so the count is cleared
     state.counter = 0;
     ran.add(hashOf(file));
+    // a safe boot starts the package without modules
+    state.ran = state.safe ? {} : { service: card.get(SERVICE), module: card.get(MODULE) };
   };
   const supported = () => {
     alive();
@@ -172,7 +186,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     return {
       port: 'dt2',
       runtime: 0x1507,
-      core_name: 'core',
+      core_name: state.core,
       image_id: 'image',
       caps: (1 << CAP.MODULES) | (1 << CAP.LOADS) | (1 << CAP.VERIFY) | (1 << CAP.RENAME),
       safe_mode: !state.started || state.safe,
@@ -200,9 +214,18 @@ export function fakeDevice(state: DeviceState = fresh()) {
       supported();
       return [];
     },
+    // what the last boot that stayed up took from the card
+    loaded: async () => {
+      supported();
+      const service = state.ran.service;
+      return {
+        modules: state.ran.module ? [{ name: 'digikit/a', version: versionOf(state.ran.module) }] : [],
+        services: service ? [{ name: 'a', hash: hashOf(service).slice(0, 8) }] : [],
+      };
+    },
     loadStates: async () => {
       supported();
-      return [{ name: 'a.dkm', result: loads() ? 0 : state.safe ? -44 : -73 }];
+      return [{ name: 'a.dkm', result: loads() ? 0 : state.safe ? -44 : -73, detail: [0, 0] }];
     },
     list: async (prefix = '') => {
       alive();
@@ -312,23 +335,25 @@ export const brought = (bytes: Uint8Array = packageOf(BUILD.B), plan?: SystemPac
 /** The card step of an update to `build`: the real `updateCardFiles`, with the library that goes with that package. */
 export const cardStep =
   (dev: Device, pkg: Pick<SystemPackage, 'runtime' | 'bytes'>) =>
-  async (replacing: (paths: string[]) => Promise<void>) => {
+  async (replacing?: (paths: string[]) => Promise<void>, emit?: Emit) => {
     const build = pkg.bytes[0] as Build;
     const bytes = serviceOf(build);
+    const empty = build === BUILD.P;
     return updateCardFiles({
       session: dev.session,
       reader,
       load: async () => ({
-        library: [(await libraryModule(reader, moduleOf(build)))!],
+        library: empty ? [] : [(await libraryModule(reader, moduleOf(build)))!],
         failed: [],
         deps: {
-          services: [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
+          services: empty ? [] : [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
           ports: [],
           runtimeServices: new Set<number>(),
           runtimeIdentity: deviceRuntime,
         },
       }),
-      brought: pkg,
+      brought: replacing && pkg,
       replacing,
+      emit,
     });
   };

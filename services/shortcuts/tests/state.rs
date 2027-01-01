@@ -6,6 +6,7 @@ use dkrt_abi::provider::{Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::keys;
 use dkrt_svc_shortcuts::chords::{KeyFlags, KeyState, Precedence};
+use dkrt_svc_shortcuts::page::OnTop;
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::FakeCore;
 
@@ -87,7 +88,13 @@ fn key(s: &mut Shortcuts, core: &FakeCore, code: u32, flags: u32) -> Verdict {
 
 /// One key event only: the module's calls wait for the UI pass.
 fn event(s: &mut Shortcuts, code: u32, flags: u32) -> Verdict {
-    s.on_key(&PANEL, code, flags, || None, |_| Precedence::global_only())
+    s.on_key(
+        &PANEL,
+        code,
+        flags,
+        || OnTop::Other,
+        |_| Precedence::global_only(),
+    )
 }
 
 /// Module 1 bound to TRK + YES.

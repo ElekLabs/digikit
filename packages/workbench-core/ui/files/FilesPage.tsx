@@ -443,13 +443,15 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
             <Field k="Category" v={cat} plain />
             <Show when={mark()}>
               <Field
-                k="Library"
+                k={mark() === 'damaged' ? 'File' : 'Library'}
                 v={
-                  mark() === 'other version'
-                    ? 'A different build is in the library.'
-                    : mark() === 'second copy'
-                      ? 'Another file on the card is this module.'
-                      : 'Not in the library.'
+                  mark() === 'damaged'
+                    ? 'The file is cut short or cannot be read.'
+                    : mark() === 'other version'
+                      ? 'A different build is in the library.'
+                      : mark() === 'second copy'
+                        ? 'Another file on the card is this module.'
+                        : 'Not in the library.'
                 }
                 plain
               />

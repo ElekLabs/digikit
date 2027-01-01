@@ -267,7 +267,8 @@ impl KeyBindings {
             let mut i = 0;
             while i < MAX_BINDINGS {
                 let b = &self.items[i];
-                if b.is_live() && rule.tier(b.owner, b.scope) == Some(tier) {
+                if b.is_live() && !rule.keeps(&b.keys) && rule.tier(b.owner, b.scope) == Some(tier)
+                {
                     if let Some(index) = b.keys.completed_by(pressed, &held) {
                         return Some((i, index));
                     }

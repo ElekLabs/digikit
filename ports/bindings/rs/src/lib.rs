@@ -785,6 +785,18 @@ pub mod pattern {
     }
 
     unsafe extern "C" {
+        /// The index of the selected pattern, clamped to 0..127, the second call of `current_pattern`. DT2 1.17 0x400f55e8. Finding 213 section 3.
+        #[link_name = "cf.pattern.fn.selected_index"]
+        pub fn selected_index(states: u32) -> i32;
+    }
+
+    unsafe extern "C" {
+        /// The singleton getter of the sequencer states, the first call of `current_pattern`. DT2 1.17 0x4019995c.
+        #[link_name = "cf.pattern.fn.sequencer_states"]
+        pub fn sequencer_states() -> u32;
+    }
+
+    unsafe extern "C" {
         /// `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.
         #[link_name = "cf.pattern.fn.set_trig"]
         pub fn set_trig(track: u32, step: i32, on: u32);
@@ -867,6 +879,18 @@ pub mod project {
         /// `Kit *f(Project *)`: the active kit of a project. core/runtime uses it with the project singleton and track_type to watch each track's machine type.
         #[link_name = "cf.project.fn.active_kit"]
         pub fn active_kit(project: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// Whether grid recording is on: two bytes of `UIStates` (+0x269 and +0x270 on DT2 and DN2, +0x161 and +0x168 on ST 1.42). The low byte of the result is the answer. A turn with a TRIG held then goes into that step, else into the sound (measured in the emulator on all three). Findings 147, 205. DT2 1.17 0x4005ac1e, DN2 1.12 0x40055cca, ST 1.42 0x400c2f02.
+        #[link_name = "cf.project.fn.grid_rec"]
+        pub fn grid_rec(ui_states: *mut u8) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016.
+        #[link_name = "cf.project.fn.live_rec"]
+        pub fn live_rec(ui_states: *mut u8) -> u32;
     }
 
     unsafe extern "C" {

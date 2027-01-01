@@ -22,6 +22,8 @@ pub(crate) struct Action {
     pub(crate) item: ItemId,
     pub(crate) scope: u32,
     pub(crate) label: [u8; ACTION_LABEL_BYTES],
+    /// Above 1: the action has the numbers 0 to `count` - 1.
+    pub(crate) count: u32,
     pub(crate) on: u32,
     pub(crate) off: u32,
     pub(crate) arg: u32,
@@ -33,6 +35,7 @@ impl Action {
         item: ItemId(0),
         scope: 0,
         label: [0; ACTION_LABEL_BYTES],
+        count: 0,
         on: 0,
         off: 0,
         arg: 0,

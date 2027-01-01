@@ -7,6 +7,7 @@ mod entry;
 mod key_verdict;
 mod list;
 mod listing;
+mod mode;
 
 pub use capture_result::CaptureResult;
 pub use check_result::CheckResult;
@@ -15,6 +16,7 @@ pub use entry::{
     MARK_PAGE_ONLY, MARK_STOCK, MODULE_BYTES,
 };
 pub use key_verdict::{CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK, CHECK_SAME_KEY};
+pub use mode::{begin_mode, end_mode, ModeKeyDecl};
 
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
