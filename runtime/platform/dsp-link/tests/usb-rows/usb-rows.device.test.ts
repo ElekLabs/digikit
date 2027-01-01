@@ -94,9 +94,7 @@ async function play(session: Session, record: number): Promise<number[][]> {
   return take(session, record, PLAY_BLOCKS);
 }
 
-for (const device of ['dt2', 'dn2'] as const) {
-  const firmware = device === 'dt2' ? '1.17' : '1.12';
-  describeOn(device, `the slot rows that go to USB on ${device.toUpperCase()}`, () => {
+function contract(device: 'dt2' | 'dn2', firmware: string) {
     test('with nothing loaded they are the rows of stock but for the low bytes of [dsp.reply], and a note leaves the returns whole', async () => {
       const lit = portAnchorAddress(device, firmware, 'cf.link.site.reply_copy_lit');
       const run = async <T>(patched: boolean, body: (session: Session, record: number) => Promise<T>) => {
@@ -125,5 +123,7 @@ for (const device of ['dt2', 'dn2'] as const) {
         expect(Math.abs(level(playing!, channel, LOW_ROWS) - rest), `channel ${channel}`).toBeLessThan(3);
       }
     });
-  });
 }
+
+describeOn('dt2', 'the slot rows that go to USB on the Digitakt II', () => contract('dt2', '1.17'));
+describeOn('dn2', 'the slot rows that go to USB on the Digitone II', () => contract('dn2', '1.12'));

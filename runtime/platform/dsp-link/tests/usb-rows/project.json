@@ -18,10 +18,9 @@
         "files": [
           "usb-rows.device.test.ts"
         ],
-        "devices": ["dt2", "dn2"],
         "patchSets": ["device"],
         "firmwareOnly": "which bytes of the reply record the firmware's USB builder sends, as the real DSP and every hook of ours leave them (docs/findings/257)",
-        "modules": [],
+        "modules": ["core/dsp-link"],
         "sources": [
           "runtime/platform/dsp-link/module.toml",
           "sdk/decl/dsp.toml"
