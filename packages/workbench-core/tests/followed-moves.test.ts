@@ -24,7 +24,7 @@ const BEGUN: Begun = {
   complete: true,
   files: { [MODULE]: { old: 'old', ours: ['new'] } },
   left: { [MODULE]: 'new' },
-  moves: [{ from: MODULE, to: MOVED_MODULE, hash: 'new' }],
+  moves: [{ from: MODULE, to: MOVED_MODULE }],
 };
 const card = (...files: [string, string][]) => new Map(files);
 
@@ -44,7 +44,7 @@ describe('a move is followed', () => {
   });
 
   test('over two moves', () => {
-    const twice = { ...BEGUN, moves: [...BEGUN.moves!, { from: MOVED_MODULE, to: 'modules/fx/a.dkm', hash: 'new' }] };
+    const twice = { ...BEGUN, moves: [...BEGUN.moves!, { from: MOVED_MODULE, to: 'modules/fx/a.dkm' }] };
     const out = followMoves(twice, card(['modules/fx/a.dkm', 'new'], [KEPT, 'old']));
     expect(out.moved).toEqual([{ from: MODULE, to: 'modules/fx/a.dkm' }]);
   });

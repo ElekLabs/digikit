@@ -343,15 +343,14 @@ export const brought = (bytes: Uint8Array = packageOf(BUILD.B), plan?: SystemPac
 
 /** A release that has the module at another place: the move that the card step and Install do (`applyMigration`). */
 export async function moveModule({ session, card }: Device): Promise<boolean> {
-  const bytes = card.get(MODULE);
-  if (!bytes || card.has(MOVED_MODULE)) return false;
+  if (!card.has(MODULE) || card.has(MOVED_MODULE)) return false;
   const info = await session.info();
   // READ is what lets a card be migrated; the card steps of this fake go without it
   await applyMigration(
     session,
     { ...info, caps: info.caps! | (1 << CAP.READ) },
     {
-      moves: [{ id: 'digikit/a', from: MODULE, to: MOVED_MODULE, duplicate: false, hash: hashOf(bytes) }],
+      moves: [{ id: 'digikit/a', from: MODULE, to: MOVED_MODULE, duplicate: false }],
       conflicts: [],
       ids: new Map(),
       paths: [],

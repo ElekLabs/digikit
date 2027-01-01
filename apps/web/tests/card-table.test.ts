@@ -63,6 +63,18 @@ test('a delete that stopped leaves its service, and the next Install removes it'
   expect(dev.files.has('services/old.dks')).toBe(false);
 });
 
+test('a card too full to note a move: nothing changes, twice, and the user reads that room is missing', async () => {
+  const row = ROWS.find((r) => r.full)!;
+  for (const operation of ['install', 'current package', 'flash']) {
+    const dev = deviceOf(row);
+    const before = [dev.state(), [...dev.files]];
+    for (let i = 0; i < 2; i++) {
+      expect((await run(dev, row, operation)).join('\n')).toContain('Not enough card space to move the module files.');
+      expect([dev.state(), [...dev.files]]).toEqual(before);
+    }
+  }
+});
+
 /** Where an operation today does not end as one run does. Each is a known fault, and the line says which. */
 const KNOWN: Record<string, string> = {};
 

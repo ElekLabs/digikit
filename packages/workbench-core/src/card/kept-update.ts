@@ -1,6 +1,6 @@
 // The record of the update that the card keeps, and its state: none, open or complete. An open update holds the card for every operation that brings
 // no system package. The rules of the update itself are in firmware/update-state.ts.
-import { hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import { DkError, hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import { readStoreFile } from './read.ts';
 
@@ -18,7 +18,6 @@ export interface Entry {
 export interface Moved {
   from: string;
   to: string;
-  hash: string;
 }
 
 /** The record of an update that has begun. The system package is the entry at its path; its `old` is the way back. */
@@ -72,13 +71,21 @@ export async function readRecord(s: DkSession, card: ReadonlyMap<string, string>
   return path ? recordOf(await parse(path), before, path === BACK_PATH) : before;
 }
 
-/** Write a move down in each record on the card, before the file is renamed. With no record, nothing is written. */
-export async function noteMove(s: DkSession, move: Moved): Promise<void> {
+/**
+ * Write the moves down in each record on the card, before the selection is written and any file is renamed; so a refusal changes nothing. With no
+ * record, nothing is written.
+ */
+export async function noteMoves(s: DkSession, moves: readonly Moved[]): Promise<void> {
   const card = new Set((await s.list()).map((e) => e.path));
   for (const path of [RECORD_PATH, BEFORE_PATH, BACK_PATH].filter((p) => card.has(p))) {
     const held = JSON.parse(new TextDecoder().decode(await readStoreFile(s, path))) as Begun;
-    const moves = [...(held.moves ?? []).filter((m) => m.from !== move.from), move];
-    await s.put(path, new TextEncoder().encode(JSON.stringify({ ...held, moves })));
+    const earlier = (held.moves ?? []).filter((m) => !moves.some((n) => n.from === m.from));
+    try {
+      await s.put(path, new TextEncoder().encode(JSON.stringify({ ...held, moves: [...earlier, ...moves] })));
+    } catch (e) {
+      if (!(e instanceof DkError && e.status === 'E_FULL')) throw e;
+      throw new Error('Not enough card space to move the module files. Nothing was changed.', { cause: e });
+    }
   }
 }
 

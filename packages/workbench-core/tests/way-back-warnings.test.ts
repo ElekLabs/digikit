@@ -89,7 +89,7 @@ test.each([
 });
 
 const MOVED = 'modules/tool/a.dkm';
-const ONCE = { ...KEPT, moves: [{ from: MODULE, to: MOVED, hash: 'g' }] };
+const ONCE = { ...KEPT, moves: [{ from: MODULE, to: MOVED }] };
 
 test.each([
   [
