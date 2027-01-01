@@ -94,8 +94,10 @@
 #define SHOT_ST_ENDING (SHOT_ST_OUTGOING + 1)
 // The loop bit of the reading that fades out: the reader takes it off the done word in every block.
 #define SHOT_ST_TAIL_LOOP (SHOT_ST_ENDING + 1)
+// Not 0 in the block after a fade: the reader takes its history there.
+#define SHOT_ST_PRIME (SHOT_ST_TAIL_LOOP + 1)
 // Note-on clears the words before this one. Behind it: the reading that fades out, a copy of the cursor with the reader's state, and its output pointers.
-#define SHOT_ST_TAIL (SHOT_ST_TAIL_LOOP + 1)
+#define SHOT_ST_TAIL (SHOT_ST_PRIME + 1)
 #define SHOT_ST_TAIL_WORDS (6 + DK_SAMPLE_FINE_STATE_WORDS)
 #define SHOT_ST_TAIL_OUT (SHOT_ST_TAIL + SHOT_ST_TAIL_WORDS)
 #define SHOT_ST_WORDS (SHOT_ST_TAIL_OUT + 2)
@@ -249,8 +251,6 @@ _shot_render_mode:
     CALL _shot_leave;
     R9 = 0;
     DM(SHOT_ST_MARKERS + 1, I3) = R9;     // nothing in force
-    DM(SHOT_READER_MODE, I3) = R9;        // the reader takes its history from the new path
-    DM(SHOT_READER_GONE, I3) = R9;
     JUMP _shot_render_turned;
 _shot_render_keep:
     R3 = DM(SHOT_ST_MODE, I3);
@@ -522,8 +522,31 @@ _shot_render_ranged:
     R5 = DM(SHOT_ST_DONE, I3);                      // done before the block (R5 is kept by the kernel and the bank macros)
     R0 = 1;
     R5 = R5 AND R0;                       // without the loop bit
+    // While the reading that was left fades out, both are read the direct way: two fine reads would cost more than a voice may.
+    // In the block after the fade the reader is told that the note was at its own pitch: it then reads that block the direct way
+    // too and takes its history from the new path, so that the block of the history is no dearer than a steady one.
+    R0 = DM(SHOT_ST_OUTGOING, I3);
+    R0 = PASS R0;
+    IF NE JUMP _shot_render_both_direct;
     DK_CALL(_dk_sample_pcm16_stereo_fine, _shot_after_stereo);
+    JUMP _shot_render_read;
+_shot_render_both_direct:
+    DK_CALL(_dk_sample_pcm16_stereo_fine_plain, _shot_after_plain);
+_shot_render_read:
     MODIFY(I7, 1) (NW);
+    R0 = DM(SHOT_ST_PRIME, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _shot_render_primed;
+    R0 = 0;
+    DM(SHOT_ST_PRIME, I3) = R0;
+    // The history is taken: the next block is fine, with no fade from the direct way.
+    R0 = DM(SHOT_READER_MODE, I3);
+    R1 = DK_FINE_WARMED;
+    COMP(R0, R1);
+    IF NE JUMP _shot_render_primed;
+    R0 = DK_FINE_ON;
+    DM(SHOT_READER_MODE, I3) = R0;
+_shot_render_primed:
     // The reading that a turn left, into its own buffers, while the sample is still acquired.
     R0 = PASS R5;
     IF NE JUMP _shot_render_no_tail;      // done before this block
@@ -577,6 +600,12 @@ _shot_render_unforced:
     IF EQ JUMP _shot_render_mixed;
     R0 = R6 - 1;
     DM(SHOT_ST_OUTGOING, I3) = R0;
+    IF NE JUMP _shot_render_counted;
+    R0 = DK_FINE_DIRECT;                  // the next block reads direct and takes the history
+    DM(SHOT_READER_MODE, I3) = R0;
+    R0 = 1;
+    DM(SHOT_ST_PRIME, I3) = R0;
+_shot_render_counted:
     R0 = SHOT_FADE_BLOCKS;
     R0 = R0 - R6;
     R0 = LSHIFT R0 BY 5;
@@ -712,6 +741,9 @@ _shot_leave:
         R8 = DM(I0, M6);
 _shot_leave_copy: DM(I4, M6) = R8;
     I4 = R14;
+    R8 = R8 - R8;                         // what plays now has no history, and has not been round a loop
+    DM(SHOT_READER_MODE, I3) = R8;
+    DM(SHOT_READER_GONE, I3) = R8;
     R8 = DM(SHOT_ST_MODE, I3);
     R14 = 1;
     R8 = R8 - R14;                        // 0 and 1: the loops (modes 1 and 2)

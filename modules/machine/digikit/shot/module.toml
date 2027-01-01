@@ -50,7 +50,7 @@ sample_control = "_shot_sample_ctl"
 "machines.param_rows" = 7
 "machines.page_rows" = 0
 "core.arena" = 1032
-"machines.voice_cost" = 8342
+"machines.voice_cost" = 8600
 
 [uses.dn2]
 "machines.param_rows" = 7

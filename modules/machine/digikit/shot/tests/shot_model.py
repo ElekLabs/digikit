@@ -201,7 +201,7 @@ def model(
     out = np.zeros(32 * blocks, dtype=np.float32)
     ramps = {}  # block: (gain, step) where it is not (G, 0)
     markers = Markers()
-    tail, tail_left, ends_left = None, 0, 0
+    tail, tail_left, ends_left, prime = None, 0, 0, False
     read = None  # the last block's (lo, hi, step, loop)
     state = fine_reader_ref.State()
     mag = abs(rate)
@@ -229,6 +229,7 @@ def model(
             if markers.jump:
                 if read and not tail_left:
                     tail, tail_left = [*read, pos], FADE_BLOCKS
+                    state = fine_reader_ref.State()
                 pos = (hi - 1 if reverse else lo) * 65536 + pos % 65536
         if ends_left:
             lo, hi = 0, len(plane)
@@ -258,6 +259,7 @@ def model(
                 moved.append(blk * 32)
             if read and not tail_left:
                 tail, tail_left = [*read, pos], FADE_BLOCKS
+                state = fine_reader_ref.State()
             pos = (hi - 1 if reverse else lo) * 65536 + pos % 65536
             forced = False
         elif forced:
@@ -272,11 +274,20 @@ def model(
             step,
             2 if loop and not forced else 0,
         )
-        both, _, state = fine_reader_ref.block([plane, plane], cursor, state)
+        if tail_left:  # both readings the direct way while one fades out
+            both, _ = stereo_linear_block([plane, plane], cursor)
+        else:
+            if prime:  # the block after a fade: direct, and the history
+                state.mode = fine_reader_ref.DIRECT
+            both, _, state = fine_reader_ref.block([plane, plane], cursor, state)
+            if prime and state.mode == fine_reader_ref.WARMED:
+                state.mode = fine_reader_ref.ON
+            prime = False
         mixed = both[0]
         if tail_left:
             mixed = crossfade(mixed, linear_block(plane, tail), tail_left)
             tail_left -= 1
+            prime = not tail_left
         out[blk * 32 : blk * 32 + 32] = mixed
         for n in range(blk * 32, blk * 32 + 32):
             if not lo <= pos // 65536 < hi:

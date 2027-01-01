@@ -42,7 +42,8 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   frames per sample. As in the stock one-shot, SMP is read at note-on; END, PLAY, PITCH and the note follow every block. A one-shot reads the START
   of note-on, so a moved START counts from the next note. FWD reads from the cursor to END; REV reads down to START.
 - A PLAY change under a note turns at the current cursor (or switches between loop and one-shot): the old reading fades out under the new one over
-  about 3 ms (`src/voice/shot_fade.h`). A change during that fade waits for its end.
+  about 3 ms (`src/voice/shot_fade.h`). A change during that fade waits for its end. On a SHARC device both readings are read the direct way
+  (exact frames or six points, no half-band filter) during the fade, and the fine reading takes its history in the block after it.
 - A one-shot whose END comes down to the cursor (or behind it) ends by the same fade: it reads on while it falls silent. A note that reaches END by
   itself ends as the stock one-shot does, in one block.
   REV.L and FWD.L loop in the direction of play: the cursor starts at END - 1 (REV.L) or START (FWD.L) and wraps by the loop's length at the other

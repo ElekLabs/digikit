@@ -26,7 +26,7 @@ export default dspTest('Shot', ({ module }) => {
   const PLANE = pcm('ref/sine-plane.i16', { frames: 1600 });
   const claimed = module.voiceCost;
   /** The ceiling of the note-on block of the dear case, per device. */
-  const firstBlock: Record<string, number> = { dt2: 7037, dn2: 7391 };
+  const firstBlock: Record<string, number> = { dt2: 7044, dn2: 7391 };
   const NOT_PLAYABLE = ['not ready', 'closed', 'bad format', 'empty'] as const;
   /** An END or START word of each block, as the table generator computes it. */
   const lfo = (from: number, to: number, cycle: number, blocks: number) =>
