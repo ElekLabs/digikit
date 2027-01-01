@@ -26,7 +26,8 @@ static void store(uint8_t slot, uint32_t first, uint32_t last)
     static knob_list list;
     knob_list_clear(&list);
     for (uint32_t item = first; item <= last; item++)
-        assert(knob_list_put(&list, &(knob){{1, item}, 0, (int16_t)(100 * item), 0}) == 0);
+        assert(knob_list_put(&list, &(knob){{1, item}, 0, (int16_t)(100 * item), 0, 0},
+                             KNOB_LIST_MAX) == 0);
     assert(snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 

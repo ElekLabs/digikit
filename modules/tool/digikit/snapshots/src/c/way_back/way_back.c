@@ -42,12 +42,18 @@ static int missing(const way_back *back, const snapshots_calls *calls)
     return -1;
 }
 
+int way_back_room(const way_back *back)
+{
+    return back->slot == WAY_BACK_MORPH ? KNOB_LIST_MAX : SNAPSHOT_KNOBS;
+}
+
 int way_back_hold(way_back *back, const knob *entry, const snapshots_calls *calls)
 {
-    if (knob_list_put(&back->knobs, entry) == 0)
+    const int max = way_back_room(back);
+    if (knob_list_put(&back->knobs, entry, max) == 0)
         return 0;
     knob_list_remove(&back->knobs, missing(back, calls));
-    return knob_list_put(&back->knobs, entry);
+    return knob_list_put(&back->knobs, entry, max);
 }
 
 int way_back_forget(way_back *back, dk_param_id id, uint8_t track)

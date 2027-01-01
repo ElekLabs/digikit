@@ -264,8 +264,8 @@ void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t v
     static knob_list list;
     knob_list_clear(&list);
     for (int i = 0; i < count; i++) {
-        const knob k = {world_id(knobs[i][1]), knobs[i][0], value, 0};
-        knob_list_put(&list, &k);
+        const knob k = {world_id(knobs[i][1]), knobs[i][0], value, 0, 0};
+        knob_list_put(&list, &k, KNOB_LIST_MAX);
     }
     if (count)
         snapshot_store_keep(&calls, slot, &list);

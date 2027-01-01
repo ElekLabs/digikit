@@ -21,14 +21,14 @@ int knob_list_find(const knob_list *list, dk_param_id id, uint8_t track)
     return -1;
 }
 
-int knob_list_put(knob_list *list, const knob *one)
+int knob_list_put(knob_list *list, const knob *one, int max)
 {
     int at = knob_list_find(list, one->id, one->track);
     if (at >= 0) {
         list->knobs[at] = *one;
         return 0;
     }
-    if (list->count >= KNOB_LIST_MAX)
+    if (list->count >= max)
         return -1;
     at = list->count;
     for (int i = list->count; i > 0; i--) {

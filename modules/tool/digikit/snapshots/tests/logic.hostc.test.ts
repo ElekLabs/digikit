@@ -15,6 +15,10 @@ const CORE = [
   'store/snapshot_store',
   'snapshot/work',
   'snapshot/snapshots',
+  'morph/morph',
+  'morph/morph_blend',
+  'morph/morph_choice',
+  'morph/morph_plan',
 ];
 /** And what EDIT adds. */
 const EDIT = ['edit/knob_values', 'edit/edit', 'edit/edit_session', 'line/snapshot_words'];

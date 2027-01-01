@@ -57,5 +57,9 @@ sources = [
   "src/c/opened/knob_rows.c",
   "src/c/menu/panel_menu.c",
   "src/c/copy/snapshot_clipboard.c",
+  "src/c/morph/morph.c",
+  "src/c/morph/morph_blend.c",
+  "src/c/morph/morph_choice.c",
+  "src/c/morph/morph_plan.c",
 ]
 place = "cf.expansion"

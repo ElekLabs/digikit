@@ -15,6 +15,16 @@ int32_t snapshot_store_keep(const snapshots_calls *calls, uint8_t slot, const kn
 int32_t snapshot_store_clear(const snapshots_calls *calls, uint8_t slot);
 /* A number of the saved bytes of the place, 0 for an empty one; also for bytes that do not decode. 0, or the status of the read. */
 int32_t snapshot_store_mark(const snapshots_calls *calls, uint8_t slot, uint32_t *mark);
+/* A and B, each 0 (not set) or a snapshot, and the position of MORPH; they belong to the project. */
+typedef struct snapshot_ends {
+    uint8_t a, b;
+    uint16_t position; /* 0 (A) to MORPH_END (B) */
+} snapshot_ends;
+
+/* All 0 when the project has none. As `snapshot_store_load`. */
+int32_t snapshot_store_ends(const snapshots_calls *calls, snapshot_ends *ends);
+/* 0 or the status of the refused write. */
+int32_t snapshot_store_keep_ends(const snapshots_calls *calls, const snapshot_ends *ends);
 /* The way back of the kit `kit`, clear when there is none. As `snapshot_store_load`. */
 int32_t snapshot_store_way_back(const snapshots_calls *calls, uint32_t kit, way_back *back);
 /* Keeps the way back of the kit; an empty one is removed. 0 or the status of the refused write. */

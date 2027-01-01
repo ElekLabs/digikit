@@ -5,7 +5,7 @@
 #include "../knob/knob_list.h"
 
 #define KNOB_ROWS_TRACKS 16
-#define KNOB_ROWS_MAX (KNOB_LIST_MAX + KNOB_ROWS_TRACKS)
+#define KNOB_ROWS_MAX (SNAPSHOT_KNOBS + KNOB_ROWS_TRACKS)
 
 typedef struct knob_rows {
     uint8_t count;             /* rows, headings included */

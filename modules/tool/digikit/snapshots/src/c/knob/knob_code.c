@@ -69,7 +69,7 @@ static int get_groups(const uint8_t *in, uint32_t len, int with_before, knob_lis
     for (uint32_t at = 0; at < len;) {
         if (len - at < 6u)
             return -1;
-        knob one = {{dk_bytes_get32(in + at + 1), 0}, in[at], 0, 0};
+        knob one = {{dk_bytes_get32(in + at + 1), 0}, in[at], 0, 0, 0};
         const uint8_t count = in[at + 5];
         at += 6;
         if (!count || count > KNOB_LIST_MAX - list->count)

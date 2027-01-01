@@ -36,8 +36,9 @@ static void keep(uint8_t slot, uint32_t item, int16_t target)
 {
     static knob_list list;
     assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
-    const knob k = {{1, item}, 0, target, 0};
-    assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
+    const knob k = {{1, item}, 0, target, 0, 0};
+    assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0 &&
+           snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 
 static int saved_knobs(uint8_t slot)

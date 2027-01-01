@@ -12,8 +12,9 @@ static void keep(uint8_t slot, uint32_t item)
 {
     static knob_list list;
     assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
-    const knob k = {{1, item}, 0, 100, 0};
-    assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
+    const knob k = {{1, item}, 0, 100, 0, 0};
+    assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0 &&
+           snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 
 static snapshot_clipboard clipboard;
@@ -190,7 +191,7 @@ int main(void)
     way_back_clear(&back);
     back.slot = 3;
     back.edit = 1;
-    assert(knob_list_put(&back.knobs, &(knob){{1, 9}, 0, 5, 1}) == 0);
+    assert(knob_list_put(&back.knobs, &(knob){{1, 9}, 0, 5, 1, 0}, KNOB_LIST_MAX) == 0);
     assert(snapshot_store_keep_way_back(&fake_calls, fake.kit, &back) == 0);
     snapshot_page_open(&page, &fake_calls, &clipboard);
     assert(page.broke == 3 && !page.on);

@@ -93,12 +93,12 @@ static edit_seen turned(edit *e, const snapshots_calls *calls, uint8_t track,
                         const knob_change *change)
 {
     const dk_param_id id = change->was->id;
-    const knob taken = {id, track, change->value, 0};
+    const knob taken = {id, track, change->value, 0, 0};
     /* the value from before is the way back's once it holds the knob */
     const int at = knob_list_find(&e->back.knobs, id, track);
     const knob back = {id, track, change->value,
-                       at < 0 ? change->was->value : e->back.knobs.knobs[at].before};
-    const int room = e->taken.count < KNOB_LIST_MAX || knob_list_find(&e->taken, id, track) >= 0;
+                       at < 0 ? change->was->value : e->back.knobs.knobs[at].before, 0};
+    const int room = e->taken.count < SNAPSHOT_KNOBS || knob_list_find(&e->taken, id, track) >= 0;
     work.now = e->back;
     if (!room || way_back_hold(&e->back, &back, calls) != 0) {
         absorb(e, calls, track, change);
@@ -109,7 +109,7 @@ static edit_seen turned(edit *e, const snapshots_calls *calls, uint8_t track,
         absorb(e, calls, track, change);
         return EDIT_SEEN_NO_ROOM;
     }
-    knob_list_put(&e->taken, &taken);
+    knob_list_put(&e->taken, &taken, SNAPSHOT_KNOBS);
     change->was->seen = change->value;
     return EDIT_SEEN_TURN;
 }

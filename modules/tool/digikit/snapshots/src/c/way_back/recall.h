@@ -1,7 +1,8 @@
 /* recall: what a press of a snapshot's key writes, and the way back that is left. A decision only: it reads knobs and writes none. An entry leaves the way back
-   when its value is put back or the hand has moved the knob (A, B of rules/rules.h). */
+   when its value is put back or the hand has moved the knob (A, B of rules/rules.h); an entry that MORPH has left counts as none. */
 #ifndef DK_SNAPSHOTS_RECALL_H
 #define DK_SNAPSHOTS_RECALL_H
+#include "../rules/rules.h"
 #include "way_back.h"
 
 typedef struct recall_write {
@@ -21,6 +22,14 @@ typedef struct recall {
     way_back next;
 } recall;
 
+/* An empty plan with an empty way back. */
+void recall_clear(recall *out);
+/* What a read of the knob of `k` tells, with `*current` when it is there. A knob that is not known refuses the plan (C); a missing one is counted. */
+rules_knob recall_look(const snapshots_calls *calls, const knob *k, int16_t *current, recall *out);
+/* A write of the plan. `puts_back`: the way back has lost the entry. */
+void recall_write_knob(recall *out, const knob *entry, int16_t value, int16_t was, int puts_back);
+/* Keeps the entry in the way back of the plan, or refuses the plan. */
+void recall_hold(recall *out, const knob *entry, const snapshots_calls *calls);
 /* What is on is put back: only knobs that still hold what we wrote. A knob that is not there stays in `next`. */
 void recall_off(const way_back *now, const snapshots_calls *calls, recall *out);
 /* One knob of `now` is put back and leaves it, when it still holds what we wrote; one that the hand moved only leaves; one that is not there stays. The rest of

@@ -5,7 +5,9 @@
 #include "../device/calls.h"
 #include "../knob/knob_list.h"
 
-/* `slot`: the snapshot that is on, 1 to 16; 0: none, and the knobs wait to be put back (a knob that could not be read).
+#define WAY_BACK_MORPH 17 /* `slot`: MORPH is on, and no snapshot */
+
+/* `slot`: the snapshot that is on, 1 to 16, or WAY_BACK_MORPH; 0: none, and the knobs wait to be put back (a knob that could not be read).
    `edit`: EDIT of snapshot `slot` wrote it and has not ended. Such a way back is kept also with no knob in it. */
 typedef struct way_back {
     uint8_t slot;
@@ -14,7 +16,7 @@ typedef struct way_back {
 } way_back;
 
 void way_back_clear(way_back *back);
-/* The snapshot that is on, 0 for none. */
+/* What is on: a snapshot, WAY_BACK_MORPH, or 0 for nothing. */
 uint8_t way_back_on(const way_back *back);
 /* The snapshot whose EDIT wrote it and has not ended, 0 for none. */
 uint8_t way_back_edit(const way_back *back);
@@ -22,6 +24,8 @@ uint8_t way_back_edit(const way_back *back);
 int way_back_waits(const way_back *back);
 /* Whether there is nothing to keep. */
 int way_back_empty(const way_back *back);
+/* The knobs that it holds at most. */
+int way_back_room(const way_back *back);
 /* Keeps the entry. With no room, an entry of a knob that is not there now gives way. -1 when every entry is of a knob that is there. */
 int way_back_hold(way_back *back, const knob *entry, const snapshots_calls *calls);
 /* Ends the way back of one knob: 1 when it had one. */

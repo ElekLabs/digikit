@@ -7,7 +7,7 @@
 
 static knob of(uint32_t module, uint32_t item, uint8_t track, int16_t target)
 {
-    return (knob){{module, item}, track, target, (int16_t)-target};
+    return (knob){{module, item}, track, target, (int16_t)-target, 0};
 }
 
 int main(void)
@@ -17,7 +17,7 @@ int main(void)
     const knob knobs[] = {of(1, 36, 0, 100), of(2, 0xffffffffu, 0, -5), of(1, 0x2f1c, 0, 7),
                           of(1, 36, 1, 1)};
     for (int i = 0; i < 4; i++)
-        assert(knob_list_put(&list, &knobs[i]) == 0);
+        assert(knob_list_put(&list, &knobs[i], KNOB_LIST_MAX) == 0);
     /* the group of module 1 on track 0 stays together */
     assert(list.count == 4 && list.knobs[1].id.item == 0x2f1c && list.knobs[2].id.module == 2);
     for (int with_before = 0; with_before < 2; with_before++) {
@@ -38,13 +38,14 @@ int main(void)
     }
     /* the sizes of the design: a device knob takes 4 bytes, a group 6 */
     knob_list_clear(&list);
-    assert(knob_list_put(&list, &knobs[0]) == 0 && knob_code_put(&list, 0, bytes) == 6 + 3);
+    assert(knob_list_put(&list, &knobs[0], KNOB_LIST_MAX) == 0 &&
+           knob_code_put(&list, 0, bytes) == 6 + 3);
     for (uint32_t i = 0; i < KNOB_LIST_MAX - 1; i++) {
         const knob k = of(1, 100 + i, 0, 0);
-        assert(knob_list_put(&list, &k) == 0);
+        assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0);
     }
     const knob more = of(1, 999, 0, 0);
-    assert(knob_list_put(&list, &more) == -1 && list.count == KNOB_LIST_MAX);
+    assert(knob_list_put(&list, &more, KNOB_LIST_MAX) == -1 && list.count == KNOB_LIST_MAX);
     knob_list_remove(&list, 0);
     assert(list.count == KNOB_LIST_MAX - 1);
     return 0;
