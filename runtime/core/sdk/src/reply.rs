@@ -1,5 +1,5 @@
 //! Our bytes in the DSP's reply record (`[dsp.reply]` of `sdk/decl`, docs/findings/257): the words in the least significant bytes of some 24-bit
-//! samples of the rows, as the ColdFire reads the record, and the meaning of the status bytes of the header. No other byte of a record is ours.
+//! samples of the rows, as the ColdFire reads the record, and the meaning of the two header bytes. No other byte of a record is ours.
 
 pub use crate::gen_reply::*;
 
@@ -33,13 +33,8 @@ pub fn put(record: &mut [u8], word: usize, value: u32) {
     }
 }
 
-/// The byte that core/dsp-link writes in every block: the block count and the fault count, which stays at its maximum.
-pub const fn status(blocks: u32, faults: u32) -> u8 {
-    let faults = if faults as usize > FAULT_MAX {
-        FAULT_MAX as u32
-    } else {
-        faults
-    };
+/// The byte at `BEAT_BYTE` that core/dsp-link writes in every block: the block count and the fault count, which wraps in the bits above it.
+pub const fn beat_byte(blocks: u32, faults: u32) -> u8 {
     ((faults << FAULT_SHIFT) | (blocks & BEAT_MASK as u32)) as u8
 }
 

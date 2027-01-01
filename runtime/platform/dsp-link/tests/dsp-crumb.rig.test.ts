@@ -1,16 +1,15 @@
 /**
  * What a service writes around a module call, every writer of it: the machines service and the fx service, DT2 and DN2, on the SHARC-only rig. On a
  * core with [dsp.reply] that is one byte, who runs now, in both reply records: the module's number while it runs, 0 after. On a core from before it
- * is a breadcrumb in whole words of the records; a service file from before writes those on any core, and a core with [dsp.reply] gives it a scratch
- * area for records (dsp-stats.rig.test.ts). The records are filled first: a write that also changes a byte it should not is seen.
+ * is a breadcrumb in whole words of the records; a service file from before writes those on any core, and a core with [dsp.reply] gives it no record,
+ * so it writes nothing. The records are filled first: a write that also changes a byte it should not is seen.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   CODE_BASE,
   DATA_BASE,
-  REPLY_SCRATCH_BYTES,
-  REPLY_STATUS_BYTE,
+  REPLY_WHO_BYTE,
   REPLY_WHO_EFFECT,
   REPLY_WHO_SLOT,
   ROOT,
@@ -109,6 +108,9 @@ const WRITERS: Writer[] = [
   }),
 ];
 
+/** The DSP address, in a record, of the byte that says who runs now: the ColdFire's byte b is the DSP's byte b ^ 1. */
+const WHO_AT = REPLY_WHO_BYTE ^ 1;
+
 /** The text of a source and of the includes beside it. */
 function sources(file: string): string {
   const text = readFileSync(file, 'utf8');
@@ -149,7 +151,7 @@ async function run(w: Writer, core: { slot: number; records: [number, number] },
       for (let k = 0; k < words; k++) poke.push([nw(address) + k, stock(k)]);
     for (let k = 0; k < 16; k++) poke.push([nw(SLOTS) + k, k === REPLY_WHO_SLOT ? core.slot : 0]);
     for (const [k, v] of [core.records[0], core.records[1], 0].entries()) poke.push([nw(RECS) + k, v]);
-    for (const [k, v] of [REC_A + REPLY_STATUS_BYTE, REC_B + REPLY_STATUS_BYTE].entries()) poke.push([nw(TARGETS) + k, v]);
+    for (const [k, v] of [REC_A + WHO_AT, REC_B + WHO_AT].entries()) poke.push([nw(TARGETS) + k, v]);
     for (let k = 0; k < 4 * 24; k++) poke.push([nw(ROW) + k, 0]);
     for (const [name, word, value] of w.pokes) poke.push([nw(externs[name]!) + word, u32(value)]);
     const ops: Op[] = [
@@ -181,7 +183,7 @@ async function run(w: Writer, core: { slot: number; records: [number, number] },
 for (const w of WRITERS) {
   describe(`what the ${w.name} writer puts into the records`, () => {
     // the who byte is the low byte of the top half of its DSP word: every other byte of both records stays
-    const WORD = REPLY_STATUS_BYTE >> 2;
+    const WORD = WHO_AT >> 2;
     const byte = (value: number) => ({ [WORD]: u32((stock(WORD) & 0xff00ffff) | (value << 16)) });
 
     it('on a core with [dsp.reply] it is the who byte of both records while the module runs, and 0 after', async () => {
@@ -192,10 +194,15 @@ for (const w of WRITERS) {
       expect([back.a, back.b]).toEqual([byte(0), byte(0)]);
     });
 
-    it('on a core from before it is in the whole words that core reads, and it fits the scratch area', async () => {
+    it('on a core from before it is in the whole words that core reads', async () => {
       const got = await run(w, { slot: 0, records: [REC_A, REC_B] }, w.regs);
       expect([got.a, got.b]).toEqual([w.whole, w.whole]);
-      expect(4 * Math.max(...Object.keys(w.whole).map(Number)) + 4).toBeLessThanOrEqual(REPLY_SCRATCH_BYTES);
+    });
+
+    // what a service file from before [dsp.reply] finds on a core that has it: that core leaves its record pointers 0
+    it('with no record it writes nothing', async () => {
+      const got = await run(w, { slot: 0, records: [0, 0] }, w.regs);
+      expect([got.a, got.b]).toEqual([{}, {}]);
     });
   });
 }

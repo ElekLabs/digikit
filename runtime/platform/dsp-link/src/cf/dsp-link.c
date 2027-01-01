@@ -43,6 +43,7 @@ typedef struct dk_dsp_link dk_dsp_link;
 #include "ask.h"
 #include "beat.h"
 #include "dl-limits.h"
+#include "reply.h"
 #include "table.h"
 #include <dk/platform/gen/reply_words.h>
 
@@ -298,10 +299,10 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
         dl_table_observe(&dl_table, rec);
         if (scb) {
             /* a page: a tag and two window words */
-            u32 tag = dk_reply_word(rec, DK_REPLY_STATS);
+            u32 tag = dl_reply_word(rec, DK_REPLY_STATS);
             if ((tag & 0xffffu) == DL_STATS_MAGIC)
-                scb(tag, dk_reply_word(rec, DK_REPLY_STATS + 1u),
-                    dk_reply_word(rec, DK_REPLY_STATS + 2u));
+                scb(tag, dl_reply_word(rec, DK_REPLY_STATS + 1u),
+                    dl_reply_word(rec, DK_REPLY_STATS + 2u));
         }
     }
     if (cb)
@@ -334,10 +335,10 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
     }
     if (st == DL_BUSY) {
         u32 idx;
-        u32 a0 = rec ? dk_reply_word(rec, DK_REPLY_ACK) : 0u;
+        u32 a0 = rec ? dl_reply_word(rec, DK_REPLY_ACK) : 0u;
         if ((a0 & 0xffffu) == DL_ACK_MAGIC) {
             u32 cum = a0 >> 16;
-            u32 a1 = dk_reply_word(rec, DK_REPLY_ACK + 1u);
+            u32 a1 = dl_reply_word(rec, DK_REPLY_ACK + 1u);
             if ((a1 & 0xffu) == l->xid) {
                 u32 status = (a1 >> 8) & 0xffu;
                 l->nerr = a1 >> 16;

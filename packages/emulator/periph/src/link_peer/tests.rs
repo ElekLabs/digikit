@@ -59,7 +59,7 @@ fn a_restored_peer_continues_the_heartbeat_and_the_transfer() {
     // the chunk taken before the snapshot is acknowledged after it, and the transfer goes on with the next idx
     let mut next = frame(1, 5, true, &[5, 6, 7, 8]);
     for rx in [a.exchange(&next), b.exchange(&next)] {
-        assert_eq!(rx[reply::STATUS_BYTE], 3);
+        assert_eq!(rx[reply::BEAT_BYTE], 3);
     }
     next = idle();
     let seen = |p: &mut LinkPeer| {

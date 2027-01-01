@@ -1,9 +1,10 @@
-/* The host build of what core/dsp-link keeps of the DSP's replies (beat.c, table.c, ask.c), driven by commands on stdin. */
+/* The host build of what core/dsp-link keeps of the DSP's replies (beat.c, table.c, ask.c, reply.c), driven by commands on stdin. */
 #include <stdio.h>
 #include <string.h>
 
 #include "ask.c"
 #include "beat.c"
+#include "reply.c"
 #include "table.c"
 
 static unsigned char record[0xabc];

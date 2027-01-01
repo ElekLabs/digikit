@@ -1,4 +1,8 @@
-/* Whether the ColdFire asks the DSP for the fault table: while a probe's callback is set, and for 2 s after a guard counted a fault. */
+/* Whether the ColdFire asks the DSP for the fault table: while a probe's callback is set, and for 2 s after a guard counted a fault.
+ * The count is four bits that wrap, so a change is a new fault. The ColdFire looks in every frame, one block of the DSP apart. Exactly 16 faults (or a
+ * multiple) between two looks read as none: that needs two blocks' worth of guards to fault inside one block, or 16 blocks without a look. Nothing is
+ * lost for good: the next fault changes the count. */
+/* */
 #ifndef DL_ASK_H
 #define DL_ASK_H
 
@@ -6,11 +10,11 @@
     3000u /* 2 s of tables after a fault count rose: the runtime's watch reads once a second */
 
 typedef struct DlAsk {
-    unsigned int faults; /* the fault count of the last record */
+    unsigned int faults; /* the fault count of the last record, as its four bits say it */
     unsigned int frames; /* frames still to ask in after a fault */
 } DlAsk;
 
-/* Takes the status halfword of one reply record: a fault count that rose starts the 2 s. */
+/* Takes the status halfword of one reply record: a fault count that changed starts the 2 s. */
 void dl_ask_observe(DlAsk *ask, unsigned int status);
 
 /* Should this frame ask? `probe`: a module reads the table every block. */

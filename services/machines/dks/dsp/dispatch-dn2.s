@@ -333,7 +333,7 @@ _dv_mk0:
     R1 = DM(_dv_row);                     // the row's end
     R3 = _dv_table;
     R1 = R1 - R3;
-    DK_ROW_OF(R1, R3);                    // rows before the end: the row + 1
+    DK_ROW_OF_96(R1, R3);                    // rows before the end: the row + 1
 _dv_mkwho:
     DK_WHO_AT(I1, R3, 0);
     DM(0, I1) = R1 (BW);

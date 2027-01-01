@@ -1,17 +1,18 @@
 #include "table.h"
 
+#include "reply.h"
 #include <dk/platform/gen/reply_words.h>
 
 void dl_table_observe(DlTable *table, const volatile void *record)
 {
     unsigned int j;
-    if (dk_reply_word(record, DK_REPLY_DIAG) != (DL_DG_MAGIC | (DL_DG_WORDS << 16))) {
+    if (dl_reply_word(record, DK_REPLY_DIAG) != (DL_DG_MAGIC | (DL_DG_WORDS << 16))) {
         if (table->fresh != 0u)
             table->fresh--;
         return;
     }
     for (j = 0; j < DL_DG_WORDS; j++)
-        table->words[j] = dk_reply_word(record, DK_REPLY_DIAG + j);
+        table->words[j] = dl_reply_word(record, DK_REPLY_DIAG + j);
     table->fresh = DL_TABLE_FRESH;
 }
 

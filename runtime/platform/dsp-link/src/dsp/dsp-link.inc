@@ -75,9 +75,9 @@
 //   29 the address of this block's reply record   30 the address of the one before (the two rings)
 // The words 2 to 23 are filled when core/dsp-voice is in the image, 24 and 26 to 28 and 31 when core/fx is; 0, 1, 29 and 30 always. The block tail copies what the
 // sites keep in DM (`_dv_diag`, `_fx_diag`) and the static `_dk_step`.
-// The block tail also stores the address of `_dk_step` into the sites' tables (_dv_rec, _fx_rec, word [2]) and, as [0] and [1], a scratch area: what a service file
-// from before [dsp.reply] writes there never reaches a record. It stores the addresses of the two `who` bytes (this record's, the one before's) for the service files
-// of this layout.
+// The block tail also stores the address of `_dk_step` into the sites' tables (_dv_rec, _fx_rec, word [2]). Words [0] and [1], the records a service file from
+// before [dsp.reply] writes into, stay 0, so such a file writes nothing. The tail stores the addresses of the two `who` bytes (this record's, the one before's) for
+// the service files of this layout.
 // The ColdFire side is dl_diag(out, n) in dsp-link.c.
 //
 // The stats window (P8d, docs/plans/profiling.md 13.1). Window 3 holds four control words (the fourth is the playhead's track + 1: the header of this file), the first three written only by the runtime for the module that owns the
@@ -444,6 +444,12 @@ _dl_stadv:
 _dl_nost:
     I2 = _dk_reply + DK_REPLY_DIAG_BYTE;  // diagnostic word j is DM(j, I2)
     R0 = DM(_dl_beat);
+    R0 = PASS R0;
+    IF NE JUMP _dl_zeroed;                // the first block: _dk_reply is not loaded, and not every word of it has a writer
+    I3 = _dk_reply;
+    LCNTR = DK_REPLY_WORDS, DO _dl_zero UNTIL LCE;
+_dl_zero: DM(I3, M6) = R0;
+_dl_zeroed:
     R0 = R0 + 1;
     DM(_dl_beat) = R0;
     DM(1, I2) = R0;                       // word 1
@@ -459,13 +465,10 @@ _dl_nost:
         R0 = DM(I3, M6);
 _dl_vdl: DM(I2, M6) = R0;
     I2 = _dk_reply + DK_REPLY_DIAG_BYTE;
-    // A service file from before [dsp.reply] takes the two reply records from these tables and writes whole words into them: it gets a scratch area
-    // of the size it writes, so that nothing of it reaches a record.
+    // A service file from before [dsp.reply] writes whole words into the two records it finds in words 0 and 1 of this table. This core leaves
+    // them 0, as loaded, and such a file skips a record of 0.
     R3 = _dv_rec;
     I3 = R3;
-    R0 = _dk_scratch;
-    DM(0, I3) = R0;
-    DM(1, I3) = R0;
     R0 = _dk_step;                        // the module step word, for the site's clear before a module call
     DM(2, I3) = R0;
 _dl_novd:
@@ -490,9 +493,6 @@ _dl_novd:
     DM(31, I2) = R0;                     // word 31: the row switched off last (byte offset + 1)
     R3 = _fx_rec;
     I3 = R3;
-    R0 = _dk_scratch;
-    DM(0, I3) = R0;
-    DM(1, I3) = R0;
     R0 = _dk_step;
     DM(2, I3) = R0;
 _dl_nofx:
@@ -536,19 +536,17 @@ _dl_phdone:
     R5 = DM(28, I2);                      // word 28: the effects' guard
     R5 = FEXT R5 BY 0:16;
     R4 = R4 + R5;
-    R5 = DK_REPLY_FAULT_MAX;
-    R4 = MIN(R4, R5);
     R4 = LSHIFT R4 BY DK_REPLY_FAULT_SHIFT;
     R0 = R0 OR R4;
     R3 = I4;
-    R4 = DK_REPLY_STATUS_BYTE;
+    R4 = DK_REPLY_BEAT_DSP_BYTE;
     R3 = R3 + R4;
     I2 = R3;
     DM(0, I2) = R0 (BW);
     // ---- the targets of the services' `who` byte (DK_WHO_PUT): this record's and the one before's ----
     R0 = DM(_dk_who_at);
     R3 = I4;
-    R4 = DK_REPLY_WHO_BYTE;
+    R4 = DK_REPLY_WHO_DSP_BYTE;
     R3 = R3 + R4;
     DM(_dk_who_at) = R3;
     R0 = PASS R0;
@@ -573,10 +571,7 @@ _dl_phdone:
     R5 = LSHIFT R5 BY 16;
     R4 = R5 OR R4;
     DM(1, I3) = R4;
-    R3 = I4;
-    R4 = DK_REPLY_ACK_OFF;
-    R3 = R3 + R4;
-    I2 = R3;
+    R3 = DK_REPLY_ACK_OFF;
     R5 = DK_REPLY_ACK_ROWS;
     CALL _dl_rows;
 _dl_noack:
@@ -584,10 +579,7 @@ _dl_noack:
     R3 = DM(_dl_paged);
     R3 = PASS R3;
     IF EQ JUMP _dl_nopage;
-    R3 = I4;
-    R4 = DK_REPLY_STATS_OFF;
-    R3 = R3 + R4;
-    I2 = R3;
+    R3 = DK_REPLY_STATS_OFF;
     I3 = _dk_reply + DK_REPLY_STATS_BYTE;
     R5 = DK_REPLY_STATS_ROWS;
     CALL _dl_rows;
@@ -595,10 +587,7 @@ _dl_nopage:
     R3 = DM(_dl_asked);
     R3 = PASS R3;
     IF EQ JUMP _dl_packed;
-    R3 = I4;
-    R4 = DK_REPLY_DIAG_OFF;
-    R3 = R3 + R4;
-    I2 = R3;
+    R3 = DK_REPLY_DIAG_OFF;
     I3 = _dk_reply + DK_REPLY_DIAG_BYTE;
     R5 = DK_REPLY_DIAG_ROWS;
     CALL _dl_rows;
@@ -627,15 +616,20 @@ _dl_packed:
     JUMP _dl_back;
 #endif
 
-// Packs R5 rows of the words at I3 into the record from the DSP word I2 on (dk_reply.inc). Clobbers R0, R3, R4, R5, I2, I3.
+// Packs R5 rows of the words at I3 into the record, from its byte R3 on (dk_reply.inc). One DO loop at a time: the rows count in R5.
+// Clobbers R0, R3, R4, R5, I2, I3.
 _dl_rows:
-    LCNTR = R5, DO _dl_pack UNTIL LCE;
+    R4 = I4;
+    R3 = R3 + R4;
+    I2 = R3;
+_dl_row:
+    LCNTR = DK_REPLY_WORDS_PER_ROW, DO _dl_word UNTIL LCE;
         R0 = DM(I3, M6);
         DK_REPLY_PUT(I2, R0, R3, R4);
-        MODIFY(I2, DK_REPLY_WORD_STEP) (NW);
-        R0 = DM(I3, M6);
-        DK_REPLY_PUT(I2, R0, R3, R4);
-_dl_pack: MODIFY(I2, DK_REPLY_ROW_STEP) (NW);   // the next row
+_dl_word: MODIFY(I2, DK_REPLY_WORD_STEP) (NW);
+    MODIFY(I2, DK_REPLY_ROW_STEP) (NW);         // the next row
+    R5 = R5 - 1;
+    IF NE JUMP _dl_row;
     RTS;
 
 .SECTION/DM seg_dmda;
@@ -666,12 +660,10 @@ _dl_pack: MODIFY(I2, DK_REPLY_ROW_STEP) (NW);   // the next row
 .VAR _dl_stpage = 0;                       // the page the next block sends
 // Window 3: the control words (stats on, clear generation, block period, the playhead's track + 1).
 .PKDATA _dl_stctl, 16;
-// Our row words of the record ([dsp.reply]), zero at boot: the stats page, the fault table and the acknowledgement.
-.PKDATA _dk_reply, DK_REPLY_BYTES;
+// Our row words of the record ([dsp.reply]): the stats page, the fault table and the acknowledgement. The first block zeroes them.
+.PKBSS _dk_reply, DK_REPLY_BYTES;
 // The addresses DK_WHO_PUT writes: the `who` byte of this record and of the one before.
 .PKDATA _dk_who_at, 8;
-// What service files from before [dsp.reply] write into in place of a record. Never read.
-.PKBSS _dk_scratch, DK_REPLY_SCRATCH_BYTES;
 // The slot block (window 0 words 0 to 15): the hook sites of the image read their dispatch entry here (sdk/dsp/contract/dk_stub.inc). Zero at boot: every site takes the stock path.
 .PKDATA _dl_slots, DK_SLOT_BYTES;
 // The playhead (sdk/dsp/contract/dk_playhead.inc): the packed position the block's voices publish, the age (note stamp) of the voice that published it,

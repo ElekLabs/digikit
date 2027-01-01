@@ -27,7 +27,8 @@ fn a_who_byte_names_a_machine_row_or_an_effect_row_and_route() {
 }
 
 #[test]
-fn the_fault_count_stays_at_its_maximum() {
-    assert_eq!(status(0x13, 2), 0x23);
-    assert_eq!(status(0, 400), 0xf0);
+fn the_fault_count_wraps_above_the_block_count() {
+    assert_eq!(beat_byte(0x13, 2), 0x23);
+    assert_eq!(beat_byte(0, 16), 0);
+    assert_eq!(beat_byte(0, 17), 0x10);
 }

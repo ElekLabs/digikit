@@ -55,8 +55,8 @@ impl Record {
     /// What every block carries: the status byte of the block count (no fault), and nobody running.
     pub fn set_block(&mut self, beat: u32) {
         // the record's bytes are the ColdFire's: the high byte of the status halfword comes first
-        self.0[reply::STATUS_BYTE] = reply::status(beat, 0);
-        self.0[reply::STATUS_BYTE + 1] = 0;
+        self.0[reply::WHO_BYTE] = 0;
+        self.0[reply::BEAT_BYTE] = reply::beat_byte(beat, 0);
     }
     /// A word of the fault table, in the rows: only in a reply that was asked for it.
     pub fn set_diag(&mut self, j: usize, word: u32) {

@@ -107,10 +107,17 @@ impl ReplyLayout {
         Ok(out)
     }
 
-    /// The word of the slot block that the targets of the `who` byte go into, checked against the slots `taken` of `[dsp.slots]` and its size `words`.
-    pub fn check_slot(&self, taken: usize, words: u32) -> Result<()> {
+    /// The checks against the rest of `sdk/decl`: `who_slot` against the slots `taken` of `[dsp.slots]` and its size `words`, and the `who` numbers
+    /// against the most `machine_rows` and effect rows (`fx_slots`) of `[limits.max]`.
+    pub fn check(&self, taken: usize, words: u32, machine_rows: u64, fx_slots: u64) -> Result<()> {
         if (self.who_slot as usize) < taken || self.who_slot >= words {
             return Err(err!("[dsp.reply] who_slot: not a free word of [dsp.slots]"));
+        }
+        if u64::from(self.who.effect_first) <= machine_rows {
+            return Err(err!("[dsp.reply] who: the machine numbers (1 + row) reach `effect_first`"));
+        }
+        if u64::from(self.who.effect_first) + u64::from(self.who.routes) * fx_slots > 256 {
+            return Err(err!("[dsp.reply] who: the effect numbers do not fit the byte"));
         }
         Ok(())
     }
@@ -132,23 +139,23 @@ impl ReplyLayout {
         let areas = self.areas()?;
         let total: u32 = areas.iter().map(|a| a.words).sum();
         let mut s = format!(
-            "// {header}\n// [dsp.reply]: our words in the reply record (dk_reply.inc). <AREA>_BYTE: an owner's first byte in an array of all the words; <AREA>_OFF:\n// the byte offset in the record of the first DSP word of its first word; <AREA>_ROWS: its rows. WHO_SLOT: the byte in the slot block that a core\n// with this layout fills. WHO_BYTE, STATUS_BYTE: record bytes; PLAYHEAD_WORD: a record word.\n#ifndef DK_REPLY_WORDS_INC\n#define DK_REPLY_WORDS_INC\n"
+            "// {header}\n// [dsp.reply]: our words in the reply record (dk_reply.inc). <AREA>_BYTE: an owner's first byte in an array of all the words; <AREA>_OFF:\n// the byte offset in the record of the first DSP word of its first word; <AREA>_ROWS: its rows. WHO_SLOT: the byte in the slot block that a core\n// with this layout fills. WHO_DSP_BYTE, BEAT_DSP_BYTE: the DSP addresses of the two header bytes in a record\n// (the ColdFire reads the byte at DSP address b as its byte b ^ 1); PLAYHEAD_WORD: a record word.\n#ifndef DK_REPLY_WORDS_INC\n#define DK_REPLY_WORDS_INC\n"
         );
         let mut c = |name: &str, v: u32| {
             let _ = writeln!(s, "#define DK_REPLY_{name} {v}");
         };
         c("BYTES", 4 * total);
         c("WORD_STEP", 3);
-        c("ROW_STEP", self.row_bytes / 4 - 3 * (self.words_per_row() - 1));
+        c("ROW_STEP", self.row_bytes / 4 - 3 * self.words_per_row());
+        c("WORDS_PER_ROW", self.words_per_row());
+        c("WORDS", total);
         c("WHO_SLOT", 4 * self.who_slot);
         c("ASK", self.ask);
-        c("SCRATCH_BYTES", self.scratch_bytes()?);
-        c("WHO_BYTE", self.status);
-        c("STATUS_BYTE", self.status + 1);
+        c("WHO_DSP_BYTE", self.status);
+        c("BEAT_DSP_BYTE", self.status + 1);
         c("PLAYHEAD_WORD", self.playhead / 4);
         c("BEAT_MASK", (1 << self.beat_bits) - 1);
         c("FAULT_SHIFT", self.beat_bits);
-        c("FAULT_MAX", (1 << (8 - self.beat_bits)) - 1);
         c("WHO_EFFECT", self.who.effect_first);
         c("WHO_ROUTES", self.who.routes);
         for a in &areas {
@@ -158,13 +165,6 @@ impl ReplyLayout {
         }
         s.push_str("#endif\n");
         Ok(s)
-    }
-
-    /// Bytes of the scratch area that takes what a service file from before this layout writes: up to the last diagnostic word of that layout.
-    fn scratch_bytes(&self) -> Result<u32> {
-        let diag = self.areas()?.into_iter().find(|a| a.name == "DIAG");
-        let diag = diag.ok_or_else(|| err!("[dsp.reply]: no `diag` area"))?;
-        Ok((self.before_byte(diag.words - 1) + 4).next_multiple_of(16))
     }
 
     pub fn c_header(&self, header: &str) -> Result<String> {
@@ -177,6 +177,7 @@ impl ReplyLayout {
         for a in self.areas()? {
             c(format!("The first word of the `{}` words of the rows.", a.name.to_lowercase()), &a.name, format!("{}u", a.at));
         }
+        c("Bytes of a sample.".into(), "SAMPLE_BYTES", format!("{}u", self.sample_bytes));
         c("The word of the frame tail that asks the DSP for the fault table.".into(), "ASK", format!("{:#010x}u", self.ask));
         c("A diagnostic word the ColdFire does not have: nobody asked for the table.".into(), "UNKNOWN", "0xffffffffu".into());
         c("The halfword of the record copy (`const u16 *`) with `who` in its low byte, beat and faults in its high byte.".into(), "STATUS_HALF", format!("{}u", self.status / 2));
@@ -203,13 +204,7 @@ impl ReplyLayout {
                 self.header_bytes, self.row_bytes, self.before.first_row,
             ),
         );
-        s.push_str(
-            "\n/** Word `w` of the rows of the record at `rec` (four least significant bytes of samples, the lowest first). */\n\
-static inline unsigned int dk_reply_word(const volatile void *rec, unsigned int w)\n\
-{\n    const volatile unsigned char *b = (const volatile unsigned char *)rec;\n    \
-return (unsigned int)b[DK_REPLY_BYTE(w, 0u)] | ((unsigned int)b[DK_REPLY_BYTE(w, 1u)] << 8) |\n           \
-((unsigned int)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((unsigned int)b[DK_REPLY_BYTE(w, 3u)] << 24);\n}\n\n#endif\n",
-        );
+        s.push_str("\n#endif\n");
         Ok(s)
     }
 
@@ -224,21 +219,16 @@ return (unsigned int)b[DK_REPLY_BYTE(w, 0u)] | ((unsigned int)b[DK_REPLY_BYTE(w,
             ("WORDS_PER_ROW", self.words_per_row(), "Words in a row."),
             ("WHO_SLOT", self.who_slot, "The word of the slot block that a core with this layout fills."),
             ("ASK", self.ask, "The word of the frame tail that asks for the fault table."),
-            ("STATUS_BYTE", self.status, "The record byte of the 16 bits that go out in every block: `who` low, beat and faults high."),
+            ("WHO_BYTE", self.status + 1, "The record byte, as the ColdFire reads it, that says who runs now."),
+            ("BEAT_BYTE", self.status, "The record byte, as the ColdFire reads it, with the block count and the fault count, written in every block."),
             ("PLAYHEAD_BYTE", self.playhead, "The record byte of the stock word that carries the playhead while a track is selected."),
-            ("BEAT_MASK", (1 << self.beat_bits) - 1, "The block count in the high byte of `status`."),
-            ("FAULT_SHIFT", self.beat_bits, "Where the fault count starts in that byte."),
-            ("FAULT_MAX", (1 << (8 - self.beat_bits)) - 1, "The largest fault count the byte holds; it stays there."),
+            ("BEAT_MASK", (1 << self.beat_bits) - 1, "The block count in the beat byte."),
+            ("FAULT_SHIFT", self.beat_bits, "Where the fault count starts in that byte; it wraps in the bits above."),
             ("WHO_EFFECT", self.who.effect_first, "The first `who` number of the effects; machines are 1 + the registry row."),
             ("WHO_ROUTES", self.who.routes, "`who` numbers of one effect row: the route (0 master, 1 send)."),
         ]
         .map(|(n, v, d)| (n.to_string(), v, d.to_string()))
         .into();
-        out.push((
-            "SCRATCH_BYTES".into(),
-            self.scratch_bytes()?,
-            "Bytes of the area a service file from before this layout writes into.".into(),
-        ));
         for a in self.areas()? {
             out.push((a.name.clone(), a.at, format!("The first row word of `{}`.", a.name.to_lowercase())));
             out.push((format!("{}_WORDS", a.name), a.words, format!("The number of `{}` words.", a.name.to_lowercase())));

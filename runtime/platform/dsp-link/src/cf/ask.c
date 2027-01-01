@@ -5,7 +5,7 @@
 void dl_ask_observe(DlAsk *ask, unsigned int status)
 {
     unsigned int faults = status >> (8u + DK_REPLY_FAULT_SHIFT);
-    if (faults > ask->faults)
+    if (faults != ask->faults)
         ask->frames = DL_ASK_FRAMES;
     ask->faults = faults;
 }

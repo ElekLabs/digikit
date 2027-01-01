@@ -381,7 +381,7 @@ _fx_mk0:
     R3 = I4;
     R0 = _fx_table;
     R3 = R3 - R0;
-    DK_ROW_OF(R3, R0);
+    DK_ROW_OF_96(R3, R0);
     R3 = LSHIFT R3 BY 1;                  // 2 numbers a row
     R0 = DM(FX_ROUTE, I4);
     R3 = R3 + R0;

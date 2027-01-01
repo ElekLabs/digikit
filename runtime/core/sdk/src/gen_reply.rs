@@ -17,22 +17,20 @@ pub const WORDS_PER_ROW: usize = 2;
 pub const WHO_SLOT: usize = 15;
 /// The word of the frame tail that asks for the fault table.
 pub const ASK: u32 = 2780877222;
-/// The record byte of the 16 bits that go out in every block: `who` low, beat and faults high.
-pub const STATUS_BYTE: usize = 26;
+/// The record byte, as the ColdFire reads it, that says who runs now.
+pub const WHO_BYTE: usize = 27;
+/// The record byte, as the ColdFire reads it, with the block count and the fault count, written in every block.
+pub const BEAT_BYTE: usize = 26;
 /// The record byte of the stock word that carries the playhead while a track is selected.
 pub const PLAYHEAD_BYTE: usize = 8;
-/// The block count in the high byte of `status`.
+/// The block count in the beat byte.
 pub const BEAT_MASK: usize = 15;
-/// Where the fault count starts in that byte.
+/// Where the fault count starts in that byte; it wraps in the bits above.
 pub const FAULT_SHIFT: usize = 4;
-/// The largest fault count the byte holds; it stays there.
-pub const FAULT_MAX: usize = 15;
 /// The first `who` number of the effects; machines are 1 + the registry row.
 pub const WHO_EFFECT: usize = 17;
 /// `who` numbers of one effect row: the route (0 master, 1 send).
 pub const WHO_ROUTES: usize = 2;
-/// Bytes of the area a service file from before this layout writes into.
-pub const SCRATCH_BYTES: usize = 1456;
 /// The first row word of `stats`.
 pub const STATS: usize = 0;
 /// The number of `stats` words.

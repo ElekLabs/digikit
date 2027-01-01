@@ -90,7 +90,6 @@ impl Voices {
         OK
     }
 
-    /// The module record (index) that owns machine type `t`.
     /// The module behind registry row `k` (who runs now names a row).
     pub(crate) fn module_of_row(&self, k: usize) -> Option<usize> {
         if k >= MAX_ROWS || self.rows.owner(k) == 0 || self.rows.is_placeholder(k) {
@@ -99,6 +98,7 @@ impl Voices {
         Some(self.rows.owner(k) as usize - 1)
     }
 
+    /// The module record (index) that owns machine type `t`.
     pub(crate) fn module_of_type(&self, t: u32) -> Option<usize> {
         let mut k = 0;
         while k < MAX_ROWS {

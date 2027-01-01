@@ -26,7 +26,8 @@ import {
   REPLY_PLAYHEAD_BYTE,
   REPLY_STATS,
   REPLY_STATS_WORDS,
-  REPLY_STATUS_BYTE,
+  REPLY_BEAT_BYTE,
+  REPLY_WHO_BYTE,
   REPLY_WHO_SLOT,
   diagWord,
   link,
@@ -201,11 +202,11 @@ for (const device of ['dt2', 'dn2'] as const) {
       const stock = (k: number): number => u32(Math.imul(k + 1, 0x9e3779b1));
       const before = Array.from({ length: REC_WORDS }, (_, k) => stock(k));
       const PLAY_WORD = REPLY_PLAYHEAD_BYTE / 4;
-      const STATUS_WORD = REPLY_STATUS_BYTE >> 2;
+      const STATUS_WORD = REPLY_BEAT_BYTE >> 2;
       /** The status byte: the top byte of its DSP word. */
       const status = (after: readonly (number | null)[]) => u32(after[STATUS_WORD] ?? 0) >>> 24;
       /** The record bytes (as the ColdFire counts them) that differ from stock's and are neither the status byte nor one of the words 0 to `words` of the rows. */
-      const stray = (after: readonly (number | null)[], words: number) => strayBytes(before, after, words).filter((at) => at !== REPLY_STATUS_BYTE);
+      const stray = (after: readonly (number | null)[], words: number) => strayBytes(before, after, words).filter((at) => at !== REPLY_BEAT_BYTE);
       const ask = (rig: TailRig, word: number) => rig.poke(nw(RING + rig.b.tailOff), word);
       const record = async (rig: TailRig) => (await rig.block(0, [[nw(REC), REC_WORDS]], stock)).words[0]!;
 
@@ -228,8 +229,9 @@ for (const device of ['dt2', 'dn2'] as const) {
           rig.poke(nw(DVDIAG) + 15, 2);
           rig.poke(nw(FXDIAG) + 1, 3);
           expect(status(await record(rig)) >> REPLY_FAULT_SHIFT).toBe(5);
+          // 403 faults: the four bits wrap, so the ColdFire still sees a change
           rig.poke(nw(DVDIAG) + 15, 400);
-          expect(status(await record(rig)) >> REPLY_FAULT_SHIFT).toBe(15);
+          expect(status(await record(rig)) >> REPLY_FAULT_SHIFT).toBe(403 % 16);
         } finally {
           await rig.close();
         }
@@ -298,18 +300,29 @@ for (const device of ['dt2', 'dn2'] as const) {
         }
       });
 
-      it('a service file from before [dsp.reply] gets a scratch area for its records, and a new one the two who bytes', async () => {
+      it('the first block zeroes our words, which the boot stream does not load', async () => {
         const rig = await TailRig.open(on);
         try {
+          // word 3 of the stats words has no writer
+          const word = nw(rig.sym('_dk_reply') + 4 * 3);
+          rig.poke(word, 0xdeadbeef);
           await rig.block(0);
-          const scratch = rig.sym('_dk_scratch');
-          for (const table of [DVREC, FXREC]) {
-            expect(await rig.peek(table, 2)).toEqual([scratch, scratch]);
-          }
+          expect(await rig.peek(rig.sym('_dk_reply') + 4 * 3)).toEqual([0]);
+        } finally {
+          await rig.close();
+        }
+      });
+
+      it('a service file from before [dsp.reply] gets no record, and a new one the two who bytes', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          const loaded = [await rig.peek(DVREC, 2), await rig.peek(FXREC, 2)];
+          await rig.block(0);
+          expect([await rig.peek(DVREC, 2), await rig.peek(FXREC, 2)], 'the record pointers stay as loaded').toEqual(loaded);
           const targets = rig.sym('_dk_who_at');
           expect(await rig.peek(rig.sym('_dl_slots') + 4 * REPLY_WHO_SLOT)).toEqual([targets]);
           // the DSP's byte of `who` is the ColdFire's second byte of the status halfword: the DSP address is the halfword's own
-          const who = REC + REPLY_STATUS_BYTE;
+          const who = REC + (REPLY_WHO_BYTE ^ 1); // the DSP address of the byte
           expect(await rig.peek(targets, 2)).toEqual([who, who]);
         } finally {
           await rig.close();

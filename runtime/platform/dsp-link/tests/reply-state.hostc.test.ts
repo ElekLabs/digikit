@@ -33,3 +33,9 @@ test('the table is not known before it came and after it stopped coming, never z
     'ffffffff',
   ]);
 });
+
+test('the fault count wraps in its four bits, so a fault past 15 asks again', () => {
+  // two modules of 8 faults each fill the count; the next faults show as 0 and then 1
+  const lines = [`fault ${status(1, 15)}`, 'sent 3000', `fault ${status(2, 15)}`, `fault ${status(3, 0)}`, 'sent 3000', `fault ${status(4, 1)}`];
+  expect(run(lines)).toEqual(['1', '0 1', '0', '1', '0 1', '1']);
+});

@@ -18,7 +18,7 @@
 #include <dk/core/bytes.h>
 #include <dk/core/log.h>
 #include <dk/platform/dsp_link.h>
-#include <dk/platform/gen/reply_words.h>
+#include <dk/platform/reply_words.h>
 #include <dk/platform/host.h>
 
 typedef uint32_t u32;

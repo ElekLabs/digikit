@@ -1675,7 +1675,7 @@ _dv_crumb:
     R3 = DM(_dv_g + 0);                   // the matching row's end
     R5 = _dv_table;
     R3 = R3 - R5;
-    DK_ROW_OF(R3, R5);                    // rows before the end: the row + 1
+    DK_ROW_OF_96(R3, R5);                    // rows before the end: the row + 1
 _dv_cwho:
     DK_WHO_AT(I4, R5, 0);
     DM(0, I4) = R3 (BW);

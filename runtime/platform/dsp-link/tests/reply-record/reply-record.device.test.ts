@@ -1,6 +1,6 @@
 /**
  * The contract against stock for the WHOLE reply record (docs/findings/257). The firmware reads or sends to the computer every byte of it but the
- * two at REPLY_STATUS_BYTE, so an image of ours must leave every other byte as stock does: the header (the stock sampler's words, its preview
+ * two at REPLY_BEAT_BYTE and REPLY_WHO_BYTE, so an image of ours must leave every other byte as stock does: the header (the stock sampler's words, its preview
  * position among them), the slot rows (audio on USB) and the trailer (meters, sent to USB). DSP mode sharc: the DSP writes these bytes.
  *
  * What can be compared byte for byte is compared so: idle, everything but the status halfword and word 0, which is the DSP's own measure of the
@@ -31,7 +31,8 @@ import {
   REPLY_ROW_BYTES,
   REPLY_ROWS,
   REPLY_SAMPLE_BYTES,
-  REPLY_STATUS_BYTE,
+  REPLY_BEAT_BYTE,
+  REPLY_WHO_BYTE,
 } from '../../../../../packages/sharc-rig-kit/src/gen_reply.ts';
 
 usesRealDspFor('the bytes of the reply record are what the DSP and every hook of ours leave there');
@@ -45,7 +46,7 @@ const LOW_ROWS = (r: number): boolean => r >= 1 && r <= 16;
 /** Bytes that stock and ours may differ in: word 0 (the DSP's block time) and the status halfword. */
 /** Where the trailer starts: the meters of the tracks, which stock moves whenever a track sounds. */
 const TRAILER = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES;
-const OURS = (at: number): boolean => at < 4 || at === REPLY_STATUS_BYTE || at === REPLY_STATUS_BYTE + 1;
+const OURS = (at: number): boolean => at < 4 || at === REPLY_BEAT_BYTE || at === REPLY_WHO_BYTE;
 
 const peek = async (session: Session, addr: number): Promise<number> => (await session.client.call<{ value: number }>('mem.cf.peek', { addr })).value >>> 0;
 
@@ -233,7 +234,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     const atRest = stock.idle[0]!;
     const differs = (r: number[]) => r.flatMap((byte, at) => (at < TRAILER && !OURS(at) && !LEVEL.includes(at) && byte !== atRest[at] ? [at] : []));
     expect(playing.map(differs), 'record bytes that differ from stock\'s at rest').toEqual(Array(PLAY_BLOCKS).fill([]));
-    expect(playing.map((r) => r[REPLY_STATUS_BYTE + 1]), 'every module has returned at the end of a block').toEqual(Array(PLAY_BLOCKS).fill(0));
+    expect(playing.map((r) => r[REPLY_WHO_BYTE]), 'every module has returned at the end of a block').toEqual(Array(PLAY_BLOCKS).fill(0));
   });
 
   // after the case above: the rig's emulator runs free while another case runs, and its boot events would be gone from the log
@@ -242,9 +243,9 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     const ours = await plain(true);
     expect([ours.idle.length, ours.playing.length]).toEqual([IDLE_BLOCKS, PLAY_BLOCKS]);
     // our DSP code is there and counts the blocks; nothing of ours runs
-    const status = ours.idle.map((r) => r[REPLY_STATUS_BYTE]!);
+    const status = ours.idle.map((r) => r[REPLY_BEAT_BYTE]!);
     expect(new Set(status.map((s) => s & 0xf)).size, 'the block count changes').toBeGreaterThan(8);
-    expect(ours.idle.map((r) => r[REPLY_STATUS_BYTE + 1]), 'nobody runs').toEqual(Array(IDLE_BLOCKS).fill(0));
+    expect(ours.idle.map((r) => r[REPLY_WHO_BYTE]), 'nobody runs').toEqual(Array(IDLE_BLOCKS).fill(0));
     expect(ours.idle.map(shared)).toEqual(stock.idle.map(shared));
     expect(ours.playing.map(header)).toEqual(stock.playing.map(header));
     expectWholeRows(ours.playing);

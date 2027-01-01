@@ -2442,7 +2442,12 @@ fn sample_inc(sdk: &Sdk) -> Result<String> {
 /// `sdk/dsp/contract/dk_stub.inc`: the slot offsets of the hook stubs, decimal. Part of the service ABI hash (`SVC_ABI_FILES`).
 fn stub_inc(sdk: &Sdk) -> Result<String> {
     let d = &sdk.dsp.slots;
-    sdk.dsp.reply.check_slot(d.names.len(), d.words)?;
+    sdk.dsp.reply.check(
+        d.names.len(),
+        d.words,
+        sdk.limits.max.machine_rows,
+        sdk.limits.max.fx_slots,
+    )?;
     if d.names.len() as u32 > d.words {
         return Err(err!(
             "[dsp.slots]: {} names for {} words",

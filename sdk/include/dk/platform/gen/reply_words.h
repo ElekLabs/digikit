@@ -10,6 +10,8 @@
 #define DK_REPLY_DIAG 4u
 /** The first word of the `ack` words of the rows. */
 #define DK_REPLY_ACK 36u
+/** Bytes of a sample. */
+#define DK_REPLY_SAMPLE_BYTES 3u
 /** The word of the frame tail that asks the DSP for the fault table. */
 #define DK_REPLY_ASK 0xa5c0d1a6u
 /** A diagnostic word the ColdFire does not have: nobody asked for the table. */
@@ -26,13 +28,5 @@
 #define DK_REPLY_BYTE(w, i) (90u + 84u * ((w) / 2u) + 3u * (4u * ((w) % 2u) + (i)))
 /** The record byte of diagnostic word `j` on a core of before this layout. */
 #define DK_REPLY_BEFORE_DIAG_BYTE(j) (28u + 84u * (1u + (j) / 2u) + (((j) & 1u) ? 72u : 68u))
-
-/** Word `w` of the rows of the record at `rec` (four least significant bytes of samples, the lowest first). */
-static inline unsigned int dk_reply_word(const volatile void *rec, unsigned int w)
-{
-    const volatile unsigned char *b = (const volatile unsigned char *)rec;
-    return (unsigned int)b[DK_REPLY_BYTE(w, 0u)] | ((unsigned int)b[DK_REPLY_BYTE(w, 1u)] << 8) |
-           ((unsigned int)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((unsigned int)b[DK_REPLY_BYTE(w, 3u)] << 24);
-}
 
 #endif

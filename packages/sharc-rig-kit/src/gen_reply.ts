@@ -17,22 +17,20 @@ export const REPLY_WORDS_PER_ROW = 2;
 export const REPLY_WHO_SLOT = 15;
 /** The word of the frame tail that asks for the fault table. */
 export const REPLY_ASK = 2780877222;
-/** The record byte of the 16 bits that go out in every block: `who` low, beat and faults high. */
-export const REPLY_STATUS_BYTE = 26;
+/** The record byte, as the ColdFire reads it, that says who runs now. */
+export const REPLY_WHO_BYTE = 27;
+/** The record byte, as the ColdFire reads it, with the block count and the fault count, written in every block. */
+export const REPLY_BEAT_BYTE = 26;
 /** The record byte of the stock word that carries the playhead while a track is selected. */
 export const REPLY_PLAYHEAD_BYTE = 8;
-/** The block count in the high byte of `status`. */
+/** The block count in the beat byte. */
 export const REPLY_BEAT_MASK = 15;
-/** Where the fault count starts in that byte. */
+/** Where the fault count starts in that byte; it wraps in the bits above. */
 export const REPLY_FAULT_SHIFT = 4;
-/** The largest fault count the byte holds; it stays there. */
-export const REPLY_FAULT_MAX = 15;
 /** The first `who` number of the effects; machines are 1 + the registry row. */
 export const REPLY_WHO_EFFECT = 17;
 /** `who` numbers of one effect row: the route (0 master, 1 send). */
 export const REPLY_WHO_ROUTES = 2;
-/** Bytes of the area a service file from before this layout writes into. */
-export const REPLY_SCRATCH_BYTES = 1456;
 /** The first row word of `stats`. */
 export const REPLY_STATS = 0;
 /** The number of `stats` words. */
