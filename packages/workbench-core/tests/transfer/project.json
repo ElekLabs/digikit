@@ -25,7 +25,10 @@
           "packages/devices/src/parse.ts",
           "packages/workbench-core/src/modules/dktransfer.ts",
           "packages/workbench-core/src/node/node-host.ts",
-          "packages/workbench-core/src/node/stock-image.ts"
+          "packages/workbench-core/src/node/stock-image.ts",
+          "tests/regression/file-temp.ts",
+          "tests/regression/runtime/transfer-cli.ts",
+          "tests/regression/setup-temp.ts"
         ]
       }
     ]
