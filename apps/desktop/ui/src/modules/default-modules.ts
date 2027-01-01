@@ -3,6 +3,7 @@
 // packages/workbench-core/src/firmware/default-modules-session.ts; the list is in default-modules-data.ts.
 import { installDefaults, type DefaultProgress } from '@digi/workbench-core/firmware/default-modules-core.ts';
 import { sessionOps } from '@digi/workbench-core/firmware/default-modules-session.ts';
+import { mayReplaceFiles } from '@digi/workbench-core/firmware/update-record.ts';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
@@ -27,7 +28,12 @@ export function createDesktopDefaultModules(
       try {
         return await connection.asked(() =>
           installDefaults(
-            sessionOps(s, reader, (want, emit) => loadCompiled(device, want, emit, note), deps),
+            sessionOps(
+              s,
+              reader,
+              (want, emit) => loadCompiled(device, want, emit, note),
+              deps && { ...deps, mayReplace: mayReplaceFiles(s) },
+            ),
             ids,
             progress,
             opts,

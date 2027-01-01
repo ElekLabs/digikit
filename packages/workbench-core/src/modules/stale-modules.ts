@@ -82,19 +82,31 @@ export const isOutOfDate = (
 const replaceable = (r: TransferRow): boolean =>
   r.group !== null && !r.service_refusal && !r.card_newer && !r.library_old;
 
-/** The out-of-date modules of the list: `replace` the library rows an install can update, `kept` how many it cannot, `notInLibrary` the card files with no library module. */
+/**
+ * What of ours on the card is out of date: `replace` the library rows an install can write (also a newer build of a module of digikit's, and one
+ * whose file at its path has no header), `services` the service and port files; `kept` how many rows it cannot, `notInLibrary` the card files with
+ * no library module.
+ */
 export interface OutOfDate {
   replace: TransferRow[];
   kept: number;
   notInLibrary: number;
+  services?: string[];
 }
 
-export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only'>): OutOfDate {
+export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only' | 'outdated_services'>): OutOfDate {
   const old = view.modules.filter(isOutOfDate);
   const replace = old.filter(replaceable);
+  const unread = new Set(view.card_only.flatMap((r) => (r.known || r.unread ? [] : (r.card_path ?? []))));
+  const ours = view.modules.filter(
+    (r) =>
+      r.id?.startsWith('digikit/') &&
+      ((r.on_card !== 'no' && r.card_newer && !r.library_old) || (r.on_card === 'no' && unread.has(r.target_path!))),
+  );
   return {
-    replace,
-    kept: old.length - replace.length,
+    replace: [...replace, ...ours.filter((r) => !replace.includes(r))],
+    kept: old.length - replace.length - ours.filter((r) => old.includes(r)).length,
     notInLibrary: view.card_only.filter((r) => r.not_in_library && isOutOfDate(r)).length,
+    ...(view.outdated_services && { services: view.outdated_services }),
   };
 }

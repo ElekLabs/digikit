@@ -1,4 +1,6 @@
 // The "On device" pane of Modules mode (ModulesMode.tsx): what the card holds, its live Load, Unload and Reload, Delete and Restart.
+import { cardUpdateLines } from '../../src/card/update.ts';
+import { restartLines } from '../../src/card/restart.ts';
 import WaitNotice from './WaitNotice.tsx';
 import { For, Show, createMemo, untrack, type JSX } from 'solid-js';
 import CopyErrorButton from '../components/CopyErrorButton.tsx';
@@ -85,6 +87,20 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
         throw e;
       }
       setVerified({});
+    });
+  /** Only service files are out of date: there is nothing to select, so the card step runs. Install does them too. */
+  const replaceServices = () =>
+    run('Replacing', async () => {
+      const where = app.target.target().kind === 'emulator' ? 'emulator' : 'device';
+      let lines: string[] = [];
+      await job(
+        async () => {
+          const done = await transferBackend.updateCardFiles(undefined, onEvent, where);
+          lines = [...cardUpdateLines(done), ...restartLines(done.restartDue)];
+        },
+        () => lines.join(' '),
+      );
+      setLog(lines);
     });
   /** What the device read is waiting for, shown under the buttons. */
   const readNote = (): string | undefined => {
@@ -331,9 +347,14 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
                 <button
                   type="button"
                   class="rowlink"
-                  disabled={!!busy() || props.coreOnly() || props.localOnly() || old().replace.length === 0}
-                  title="Select them in the Library, then press Install."
-                  onClick={() => tickForReplace(old().replace)}
+                  disabled={
+                    !!busy() ||
+                    props.coreOnly() ||
+                    props.localOnly() ||
+                    old().replace.length + (old().services?.length ?? 0) === 0
+                  }
+                  title={old().replace.length ? 'Select them in the Library, then press Install.' : 'Write them now.'}
+                  onClick={() => (old().replace.length ? tickForReplace(old().replace) : void replaceServices())}
                 >
                   Replace
                 </button>

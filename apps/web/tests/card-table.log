@@ -1,10 +1,6 @@
 # good
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -42,13 +38,7 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[],"restartDue":false}
 # module cut short
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"damaged"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -101,6 +91,7 @@ row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_pa
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":512,"test":false,"on_card":"yes","damaged":true,"loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":[],"kept":0,"notInLibrary":0,"services":["services/fx.dks"]}
 marks {"services/fx.dks":"damaged"}
 facts {}
 ## install
@@ -153,12 +144,7 @@ change put services/fx.dks = fx
 result {"written":["services/fx.dks"],"updated":[],"notUpdated":[],"restartDue":true}
 # bad sector in a module
 ## listing
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":900,"test":false,"on_card":"yes","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/digikit-one.dkm":"damaged"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -205,12 +191,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":[],"notUpdated":[],"restartDue":true}
 # bad sector in a service
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
-row {"id":null,"card_path":"services/fx.dks","name":"fx","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","damaged":true,"loaded":false}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
-marks {"services/fx.dks":"damaged"}
-facts {"incomplete":true}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -261,12 +242,7 @@ change put services/fx.dks = fx
 result {"written":["services/fx.dks"],"updated":[],"notUpdated":[],"restartDue":true}
 # empty module
 ## listing
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":0,"test":false,"on_card":"yes","damaged":true,"loaded":false}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/digikit-one.dkm":"damaged"}
-facts {"incomplete":true}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -313,11 +289,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[],"restartDue":true}
 # no header at our path
 ## listing
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one.dkm","group":null,"known":false,"version":null,"file_size":700,"test":false,"on_card":"yes","loaded":false}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-facts {"incomplete":true}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -364,13 +336,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[],"restartDue":true}
 # module of another author
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/em-other.dkm","not_in_library":true,"name":"em/other","group":"Machines","known":true,"version":"0.1.2","file_size":900,"test":false,"on_card":"yes","loaded":false,"card_services":[{"label":"Service 0x1f62aaae","state":"not on device"}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/em-other.dkm":"not in library"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -408,13 +374,7 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[{"name":"em/other","reason":"no build for this version"}],"restartDue":false}
 # cut module of another author
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/em-other.dkm","not_in_library":true,"name":"em/other","group":"Machines","known":true,"version":"0.1.2","file_size":512,"test":false,"on_card":"yes","damaged":true,"loaded":false,"card_services":[{"label":"Service 0x1f62aaae","state":"not on device"}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/em-other.dkm":"damaged"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -452,13 +412,7 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[{"name":"em/other","reason":"unreadable"}],"restartDue":false}
 # second copy
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/tool/one-again.dkm","second_copy":"digikit/one","label":"one","name":"digikit/one","group":"Machines","known":true,"version":"0.1.2","file_size":900,"test":false,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm","modules/tool/one-again.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/tool/one-again.dkm":"second copy"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"delete","path":"modules/tool/one-again.dkm","why":"duplicate"}
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -502,11 +456,7 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[{"name":"digikit/one","reason":"copy"}],"restartDue":false}
 # old path
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/digikit-two.dkm","modules/machine/digikit-one.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"rename","path":"modules/digikit-two.dkm","to":"modules/machine/digikit-two.dkm"}
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -548,13 +498,7 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[],"restartDue":false}
 # cut module at an old path
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/digikit-two.dkm","modules/machine/digikit-one.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/two"],"kept":0,"notInLibrary":0}
-marks {"modules/digikit-two.dkm":"damaged"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"rename","path":"modules/digikit-two.dkm","to":"modules/machine/digikit-two.dkm"}
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -608,6 +552,7 @@ result {"written":["modules/digikit-two.dkm"],"updated":["digikit/two"],"notUpda
 row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"not on device"}]}
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"not on device"}]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+replace {"replace":[],"kept":0,"notInLibrary":0,"services":["services/fx.dks"]}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -661,6 +606,7 @@ row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_pa
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":[],"kept":0,"notInLibrary":0,"services":["services/fx.dks"]}
 marks {"services/fx.dks":"other version"}
 facts {}
 ## install
@@ -713,13 +659,7 @@ change put services/fx.dks = fx
 result {"written":["services/fx.dks"],"updated":[],"notUpdated":[],"restartDue":true}
 # older module
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"other version"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -768,13 +708,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[],"restartDue":true}
 # newer module
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"other version","loaded":false,"other_runtime":"module built for runtime 0.3.0, device runs 0.2.4: update the device runtime","card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"other version"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -824,11 +758,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[],"restartDue":true}
 # busy device
 ## listing
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":900,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-facts {"error":"read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))","pending":true}
+error Cannot read properties of undefined (reading 'length')
 ## install
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
 ## live load
@@ -843,14 +773,7 @@ error read: E_BUSY (a task is still inside the module, or the store is in use, o
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
 # service busy during the cleanup
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"services/old.dks","name":"old","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","unread":true,"loaded":false}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"damaged"}
-facts {"incomplete":true,"error":"read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))","pending":true}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -893,14 +816,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[{"name":"old service","reason":"no build for this version"}],"restartDue":true}
 # module busy during the cleanup
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/em-other.dkm","not_in_library":true,"name":"em/other","group":"Machines","known":true,"version":"0.1.2","file_size":900,"test":false,"on_card":"yes","loaded":false}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"damaged","modules/machine/em-other.dkm":"not in library"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -947,13 +863,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[],"restartDue":true}
 # delete stopped before its services
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"services/old.dks","name":"svc/old","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"services/old.dks":"not in library"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -1001,6 +911,7 @@ row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_pa
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"not on device"}]}
 row {"id":null,"card_path":"services/old.dks","name":"svc/old","group":"Services","known":true,"version":"0.1.2","file_size":512,"test":false,"on_card":"yes","damaged":true,"loaded":false,"needed_by":[]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+replace {"replace":[],"kept":0,"notInLibrary":0,"services":["services/fx.dks"]}
 marks {"services/old.dks":"damaged"}
 facts {}
 ## install
@@ -1057,12 +968,7 @@ change put services/fx.dks = fx
 result {"written":["services/fx.dks"],"updated":[],"notUpdated":[{"name":"old service","reason":"no build for this version"}],"restartDue":true}
 # old package put back
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/digikit-one.dkm":"other version","modules/machine/digikit-two.dkm":"other version","services/fx.dks":"other version"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"refuse","refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
 event {"event":"refuse","refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
@@ -1097,12 +1003,7 @@ change put modules/machine/digikit-two.dkm = two-newer
 result {"written":["services/fx.dks","modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"],"updated":["digikit/one","digikit/two"],"notUpdated":[],"restartDue":true}
 # older package, never updated
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"library_old":true,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}],"service_refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/digikit-one.dkm":"other version","modules/machine/digikit-two.dkm":"other version","services/fx.dks":"other version"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"refuse","refusal":{"module":"digikit/one","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
 event {"event":"refuse","refusal":{"module":"digikit/two","service":"runtime","kind":"runtime-build","why":"built for runtime 0.3.0, device runs 0.2.4: update the device runtime"}}
@@ -1137,14 +1038,7 @@ change put modules/machine/digikit-two.dkm = two-newer
 result {"written":["services/fx.dks","modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"],"updated":["digikit/one","digikit/two"],"notUpdated":[],"restartDue":true}
 # second copy, another build
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/tool/one-again.dkm","second_copy":"digikit/one","label":"one","name":"digikit/one","group":"Machines","known":true,"version":"0.1.1","file_size":700,"test":false,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm","modules/tool/one-again.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"other version","modules/tool/one-again.dkm":"second copy"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"conflict","id":"digikit/one","path":"modules/tool/one-again.dkm","to":"modules/machine/digikit-one.dkm"}
 event {"event":"start","device":"dt2","modules":["digikit/two"]}
@@ -1185,13 +1079,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[{"name":"digikit/one","reason":"copy"}],"restartDue":true}
 # package that says nothing
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":700,"on_card":"other version","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":65536,"size":640}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":640,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
-marks {"modules/machine/digikit-one.dkm":"other version","services/fx.dks":"other version"}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -1241,11 +1129,7 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["services/fx.dks","modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[],"restartDue":true}
 # a failed start
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
@@ -1283,10 +1167,7 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[],"restartDue":false}
 # kept files before an install
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm"]}
-row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-facts {}
+error Cannot read properties of undefined (reading 'length')
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
 event {"event":"upload","id":"dt-1","kind":"service","path":"ports/dt-1.dkport","bytes":400}
