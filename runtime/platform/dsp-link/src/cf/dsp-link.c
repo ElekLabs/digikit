@@ -254,9 +254,9 @@ int dl_diag(u32 *out, u32 n)
         out[DL_W_CRUMB] = fx ? 0u : crumb;
     if (count > DL_W_FXLAST)
         out[DL_W_FXLAST] = fx ? crumb & 0x7fffffffu : 0u;
-    /* the module step of a table that is not this block's says nothing */
-    if (count > DL_W_STEP && reply_word(rec, DK_REPLY_DIAG + 1u) != out[1])
-        out[DL_W_STEP] = 0u;
+    /* the module step of the block, which the header has unless a transfer is acknowledged there */
+    if (count > DL_W_STEP)
+        out[DL_W_STEP] = state == DK_REPLY_STATE_MAGIC ? header_word(rec, DK_REPLY_HDR_ACK) : 0u;
     return (int)count;
 }
 

@@ -576,21 +576,21 @@ def test_dl_diag_joins_the_live_header_and_the_last_table(machine, built):
         0x12,
     ]  # tail beat, hook beat, M5 .. MODE1, last breadcrumb, dispatches, returns, then the guard's words 17 to 23
     later = reply_record(
-        {"state": STATE_MAGIC, "beat": 9, "crumb": 0x80000000 | 0x00600204}
+        {"state": STATE_MAGIC, "beat": 9, "crumb": 0x80000000 | 0x00600204, "ack": 3}
     )
     ptr = struct.pack(">I", REC)
 
     def diag(n):
-        return call(built, "dl_diag", [out, n], [(out, 25 * 4)])
+        return call(built, "dl_diag", [out, n], [(out, 26 * 4)])
 
     def tick(rec):
         return call(built, "dl_tick", [0x802, 0, 0xABC, rec])
 
     # the literal holds no address (0): -1; a cleared record: -2
-    r = run(machine, built, {out: bytes(0x80)}, [diag(25)])
+    r = run(machine, built, {out: bytes(0x80)}, [diag(26)])
     assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFF
     r = run(
-        machine, built, {RECLIT: ptr, REC: bytes(0xABC), out: bytes(0x80)}, [diag(25)]
+        machine, built, {RECLIT: ptr, REC: bytes(0xABC), out: bytes(0x80)}, [diag(26)]
     )
     assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFE
     # the tick keeps a table; dl_diag returns it with the header of the record that is there now
@@ -605,12 +605,12 @@ def test_dl_diag_joins_the_live_header_and_the_last_table(machine, built):
         },
         [
             tick(REC),
-            diag(25),
+            diag(26),
             tick(REC + 0x1000),
             call(built, "dl_poll", [DATA + 0x6100]),
         ],
     )
-    got = list(struct.unpack(">25I", r[1].reads[0]))
+    got = list(struct.unpack(">26I", r[1].reads[0]))
     assert got[:24] == [DG_MAGIC | 32 << 16, *words]
     # the literal now points at a later reply with no table: the kept words stay, the beat and the mark are that reply's
     r = run(
@@ -622,10 +622,16 @@ def test_dl_diag_joins_the_live_header_and_the_last_table(machine, built):
             REC + 0x1000: later,
             out: bytes(0x80),
         },
-        [tick(REC), diag(25), diag(5)],
+        [tick(REC), diag(26), diag(5)],
     )
-    got = list(struct.unpack(">25I", r[1].reads[0]))
-    assert (got[1], got[2], got[14], got[24]) == (9, words[1], 0, 0x00600204)
+    got = list(struct.unpack(">26I", r[1].reads[0]))
+    assert (got[1], got[2], got[14], got[24], got[25]) == (
+        9,
+        words[1],
+        0,
+        0x00600204,
+        3,
+    )
     assert r[2].d0 == 5  # a shorter buffer
 
 

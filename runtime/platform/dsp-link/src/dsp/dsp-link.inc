@@ -8,7 +8,8 @@
 //
 // What we write into that record (dk_reply.inc, [dsp.reply] of sdk/decl): every byte of a slot row is audio that goes to USB (docs/findings/257), so
 // a block nobody asked anything of leaves the rows as the engine made them. In every block the tail writes four header words, which are never sent:
-// the block count, the last breadcrumb, `state` (the first acknowledgement word during a transfer, else the fault counts) and `ack` (the second).
+// the block count, the last breadcrumb, `state` (the first acknowledgement word during a transfer, else the fault counts) and `ack` (the second
+// one, else the module step).
 // A row takes our words only while asked: a page of the stats window while stats are on, and the fault table in the reply of a block whose frame
 // tail starts with DK_REPLY_ASK.
 //
@@ -534,7 +535,8 @@ _dl_idle:                                 // no transfer: the guards' fault coun
     R5 = DK_REPLY_STATE_MAGIC;
     R4 = R5 OR R4;
     DM(DK_REPLY_HDR_STATE, I4) = R4;
-    DM(DK_REPLY_HDR_ACK, I4) = R3;        // 0
+    R4 = DM(25, I2);                      // word 25: the module step of the block, which a hang must not lose
+    DM(DK_REPLY_HDR_ACK, I4) = R4;
 _dl_hdr:
     // the targets of a service's breadcrumb (DK_CRUMB_PUT): this record's header word, the one before, and the word the tail copies
     R0 = DM(_dk_crumb_at);

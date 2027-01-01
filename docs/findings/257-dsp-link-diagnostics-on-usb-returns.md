@@ -111,7 +111,7 @@ TypeScript and the Python tools.
 
 | Ours | Where | When |
 | --- | --- | --- |
-| block count, last breadcrumb, acknowledgement or fault counts | header words +0x04, +0x0C, +0x10, +0x18 | every block |
+| block count, last breadcrumb, acknowledgement or else fault counts and module step | header words +0x04, +0x0C, +0x10, +0x18 | every block |
 | the playhead (as before) | header word +0x08 | every block |
 | a page of the stats window | least significant byte of channels 20 to 27, rows 0 and 1 | while stats are on |
 | the fault table (32 words) | the same bytes, rows 2 to 17 | in the reply of a block whose frame asks (`ask`) |
@@ -138,8 +138,8 @@ the probe it is the developer's choice.
 ### The breadcrumb after a hang
 
 The header's breadcrumb is the last site a service wrote: stage, voice and machine type, or with bit 31 an effect's stage, site
-and row. The context registers, the guard's words and the module step are in the table, so after a hang they are there only if
-somebody was asking (a probe loaded).
+and row. The module step of the block is in the header too (not during a transfer). The context registers and the guard's words are
+in the table, so after a hang they are there only if somebody was asking (a probe loaded).
 
 ### Old and new
 

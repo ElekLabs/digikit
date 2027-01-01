@@ -27,7 +27,7 @@ names = ["voice_render", "voice_unpack", "fx_entry", "fx_send"]
 # of a block, 28 channels of 24 bits each, most significant byte first as the ColdFire reads them) and a trailer. Every byte of a row also goes to
 # USB; no byte of the header does. Nothing of ours is in a row unless somebody asked for it:
 # - `header`: words (byte offset / 4) that stock leaves at zero and no stock code reads, written in every block: the block count, the last
-#   breadcrumb, `state` (the first acknowledgement word during a transfer, else the fault counts) and `ack` (the second acknowledgement word).
+#   breadcrumb, `state` (the first acknowledgement word during a transfer, else the fault counts) and `ack` (the second one, else the module step).
 # - `areas`, in the least significant byte of channels `first_channel` to `first_channel + channels - 1` (a word is four such bytes, its lowest
 #   byte in the lowest channel; each byte is at most -90 dBFS): `stats` a page of the stats window while stats are on, `diag` core/dsp-link's
 #   fault table while the ColdFire asks for it.
