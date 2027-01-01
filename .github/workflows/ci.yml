@@ -138,19 +138,22 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       IMAGE: ${{ needs.objects.outputs.image }}
     steps:
+      # two commits: ci-base.mjs reads the parents of a pull request's merge commit
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
       - name: Toolchain image
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           if [ "${{ needs.objects.outputs.present }}" = true ]; then
             docker pull "$IMAGE"
             exit 0
           fi
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          base="$(node tools/nx/ci-base.mjs)"
+          # a merge group's base need not be among the two commits of the checkout
+          git cat-file -e "$base^{commit}" 2> /dev/null || git fetch --no-tags --depth=1 origin "$base"
           # shellcheck disable=SC2046
-          if git diff --quiet "$BASE_SHA" HEAD -- $(tools/ci/toolchain-tag.sh --files); then
+          if git diff --quiet "$base" HEAD -- $(tools/ci/toolchain-tag.sh --files); then
             echo "::error::the toolchain image $IMAGE is not in the registry and this pull request does not change its pins or recipe: run the Toolchain image workflow on main"
             exit 1
           fi
