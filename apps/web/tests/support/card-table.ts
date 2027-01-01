@@ -45,6 +45,7 @@ const PACKAGE = new Uint8Array(3000).fill(5);
 const CHANGES: number[] = [CMD.END, CMD.DELETE, CMD.RENAME, CMD.SELECT, CMD.RESTART];
 const E_BUSY = -12;
 const E_READ = -58;
+const E_FULL = -52;
 
 const lib = async (id: string, salt = 0, runtime = 0) => {
   const bytes = needing(id, ['fx']);
@@ -108,6 +109,8 @@ export class CardDevice extends BootedDevice {
   busy = new Set<string>();
   /** As `busy`, from the first change of the card on. */
   busyAfterChange = new Set<string>();
+  /** No free sector: every upload is refused; a rename or a delete goes on. */
+  full = false;
 
   /** What the runtime loads: the modules of the selection that are on the card. */
   override boot(): void {
@@ -128,6 +131,7 @@ export class CardDevice extends BootedDevice {
         return this.reply(cmd, seq, E_BUSY);
       if (this.bad.has(path)) return this.reply(cmd, seq, E_READ);
     }
+    if (cmd === CMD.BEGIN && this.full) return this.reply(cmd, seq, E_FULL);
     const staged = this.staged;
     const change = CHANGES.includes(cmd) ? this.describe(cmd, body) : undefined;
     const reply = super.handle(cmd, seq, body);
@@ -172,6 +176,7 @@ export interface CardRow {
   busyAfterChange?: string[];
   /** The package on the card: null when none is up. */
   version?: number | null;
+  full?: boolean;
   /** The builds of the library; default: the ones that go with the package on the card. */
   library?: LibraryModule[];
 }
@@ -282,6 +287,23 @@ export const ROWS: CardRow[] = [
     selection: [ONE, 'modules/digikit-two.dkm'],
   },
   {
+    name: 'complete update, two modules at old paths',
+    files: {
+      [ONE]: undefined,
+      [TWO]: undefined,
+      'modules/digikit-one.dkm': one.bytes,
+      'modules/digikit-two.dkm': two.bytes,
+      'digikit/update': completeRecord,
+    },
+    selection: ['modules/digikit-one.dkm', 'modules/digikit-two.dkm'],
+  },
+  {
+    name: 'complete update, a module at an old path, card full',
+    files: { [TWO]: undefined, 'modules/digikit-two.dkm': two.bytes, 'digikit/update': completeRecord },
+    selection: [ONE, 'modules/digikit-two.dkm'],
+    full: true,
+  },
+  {
     name: 'way back begun',
     files: {
       [OLD]: old.bytes,
@@ -313,6 +335,7 @@ export function deviceOf(row: CardRow): CardDevice {
   for (const p of row.bad ?? []) dev.bad.add(p);
   for (const p of row.busy ?? []) dev.busy.add(p);
   for (const p of row.busyAfterChange ?? []) dev.busyAfterChange.add(p);
+  dev.full = row.full ?? false;
   return dev;
 }
 

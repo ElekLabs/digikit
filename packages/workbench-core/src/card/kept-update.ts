@@ -1,6 +1,6 @@
 // The record of the update that the card keeps, and its state: none, open or complete. An open update holds the card for every operation that brings
 // no system package. The rules of the update itself are in firmware/update-state.ts.
-import { hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import { DkError, hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import { readStoreFile } from './read.ts';
 
@@ -12,6 +12,12 @@ export interface Entry {
   ours: string[];
   /** The file that stood there when the card step ended, or when the user said to remove the old ones: it takes the place of `old`. */
   placed?: string;
+}
+
+/** A module file that digikit moved (`placement.ts`). Written before the move, so it says nothing while the file is still at `from`. */
+export interface Moved {
+  from: string;
+  to: string;
 }
 
 /** The record of an update that has begun. The system package is the entry at its path; its `old` is the way back. */
@@ -31,6 +37,8 @@ export interface Begun {
   core?: string;
   /** The modules, services and port files as the card step left them (`cardFiles`). */
   left?: Record<string, string>;
+  /** The moves since the card step, in their order. The way back follows them (firmware/followed-moves.ts). */
+  moves?: Moved[];
   /** The way back of this complete update has begun. Not written: the record says it by its name (`BACK_PATH`). */
   back?: true;
 }
@@ -54,13 +62,47 @@ export function recordOf(held: Begun, before: Begun | undefined, back: boolean):
   return before && !held.complete && !before.second !== !held.second ? { ...held, before } : held;
 }
 
+const readAt = async (s: DkSession, path: string) =>
+  JSON.parse(new TextDecoder().decode(await readStoreFile(s, path))) as Begun;
+
+/** The one writer of a record. `before` and `back` are not written: the names of the files say them. */
+export const writeRecord = (s: DkSession, path: string, begun: Begun) =>
+  s.put(path, new TextEncoder().encode(JSON.stringify({ ...begun, before: undefined, back: undefined })));
+
 /** The record on the card, whose files `card` lists. Undefined: there is none. */
 export async function readRecord(s: DkSession, card: ReadonlyMap<string, string>): Promise<Begun | undefined> {
-  const parse = async (path: string) => JSON.parse(new TextDecoder().decode(await readStoreFile(s, path))) as Begun;
-  const before = card.has(BEFORE_PATH) ? await parse(BEFORE_PATH) : undefined;
+  const before = card.has(BEFORE_PATH) ? await readAt(s, BEFORE_PATH) : undefined;
   const path = [RECORD_PATH, BACK_PATH].find((p) => card.has(p));
   // a stop between the two steps of `abandon` leaves only the record of before
-  return path ? recordOf(await parse(path), before, path === BACK_PATH) : before;
+  return path ? recordOf(await readAt(s, path), before, path === BACK_PATH) : before;
+}
+
+/** The card is too full to note a move, so nothing was changed. Only a card with a kept update takes a note. */
+export class NoRoomForMovesError extends Error {
+  override name = 'NoRoomForMovesError';
+  constructor(cause: unknown) {
+    super('Not enough card space to move the module files. Nothing was changed. Remove Old Files gives more room.', {
+      cause,
+    });
+  }
+}
+
+/**
+ * Write the moves down in each record on the card, before the selection is written and any file is renamed; so a refusal changes nothing. With no
+ * record, nothing is written.
+ */
+export async function noteMoves(s: DkSession, moves: readonly Moved[]): Promise<void> {
+  const card = new Set((await s.list()).map((e) => e.path));
+  for (const path of [RECORD_PATH, BEFORE_PATH, BACK_PATH].filter((p) => card.has(p))) {
+    const held = await readAt(s, path);
+    const earlier = (held.moves ?? []).filter((m) => !moves.some((n) => n.from === m.from));
+    try {
+      await writeRecord(s, path, { ...held, moves: [...earlier, ...moves] });
+    } catch (e) {
+      if (!(e instanceof DkError && e.status === 'E_FULL')) throw e;
+      throw new NoRoomForMovesError(e);
+    }
+  }
 }
 
 /** Whether the old files of a complete update are still kept as it left them: a way back of it that has begun says so in the record. */

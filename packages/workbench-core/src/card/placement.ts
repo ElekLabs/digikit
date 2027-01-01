@@ -9,6 +9,7 @@ import { listModules } from './paths.ts';
 import { readCardFile } from './read.ts';
 import { onCardFile } from './contents.ts';
 import { loadsName } from '../modules/loads-name.ts';
+import { noteMoves } from './kept-update.ts';
 
 /** What `migrateModuleFolders` did and could not do. */
 export interface Migration {
@@ -207,7 +208,7 @@ async function planSelection(
 }
 
 /**
- * Writes `plan`: the planned selection, then the moves. A file moves with RENAME (the data and its hash stay); a duplicate is deleted. A name of the selection that
+ * Writes `plan`: the planned selection, then the moves. The moves are written down in the record of a kept update first (`noteMoves`). A file moves with RENAME (the data and its hash stay); a duplicate is deleted. A name of the selection that
  * matches no file is reported (a `stale-selection` event). A failed RENAME, DELETE or SELECT is thrown. A device without RENAME or READ is left as it is.
  */
 export async function applyMigration(
@@ -218,7 +219,13 @@ export async function applyMigration(
 ): Promise<Migration> {
   const result: Migration = { moved: [], conflicts: plan.conflicts };
   if (!canMigrate(info)) return result;
-  // the selection first (SELECT takes a path with no file): a run that stops now still has the files to move, so the next run does both again. The
+  // the note first: a card too full for it refuses before the selection names paths that no file has
+  if (plan.moves.length)
+    await noteMoves(
+      s,
+      plan.moves.map(({ from, to }) => ({ from, to })),
+    );
+  // the selection before the moves (SELECT takes a path with no file): a run that stops now still has the files to move, so the next run does both again. The
   // other order is lost for good: LOADS gives names, and a moved file has the name that the old entry has
   if (plan.selection) {
     const { paths, stale } = plan.selection;
