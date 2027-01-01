@@ -1,7 +1,7 @@
 // `wb transfer update`: the update without a flash; `--back`, the way back; `--remove-old`, Remove Old Files. The steps are the Transfer page's own.
 //
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--library DIR]
-//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back [--yes]  (--yes: go back although something happened since the update)
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back [--yes]  (--yes: put it back although something happened since the update)
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --remove-old
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --again          (a package that did not start last time)
 //
@@ -58,7 +58,7 @@ export async function updateCommand({ host, root, session, opts, fail }) {
       const done = await (opts.back ? restorePackage({ ...on, proceed }) : removeOldFiles(on));
       for (const line of done.lines) say(line);
       if (!done.warnings) return 0;
-      say('To go back all the same: transfer update --back --yes.');
+      say('To put it back anyway: transfer update --back --yes.');
       return 1;
     }
     const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
@@ -81,7 +81,9 @@ export async function updateCommand({ host, root, session, opts, fail }) {
     });
     for (const line of done.lines) say(line);
     if (done.didNotStart)
-      say('To go back: transfer update --back. To try this package again: transfer update --again.');
+      say(
+        'To put the old system package back: transfer update --back. To try this package again: transfer update --again.',
+      );
     return done.flashNeeded === undefined && !done.didNotStart ? 0 : 1;
   } catch (e) {
     console.error(`wb: ${e.message}`);

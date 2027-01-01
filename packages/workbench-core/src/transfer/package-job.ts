@@ -4,6 +4,7 @@ import type { PackageOffer } from '../firmware/package-offer.ts';
 import { removeOldFiles } from '../firmware/package-remove.ts';
 import { restorePackage } from '../firmware/package-restore.ts';
 import { PackageNotStartedError, updatePackage } from '../firmware/package-update.ts';
+import { allRead } from '../firmware/way-back-warnings.ts';
 import type { TransferApp } from './app.ts';
 import { eventText, type TransferEvent } from './transfer-core.ts';
 
@@ -83,7 +84,7 @@ export function createPackageJobs(app: TransferApp) {
           check: binding.check,
           signal,
           progress,
-          proceed: async (warnings) => warnings.every((line) => read.includes(line)),
+          proceed: async (warnings) => allRead(warnings, read),
         }),
       ),
     removeOld: () =>

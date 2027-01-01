@@ -15,7 +15,7 @@ import { notLoadedText, readBootSelection, selectionLostText } from '../transfer
 import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
-import { didNotStart, hasWayBack, isComplete, type Running } from './update-state.ts';
+import { didNotStart, hasWayBack, isComplete, upToDate, type Running } from './update-state.ts';
 
 const KEPT = 'The old system package and the old files stay on the card until the next update.';
 
@@ -118,8 +118,7 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
         plan: async (facts) => {
           const actions = await pkg.plan(facts);
           // an open update to another package has card files of that one: the step runs although this package does
-          const open = await record.read();
-          const done = running.hash === to && (open?.complete ?? (!open || open.to === to));
+          const done = upToDate(await record.read(), to, running);
           return actions.length === 0 && !done ? RESTART_AGAIN : actions;
         },
       },
@@ -144,9 +143,9 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
           },
           verify: () => record.verifyStaged(pkg.bytes),
           commit: async () => {
-            // the new files are on the card, read back: the old files of the update before go
-            await record.dropBefore();
             await record.swap();
+            // the new files are on the card and the package is in its place: the old files of the update before go
+            await record.dropBefore();
           },
         },
       },

@@ -985,12 +985,12 @@ pnpm nx:pilot run patchkit-tools:cli
 pnpm nx:pilot run-many -t pack
 pnpm nx:pilot run patchkit:ports
 node tools/devtools/wb.mjs --port Digitakt transfer update          # "update: System package verified and active."
-node tools/devtools/wb.mjs --port Digitakt transfer update --back   # the way back; add --yes after you have read what it says
+node tools/devtools/wb.mjs --port Digitakt transfer update --back   # put the old one back; add --yes after you have read what it says
 node tools/devtools/wb.mjs --port Digitakt transfer update --remove-old  # "update: The old files are removed. ..."
 node tools/devtools/wb.mjs --port Digitakt transfer update --again        # only after "This system package did not start last time."
 ```
 
-The old system package and the old card files stay on the card until the next update, so any computer can finish the update or take the way back, also days later. `--back` takes the way back. When something happened since the update (a flash, a changed module, a project file above 16 KB) it says so, changes nothing and asks for `--yes`. `--remove-old` keeps the new package: the old one cannot be put back after it. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
+The old system package and the old card files stay on the card until the next update, so any computer can finish the update or put the old package back, also days later. `--back` puts it back. When something happened since the update (a flash, a changed module, service or port file, a project file above 16 KB) it says so, changes nothing and asks for `--yes`. `--remove-old` keeps the new package: the old one cannot be put back after it. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
 
 #### Flash and set up from the command line (`wb flash`)
 

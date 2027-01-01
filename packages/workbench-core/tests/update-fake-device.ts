@@ -16,8 +16,11 @@ import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 export const SERVICE = 'services/a.dks';
 export const MODULE = 'modules/a.dkm';
 
-/** The builds. O and H are packages that another Workbench brings; H is older and reports no hash. */
-export const BUILD = { A: 1, B: 2, C: 3, O: 4, H: 5 } as const;
+/**
+ * The builds. O and H are packages that another Workbench brings; H is older and reports no hash. P differs from the others only in the package:
+ * an update to it changes no card file.
+ */
+export const BUILD = { A: 1, B: 2, C: 3, O: 4, H: 5, P: 6 } as const;
 export type Build = (typeof BUILD)[keyof typeof BUILD];
 export const FLAVOUR = { good: 0, noStart: 1, hangs: 2, refuses: 3 } as const;
 export type Flavour = (typeof FLAVOUR)[keyof typeof FLAVOUR];
@@ -318,14 +321,15 @@ export const cardStep =
   async (replacing: (paths: string[]) => Promise<void>) => {
     const build = pkg.bytes[0] as Build;
     const bytes = serviceOf(build);
+    const empty = build === BUILD.P;
     return updateCardFiles({
       session: dev.session,
       reader,
       load: async () => ({
-        library: [(await libraryModule(reader, moduleOf(build)))!],
+        library: empty ? [] : [(await libraryModule(reader, moduleOf(build)))!],
         failed: [],
         deps: {
-          services: [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
+          services: empty ? [] : [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
           ports: [],
           runtimeServices: new Set<number>(),
           runtimeIdentity: deviceRuntime,

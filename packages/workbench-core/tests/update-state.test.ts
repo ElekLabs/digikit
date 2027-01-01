@@ -185,25 +185,33 @@ describe('a complete update', () => {
   };
   const old = { [OLD]: 'old', 'digikit/update-old/modules/a.dkm': 'f' };
 
-  test.each([
-    ['the new package lies on the live path', { [LIVE]: 'new', ...old }, true],
-    ['another package was copied there', { [LIVE]: 'third', ...old }, true],
-    ['a way back moved the old package there', { [LIVE]: 'old' }, false],
-    ['a way back stopped between the two renames', { [OLD]: 'old' }, false],
-  ])('keeps its old files while %s', (_, files, kept) => {
-    expect(isKept(done, card(files))).toBe(kept);
-    expect(choices(done, card(files), runs('new')).complete).toBe(kept);
+  test('keeps its old files until its way back has begun, whatever package lies on the card', () => {
+    const copied = card({ [LIVE]: 'old', ...old });
+    expect(isKept(done)).toBe(true);
+    expect(choices(done, copied, runs('old')).complete).toBe(true);
+    // another Workbench installed the old package: what the user deleted stays deleted
+    expect(healMoves(done, copied)).toEqual([]);
+    const begun: Begun = { ...done, back: true };
+    expect(isKept(begun)).toBe(false);
+    expect(choices(begun, copied, runs('old')).complete).toBe(false);
   });
 
-  test('a module that the user deleted stays deleted; in a way back that stopped it goes back', () => {
+  test('a deleted file stays deleted; in a way back that has begun it goes back', () => {
     const deleted = card({ [LIVE]: 'new', ...old });
     expect(healMoves(done, deleted)).toEqual([]);
     expect(reopenMoves(done, deleted)).toEqual([
       { rename: 'digikit/update-old/modules/a.dkm', to: 'digikit/saved/modules/a.dkm' },
     ]);
-    const stopped = card({ [LIVE]: 'old', 'digikit/update-old/modules/a.dkm': 'f' });
-    expect(healMoves(done, stopped)).toEqual([{ rename: 'digikit/update-old/modules/a.dkm', to: 'modules/a.dkm' }]);
-    expect(reopenMoves(done, stopped)).toEqual([]);
+    expect(reopenMoves(done, deleted, () => false)).toEqual([]);
+    const begun: Begun = { ...done, back: true };
+    expect(healMoves(begun, deleted)).toEqual([{ rename: 'digikit/update-old/modules/a.dkm', to: 'modules/a.dkm' }]);
+    expect(reopenMoves(begun, deleted)).toEqual([]);
+  });
+
+  test('a later card step adds only what it wrote to the card files as they were left', () => {
+    const first = wroteRecord(done, ['modules/a.dkm'], card({ 'modules/a.dkm': 'g', 'services/s.dks': 's' }));
+    const again = wroteRecord(first, ['modules/a.dkm'], card({ 'modules/a.dkm': 'h', 'services/s.dks': 'mine' }));
+    expect(again.left).toEqual({ 'modules/a.dkm': 'h', 'services/s.dks': 's' });
   });
 
   test.each([

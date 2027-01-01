@@ -23,6 +23,17 @@ export interface PackageOffer {
   failed?: true;
 }
 
+/** What the page says for an offer; undefined when there is nothing to offer. */
+export function offerNotice({ install, back, remove, complete }: Partial<PackageOffer>) {
+  if (!install && !back && !remove) return undefined;
+  return {
+    /** A complete update with its old files kept: a quiet line, not a fault. */
+    quiet: !install && !!complete,
+    /** The words when Install System Package is not offered. */
+    kept: complete ? 'The old system package is on the card.' : 'The old files are still on the card.',
+  };
+}
+
 export async function packageOffer(session: DkSession, pkg: Pick<SystemPackage, 'bytes'>): Promise<PackageOffer> {
   const record = createUpdateRecord(session);
   const { info, running } = await readRunning(session);

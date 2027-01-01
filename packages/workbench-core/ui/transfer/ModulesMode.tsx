@@ -7,6 +7,7 @@ import { Show, createResource, createSignal, type JSX } from 'solid-js';
 import { type PageCtx } from './TransferParts.tsx';
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
 import { createPackageJobs, type PackageJobResult } from '../../src/transfer/package-job.ts';
+import { offerNotice } from '../../src/firmware/package-offer.ts';
 import { noteActivity } from '../../src/transfer/activity.ts';
 import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
@@ -61,8 +62,13 @@ export default function ModulesMode(props: {
   const offerBack = () => !browsing() && settled(offer)?.back === true;
   const offerRemove = () => !browsing() && settled(offer)?.remove === true;
   const offerFailed = () => !browsing() && settled(offer)?.failed === true;
-  /** A complete update with its old files kept: a quiet line, not a fault. */
-  const offerKept = () => !offerInstall() && !browsing() && settled(offer)?.complete === true;
+  const notice = () =>
+    offerNotice({
+      install: offerInstall(),
+      back: offerBack(),
+      remove: offerRemove(),
+      complete: !browsing() && settled(offer)?.complete ? true : undefined,
+    });
   /** What the way back asked the user to read; the next click goes all the same. */
   const [warned, setWarned] = createSignal<string[]>();
   /** Why the last install asked for a flash. */
@@ -162,13 +168,10 @@ export default function ModulesMode(props: {
 
   return (
     <>
-      <Show when={offerInstall() !== undefined || offerBack() || offerRemove()}>
-        <div classList={{ err: !offerKept(), kept: offerKept() }} role="status">
+      <Show when={notice()}>
+        <div classList={{ err: !notice()?.quiet, kept: notice()?.quiet }} role="status">
           <span class="msg">
-            <Show
-              when={offerInstall()}
-              fallback={offerKept() ? 'The old system package is on the card.' : 'The old files are still on the card.'}
-            >
+            <Show when={offerInstall()} fallback={notice()?.kept}>
               {(why) => (
                 <>
                   {offerFailed() ? 'The new system package did not start last time.' : WHY[why()]}
@@ -185,7 +188,7 @@ export default function ModulesMode(props: {
               disabled={!!busy() || emulatorBusy()}
               onClick={() => void putOldPackageBack()}
             >
-              {warned() ? 'Go Back All the Same' : 'Put Old System Package Back'}
+              {warned() ? 'Put Back Anyway' : 'Put Old System Package Back'}
             </button>
           </Show>
           <Show when={packages && offerInstall()}>

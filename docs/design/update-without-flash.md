@@ -37,7 +37,7 @@ Everything that an update needs to go on, or to go back, is on the card. So any 
 | | Rule |
 | --- | --- |
 | A | A file is deleted only when the record names it and the file that takes its place is on the card, read back. Any other file is never deleted: where it is in the way, it moves to `digikit/saved/` and the user is told its name. |
-| B | In an open update, a kept file whose place is empty goes back there before anything else: before an update, the way back and the removal of old files. In a complete update an empty place was emptied by the user and stays empty. |
+| B | In an open update, a kept file whose place is empty goes back there before anything else: before an update, the way back and the removal of old files. In a complete update an empty place was emptied after it and stays empty. |
 | C | An update is complete when the new package runs and every selected module has loaded (a service is loaded for the modules that need it). "The new one runs" means that it reports the hash the record names: no report is "not known", never yes. A complete update keeps the old package and the old files. They go when the next update has its new files on the card, read back, or when the user says Remove Old Files. |
 | D | The old package is one that has run, not only one that lies on the card. |
 | E | In every state a digikit runs, or the way back that is offered is right, or the page says what to do. |
@@ -54,26 +54,27 @@ Everything that an update needs to go on, or to go back, is on the card. So any 
 
 An open update is **complete** as in rule C. When its old package is not one to go back to (the Workbench brought the old package again, or it is gone from the card), nothing is kept and the record is removed at once.
 
-**The next update** over a complete one leaves it as it was while it uploads its package: a refusal, a full card or a failed upload changes nothing of the way back. At its first change of the card files it writes a record of its own, keeps the complete one as `digikit/update-before`, and keeps its own old files in the other of the two folders, so the two never meet. While it has neither kept a file nor brought its package, it has changed nothing: the complete one is what is offered, and the next step takes the newer record away again. The files of `before` are removed when the new package is staged and the new card files are written, both read back: before the swap, or when the new update is complete. Until then the way back of the new update returns the device to the complete update, which offers its own way back again.
+**The next update** over a complete one leaves it as it was while it uploads its package: a refusal, a full card or a failed upload changes nothing of the way back. At its first change of the card files it writes a record of its own, keeps the complete one as `digikit/update-before`, and keeps its own old files in the other of the two folders, so the two never meet. While it has neither kept a file nor brought its package, it has changed nothing: the complete one is what is offered, and the next step takes the newer record away again. The files of `before` are removed once the new card files are written and the new package is in its place, both read back: after the swap, or when the new update is complete. Until then the way back of the new update returns the device to the complete update, which offers its own way back again.
 
-**The way back writes nothing**, so it runs on a full card: only renames, deletes, RETRY and one restart. A complete record whose old package has been moved back to the live path (or is on the way there) is treated as open: rule B holds, and the same way back again ends it.
+**A way back has begun only when the record says so.** Before its first step the way back of a complete update renames the record to `digikit/update-back`; nothing is concluded from the files that lie on the card, so a package that another Workbench installed changes nothing of a complete update. The way back writes no file, so it runs on a full card: only renames, deletes, RETRY and one restart.
 
 On a card too full to mark an update complete, it stays open and a later step marks it.
 
 When the running package cannot be kept (no package runs, as after a flash, or the running one is not the file on the card), or it is the package that the update brings, the complete record is opened again and its old package stays the old one.
 
-**What happened in between** is read from the card and from INFO:
+**What happened in between** is read from the card and from INFO. The record keeps the modules, services and port files as the card step left them, so each one that was added, replaced or deleted since, by the user or by anyone else, is named:
 
 | | On the way back |
 | --- | --- |
-| a module the user installed since | stays; when it does not load on the old package, the result names it |
-| a module the user updated since | the old file goes back and the user's file moves to `digikit/saved/`; the user reads this before |
-| a module the user deleted after a complete update | stays deleted; the old copy moves to `digikit/saved/`; the user reads this before |
-| a project file above 16 KB | an older digikit does not read it and writes over it ([digikit-project](digikit-project.md)); the user reads the names before |
-| a flash (the core has another name than when the old package ran) | the old package may not start on it; the user reads this before |
+| added, or replaced where no old file is kept | stays; it may not load on the old version, and the result names what did not load |
+| replaced where an old file is kept | the old file is put back and the file there moves to `digikit/saved/` |
+| a module deleted after a complete update | stays deleted; the old copy moves to `digikit/saved/` |
+| a service or port file deleted | the old one is put back, because the old version needs it |
+| a project file above 16 KB | an older digikit does not read it and writes over it ([digikit-project](digikit-project.md)) |
+| a flash (the core has another name than when the old package ran) | the old package may not start on it |
 | another Workbench or computer | nothing differs: all is on the card |
 
-Before the way back changes anything, these lines are shown and the user can stop (the page: a second click; `wb transfer update --back --yes`).
+These lines are shown before the way back writes anything, and the user can stop (the page: a second click, Put Back Anyway; `wb transfer update --back --yes`). A card step that never ended says nothing of the files: who wrote them is not known.
 
 ### On the card
 
@@ -81,11 +82,12 @@ Before the way back changes anything, these lines are shown and the user can sto
 | --- | --- |
 | `digikit/update` | the record: the package that the update brings (`to`), the package that a restart was last asked for (`tried`), and for each path that it changes the old file (`old`), the files that an update wrote or brought (`ours`) and the file that takes the old one's place (`placed`) |
 | `digikit/update-before` | the record of the complete update, while a newer one still has its old files on the card |
+| `digikit/update-back` | the record of a complete update once its way back has begun |
 | `digikit/update-new/system.dksp` | the new package until it takes the live path |
 | `digikit/update-old/<path>`, `digikit/update-old-2/<path>` | the old package and the replaced files, moved by rename; an update after a complete one uses the other folder |
 | `digikit/saved/<path>` | files that no rule allows to delete (`saved-2/` and so on when the name is taken). Nothing loads them, and nothing removes them |
 
-**The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; remove the files of `before`; rename the old package away and the new one to its place; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the update is complete. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files, and for the files of a complete update until the new ones are on the card; a new update asks this before its first write, and names Remove Old Files when that would make room. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
+**The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; rename the old package away and the new one to its place; remove the files of `before`; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the update is complete. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files, and for the files of a complete update until the new ones are on the card; a new update asks this before its first write, and names Remove Old Files when that would make room. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
 
 **Active** is what the device runs: the package reports the content hash of the file it was started from (MODULES, bit 3 of the flags). A package on the card that does not run gets its restart.
 

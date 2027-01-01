@@ -10,21 +10,31 @@ import {
   type DkInfoFull,
   type DkSession,
 } from '@digi/dk-session';
-import { isDamagedRead, listModules, listPorts, listServices, readStoreFile } from '../modules/card-store.ts';
+import {
+  isDamagedRead,
+  listModules,
+  listPorts,
+  listServices,
+  MODULES_FOLDER,
+  readStoreFile,
+} from '../modules/card-store.ts';
 import { freeText } from '../transfer/transfer-core.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
 import {
   ALL_FOLDERS,
+  BACK_PATH,
   BEFORE_PATH,
   beginRecord,
   cleanupMoves,
   hasWayBack,
   healMoves,
+  isKept,
   isUpdateFolder,
   keepStep,
   oldFolder,
   placed,
   RECORD_PATH,
+  recordOf,
   reopenMoves,
   replaces,
   STAGED_FOLDER,
@@ -53,17 +63,18 @@ export function createUpdateRecord(session: DkSession) {
   async function read(): Promise<Begun | undefined> {
     const now = await card();
     const before = now.has(BEFORE_PATH) ? await parse(BEFORE_PATH) : undefined;
+    const path = [RECORD_PATH, BACK_PATH].find((p) => now.has(p));
     // a stop between the two steps of `abandon` leaves only the record of before
-    if (!now.has(RECORD_PATH)) return before;
-    const held = await parse(RECORD_PATH);
-    // the same folder: a copy from a stop before the newer record was written
-    return before && !held.complete && !before.second !== !held.second ? { ...held, before } : held;
+    return path ? recordOf(await parse(path), before, path === BACK_PATH) : before;
   }
 
-  /** `before` has a record of its own, so it is left out. */
+  /** `before` and `back` are not written: the names of the files say them. */
   const put = (path: string, begun: Begun) =>
-    session.put(path, new TextEncoder().encode(JSON.stringify({ ...begun, before: undefined })));
-  const write = (begun: Begun) => put(RECORD_PATH, begun);
+    session.put(path, new TextEncoder().encode(JSON.stringify({ ...begun, before: undefined, back: undefined })));
+  const write = async (begun: Begun) => {
+    await put(RECORD_PATH, begun);
+    await drop(BACK_PATH);
+  };
 
   const drop = async (path: string) => {
     if ((await card()).has(path)) await session.delete(path);
@@ -105,7 +116,7 @@ export function createUpdateRecord(session: DkSession) {
   /** Write the record of an update to `to`, before its first change of the card. */
   async function begin(to: string, running: Running): Promise<Begun> {
     const held = await read();
-    if (held?.complete && !replaces(held, to, await card(), running)) await run(reopenMoves(held, await card()));
+    if (held && !replaces(held, to, await card(), running)) await run(reopenMoves(held, await card()));
     const begun = beginRecord(held, to, await card(), running);
     if (begun.before) await put(BEFORE_PATH, begun.before);
     await write(begun);
@@ -131,6 +142,7 @@ export function createUpdateRecord(session: DkSession) {
     await run(cleanupMoves(begun, now, folders));
     await dropFolders();
     await drop(RECORD_PATH);
+    await drop(BACK_PATH);
     await session.rename(BEFORE_PATH, RECORD_PATH);
   }
 
@@ -148,6 +160,7 @@ export function createUpdateRecord(session: DkSession) {
     // a copy that a stop left goes first: alone it would be read as the update
     await drop(BEFORE_PATH);
     await drop(RECORD_PATH);
+    await drop(BACK_PATH);
   }
 
   return {
@@ -169,10 +182,16 @@ export function createUpdateRecord(session: DkSession) {
       if (standing(held, await card()) !== held) await abandon();
       await run(healMoves(await read(), await card()));
     },
-    /** Before the way back of a complete update: what the user deleted is saved, so that it does not come back. Renames only. */
-    async saveDeleted(): Promise<void> {
+    /**
+     * The way back begins: modules deleted since are saved, so that they do not come back, and the record of a complete update says that it has
+     * begun. Renames only.
+     */
+    async goingBack(): Promise<void> {
       const begun = await read();
-      if (begun) await run(reopenMoves(begun, await card()));
+      if (!begun || !isKept(begun)) return;
+      await run(reopenMoves(begun, await card(), (path) => path.startsWith(MODULES_FOLDER)));
+      await drop(BACK_PATH);
+      await session.rename(RECORD_PATH, BACK_PATH);
     },
     /** The new package runs and the modules loaded. The old files are kept, unless there is nothing to go back to. */
     async complete(): Promise<void> {
@@ -207,7 +226,7 @@ export function createUpdateRecord(session: DkSession) {
     ): Promise<void> {
       const to = fileHashHex(bytes);
       const held = await read();
-      if (held?.complete) await write(stagedRecord(held, to));
+      if (held && isKept(held)) await write(stagedRecord(held, to));
       else await begin(to, running);
       await run(stageMoves((await read())!, to, await card()));
       if ((await card()).get(STAGED_PACKAGE) !== to) await session.put(STAGED_PACKAGE, bytes, onProgress);

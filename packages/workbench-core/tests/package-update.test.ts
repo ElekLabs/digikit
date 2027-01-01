@@ -193,7 +193,7 @@ test.each(each(BACK_STEPS))('a way back stopped after step %i: the same step aga
   dev.stopAfter(0);
   dev.restart();
   // a stop in the cleanup leaves a device that runs and nothing to offer
-  if (!dev.running() || (await offer(dev)).back) await back(dev);
+  if (!dev.running() || (await offer(dev)).back) await anyway(dev);
   expect(dev.running()).toEqual(OLD.package);
   expect(cardOf(dev)).toEqual(oldCard);
 });
@@ -208,7 +208,7 @@ test('a card file that cannot be put back does not stop the old package, and can
   expect(await offer(dev)).toEqual({ install: 'incomplete', back: true, remove: false });
   expect(dev.card.get(MODULE)).toEqual(OLD.module);
   dev.stuck.clear();
-  await back(dev);
+  await anyway(dev);
   expect(cardOf(dev)).toEqual(oldCard);
   expect(leftovers(dev)).toEqual([]);
 });
@@ -259,7 +259,7 @@ test('a module that the user installed in the way is saved and named, not delete
   const mine = userModule(1, true);
   dev.card.set(MODULE, mine);
   expect((await back(dev)).warnings).toEqual([
-    'Changed after the update: modules/a.dkm. The old file goes back. The file there now moves to digikit/saved/.',
+    'Replaced since the update: modules/a.dkm. The old file is put back. The file there now moves to digikit/saved/.',
   ]);
   const out = await anyway(dev);
   expect(out.lines).toContain('Not deleted, now on the card as: digikit/saved/modules/a.dkm.');
@@ -335,6 +335,7 @@ const nextCard = [NEXT.package, NEXT.service, NEXT.module];
 /** What the card holds of the update to B: the old files of A. */
 const oldKept = (dev: Device) => OLD_FILES.map((p) => dev.card.get(p));
 const NEXT_STEPS = await stepsOf(next, update);
+const PACKAGE_ONLY_STEPS = await stepsOf((dev) => update(dev, brought(packageOf(BUILD.P))), update);
 
 describe('after a complete update', () => {
   test('the way back is there days later: after a power cycle, on any Workbench', async () => {
@@ -427,7 +428,7 @@ describe('after a complete update', () => {
   test('a module that the user deleted stays deleted, and its old copy is saved', async () => {
     const dev = await updated();
     dev.card.delete(MODULE);
-    expect((await back(dev)).warnings).toEqual(['Deleted after the update, and not put back: modules/a.dkm.']);
+    expect((await back(dev)).warnings).toEqual(['Deleted since the update: modules/a.dkm. It is not put back.']);
     expect(dev.card.has(MODULE)).toBe(false);
     const out = await anyway(dev);
     expect(out.lines).toContain('Not deleted, now on the card as: digikit/saved/modules/a.dkm.');
@@ -436,11 +437,55 @@ describe('after a complete update', () => {
     expect(dev.card.get(SERVICE)).toEqual(OLD.service);
   });
 
+  test('another Workbench installs the old package: a deleted module stays deleted, and nothing is written first', async () => {
+    const dev = await updated();
+    dev.card.delete(MODULE);
+    dev.card.set(SYSTEM_PACKAGE_PATH, OLD.package);
+    dev.powerCycle();
+    dev.stopAfter(0);
+    expect((await back(dev)).warnings).toContain('Deleted since the update: modules/a.dkm. It is not put back.');
+    expect(dev.steps).toEqual([]);
+    await expect(remove(dev)).rejects.toThrow('The old files are kept');
+    expect(dev.card.has(MODULE)).toBe(false);
+    await update(dev, brought(OLD.package));
+    expect(dev.card.has(MODULE)).toBe(false);
+  });
+
+  /** A next update that changes only the package, cut after each of its steps. */
+  const packageOnly = () => brought(packageOf(BUILD.P));
+
+  test.each(each(PACKAGE_ONLY_STEPS))(
+    'a next update of the package alone, stopped after step %i, keeps a way back',
+    async (stop) => {
+      const dev = await updated();
+      dev.stopAfter(stop);
+      await update(dev, packageOnly()).catch(() => {});
+      dev.stopAfter(0);
+      dev.powerCycle();
+      expect((await offer(dev, packageOf(BUILD.P))).back).toBe(true);
+      await anyway(dev);
+      expect([OLD.package, NEW.package]).toContainEqual(dev.running());
+    },
+  );
+
+  test('a service that was deleted is named and put back; a service and a port file added since are named', async () => {
+    const dev = await updated();
+    dev.card.delete(SERVICE);
+    dev.card.set('services/mine.dks', Uint8Array.of(19, 1));
+    dev.card.set('ports/mine.dkport', Uint8Array.of(70));
+    expect((await back(dev)).warnings).toEqual([
+      'Added or replaced since the update: ports/mine.dkport, services/mine.dks. It stays, and it may not load on the old version.',
+      'Deleted since the update: services/a.dks. The old file is put back.',
+    ]);
+    await anyway(dev);
+    expect(dev.card.get(SERVICE)).toEqual(OLD.service);
+  });
+
   test('a module that the user installed since stays as it is', async () => {
     const dev = await updated();
     const added = userModule(2, true);
     dev.card.set('modules/mine.dkm', added);
-    await back(dev);
+    await anyway(dev);
     expect(dev.card.get('modules/mine.dkm')).toEqual(added);
   });
 
