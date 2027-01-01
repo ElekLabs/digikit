@@ -1538,16 +1538,19 @@ event {"event":"upload","id":"digikit/two","path":"modules/machine/digikit-two.d
 event {"event":"skip","id":"digikit/two","reason":"same hash on the card"}
 event {"event":"verify","id":"digikit/two","path":"modules/machine/digikit-two.dkm","ok":true}
 event {"event":"done","restarted":false,"selected":[]}
+change put digikit/update = 196 bytes
 change rename modules/digikit-two.dkm modules/machine/digikit-two.dkm
 result {"uploaded":[],"onCard":["digikit/one","digikit/two"],"selected":[],"restarted":false,"refused":[]}
 ## live load
 error read: E_NOFILE (that path is not in the store)
 ## current package
 event {"event":"rename","path":"modules/digikit-two.dkm","to":"modules/machine/digikit-two.dkm"}
+change put digikit/update = 196 bytes
 change rename modules/digikit-two.dkm modules/machine/digikit-two.dkm
 result {"written":[],"updated":[],"notUpdated":[],"restartDue":false}
 ## flash
 event {"event":"rename","path":"modules/digikit-two.dkm","to":"modules/machine/digikit-two.dkm"}
+change put digikit/update = 196 bytes
 change rename modules/digikit-two.dkm modules/machine/digikit-two.dkm
 change select modules/machine/digikit-one.dkm modules/machine/digikit-two.dkm
 change restart
