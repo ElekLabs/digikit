@@ -107,7 +107,11 @@ static void the_pass_acts_once_and_only_on_a_new_position(void)
     start();
     morph m = {0, 0, 0};
     morph_pass(&m, &fake_calls, 0);
-    m.value = STEP(127);
+    morph_ask(&m, STEP(500));
+    assert(m.value == MORPH_END);
+    morph_ask(&m, -1);
+    assert(m.value == 0);
+    morph_ask(&m, STEP(127));
     morph_pass(&m, &fake_calls, 0);
     assert(V(5) == 90 && m.status == 0);
     const int sets = fake.sets;

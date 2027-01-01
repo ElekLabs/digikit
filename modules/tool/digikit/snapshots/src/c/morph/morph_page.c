@@ -37,19 +37,13 @@ void morph_page_open(morph_page *page, const snapshots_calls *calls, const morph
     morph_page_load(page, calls);
 }
 
-static void turn(morph *knob, int32_t by)
-{
-    const int32_t at = knob->value + by * MORPH_STEP;
-    knob->value = at < 0 ? 0 : at > MORPH_END ? MORPH_END : at;
-}
-
 morph_page_answer morph_page_key(morph_page *page, const snapshots_calls *calls, morph *knob,
                                  const dk_input_event *e)
 {
     if (e->kind == DK_INPUT_ENCODER) {
         page->refused = 0;
         if (page->a && page->b)
-            turn(knob, e->delta);
+            morph_ask(knob, knob->value + e->delta * MORPH_STEP);
         return MORPH_PAGE_TAKEN;
     }
     if (e->kind != DK_INPUT_KEY)

@@ -4,6 +4,7 @@
 #include <dk/core/status.h>
 
 #include "../snapshot/work.h"
+#include "morph_blend.h"
 #include "morph_plan.h"
 
 /* The ends with their knobs in `work.a` and `work.b`, and the way back of the live kit in `work.now`. */
@@ -38,6 +39,11 @@ int32_t morph_move(const snapshots_calls *calls, int32_t position)
         return r;
     ends.position = (uint16_t)position;
     return snapshot_store_keep_ends(calls, &ends);
+}
+
+void morph_ask(morph *m, int32_t position)
+{
+    m->value = position < 0 ? 0 : position > MORPH_END ? MORPH_END : position;
 }
 
 void morph_pass(morph *m, const snapshots_calls *calls, int editing)

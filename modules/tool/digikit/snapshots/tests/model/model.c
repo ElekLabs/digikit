@@ -420,6 +420,12 @@ static const char *const met_names[METS] = {
     "an empty place", "a place that an EDIT holds in another pattern"};
 static long met_count[CHANGES][METS], last_knob_count, still_on_count;
 
+/* What the moves of MORPH met: counted in a move that the device carried out, and a refused write under any. */
+enum { MOVE_LEFT, MOVE_SWITCHED, MOVE_ONE_END, MOVE_REFUSED, MOVES };
+static const char *const move_names[MOVES] = {"a knob left to the user", "a choice that switched",
+                                              "a knob that A or B has not", "a refused write"};
+static long move_count[MOVES], move_met[MOVES]; /* of all, and of the move at hand */
+
 /* Whether the knob may be judged now: it is there, no write of it failed, and no way back gave way for it. */
 static int judged(uint32_t track, uint32_t item)
 {
@@ -930,6 +936,7 @@ static void morph_effect(truth *to, int32_t position)
     const int k = w.kit;
     const int morphing = now.on[k] == MORPH;
     int holds = 0;
+    memset(move_met, 0, sizeof move_met);
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t i = 1; i < WORLD_ITEMS; i++) {
             const int16_t current = w.live.value[k][t][i],
@@ -955,6 +962,7 @@ static void morph_effect(truth *to, int32_t position)
             if (held != NONE && current != held) {
                 to->left[k][t][i] = 1;
                 to->wrote[k][t][i] = 0;
+                move_met[MOVE_LEFT]++;
                 holds = 1;
                 continue;
             }
@@ -973,6 +981,8 @@ static void morph_effect(truth *to, int32_t position)
                 want = (int16_t)(at < 0 ? at - 0.5 : at + 0.5);
             }
             holds = 1;
+            move_met[MOVE_SWITCHED] += world_choice(i) && held != NONE && want != held;
+            move_met[MOVE_ONE_END] += a == NONE || b == NONE;
             to->morphed[k][t][i] = want;
             to->written[k][t][i] = want;
             to->wrote[k][t][i] = want != own;
@@ -1002,8 +1012,10 @@ static void morph_to(enum op op, int32_t position, int disturbed, const world_pr
         morph_effect(&moved, position);
     const subject_answer a = subject_morph(position);
     memset(asked_of_morph, 0xff, sizeof asked_of_morph);
-    if (refused(op, a, disturbed, before))
+    if (refused(op, a, disturbed, before)) {
+        move_count[MOVE_REFUSED] += !nothing;
         return;
+    }
     if (nothing) {
         if (a.said != SUBJECT_NOTHING)
             fail("a move of MORPH with nothing to do did something");
@@ -1015,6 +1027,9 @@ static void morph_to(enum op op, int32_t position, int disturbed, const world_pr
         return;
     }
     now = moved;
+    for (int m = 0; m < MOVE_REFUSED; m++)
+        move_count[m] += move_met[m];
+    move_count[MOVE_REFUSED] += w.failed_item != 0;
     /* a knob that took no write holds what it held, and MORPH holds that */
     if (w.failed_item && now.morphed[k][w.failed_track][w.failed_item] != NONE) {
         const int16_t holds = w.live.value[k][w.failed_track][w.failed_item];
@@ -1667,6 +1682,10 @@ int main(int argc, char **argv)
         never += !done_count[op];
     for (int op = SET_A1; op <= MORPH_OFF_OP; op++)
         never += !done_count[op];
+    for (int m = 0; m < MOVES; m++) {
+        printf("  MORPH met %-46s %ld\n", move_names[m], move_count[m]);
+        never += !move_count[m];
+    }
     printf("  YES saved and EDIT went on %ld\n", saved_in_edit);
     never += !saved_in_edit;
     printf("  EDIT ended by a new sound %ld, with more than 48 knobs %ld\n", new_sound_ends,
