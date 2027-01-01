@@ -90,13 +90,17 @@ def static_entries(what: str, image: str) -> list[int]:
 
 
 def write_entries(what: str, image: str) -> str:
-    """The entry list as SHARC_FAST_REGIONS: inline when short, else @FILE."""
+    """The entry list as SHARC_FAST_REGIONS: inline when short, else @FILE (Linux limits one environment
+    string to 128 KiB)."""
     text = ",".join(f"{pc:#x}" for pc in static_entries(what, image))
     if len(text) < 60000:
         return text
     path = OUT_DIR / f"entries-{image}-{what}.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    # Two gate steps write the same list at once: a reader never sees half a file.
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
     return f"@{path}"
 
 
@@ -153,9 +157,8 @@ def parse_config(spec: str) -> tuple[str, dict[str, str]]:
         return spec, {
             "SHARC_AOT": "0",
             "SHARC_BLOCKTRANS": "",
-            "SHARC_FAST_REGIONS": ",".join(
-                f"{pc:#x}"
-                for pc in static_entries(kind.split("-")[1], arg or STATIC_IMAGE)
+            "SHARC_FAST_REGIONS": write_entries(
+                kind.split("-")[1], arg or STATIC_IMAGE
             ),
         }
     if kind == "fast-auto+verified":
