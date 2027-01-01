@@ -112,22 +112,16 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
 }
 
 /**
- * The firmware's source page view, found on the main screen object: the pointer whose vtable holds the SRC key handler (`cf.page.fn.source_key`) in slot 2, as the machines
- * service tells it apart from the other pages. The view's page index (+0x90) is what the SYN key and the track switch move; the frame alone cannot tell the second page from a
- * page that is still being drawn, so the tests wait on the index and then on the frame.
+ * The firmware's source page view: the view of the stack whose vtable holds the SRC key handler (`cf.page.fn.source_key`) in slot 2, as the machines service tells it apart from the
+ * other pages. The view's page index (+0x90) is what the SYN key and the track switch move; the frame alone cannot tell the second page from a page that is still being drawn, so the
+ * tests wait on the index and then on the frame. The stack and not an object near the top view: the top view at rest is the help bubble, and where it lies in the heap says nothing.
  */
-export async function sourceView(rt: { session: Parameters<typeof word>[0] }, mainScreen: number): Promise<{ page(): Promise<number> }> {
+export async function sourceView(rt: { session: Parameters<typeof word>[0]; ui: { stack(): Promise<{ view: number; vptr: number }[]> } }): Promise<{ page(): Promise<number> }> {
   const key = portAnchorAddress(device, FIRMWARE[device], 'cf.page.fn.source_key');
-  const read = (at: number) => word(rt.session, at).catch(() => 0);
-  const found: number[] = [];
-  for (let o = -0x400; o < 0x800; o += 4) {
-    const p = await read(mainScreen + o);
-    if (p <= 0x40000000 || p >= 0x50000000) continue;
-    const vtable = await read(p);
-    if (vtable > 0x40000000 && vtable < 0x50000000 && (await read(vtable + 8)) === key) found.push(o, p);
+  for (const { view, vptr } of await rt.ui.stack()) {
+    if ((await word(rt.session, vptr + 8)) === key) return { page: () => word(rt.session, view + 0x90).catch(() => 0) };
   }
-  if (found.length === 0) throw new Error('the source page view is not on the main screen object');
-  return { page: () => read(found[1]! + 0x90) };
+  throw new Error('the source page view is not on the view stack');
 }
 
 /** Whether the SYN page (the first page of the SRC view, the stock page with SHOT's overlay) is on the screen. */
