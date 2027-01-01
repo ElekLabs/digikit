@@ -381,12 +381,12 @@ export async function listing(dev: CardDevice, row: CardRow): Promise<string[]> 
     // what the pane asks to replace, and the marks of the Files page
     const outdated = outOfDate(view);
     const { replace, kept, notInLibrary, services } = outdated;
-    const asks = { replace: replace.map((r) => r.id), kept, notInLibrary, ...(services.length && { services }) };
+    const asks = { replace: replace.map((r) => r.id), kept, notInLibrary, ...(services && { services }) };
     const marks = libraryMarks(headers, device!.card, device!.headers, {
       modules: libraryOf(row),
       deps: depsFor(row),
     });
-    if (replace.length || kept || notInLibrary || services.length) rows.push(`replace ${JSON.stringify(asks)}`);
+    if (replace.length || kept || notInLibrary || services) rows.push(`replace ${JSON.stringify(asks)}`);
     if (marks.size) rows.push(`marks ${JSON.stringify(Object.fromEntries(marks))}`);
     const facts = { incomplete: view.incomplete_card_needs, error: view.read_error, pending: view.facts_pending };
     return [...rows, `facts ${JSON.stringify(facts)}`];

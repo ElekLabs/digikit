@@ -39,14 +39,16 @@ export class BootedDevice extends FakeDevice {
   override handle(cmd: number, seq: number, body: Uint8Array): Uint8Array | undefined {
     const reply = super.handle(cmd, seq, body);
     if (cmd !== CMD.MODULES || !reply) return reply;
-    const kinds = ((body[1] ?? 0) & 2) !== 0;
+    // the request: the first record asked for, and the flags (bit 0: the services too, bit 1: the kinds form)
+    const [from, flags] = body;
+    const kinds = (flags & 2) !== 0;
     const modules: Ran[] = this.loaded.map((name) => ({ name, version: this.versions.get(name) ?? 0 }));
-    const services = (body[1] ?? 0) & 1 ? this.services : [];
+    const services = flags & 1 ? this.services : [];
     const all = [
       ...modules.map((m, i) => ({ ...m, index: i, kind: 0 })),
       ...services.map((s, i) => ({ ...s, index: kinds ? modules.length + i : SERVICE_RECORD_BASE + i, kind: 1 })),
     ];
-    const page = all.filter((r) => r.index >= (body[0] ?? 0));
+    const page = all.filter((r) => r.index >= from);
     const records = page.map((r) =>
       concat(
         kinds ? [r.index, r.kind] : [r.index],

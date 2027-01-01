@@ -97,11 +97,12 @@ export interface OutOfDate {
 export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only' | 'outdated_services'>): OutOfDate {
   const old = view.modules.filter(isOutOfDate);
   const replace = old.filter(replaceable);
-  const unread = new Set(view.card_only.flatMap((r) => (r.known || r.unread ? [] : (r.card_path ?? []))));
+  const noHeader = new Set(view.card_only.filter((r) => !r.known && !r.unread).map((r) => r.card_path));
   const ours = view.modules.filter(
     (r) =>
       r.id?.startsWith('digikit/') &&
-      ((r.on_card !== 'no' && r.card_newer && !r.library_old) || (r.on_card === 'no' && unread.has(r.target_path!))),
+      ((r.on_card !== 'no' && r.card_newer === true && !r.library_old) ||
+        (r.on_card === 'no' && noHeader.has(r.target_path))),
   );
   return {
     replace: [...replace, ...ours.filter((r) => !replace.includes(r))],

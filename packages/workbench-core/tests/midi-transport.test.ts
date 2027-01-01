@@ -103,7 +103,7 @@ test('raw handoff waits for the native receive and cancel after a session reques
 test('a host that rejects with a string gives the one error of the link', async () => {
   const host = createFakeHost();
   const transport = await MidiPortTransport.open(host.ports.midi, 'Port A');
-  const gone = () => Promise.reject('the port is gone') as Promise<never>;
+  const gone = () => Promise.reject<never>('the port is gone');
   host.replies['ports.midi.send'] = gone;
   host.replies['ports.midi.recv'] = gone;
   const link = { kind: 'transport', message: 'the port is gone' };

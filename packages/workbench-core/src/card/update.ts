@@ -160,7 +160,7 @@ export async function updateCardFiles(input: {
   const written = await writeCardFiles({ session: s, reader, writes, check, emit, wrote: restart.set });
 
   if (!brought) {
-    const now = new Map([...modules, ...providers].map((e) => [e.path, e as DkEntry]));
+    const now = new Map<string, DkEntry>([...modules, ...providers].map((e) => [e.path, e]));
     for (const w of writes) now.set(w.path, { path: w.path, size: w.bytes.length, hash: fileHashHex(w.bytes) });
     await removeUnusedServices(s, reader, info, library, emit, [...now.values()]);
     const heads = new Map(modules.map((c) => [c.path, wholeHead(c)]));

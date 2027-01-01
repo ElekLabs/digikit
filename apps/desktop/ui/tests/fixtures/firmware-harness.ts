@@ -116,7 +116,8 @@ export function mountFirmware(
     const installer = { run: vi.fn<ModuleInstaller['run']>(async () => ({ kind: 'skipped' })) };
     const ticked = vi.fn((_device: string): string[] => []);
     const updateCardFiles = vi.fn(
-      extras.updateCardFiles ?? (async () => ({ written: [] as string[], updated: [], notUpdated: [] })),
+      extras.updateCardFiles ??
+        (async () => ({ written: [] as string[], updated: [], notUpdated: [], restartDue: false })),
     );
     const firmware = createEmulatorFirmware({
       emu: host.emu,
