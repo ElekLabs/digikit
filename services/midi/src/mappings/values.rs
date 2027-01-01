@@ -1,10 +1,17 @@
 //! [`Values`]: the value that waits for each slot whose knob is a setting of a module (a parameter on no track). The MIDI task puts the latest, the UI task takes it:
-//! values that come faster than the UI passes are one. A mapping that dies drops it.
+//! values that come faster than the UI passes are one. A mapping that dies drops it. Each word has one writer, so no value is lost when the MIDI task preempts a take.
 use super::SLOTS;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicI32, AtomicU16, Ordering};
 
-/// All-zero bytes: nothing waits. A word holds the raw value plus 1.
-pub struct Values([AtomicU32; SLOTS]);
+/// All-zero bytes: nothing waits.
+pub struct Values {
+    /// The latest raw value. Written by the MIDI task.
+    raws: [AtomicI32; SLOTS],
+    /// The number of puts, which wraps. Written by the MIDI task, after the value.
+    puts: [AtomicU16; SLOTS],
+    /// The number of puts at the last take. Written by the UI task.
+    taken: [AtomicU16; SLOTS],
+}
 
 impl Default for Values {
     fn default() -> Self {
@@ -14,30 +21,47 @@ impl Default for Values {
 
 impl Values {
     pub const fn new() -> Values {
-        Values([const { AtomicU32::new(0) }; SLOTS])
+        Values {
+            raws: [const { AtomicI32::new(0) }; SLOTS],
+            puts: [const { AtomicU16::new(0) }; SLOTS],
+            taken: [const { AtomicU16::new(0) }; SLOTS],
+        }
     }
 
-    fn of(&self, slot: usize) -> &AtomicU32 {
-        &self.0[slot & (SLOTS - 1)]
-    }
-
-    /// `raw`, 0 or more, waits for `slot`.
+    /// `raw` waits for `slot`. For the MIDI task.
     pub fn put(&self, slot: usize, raw: i32) {
-        self.of(slot).store(raw as u32 + 1, Ordering::SeqCst);
+        let slot = slot & (SLOTS - 1);
+        self.raws[slot].store(raw, Ordering::SeqCst);
+        let puts = self.puts[slot].load(Ordering::Relaxed).wrapping_add(1);
+        self.puts[slot].store(puts, Ordering::SeqCst);
     }
 
-    /// What waits, once.
+    /// What waits, once. For the UI task.
     pub fn take(&self, slot: usize) -> Option<i32> {
-        let word = self.of(slot);
-        let held = word.load(Ordering::SeqCst);
-        if held == 0 {
+        self.take_past(slot, || {})
+    }
+
+    /// [`take`](Self::take), with `between` run where a put of the MIDI task may come: after the count is read, before the value.
+    fn take_past(&self, slot: usize, between: impl FnOnce()) -> Option<i32> {
+        let slot = slot & (SLOTS - 1);
+        let puts = self.puts[slot].load(Ordering::SeqCst);
+        if puts == self.taken[slot].load(Ordering::Relaxed) {
             return None;
         }
-        word.store(0, Ordering::SeqCst);
-        Some(held as i32 - 1)
+        between();
+        // a put in between gives its value now and again at the next take: setting it twice is the same
+        let raw = self.raws[slot].load(Ordering::SeqCst);
+        self.taken[slot].store(puts, Ordering::Relaxed);
+        Some(raw)
     }
 
+    /// Drop what waits. For the UI task.
     pub fn end(&self, slot: usize) {
-        self.of(slot).store(0, Ordering::Relaxed);
+        let slot = slot & (SLOTS - 1);
+        let puts = self.puts[slot].load(Ordering::SeqCst);
+        self.taken[slot].store(puts, Ordering::Relaxed);
     }
 }
+
+#[cfg(test)]
+mod tests;
