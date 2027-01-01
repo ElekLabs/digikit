@@ -302,7 +302,8 @@ int subject_snapshot_value(uint8_t slot, uint32_t item, uint32_t track, int16_t 
     return 1;
 }
 
-int subject_way_back_keeps(uint32_t kit, uint32_t tracks)
+/* The saved way back of `kit`, read past the faults of the store. */
+static const way_back *saved_way_back(uint32_t kit)
 {
     static way_back back;
     const int busy = w.busy_store, bad = w.bad_store;
@@ -310,10 +311,21 @@ int subject_way_back_keeps(uint32_t kit, uint32_t tracks)
     snapshot_store_way_back(&calls, kit, &back);
     w.busy_store = busy;
     w.bad_store = bad;
-    for (int i = 0; i < back.knobs.count; i++)
-        if (!((tracks >> back.knobs.knobs[i].track) & 1u))
+    return &back;
+}
+
+int subject_way_back_keeps(uint32_t kit, uint32_t tracks)
+{
+    const way_back *back = saved_way_back(kit);
+    for (int i = 0; i < back->knobs.count; i++)
+        if (!((tracks >> back->knobs.knobs[i].track) & 1u))
             return 1;
     return 0;
+}
+
+int subject_way_back_holds(uint32_t kit, uint32_t track, uint32_t item)
+{
+    return knob_list_find(&saved_way_back(kit)->knobs, world_id(item), (uint8_t)track) >= 0;
 }
 
 void subject_see_replaced(void)

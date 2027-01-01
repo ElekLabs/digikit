@@ -88,5 +88,5 @@ test('the model: all sequences of two operations, those that once found a fault 
 }, 120_000);
 
 test('the model with a way back in two parts: the same invariants', () => {
-  expect(buildModel('small').run({ args: ['2000'], timeoutMs: 60_000 }).status).toBe(0);
+  expect(buildModel('small').run({ timeoutMs: 60_000 }).status).toBe(0);
 }, 120_000);

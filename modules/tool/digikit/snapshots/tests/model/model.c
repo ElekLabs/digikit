@@ -687,11 +687,12 @@ static void broken(truth *to)
     to->on[k] = 0;
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
-            /* which knobs EDIT had no room for is not the oracle's to say */
-            if (edit.maybe[t][item])
-                to->excused[k][t][item] = 1;
-            else if (world_has(k, item, t) && !now.excused[k][t][item] &&
-                     w.live.value[k][t][item] != now.own[k][t][item])
+            /* which knobs EDIT had no room for is not the oracle's to say: the saved way back tells, and one that it does not hold is the user's */
+            if (edit.maybe[t][item] && !subject_way_back_holds(100u + (uint32_t)k, t, item)) {
+                to->own[k][t][item] = w.live.value[k][t][item];
+                to->wrote[k][t][item] = 0;
+            } else if (world_has(k, item, t) && !now.excused[k][t][item] &&
+                       w.live.value[k][t][item] != now.own[k][t][item])
                 to->broke[k] = 1;
         }
 }
@@ -1851,6 +1852,9 @@ int main(int argc, char **argv)
     subject_unload();
 
     printf("%ld sequences, %ld steps\n", sequences, steps);
+    /* what a sequence of three cannot reach: more than three operations, or MORPH that was not on at the start */
+    const int longer = three;
+    const int no_morph = three && only_start >= 0 && only_start < 2;
     int never = 0;
     for (int op = 0; op < OPS; op++) {
         printf("  %-20s ran %8ld  done %7ld  refused %6ld  nothing %6ld\n", names[op],
@@ -1867,23 +1871,26 @@ int main(int argc, char **argv)
         for (int k = 0; k < METS; k++) {
             printf("  %-6s met %-46s %ld\n", change_names[c], met_names[k], met_count[c][k]);
             /* only PASTE can succeed on an empty place */
-            never += !met_count[c][k] && !(k == MET_EMPTY && c != CHANGE_PASTE);
+            never +=
+                !met_count[c][k] && !(k == MET_EMPTY && c != CHANGE_PASTE) &&
+                !(longer && (k == MET_ELSEWHERE || (c == CHANGE_PASTE && k == MET_ON_ELSEWHERE)));
         }
     printf("  REMOVE of the last knob %ld, a change that left the snapshot on %ld\n",
            last_knob_count, still_on_count);
-    never += !last_knob_count + !still_on_count;
+    never += (!longer && !last_knob_count) + !still_on_count;
     for (int op = REMOVE1; op <= SNAP_CLEAR3; op++)
         never += !done_count[op];
     for (int op = SET_A1; op <= MORPH_OFF_OP; op++)
-        never += !done_count[op];
+        never += !done_count[op] && !(no_morph && (op == MORPH_A || op == MORPH_OFF_OP));
     for (int m = 0; m < MOVES; m++) {
         printf("  MORPH met %-46s %ld\n", move_names[m], move_count[m]);
-        never += !move_count[m];
+        never += !move_count[m] && !(no_morph && (m == MOVE_LEFT || m == MOVE_REFUSED));
     }
     for (int f = 0; f < FULLS; f++) {
         printf("  full project, %-10s off %ld, refused %ld\n", full_names[f], full_offs[f],
                full_refusals[f]);
-        never += !full_offs[f] + !full_refusals[f];
+        if (!(no_morph && f == FULL_MORPH))
+            never += !full_offs[f] + !full_refusals[f];
     }
     for (int r = 0; r < REPLACES; r++) {
         printf("  with something on, %-34s other values %ld, equal %ld\n", replace_names[r],
@@ -1897,15 +1904,11 @@ int main(int argc, char **argv)
     never += !new_sound_ends + !overflowed;
     printf("  steps with a way back in two parts %ld\n", two_part_count);
 #ifdef SNAPSHOT_STORE_PART
-    /* the run with small parts is there for these; what else occurred is the other run's */
-    never = !two_part_count;
+    never += !two_part_count;
 #endif
     int kinds = 0;
     for (int i = 0; i < FAILURES && failures[i].what; i++, kinds++)
         shortest(i);
-    /* the sequences of three are looked at for failures alone */
-    if (three)
-        never = 0;
     if (never)
         printf("FAIL: %d operations or end states never occurred\n", never);
     return kinds || never;
