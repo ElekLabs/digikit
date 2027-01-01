@@ -29,6 +29,9 @@ reverse_the_end_moved                200  900  700 |  200  600   0 |   0 1000 1 
 reverse_the_end_moved_near_the_seam  200  900  270 |  200  600   0 |   0 1000 1 238 1 |  200  900   0 0
 reverse_gone_round                   200  900  210 |  500  900   0 |   0 1000 1 880 1 |  500  900   0 0
 reverse_gone_round_to_a_loop_before  500  900  510 |  100  400   0 |   0 1000 1 880 1 |  100  400   0 1
+# a loop no longer than the reads reach: they are never clear of the seam, so the near marker is taken at the round, with the far one
+a_short_loop_takes_the_start_back    957 1000  990 |    0 1000   0 |   0 1000 0 958 1 |    0 1000   0 0
+reverse_a_short_loop_takes_the_end     0   43    5 |    0 1000   0 |   0 1000 1  37 1 |    0 1000   0 0
 # a block that covers the whole loop takes all at once
 a_loop_shorter_than_a_block          100  120  110 |  300  330   0 |   0 1000 0 105 1 |  300  330   0 0
 a_fast_block                         200  900  400 |  200  600   0 |   0 1000 0 500 22 |  200  600   0 0

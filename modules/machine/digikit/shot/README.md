@@ -52,7 +52,7 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   against one table of cases (`sdk/tests/sample/loop_piece_cases.txt`). A looping voice never ends by itself (a new trigger restarts it). Loop play modes behave like the stock Digitakt II: the voice keeps looping silently under a released AMP
   envelope, and the playhead line keeps moving. (An optimisation that ends the silent voice is parked on the branch `parked/loop-end-amp-fade`.) A sample of fewer than 2 frames does not loop.
 - Markers moved under a looping note count from the next pass: the pass that plays ends where it was going to end (forwards at the old END, in reverse
-  at the old loop start). START, LOOP and XFD (in reverse END and XFD) are taken until the reads reach the seam. A loop that moved wholly out of the
+  at the old loop start). START, LOOP and XFD (in reverse END and XFD) are taken until the reads reach the seam, and at the seam itself, so that a loop of about a millisecond can be left too. A loop that moved wholly out of the
   pass that plays begins at the next round, by the short fade. A loop that a block covers whole is taken at once. One rule for both voices:
   [`<dk/peer/loop_markers_in_force.h>`](../../../../sdk/include/dk/peer/loop_markers_in_force.h), tested against
   `sdk/tests/sample/loop_markers_in_force_cases.txt`. The page shows a moved marker at once. After a change of PLAY, a cursor behind the region (below

@@ -50,11 +50,13 @@ _dk_loop_markers_take:
     COMP(R1, R5);
     IF LE JUMP _dk_loop_markers_jump;
     R11 = PASS R1;
+    JUMP _dk_loop_markers_take_first;     // at the round both are taken
 _dk_loop_markers_near:
     R5 = R6 + R14;
     R7 = R11 - R3;
     COMP(R5, R7);
     IF GE JUMP _dk_loop_markers_made;
+_dk_loop_markers_take_first:
     R5 = R0 + 1;
     COMP(R5, R11);
     IF LT R10 = PASS R0;
@@ -69,11 +71,13 @@ _dk_loop_markers_back:
     COMP(R1, R5);
     IF LE JUMP _dk_loop_markers_jump;
     R10 = PASS R0;
+    JUMP _dk_loop_markers_take_end;
 _dk_loop_markers_near_back:
     R5 = R6 - R14;
     R7 = R10 + R3;
     COMP(R5, R7);
     IF LE JUMP _dk_loop_markers_made;
+_dk_loop_markers_take_end:
     R5 = R10 + 1;
     COMP(R1, R5);
     IF GT R11 = PASS R1;

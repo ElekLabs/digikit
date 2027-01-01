@@ -147,9 +147,9 @@ class Markers:
             if gone_round:
                 lo, hi = (first, hi) if reverse else (lo, end)
             if reverse:
-                if index - reach > lo and end >= lo + 2:
+                if (gone_round or index - reach > lo) and end >= lo + 2:
                     hi = end
-            elif index + reach < hi and first + 2 <= hi:
+            elif (gone_round or index + reach < hi) and first + 2 <= hi:
                 lo = first
             if hi >= lo + 2:
                 out = (lo, hi)

@@ -5,8 +5,9 @@
  * those of <dk/sample/loop_piece.h>. The voice keeps what is in force in its state.
  *
  * A moved marker counts from the next pass. The pass that plays ends where it was going to end: the far marker (forwards the end, backwards the first frame) holds
- * until the cursor goes round. The place where the next pass begins (the near marker) and the length of the fade are taken until the reads reach the seam. A loop that
- * moved wholly out of the pass that plays begins at the next round, and the voice must go to it (`jump`). A loop that a block covers whole is taken at once.
+ * until the cursor goes round. The place where the next pass begins (the near marker) is taken until the reads reach the seam, and again at the round: a loop no
+ * longer than the reads reach is never clear of its seam. A loop that moved wholly out of the pass that plays begins at the next round, and the voice must go to it
+ * (`jump`). A loop that a block covers whole is taken at once.
  *
  * The length of the fade over this loop is then <dk/peer/loop_in_force.h>'s to take.
  */
@@ -62,9 +63,10 @@ dk_loop_markers_take(dk_loop_markers *now, const dk_loop_piece *asked, uint32_t 
                 end = asked->end;
         }
         if (reverse) {
-            if (index - reach > (int32_t)(first + zone) && asked->end >= first + 2)
+            if ((round || index - reach > (int32_t)(first + zone)) && asked->end >= first + 2)
                 end = asked->end;
-        } else if (index + reach < (int32_t)end - (int32_t)zone && asked->first + 2 <= end) {
+        } else if ((round || index + reach < (int32_t)end - (int32_t)zone) &&
+                   asked->first + 2 <= end) {
             first = asked->first;
         }
         if (end >= first + 2) {
