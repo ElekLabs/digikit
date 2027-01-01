@@ -5,21 +5,30 @@ import type { RigOpener } from '@digi/sharc-rig-kit';
 import { describe, expect, it } from 'vitest';
 import { describeCase, sweepCases, type Case, type Knobs } from './sweep-cases.ts';
 
-const PLANES = [0x10000000, 0x10100000] as const; // normal-word addresses in external memory
+// Normal-word addresses in external memory, each with free memory on both sides: a read just outside a plane is still a read
+// of sample memory, and the sweep sees it.
+const PLANES = [0x10010000, 0x10100000] as const;
+const GUARD_WORDS = 64;
 const SAMPLE_MEMORY = 0x80000000; // the byte addresses of external memory from here
 const bytesOf = (normalWord: number): number => 4 * normalWord + 0x40000000;
 
-/** The loads of sample memory that are not inside a plane's `frames` frames. */
-function loadsOutside(loads: readonly [number, number, number][], frames: number): string[] {
+type Load = [pc: number, address: number, width: number];
+
+/** The loads of sample memory that are not inside the `frames` frames of a plane of the sample: a mono one has the left plane only. */
+function loadsOutside(loads: readonly Load[], frames: number, channels: 1 | 2): string[] {
   const planes = PLANES.map(bytesOf);
+  const inside = ([, at, width]: Load) => planes.slice(0, channels).some((p) => at >= p && at + width <= p + 2 * frames);
   return loads
-    .filter(([, at, width]) => at >= SAMPLE_MEMORY && !planes.some((p) => at >= p && at + width <= p + 2 * frames))
-    .map(([pc, at, width]) => `load of ${width} bytes at frame ${(at - bytesOf(at < bytesOf(PLANES[1]) ? PLANES[0] : PLANES[1])) / 2} by pc 0x${pc.toString(16)}`);
+    .filter((load) => !inside(load))
+    .map(([pc, at, width]) => {
+      const plane = at < bytesOf(PLANES[1] - GUARD_WORDS) ? 0 : 1;
+      return `load of ${width} bytes at frame ${(at - planes[plane]!) / 2} of the ${['left', 'right'][plane]} plane by pc 0x${pc.toString(16)}`;
+    });
 }
 
 /** The rig, with the loads of every call recorded into `loads`. */
 const recording =
-  (loads: [number, number, number][]): RigOpener =>
+  (loads: Load[]): RigOpener =>
   async (setup) => {
     const { port, first } = await openRig(setup);
     return {
@@ -36,24 +45,34 @@ const recording =
   };
 
 class SharcVoice {
-  private readonly loads: [number, number, number][];
+  private readonly loads: Load[];
   private readonly rig: MachineRig;
   private readonly frames: number;
+  private readonly channels: 1 | 2;
 
-  private constructor(rig: MachineRig, loads: [number, number, number][], frames: number) {
+  private constructor(rig: MachineRig, loads: Load[], frames: number, channels: 1 | 2) {
     this.rig = rig;
     this.loads = loads;
     this.frames = frames;
+    this.channels = channels;
   }
 
   static async open(device: 'dn2' | 'dt2', frames: number, channels: 1 | 2): Promise<SharcVoice> {
     const spec = machineSpec('digikit/shot', device)!;
-    const loads: [number, number, number][] = [];
+    const loads: Load[] = [];
     const rig = await MachineRig.open(spec, { recordStores: true, open: recording(loads) });
     const poke = (a: number, w: number) => rig.poke(a, w);
     writePlanes(poke, noise(1, frames), noise(2, frames), ...PLANES);
+    // the free memory beside the planes holds values, so that a read of it is reported by its place
+    const words = Math.ceil(frames / 2);
+    noise(3, 2 * GUARD_WORDS).forEach((w, k) => {
+      for (const plane of PLANES) {
+        poke(plane - GUARD_WORDS + (k >> 1), w >>> 0);
+        poke(plane + words + (k >> 1), w >>> 0);
+      }
+    });
     publish(poke, nw(rig.built.data[spec.sampleRecords!]!), 0, frames, 48000, channels, 7, ...PLANES);
-    return new SharcVoice(rig, loads, frames);
+    return new SharcVoice(rig, loads, frames, channels);
   }
 
   close(): Promise<void> {
@@ -67,6 +86,7 @@ class SharcVoice {
     const right = rig.built.data._gs_rbuf; // DN2's buffer of the right channel
     set(c.knobs);
     rig.trigger();
+    let read = 0; // the reads of sample memory: with none the case has shown nothing
     for (let block = 0; block < c.blocks; block++) {
       const move = c.moves.find((m) => m.block === block);
       if (move) set(move.knobs);
@@ -76,7 +96,9 @@ class SharcVoice {
       if (!b.returned) return `${where}: ${b.halt}`;
       if (b.faults || b.foreign.length || b.contextBad.length)
         return `${where}: faults ${b.faults}, ${b.foreign.join('; ')} ${b.contextBad.join(' ')}`;
-      const outside = loadsOutside(this.loads, this.frames);
+      const sample = this.loads.filter(([, at]) => at >= SAMPLE_MEMORY);
+      read += sample.length;
+      const outside = loadsOutside(sample, this.frames, this.channels);
       if (outside.length) return `${where}: ${outside.slice(0, 3).join('; ')}`;
       const other = right === undefined ? b.right : b.extra[0]!.map((w) => new Float32Array(new Uint32Array([w ?? 0xffffffff]).buffer)[0]!);
       // the Digitakt II's odd voice copies the left block when nothing writes the right one: right for a silent voice only
@@ -84,7 +106,7 @@ class SharcVoice {
       const bad = [...b.samples, ...(unwritten ? [] : other)].find((x) => !(Math.abs(x) <= 1));
       if (bad !== undefined) return `${where}: a value of ${bad}`;
     }
-    return null;
+    return read ? null : 'no read of the sample was recorded';
   }
 }
 
