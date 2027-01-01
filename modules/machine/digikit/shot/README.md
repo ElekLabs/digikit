@@ -96,6 +96,7 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 ## Tests
 
 
+- `tests/sweep.rig.test.ts` (both SHARC devices) and the last case of `tests/shot-peer-voice.hostc.test.ts` (peer): the settings of `tests/sweep-cases.ts`, which are the ends of START, LOOP, END, XFD, PLAY and TUNE plus 300 seeded random settings with knobs that move under the note, on samples of 1 to 48,000 frames. No load or read is outside the sample, no value is one that nothing set, and the output is within full scale. A failure names the case by its number and settings.
 - `tests/play.hostc.test.ts`: what each PLAY value plays. `tests/loop-{words,play,load,long}.device.test.ts`: the switch from an old loop, the loops and fades on the emulator, the SHARC load and a long looped note.
 - `tests/pages.hostc.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
 - `tests/dsp/shot.dsp.ts` and `playback.dsp.ts`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter (`digikit/shot:test-dsp`), against reference tables of a float32 model (SMP picks the record). Where the two voices' readers differ, the peer's table is in `tests/dsp/ref/peer/`.
