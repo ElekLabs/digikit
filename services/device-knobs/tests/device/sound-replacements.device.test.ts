@@ -37,6 +37,8 @@ cardRigs(
       const s = steps(run, rt);
       // the Syntakt has no kit library, its sounds no filter type to choose, and its machines are on SYN
       const syntakt = run.device === 'st';
+      // an undo looks at the sounds of the sound tracks, which are eight on the Syntakt
+      const UNDONE = syntakt ? 0xff : EVERY_TRACK;
       const { item } = await ask(run, rt, 'l', 0, CUTOFF[run.device].item);
       const cutoff = async () => (await ask(run, rt, 'r', 0, item)).value;
       const turn = async (value: number) => {
@@ -112,7 +114,12 @@ cardRigs(
       await s.opens('RECORD', 'the pattern is copied', 'FUNC');
       await s.pattern(2, other);
       await marks('a pasted pattern', EVERY_TRACK, () => s.on('STOP', 'FUNC'));
-      await marks('the undo of the pasted pattern', EVERY_TRACK, () => s.on('STOP', 'FUNC'));
+      await marks('the undo of the pasted pattern', UNDONE, () => s.on('STOP', 'FUNC'));
+      // an undo marks only the sounds that it changes: after a second paste the two kits are the same but for one turned knob of track 1
+      await marks('the pattern pasted to stay', EVERY_TRACK, () => s.on('STOP', 'FUNC'));
+      await turn(77);
+      await marks('the pattern pasted over the turned knob', EVERY_TRACK, () => s.on('STOP', 'FUNC'));
+      await marks('the undo, which brings the turned knob back', TRACK_1, () => s.on('STOP', 'FUNC'));
       await s.pattern(1, back);
       await unmarked('the marks of pattern 1');
 
@@ -120,11 +127,6 @@ cardRigs(
       await s.opens('PLAY', 'the sequence is cleared', 'FUNC');
       await s.opens('PLAY', 'the clear is undone', 'FUNC');
       await unmarked('a cleared sequence and its undo');
-
-      // the same with a knob of track 1 turned in between: the undo brings back another sound of that track alone
-      await s.opens('PLAY', 'the sequence is cleared again', 'FUNC');
-      await turn(77);
-      await marks('the undo of the cleared sequence after a turn', TRACK_1, () => s.on('PLAY', 'FUNC'));
 
       // a mark that was not taken, for a new copy of the service and for the saves
       await s.selectTrack(2);

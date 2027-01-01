@@ -52,8 +52,6 @@ while a snapshot is on gives the user's own values back with the same key.
 - A pattern is pasted onto one that has a snapshot on, and that pattern is not selected again before power off: its marks are gone, and after the next start off
   can write the older values into the pasted kit.
 - A kit received over SysEx is not noticed.
-- The undo of a cleared sequence writes the kit from before the clear back. It counts for each track whose sound differs from the sound of now (a knob of it was
-  turned in between).
 
 ### The sound of a track, for EDIT
 
