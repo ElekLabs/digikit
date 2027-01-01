@@ -393,6 +393,11 @@ jobs:
           if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
             echo "sha=$(git rev-list --max-parents=0 HEAD | tail -n 1)" >> "$GITHUB_OUTPUT"
             echo "skip_cache=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = pull_request ]; then
+            # the checkout is the merge of the head into main as it is now: its first parent is what the PR changes against. The event's base can be older, and then
+            # what main got since counts as changed by the PR
+            echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+            echo "skip_cache=false" >> "$GITHUB_OUTPUT"
           else
             echo "sha=$DIFF_BASE" >> "$GITHUB_OUTPUT"
             echo "skip_cache=false" >> "$GITHUB_OUTPUT"
@@ -481,6 +486,9 @@ jobs:
         with:
           fetch-depth: 0
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # as in test-shard: the first parent of the merge commit, not the event's older base
+      - if: github.event_name == 'pull_request'
+        run: echo "BASE=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
       - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
         uses: actions/download-artifact@v4.3.0
         with:
