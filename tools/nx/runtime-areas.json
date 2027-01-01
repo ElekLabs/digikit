@@ -296,7 +296,8 @@
       "globs": [
         "runtime/core/sdk/src/{dsp_host,voice_host,sample_store}/**",
         "runtime/core/sdk/src/info_name.rs",
-        "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
+        "runtime/core/abi/src/{store_reader,dsp_kind}.rs",
+        "runtime/core/include/dkrt_store_reader.h"
       ],
       "tests": [],
       "note": "no device test below runtime/core/tests names this; the basic device check covers it"

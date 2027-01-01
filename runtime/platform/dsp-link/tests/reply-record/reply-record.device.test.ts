@@ -167,8 +167,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
   // a run-time machine on a track and a run-time effect in the chain, from a test fixture: their DSP code is called in every block
   const ID = 'test/commit-demo';
   const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
-  // Where the sample pool is ours, SHOT brings the samples service: its DSP receiver is then loaded and armed with no load to send, and asks for no byte.
-  const pool = deviceProfile(device).capabilities!.sample_pool === 'ddr' ? ['digikit/shot'] : [];
+  // Where the sample pool is ours, a fixture with a sample table brings the samples service: its DSP receiver is then loaded and armed with no load to send, and asks for no byte.
+  const pool = deviceProfile(device).capabilities!.sample_pool === 'ddr' ? ['test/sample-table'] : [];
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });

@@ -175,7 +175,7 @@
         ]
       },
       {
-        "files": ["tests/shot-picker.device.test.ts"],
+        "files": ["tests/shot-picker-ddr.device.test.ts"],
         "patchSets": ["device"],
         "devices": ["dn2"],
         "dsp": "link",

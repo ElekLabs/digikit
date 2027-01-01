@@ -12,9 +12,7 @@
     "core/dyndsp",
     "core/runtime",
     "test/commit-demo",
-    "digikit/shot",
-    "core/services/samples",
-    "core/sample-pool",
+    "test/sample-table",
     "digikit/debug"
   ],
   "metadata": {
@@ -32,7 +30,7 @@
         "modules": [
           "test/commit-demo",
           "digikit/debug",
-          "digikit/shot",
+          "test/sample-table",
           "core/services/samples",
           "core/services/machines",
           "core/services/fx",
@@ -45,7 +43,7 @@
         "plusdrive": true,
         "incidental": [
           {
-            "module": "digikit/shot",
+            "module": "test/sample-table",
             "reason": "brings the samples service on the device whose sample pool is ours; no behaviour of it is asserted"
           },
           {

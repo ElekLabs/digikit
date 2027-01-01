@@ -9,7 +9,6 @@
   "modules/machine/digikit/shot/tests/peer-frame-host.c: runtime/platform/peer-audio/src/peer/frame.h",
   "packages/dk-session/tests/setup.test.ts: runtime/platform/rows/types.toml",
   "packages/emulator/machine/tests/auto_replay.rs: out",
-  "packages/emulator/periph/src/sample_pool_ack/tests.rs: services/samples/src/pool/ddr/wire.rs",
   "packages/patchkit-module/src/peer_voice/tests.rs: runtime/platform/peer-audio/src/peer/payload.h",
   "packages/workbench-core/tests/calibration-run.test.ts: runtime/core/abi.toml",
   "runtime/core/abi/src/playhead/tests.rs: runtime/platform/dsp-link/src/dsp/dsp-link.inc",

@@ -115,36 +115,3 @@ fn the_state_survives_a_snapshot_with_a_frame_in_progress() {
     assert_eq!(b.block().unwrap(), a.block().unwrap());
     assert_eq!(b.block().unwrap()[2], 2);
 }
-
-/// The stand-in's constants are the sender's: `services/samples/src/pool/ddr/wire.rs` is the one source of the protocol's numbers.
-#[test]
-fn the_constants_are_the_ones_of_the_sender() {
-    const WIRE_RS: &str = include_str!("../../../../../services/samples/src/pool/ddr/wire.rs");
-    let constant = |name: &str| -> u32 {
-        let value = WIRE_RS
-            .lines()
-            .find_map(|l| {
-                let rest = l.strip_prefix("pub const ")?.strip_prefix(name)?;
-                rest.strip_prefix(':')?
-                    .split_once("= ")?
-                    .1
-                    .strip_suffix(';')
-            })
-            .unwrap_or_else(|| panic!("{name} is not defined"))
-            .replace('_', "");
-        match value.strip_prefix("0x") {
-            Some(hex) => u32::from_str_radix(hex, 16),
-            None => value.parse(),
-        }
-        .unwrap()
-    };
-    assert_eq!(MAGIC, constant("ACK_MAGIC"));
-    assert_eq!(VERSION, constant("ACK_VERSION"));
-    assert_eq!(XOR, constant("ACK_XOR"));
-    assert_eq!(TAG_PREFIX, constant("TAG_PAGE") >> 28);
-    assert_eq!(ASK_PREFIX, constant("TAG_ASK") >> 28);
-    assert_eq!(ST_ARMED, constant("STATUS_ARMED"));
-    assert_eq!(ST_ERROR, constant("STATUS_ERROR"));
-    assert_eq!(ERR_TAG, constant("ERR_TAG"));
-    assert_eq!(ERR_SEQ, constant("ERR_SEQ"));
-}

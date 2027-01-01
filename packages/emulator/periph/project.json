@@ -4,10 +4,5 @@
   "description": "CI does not run its integration tests: tests/artifact_replay_smoke.rs reads out/mmio-trace, which comes from firmware (docs/TESTING.md \"Integration tests in CI\").",
   "tags": [
     "integration-local"
-  ],
-  "namedInputs": {
-    "reads": [
-      "{workspaceRoot}/services/samples/src/pool/ddr/wire.rs"
-    ]
-  }
+  ]
 }
