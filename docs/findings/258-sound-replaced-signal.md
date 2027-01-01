@@ -121,3 +121,8 @@ kit and track. Addresses are the sites.
   `0x40040948`, ST `0x4001b070`). The track sound reload is DT2 `0x400484dc`, DN2 `0x400446c2`, ST `0x4001e412`. No reload is hooked.
 - The undo of a cleared sequence also writes the kit back (the same undo routine), so that hook compares the two kits first.
 - A change of pattern re-points the sounds to another kit record and runs none of these routines.
+- The record of the live kit's value object (`*(KitActive + 0x10)`) does not change with the pattern, so it cannot name the kit. A kit write names its kit by
+  where its first sound lies in the project's data: the record plus `[sound_knobs] sounds_off` (`0x34` on DT2 and DN2, `0x2a` on ST).
+- Measured on the emulator with the hooks (`sound-replacements.device.test.ts`, DT2, DN2 and ST): each write above moves the number of its tracks; a knob, a
+  saved sound or kit, a chosen machine or filter type, a temporary and a track reload, a pattern change, a cleared sequence with its undo and a reload of the
+  service do not. Not measured: kit load to an empty pattern, SysEx kit load, a kit or pattern clear.
