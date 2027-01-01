@@ -182,3 +182,123 @@ Question: the FM Drum engine has a transient, and the DN2 SampleLoader worker mi
 ## Estimate
 
 Agent time: allocator plus host tests 3 to 4 h; DSP receiver change from the proof 4 to 6 h; CF transfer state machine, deinterleave, runtime store range read, DN2 probe 6 to 8 h; dsp-link chaining 2 h; emulator test and debugging 6 to 10 h. Total about 1.5 to 2.5 days. Outcome risk: emulator acceptance low to medium (the transport is proven; new work is pacing, claims and the DN2 runtime path); hardware outcome unknown and not claimed (wire change, coherence, stock sender with no timeout, throughput all [O]). Payoff is high: it is the only DN2 route to samples longer than 8,192 frames.
+
+## 9. Samples on a real Digitone II (OS 1.12)
+
+Status: design and proof plan, 2027-01-01. No product code changed. No device was contacted. Marks as above; [m] is an estimate.
+
+Today SHOT runs on a Digitone II only in the emulator: `core/sample-pool` is in the patch sets `emulator` and `sample-tracks`, not in the flashed sets `device` and `device-introblank`, and the samples service requires it. The records show no image from this repository on any Digitone II ([PATCHING.md](../PATCHING.md)), so this is its first flash.
+
+### 9.1 Decisions needed
+
+1. **Wire.** Move the acknowledgement out of the 16-byte SPI extension into four words of the reply record. Recommended.
+2. **What is flashed.** Only what must run before the card loads; the pool code comes from the card. Recommended, after a one-day spike (9.4).
+3. **Order.** One flash of its own, soon, not with the one flash of the architecture plan. Recommended (9.6).
+4. **Size budget.** Raise the DN2 flashed limits by hand. The room today is about 1 KB (9.4).
+
+### 9.2 The wire
+
+The reply record is `0xabc` bytes: a header of `0x1c`, 32 slot rows of `0x54`, a trailer of 32 bytes. The trailer is read by a stock accessor and the header has no free words (finding 88). core/dsp-link uses `+0x44` to `+0x4b` of rows: row 0 for its acknowledgement and stats pages, rows 1 to 16 for 32 diagnostic words. Rows 17 to 31 are not used by digikit: 30 words. The pool acknowledgement is 8 halves, 4 words: rows 17 and 18.
+
+**These words are not spare on a Digitone II.** On a unit they hold samples of Overbridge channels 22 to 25, the effect buses (finding 31, measured on OS 1.11). The flashed `device` image already writes 32 diagnostic words there in every block (dsp-link and dsp-voice are in it). This is also true for stock effect use today, before any sample work: check the Overbridge effect returns at step 1. So:
+
+- The DSP writes the acknowledgement only while the ColdFire asks for it, through a control word set for the time of a load. With no load, the record is the same as today.
+- Writer: the DSP block tail. Reader: the pool job, from the stock copy of the record (the copy `dl_diag` reads). The same bytes also go to USB unchanged.
+- Loading speed: the same frames and the same reply latency, so no change expected [m]. The frame is 16 bytes (0.6 %) shorter than with the extension.
+- It removes both ColdFire hooks of the pool (`sp_wire_size`, `sp_copy_reply`) and the DSP `boot_wire_size` write. Then nothing on the ColdFire needs to be in place at boot.
+
+Not chosen: the extension (`0xabc` to `0xacc`). It changes DMA counts on both CPUs at boot, its buffer ownership is not proven (finding 88), and it changes the wire for users who never load a sample.
+
+Not proven: that words written by the block tail reach the ColdFire on a Digitone II unit. dsp-link has run on a DN2 only in the emulator. Its own acknowledgement uses the same place, so if this fails, no DSP code loads at all and SHOT fails before the pool does (step 1 of 9.5 reads it).
+
+### 9.3 The memory
+
+The pool is `[0x80531000, 0x904b1000)`; the stereo rings of SHOT and other stereo machines are the 512 KiB above it, to `0x90531000`.
+
+Proven:
+- No stock write in `[0x80531000, 0xa0000000)` in 20 emulator scenarios, by canary (finding 106). The boot loader's fill ends at `0x8052fbe0`.
+- DRAM content is undefined at power-on, so stock code cannot depend on a value in the range that it did not write [inference]. A proof about writes is therefore enough.
+
+Missing:
+- Computed pointers: 1,136 stores of the static pass have no known address.
+- Reads, and FM DRUM in the long run (finding 106). The run below adds both for short scenarios.
+- Any observation on a unit. The emulator does not model the caches or every DMA.
+
+Emulator run of 2027-01-01 (read and write watch `dsp.ddr_monitor` on `[0x80531000, 0xa0000000)`, stock DN2 1.12, the scenarios of `tests/scenarios/dn2*.json`):
+
+| Scenario | Emulated | Read or write in the range |
+| --- | --- | --- |
+| FM DRUM audition (page checked on screen) | 7.9 s | none |
+| WAVETONE audition (page checked) | 8.1 s | none |
+| SWARMER audition (page checked) | 8.2 s | none |
+| effects combination | 16.1 s | none |
+| project save script | 8.8 s | none |
+| project load script | 13.9 s | none |
+| control: `[0x80459000, 0x8045a000)`, used by stock | 10.5 s | seen, read at `0x80459388` |
+| control: the gap `[0x8052d790, 0x8052fbe0)` | 10.5 s | seen, read at `0x8052db90` |
+
+The two project scripts end on the PROJECT menu, so they do not show that a project was saved or loaded: project loads stay open. The watch keeps the first access only, so the controls show that it sees reads of the running core, not writes by themselves (its write path has unit tests). Not run: FM TONE alone, the other effect and soak scripts, the 60 s pattern. With the watch on, the emulator ran 25 to 30 times slower than real time on a loaded host (about 4 minutes for a scenario). The probe was a temporary test file and is not committed.
+
+### 9.4 What is flashed and what comes from the card
+
+Sizes measured from the objects of this commit (`size-budget --json`, section sizes of the `.dko.json` files):
+
+| DN2 | now | limit | room | pool as built |
+| --- | --- | --- | --- | --- |
+| flashed image | 232,442 | 233,472 | 1,030 | +17,212 (CF 7,852, DSP 9,360) |
+| flashed bss | 579,570 | 580,608 | 1,038 | +218,576 (peaks 131,072, read buffer 65,536) |
+| samples service | 58,624 | 60,416 | 1,792 | |
+
+Adding the module as built is not possible. The parts by need:
+
+| Part | Must be flashed | Why |
+| --- | --- | --- |
+| DSP boot window (`_sp_boot_hook`, about 1.7 KB) and its 4.4 KB buffer | yes | it runs before the stock cache enable |
+| one call slot at the end of the dsp-link tail (about 0.1 KB [m]) | yes | the tail has one owner, and it is flashed |
+| DSP receiver and acknowledgement (about 2.6 KB) | no, if the spike holds | loaded through dsp-link, as the SHOT voice is |
+| ColdFire: allocator, job, sender (7.9 KB code, 213 KB bss) | no, with 9.2 | no hook left; goes to the samples service or a service of its own |
+
+So the smallest flashed part is about 1.8 KB of DN2 image and 4.7 KB of bss [m], with the buffers reserved as bss (they are data today). Both limits need a raise with its reason. The card part needs a raise of `service/samples` or its own service, and its bss comes from the runtime's memory at load.
+
+The spike (one day [m]): can a DSP part of a service link to the stock LP0 functions and be called from the tail slot and from the LP0 interrupt? If not, the receiver is flashed too (about 4.4 KB of image) and a bug in it needs another flash. That is the reason to try: a first run on a unit is where bugs appear.
+
+For a user who never loads a sample, the flashed part changes only this: the DSP makes 4.4 KB of L2 noncacheable at boot and tests one empty slot per block. No wire change, no record word, no LP0 arm (arm on the first request).
+
+A flash of this changes the core's name: declare it `needs-this-core` or, if the samples service refuses cleanly on an older core, `still-runs` ([update-without-flash](update-without-flash.md)).
+
+### 9.5 Proof on the device
+
+Needed: the Digitone II, a USB cable, a MIDI DIN interface, the stock `Digitone_II_OS1.12.syx`, a +Drive backup. Do the steps in order. Stop at the first failure, keep the screen text and `dk/fault`, and do not go on.
+
+Steps 2 to 6 need a probe: an effect module with DSP code from the card (to write, not built). It fills the range with an address-derived pattern, reads it back in small slices per block, and reports the count and the first wrong address in the module step and diagnostic words. It needs no pool code, so it runs with sample loading never started. At 512 words a block, one pass over 256 MiB takes about 1.5 minutes [m]. DSP code can read and write the range; the ColdFire cannot (finding 162).
+
+| # | Time | Do | Read back | Stop if |
+| --- | --- | --- | --- | --- |
+| 0 | 5 min | Before any digikit flash: hold FUNC at power-on, TRIG 4, send the stock OS over MIDI DIN | the unit boots stock | recovery does not work: flash nothing |
+| 1 | 10 min | Flash. Boot. Load one DSP machine or effect from the card | INFO, MODULES ACTIVE, sound; the diagnostic words move | boot hang, no sound, no diagnostic words |
+| 2 | 5 min | Load the probe, fill, verify once with nothing playing | 0 wrong words | any wrong word |
+| 3 | 15 min | Play each machine (FM TONE, FM DRUM, WAVETONE, SWARMER, MIDI), each effect high, SHOT empty; verify after each | 0 wrong words | any wrong word, halt or noise |
+| 4 | 10 min | Save, load, new project, change patterns, menus; verify | 0 wrong words | as above |
+| 5 | 60 min | Play a busy pattern; verify at the end (or repeat by itself) | 0 wrong words, no overrun in the DSP stats | any wrong word or overrun |
+| 6 | 5 min | Power off and on; fill, play 2 min, verify | normal boot, 0 wrong words | boot problem |
+| 7 | 10 min | Remove the probe. SHOT on 1 track: one mono and one stereo file; then reselect, then save and load the project | the right sound, no stall | wrong sound, load error, halt |
+| 8 | 15 min | SHOT on 16 tracks, all trigging, stereo files; play 10 min | DSP stats: largest block, overruns 0; USB runs, no buzz on the Overbridge effect returns | any overrun or audible dropout |
+
+About 2.5 hours in all, one hour of it waiting.
+
+**Worst case.** The unit does not boot: a DSP image that the SHARC boot ROM or core does not accept hangs the boot, because the ColdFire waits with no timeout. The flash changes the MAIN OS and the DSP image; patchkit never changes the bootstrap, updater or section 8, so the STARTUP menu stays. A wrong DDR assumption corrupts only SHARC memory (the DSP has no path to the card or the NOR flash [inference]); a power cycle clears it.
+
+**Way back.**
+- MAIN runs: restore the stock OS over USB (the Workbench Firmware page, or SETTINGS > SYSTEM > OS UPGRADE).
+- MAIN does not run: hold FUNC at power-on, TRIG 4 (OS UPGRADE), send the stock `.syx` over **MIDI DIN**. USB does not work in that menu.
+- The STARTUP menu is shown in the emulator only and was never rehearsed on a Digitone II: that is step 0.
+
+Before step 5 has passed, call the range "not seen in use", not "free".
+
+### 9.6 Order and effort
+
+A flash of its own, soon. The one flash of the [architecture plan](../plans/extensible-architecture.md) moves `core/ui`, fast USB, card writing and other parts to the card; it is large and not started, and SHOT does not depend on it. The pool's flashed part is small and does not conflict with it. The cost: when the one flash comes, it is a second flash of this unit. If only one flash ever is acceptable, then this waits for that one, and the size budget is no problem there (DN2 target 185 KB).
+
+The same single flash can carry this whole plan: the pool stays inert until asked, so steps 1 to 6 run before sample loading is used at all.
+
+Work for one agent [m]: spike 1 day; acknowledgement and control word 0.5 day; pool ColdFire code to the card 1 to 1.5 days; probe module 0.5 day; host, assembly and emulator device tests, size raises, core declaration 1 day. About 4 to 5 days, plus the owner's 2.5 hours at the unit and one fix round.
