@@ -198,6 +198,29 @@
         ]
       },
       {
+        "files": ["tests/wave-trim-preview.device.test.ts"],
+        "devices": { "where": "capabilities.sample_pool", "is": "stock" },
+        "dsp": "sharc",
+        "firmwareOnly": "the recorder's trim screen is the stock firmware's and reads its preview position from the reply record word that SHOT's playhead also uses (docs/findings/257)",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/track-select", "test/stock-pool"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          },
+          {
+            "module": "test/track-select",
+            "reason": "adds the pool entries by path on a device whose samples are the stock +Drive; no behaviour of it is asserted"
+          },
+          {
+            "module": "test/stock-pool",
+            "reason": "the borrowed stock pool those entries live in; no behaviour of it is asserted"
+          }
+        ]
+      },
+      {
         "files": ["tests/smp-turn.device.test.ts"],
         "dsp": "link",
         "devices": { "where": "capabilities.sample_pool", "is": "ddr" },

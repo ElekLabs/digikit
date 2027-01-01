@@ -4134,6 +4134,7 @@ name = "periph"
 version = "0.0.1"
 dependencies = [
  "dkheader",
+ "dkrt-sdk",
  "flate2",
  "serde",
  "serde_json",

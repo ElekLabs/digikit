@@ -11,18 +11,25 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
 - Speed: about 960 KB/s on the Digitakt II and 72 KB/s on the Digitone II; with no transfer it costs the DSP about 90
   instructions per block (about 0.04 % of a block's cycles: 24 for the link itself, 23 to pin and restore M5, M6, L2 and L3, 43 for
   the diagnostic words below and the record addresses; findings 45 and 48).
-- Diagnostics (the fault table): `int dl_diag(u32 *out, u32 n)` (ColdFire C ABI, optional link) returns the DSP's diagnostic words of the last
-  block, 32 words (24 before runtime 0.5.3, 17 before runtime 5), or a negative number when there are none (-1: no record address in the image;
-  -2: the reply carries no diagnostic block, or the DSP has stopped writing it). The link fills the table in every image, with or without
-  `core/dsp-voice`; the words of a site that is not in the image stay 0. The words travel in the DSP's reply record, two per slot row (rows 1 to 16, bytes
-  +0x44 and +0x48 of the row, the entries 11 and 12 that no DSP code writes); the exact offsets are in `src/dsp/dsp-link.inc`, and
-  `tools/patchkit/pk_ctxprobe.py` reads them in the emulator. The record has 32 rows, so no row is added; on the Digitone II these bytes are samples of
-  the effect buses (finding 31), and rows 13 to 16 add four to the twelve used before. Layout:
+- Our bytes in the reply record (`[dsp.reply]` of `sdk/decl/dsp.toml`; finding 257): the firmware reads or sends to USB every byte of it but the two at
+  `+0x1a` and `+0x1b`. In every block only those are ours: **who runs now** (`+0x1b` as the ColdFire counts: the services write the number of the
+  machine or effect row they call, 0 on return, into both records, so that it is there when the core stops inside a module) and, written by the block
+  tail at `+0x1a`, the block count in 4 bits and the guards' fault count in 4 bits, which wraps. Everything else goes into the least significant byte
+  of channels 20 to 27 of the rows, at most -90 dBFS, and only while asked: the acknowledgement while a transfer is active, a page of the stats
+  window while stats are on, and the fault table in the reply of a block whose frame asks (while a tick callback is set, and for 2 s after the fault
+  count changed). The playhead is header word 2 (`+0x08`), which is the stock sampler's preview position on the Digitakt II: the tail writes it
+  only while a track is selected.
+- ColdFire owners: `src/cf/beat.c` (the block count rebuilt from its 4 bits), `table.c` (the last fault table, not known once it stops coming),
+  `ask.c` (when to ask), `reply.c` (a word of the rows); `dsp-link.c` carries the transfers and calls them.
+- Diagnostics: `int dl_diag(u32 *out, u32 n)` (ColdFire C ABI, optional link) returns 32 words, or a negative number when there are none (-1: no record
+  address in the image; -2: no reply carried anything of the DSP). Word 1 (the block count) and word 30 (who runs now) are in every reply; every other
+  word is `DK_REPLY_UNKNOWN` (`0xffffffff`) while no current table is there. A reader shows that as "not known", never as a number. The link fills the
+  table in every image, with or without `core/dsp-voice`; the words of a site that is not in the image stay 0. Layout:
 
   | word | content |
   | --- | --- |
   | 0 | `0xD1A6` in the low half, the word count (32) in the high half |
-  | 1 | blocks that ran the link's hook (a heartbeat of the block handler) |
+  | 1 | blocks that ran the link's hook (a heartbeat of the block handler), rebuilt by the ColdFire from the byte at `+0x1a` |
   | 2 | blocks that reached `core/dsp-voice`'s hook (its heartbeat) |
   | 3-8 | M5, M6, M7, M13, M14, M15 |
   | 9-13 | I6, I7, B7, L7, MODE1 |
@@ -37,23 +44,24 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   | 25 | the module step: what the last module call of the block stored into `_dk_step` (`DK_STEP`); the sites clear `_dk_step` right before each call into a module, the tail copies it |
   | 26-27 | module calls of the master route and of the send route |
   | 28 | effect faults (low 16 bits) \| the row of the last fault (byte offset + 1) << 16 |
-  | 29-30 | the addresses of this block's reply record and of the one before |
+  | 29 | the address of this block's reply record |
+  | 30 | who runs now: 0 nothing of ours or a service file that does not say; 1 + the machine registry row; 17 + 2 x effect row + route |
   | 31 | the effect row switched off last (byte offset + 1) |
 
   Who reads the words: the runtime core keeps the heartbeat (1, 2), the breadcrumbs (14, 24, 25) and the raw log of the block; the machine-registry owner logs words 17 to 23 and the effect-registry owner words 28 and 31 (`DspPart::diag`); the layout is this file's.
 
   Words 3-13 are the registers as the firmware left them at the first voice of the block, before the wrapper pins anything. A frozen heartbeat is a halted
   core. The breadcrumb names the step of a machine's path that `core/dsp-voice` reached last: 1 hook entered (every voice; the type is not known yet and
-  the field is 0), 2 type registered, 3 stock path taken for a type of 7 or more that no module registered, 4 routine about to be called, 5 routine returned,
-  6 the odd voice's copy done, 7 epilogue done. The wrapper writes it into the reply record at once (both reply records, header and dispatch count with it),
-  not only at the end of the block, so that it is there when the core stops inside a routine and never reaches the block's end: the DMA that sends the record
-  does not need the core (finding 48). The effect site (word 24) is written the same way. On the Digitone II the voice wrapper
-  writes only the stages 4 and 5 (the slot is the voice) and words 15 to 23 are 0 (the dispatch counts and the guard belong to the Digitakt II wrapper; the
-  Digitone II wrapper only scans rows of the new size).
-  The playhead (header word 2, record byte +0x08, which no stock code writes **[D]**: 0 in 130 samples on each device): a machine voice of the selected track stores its position
-  into `_dk_playhead` through `sdk/dsp/contract/dk_playhead.inc` (bit 31 active, bits 27 to 30 the track, bits 0 to 26 the frame), the block tail copies it into the record and
-  clears it, so a voice that ended or was killed is not active in the next block. Window 3 word 3 (`_dl_stctl + 12`, copied to `_dk_playhead_sel` on each window 3 write) names
-  the selected track + 1; 0 publishes nothing. The ColdFire reads the word with `dl_playhead`; `dkrt_abi::playhead` is the one owner of selection and unpacking.
+  the field is 0), 2 type registered, 3 stock path taken for a type of 7 or more that no module registered, 4 routine about to be called, 5 routine
+  returned, 6 the odd voice's copy done, 7 epilogue done. The breadcrumb words (14, 24) are in the table only: after a hang they are there only if
+  somebody was asking. Who runs now is in both records at once and needs no request. On the Digitone II the voice wrapper writes only the stages 4 and 5
+  (the slot is the voice) and words 15 to 23 are 0 (the dispatch counts and the guard belong to the Digitakt II wrapper; the Digitone II wrapper only
+  scans rows of the new size).
+  The playhead (header word 2, record byte +0x08, the stock sampler's preview position on the Digitakt II **[D]**): a machine voice of the selected track
+  stores its position into `_dk_playhead` through `sdk/dsp/contract/dk_playhead.inc` (bit 31 active, bits 25 to 28 the slot, bits 0 to 24 the frame), and
+  while a track is selected the block tail copies it into the record with the generation of the selection, and clears it. Window 3 word 3 names the
+  selected track + 1; 0 publishes nothing, and the two blocks after that write 0 over our word, one in each ring. The ColdFire reads the word with
+  `dl_playhead` only after the DSP has taken the selection; `dkrt_abi::playhead` is the one owner of selection and unpacking.
   The module step (word 25): `core/dyndsp` exports `_dk_step`, a 32-bit DM word of this module. A module stores its step there. The sites that call modules
   (`core/fx`, `core/dsp-voice`) clear `_dk_step` right before each call into a module, so a step belongs to the call that stored it. The block tail (`src/dsp/dsp-link.inc`)
   copies `_dk_step` into word 25 of the record of the block, after all module calls of the block, and clears it again. So every record carries the step of its block

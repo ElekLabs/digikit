@@ -116,8 +116,24 @@ DIAG_NAMES = (
     "fx_send_calls",
     "fx_faults",
     "record_this",
-    "record_before",
+    "who",
     "fx_disabled_row",
+)
+
+NOT_ASKED = (
+    0xFFFFFFFF  # a diagnostic word the ColdFire does not have (`DK_REPLY_UNKNOWN`)
+)
+NOT_KNOWN = "not known"
+DIAG_DECIMAL = (
+    "link_beat",
+    "voice_beat",
+    "dispatches",
+    "returns",
+    "guard_disabled_type",
+    "module_step",
+    "fx_master_calls",
+    "fx_send_calls",
+    "who",
 )
 
 # The fault table's sites (the `site` byte of a fault) and the core steps (stage 4 and 5 of the breadcrumb).
@@ -156,6 +172,24 @@ def fx_last_text(w: int) -> str:
     if w == 0:
         return "NONE"
     return f"{core_step_text(w & 0xFF)} {SITES.get((w >> 8) & 0xFF, '?')} row={(w >> 16) // FX_ROW_BYTES}"
+
+
+def diag_value(name: str, w: int) -> int | str:
+    """One word of `dl_diag` by its name. A word nobody asked the DSP for, and a `who` of 0 (nothing of ours runs, or a service file that
+    does not say), are not known."""
+    if w == NOT_ASKED or (name == "who" and w == 0):
+        return NOT_KNOWN
+    if name == "crumb":
+        return crumb_text(w)
+    if name == "fx_last":
+        return fx_last_text(w)
+    if name in DIAG_DECIMAL:
+        return w
+    return f"{w:08x}"
+
+
+def asked(w: int) -> int | str:
+    return NOT_KNOWN if w == NOT_ASKED else w
 
 
 def crumb_text(w: int) -> str:
@@ -281,29 +315,15 @@ def fields_of(kind: int, a: tuple[int, ...]) -> dict[str, Any]:
             j = chunk * 4 + k
             if j >= count or j >= len(DIAG_NAMES):
                 break
-            if DIAG_NAMES[j] == "crumb":
-                f["crumb"] = crumb_text(w)
-            elif DIAG_NAMES[j] == "fx_last":
-                f["fx_last"] = fx_last_text(w)
-            elif DIAG_NAMES[j] in (
-                "link_beat",
-                "voice_beat",
-                "dispatches",
-                "returns",
-                "guard_disabled_type",
-                "module_step",
-                "fx_master_calls",
-                "fx_send_calls",
-            ):
-                f[DIAG_NAMES[j]] = w
-            else:
-                f[DIAG_NAMES[j]] = f"{w:08x}"
+            f[DIAG_NAMES[j]] = diag_value(DIAG_NAMES[j], w)
     elif name == "DSP_STOPPED":
         f = {
             "heartbeat": a[0],
-            "voice_beat": a[1],
-            "crumb": crumb_text(a[2]) if a[2] else "NONE",
-            "dispatches": a[3],
+            "voice_beat": asked(a[1]),
+            "crumb": NOT_KNOWN
+            if a[2] == NOT_ASKED
+            else (crumb_text(a[2]) if a[2] else "NONE"),
+            "dispatches": asked(a[3]),
             "resumed": bool(a[4]),
         }
     elif name == "MACHINE_CHANGE":
@@ -330,8 +350,8 @@ def fields_of(kind: int, a: tuple[int, ...]) -> dict[str, Any]:
             "kind": FAULT_KINDS.get(a[0] & 0xFF, a[0] & 0xFF),
             "site": SITES.get((a[0] >> 8) & 0xFF, (a[0] >> 8) & 0xFF),
             "core_step": core_step_text((a[0] >> 16) & 0xFF),
-            "id": a[1],
-            "module_step": a[2],
+            "id": asked(a[1]),
+            "module_step": asked(a[2]),
             "at": f"{a[3]:08x}",
             "module": None if a[4] == 0xFFFFFFFF else a[4],
         }
@@ -658,7 +678,8 @@ def fault_rows(f: dict[str, Any]) -> list[str]:
     elif f["site"] == "unknown":
         rows.append("SITE UNKNOWN")
     else:
-        step = f"STEP {f['module_step']}" if f["module_step"] else f["core_step"]
+        stored = f["module_step"] not in (0, NOT_ASKED, NOT_KNOWN)
+        step = f"STEP {f['module_step']}" if stored else f["core_step"]
         rows.append(f"{f['site'].upper()} {step}")
     return [r[:18] for r in rows]
 
@@ -682,7 +703,7 @@ def hang_record(
         "site": SITES.get((a[0] >> 8) & 0xFF, "?"),
         "core_step": core_step_text((a[0] >> 16) & 0xFF),
         "id": a[1],
-        "module_step": a[2],
+        "module_step": asked(a[2]),
         "last": a[3],
         "module": None,
         "diag": {},

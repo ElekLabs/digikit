@@ -103,6 +103,14 @@ test('frames are checked and errors are counted', () => {
   expect([s.frames_ok, s.seq_errors, s.cks_errors]).toEqual([20, 0, 0]);
 }, 60_000);
 
+test('a core from before [dsp.reply] writes whole words, and they are read the same', () => {
+  const feedRecords = ['rec 11 1 0 111 9', 'rec 12 2 0 222 9', 'rec 13 3 0 333 9'];
+  const now = status(run([...feedRecords, 'cmd 50']).at(-1)!);
+  const before = status(run(['before', ...feedRecords, 'cmd 50']).at(-1)!);
+  expect([before.records, before.words]).toEqual([2, 2]);
+  expect(before).toEqual(now);
+});
+
 test('read limits and fini clears the callback', () => {
   const out = run([
     ...feed([1, 2, 3, 4], 1),

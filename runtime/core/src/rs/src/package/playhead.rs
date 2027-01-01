@@ -41,7 +41,8 @@ impl Host for DspLinkHost {
         if unsafe { f(&mut word) } < 0 {
             return Err(Error::NoSource);
         }
-        Ok(Some(word))
+        // the DSP writes the word only while a track is selected: before it has taken the selection the record holds the stock firmware's
+        Ok(lk().playhead_applied().then_some(word))
     }
 }
 

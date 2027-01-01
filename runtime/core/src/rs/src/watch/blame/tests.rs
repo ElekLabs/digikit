@@ -1,7 +1,8 @@
 use super::*;
 use crate::hooks::without_package;
 use crate::watch::diag_link::DiagLink;
-use crate::watch::reply::{D_FXLAST, D_STEP};
+use crate::watch::reply::{D_FXLAST, D_STEP, D_WHO};
+use dkrt_sdk::reply::UNKNOWN;
 
 fn locked() -> crate::test_lock::TestGuard {
     crate::test_lock::LOCK.lock_with_package()
@@ -31,19 +32,19 @@ fn reply(f: impl FnOnce(&mut [u32; DIAG_WORDS])) -> Reply {
 fn the_hang_record_is_written_with_no_package() {
     let _g = locked();
     without_package(|| unsafe {
-        let none = hang_site(0, 0, 0);
+        let none = hang_site(0, 0, 0, 0);
         assert_eq!(
             (none.0, none.4),
             (SITE_NONE, None),
             "no call pending: no site"
         );
-        let voice = hang_site(0, (5 << 16) | 0x21, 0);
+        let voice = hang_site(0, 0, (5 << 16) | 0x21, 0);
         assert_eq!(
             (voice.0, voice.2, voice.4),
             (SITE_VOICE, 5, None),
             "a voice call was pending: its site and type, no module"
         );
-        let fx = hang_site((3 << 16) | (2 << 8) | 0x11, 0, 0);
+        let fx = hang_site(0, (3 << 16) | (2 << 8) | 0x11, 0, 0);
         assert_eq!(
             (fx.0, fx.1, fx.2, fx.4),
             (2, 0x11, 3, None),
@@ -78,4 +79,36 @@ fn a_new_stop_forgets_the_old_picture() {
     assert_eq!(b.step(), 4);
     b.begin(&reply(|w| w[14] = 1));
     assert_eq!((b.step(), b.crumb()), (0, 1));
+}
+
+#[test]
+fn who_runs_now_names_the_module_without_a_table() {
+    let _g = locked();
+    without_package(|| unsafe {
+        let mut b = Blame::new();
+        b.begin(&reply(|w| {
+            for word in w.iter_mut().skip(2) {
+                *word = UNKNOWN;
+            }
+            w[D_WHO] = 20;
+        }));
+        let (site, stage, id, last, _) = b.site();
+        assert_eq!((site, stage, id, last), (3, STAGE_CALL, 96, 20));
+        assert_eq!(b.step(), UNKNOWN, "the step was not asked for");
+    });
+}
+
+#[test]
+fn a_who_of_zero_with_no_table_names_nothing() {
+    let _g = locked();
+    without_package(|| unsafe {
+        let mut b = Blame::new();
+        b.begin(&reply(|w| {
+            for word in w.iter_mut().skip(2) {
+                *word = UNKNOWN;
+            }
+            w[D_WHO] = 0;
+        }));
+        assert_eq!(b.site().0, SITE_NONE);
+    });
 }
