@@ -21,6 +21,7 @@ import {
   openRig,
   placeData,
   sharcIncludeDirs,
+  type CallResult,
   type Op,
 } from '@digi/sharc-rig-kit';
 import { describe, expect, it } from 'vitest';
@@ -124,6 +125,7 @@ async function run(w: Writer, core: { slot: number; records: [number, number] })
   const linked = link(object, CODE_BASE, externs);
   const { port } = await openRig({
     return_sw: STOCK_BP,
+    breaks: [STOCK_BP],
     code: [{ address: SW_ALIAS_BASE + 2 * linked.baseSw, hex: linked.codeBoot }],
     ops: [],
   });
@@ -155,7 +157,7 @@ async function run(w: Writer, core: { slot: number; records: [number, number] })
         },
       },
     ];
-    const [res] = (await port.run(ops)) as [{ reads: (number | null)[][]; halt: string }];
+    const [res] = (await port.run(ops)) as [CallResult];
     expect(res.halt, `${w.routine} returns`).toBe('breakpoint');
     /** The words of a record that changed, by index. */
     const changed = (words: (number | null)[]) =>
