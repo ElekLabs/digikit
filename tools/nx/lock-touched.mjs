@@ -1,12 +1,13 @@
 // What a change of Cargo.lock or of the root Cargo.toml touches, for `nx affected`. No target lists these two files as an input any more (each hashes
 // the slice of them its packages see, tools/nx/cargo-lock-slice.mjs), and `affected` maps changed files to projects by file inputs only, so a lock edit
-// would select nothing. `diffArgs` is the one place that turns such a diff into an explicit `--files` list (gate.mjs, changed-tests.mjs).
+// would select nothing. `diffArgs` is the one place that turns such a diff into an explicit `--files` list (gate.mjs, changed-tests.mjs, ci.yml).
+// What it cannot read counts as touched: a crate missed here is tested nowhere.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { sliceOf } from './cargo-lock-slice.mjs';
+import { canonical, sliceOf } from './cargo-lock-slice.mjs';
 import { packageSlice } from './package-slice.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
@@ -18,19 +19,37 @@ const LINT_CONFIG = '.oxlintrc.json';
 const git = (root, ...args) => {
   const done = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   if (done.status !== 0) throw new Error(`git ${args.join(' ')} failed:\n${done.stderr}`);
-  return done.stdout.split('\n').filter(Boolean);
+  return done.stdout.split(/[\0\n]/).filter(Boolean);
 };
 
 /** The files changed since `base` as `nx affected --base` sees them (gate-selection.mjs `changedFiles`, here for the launcher), and the commit they are read at. */
 const changed = (root, base, head) => {
   const mergeBase = git(root, 'merge-base', base, head ?? 'HEAD').at(0);
-  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
-  const loose = head ? [] : git(root, 'ls-files', '--others', '--exclude-standard');
+  // as Nx lists them: both names of a renamed file, and no quoted paths
+  const tracked = git(root, 'diff', '--name-only', '--no-renames', '-z', mergeBase ?? base, ...(head ? [head] : []));
+  const loose = head ? [] : git(root, 'ls-files', '--others', '--exclude-standard', '-z');
   return { files: [...new Set([...tracked, ...loose])], from: mergeBase ?? base };
 };
 
+/** What of the root manifest no slice holds: the member lists and the tables that are not known to cargo-lock-slice.mjs. */
+const unsliced = (text) => {
+  try {
+    const {
+      workspace = {},
+      profile: _profile,
+      patch: _patch,
+      replace: _replace,
+      ...rest
+    } = /** @type {any} */ (parse(text));
+    return canonical([rest, workspace.members, workspace.exclude]);
+  } catch {
+    return text;
+  }
+};
+
 /**
- * The member folders of the crates whose slice of the lock and the root manifest differs between `texts.before` and `texts.after`.
+ * The member folders of the crates whose slice of the lock and the root manifest differs between `texts.before` and `texts.after`: every
+ * member when the root manifest changed outside the slices, and each crate whose slice cannot be decided.
  * @param {{ before: (file: string) => string | undefined, after: (file: string) => string | undefined }} texts a file's text on each side
  * @param {string[]} members the member folders (of the head)
  */
@@ -52,27 +71,23 @@ export const touchedCrates = (texts, members) => {
       return undefined;
     }
   };
-  return members.flatMap((dir) => {
+  if (unsliced(before.root) !== unsliced(after.root)) return members;
+  return members.filter((dir) => {
     const name = nameOf(after.members[dir] ?? '');
-    if (name === undefined) return [dir]; // unreadable: touched
-    return sliceOf(before, [name]) === sliceOf(after, [name]) ? [] : [dir];
+    const [was, is] = [before, after].map((s) => sliceOf(s, [name]));
+    return was !== is || is.startsWith('whole:'); // `whole:`: undecided, a crate without a name too
   });
 };
 
 /**
  * The `nx affected` arguments for a diff of `base` to `head` (the working tree when `head` is unset). Nx maps changed files to projects by the file
  * inputs of their targets; a diff that holds Cargo.lock or the root Cargo.toml reaches no project that way, so it becomes an explicit `--files` list: the
- * changed files and every tracked file of each crate whose slice moved. A file of a crate is an input of exactly the projects that read that crate, which
+ * changed files and every tracked file of each crate `touchedCrates` names. A file of a crate is an input of exactly the projects that read that crate, which
  * is the set the project's slice (`cargo-lock-slice.mjs --project`) covers. Any other diff keeps `--base` and `--head`.
  */
 export const diffArgs = (base, head, root) => {
   const plain = ['--base', base, ...(head ? ['--head', head] : [])];
-  let diff;
-  try {
-    diff = changed(root, base, head);
-  } catch {
-    return plain; // Nx reports a bad base itself
-  }
+  const diff = changed(root, base, head);
   const cargo = diff.files.some((f) => ROOT_FILES.includes(f));
   const manifest = diff.files.includes('package.json');
   if (!cargo && !manifest) return plain;
