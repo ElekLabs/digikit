@@ -127,7 +127,7 @@ export const LOAD_STATUS: [number, string, string][] = [
   [
     -81,
     'E_SVC_ABI',
-    "a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint)",
+    'a service file does not fit this core (another runtime ABI, or a slot that the core lacks): update the system package',
   ],
   [
     -82,

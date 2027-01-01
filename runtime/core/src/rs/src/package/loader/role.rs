@@ -669,7 +669,8 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
         &mut it.patches,
     )?;
     // the pointer slots the file fills: a SLOTS item is the name hash of a `[[slot]]` of an image adapter (the image's info table gives the address of its word) and the entry
-    // of this file. A slot the image does not have, or a name that is an `[[info]]` data table, refuses the file, before anything is installed.
+    // of this file. A slot the image does not have (the file and the core do not fit each other: `E_SVC_ABI`), or a name that is an `[[info]]` data table (`E_FORMAT`),
+    // refuses the file, before anything is installed.
     for sl in keys.slots() {
         // a slot of another device's image: the file serves every device, and its mask says which fills are for this one
         if !dkheader::slot_for_device(sl.flags, l.p.device_id()) {
@@ -685,10 +686,7 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
             {
                 return Err(E_FORMAT);
             }
-            let idx = match l.p.info_dsp_slot(sl.id) {
-                Some(i) => i,
-                None => return Err(E_FORMAT),
-            };
+            let idx = l.p.info_dsp_slot(sl.id).ok_or(E_SVC_ABI)?;
             it.dsp_slots[it.nd] = (idx, crate::package::dsp::placed_pc(rec, sl.entry));
             it.nd += 1;
             continue;
@@ -698,7 +696,8 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
         }
         let at = l.p.info_slot(sl.id);
         if at.is_null() {
-            return Err(E_FORMAT);
+            let data = !l.p.info(sl.id).is_null();
+            return Err(if data { E_FORMAT } else { E_SVC_ABI });
         }
         it.slots[it.ns] = (at.get(), base.wrapping_add(sl.entry));
         it.ns += 1;
