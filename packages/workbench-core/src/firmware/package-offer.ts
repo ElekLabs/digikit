@@ -4,7 +4,7 @@ import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import { packageNotCurrent } from '../runtime/system-package.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord } from './update-record.ts';
-import { choices } from './update-state.ts';
+import { choices, standing } from './update-state.ts';
 
 export interface PackageOffer {
   /**
@@ -13,10 +13,12 @@ export interface PackageOffer {
    * package than this Workbench brings.
    */
   install?: 'no-support' | 'incomplete' | 'other';
-  /** Put Old System Package Back: the old package of an open update is on the card. */
+  /** Put Old System Package Back: the old package of an open or complete update is on the card. */
   back: boolean;
   /** Remove Old Files: another package than the old one runs, and the user can keep it. */
   remove: boolean;
+  /** The update is complete: the old files are kept, and nothing is wrong. */
+  complete?: true;
   /** The package on the card did not start last time. */
   failed?: true;
 }
@@ -24,7 +26,8 @@ export interface PackageOffer {
 export async function packageOffer(session: DkSession, pkg: Pick<SystemPackage, 'bytes'>): Promise<PackageOffer> {
   const record = createUpdateRecord(session);
   const { info, running } = await readRunning(session);
-  const { incomplete, back, remove, failed } = choices(await record.read(), await record.card(), running);
+  const card = await record.card();
+  const { complete, incomplete, back, remove, failed } = choices(standing(await record.read(), card), card, running);
   const other = await packageNotCurrent(session, info, pkg);
   const notRunning = !other && running.hash !== fileHashHex(pkg.bytes);
   const install = !running.support
@@ -34,5 +37,5 @@ export async function packageOffer(session: DkSession, pkg: Pick<SystemPackage, 
       : other
         ? 'other'
         : undefined;
-  return { install, back, remove, ...(failed && { failed }) };
+  return { install, back, remove, ...(complete && { complete }), ...(failed && { failed }) };
 }

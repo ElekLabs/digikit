@@ -1,7 +1,7 @@
 // The update without a flash: one step that can be run again after any stop, by any Workbench. The step of the Transfer page (desktop app and
 // site). This file owns its order: kept files back in their places, the install rule (the planner of the package), the record, the new package
-// staged beside the live one, the card files (card-update.ts), the swap, one restart. The old files go when the new package and the selected
-// modules work (update-state.ts). The boot selection is not written.
+// staged beside the live one, the card files (card-update.ts), the swap, one restart. When the new package and the selected
+// modules work, the update is complete and the old files stay (update-state.ts). The boot selection is not written.
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { fileHashHex, poll, PollTimeout, type DkInfoFull, type DkSession, type ModuleState } from '@digi/dk-session';
 import {
@@ -15,7 +15,9 @@ import { notLoadedText, readBootSelection, selectionLostText } from '../transfer
 import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
-import { didNotStart, hasWayBack, oldFilesMayGo, type Running } from './update-state.ts';
+import { didNotStart, hasWayBack, isComplete, type Running } from './update-state.ts';
+
+const KEPT = 'The old system package and the old files stay on the card until the next update.';
 
 /** The words for a package that did not start: after enough bad boots the core leaves a hanging package out, and the screen says CORE ONLY. */
 const NOT_STARTED = `The new system package did not start. If the device does not answer, turn it off and on until it shows CORE ONLY (at most ${BOOT_LEVEL.CORE_ONLY_AFTER} times).`;
@@ -65,7 +67,7 @@ const LOAD_MS = 90_000;
 const LOADING = 1;
 
 /** The boot selection when no module of it is loading any more; undefined when one still is after `LOAD_MS`. */
-async function settledLoads(session: DkSession): Promise<ModuleState[] | undefined> {
+export async function settledLoads(session: DkSession): Promise<ModuleState[] | undefined> {
   try {
     return await poll(
       session.clock,
@@ -79,11 +81,11 @@ async function settledLoads(session: DkSession): Promise<ModuleState[] | undefin
   }
 }
 
-/** Remove the old files when the rules say that they go. */
+/** Record that the update is complete, when the rules say so. */
 async function finish(session: DkSession, record: UpdateRecord, running: Running): Promise<void> {
   const begun = await record.read();
-  if (begun && (await oldFilesMayGo(begun, await record.card(), running, () => settledLoads(session))))
-    await record.clear();
+  if (begun && !begun.complete && (await isComplete(begun, await record.card(), running, () => settledLoads(session))))
+    await record.complete();
 }
 
 export async function updatePackage(input: PackageUpdateInput): Promise<PackageUpdateResult> {
@@ -117,7 +119,7 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
           const actions = await pkg.plan(facts);
           // an open update to another package has card files of that one: the step runs although this package does
           const open = await record.read();
-          const done = running.hash === to && (!open || open.to === to);
+          const done = running.hash === to && (open?.complete ?? (!open || open.to === to));
           return actions.length === 0 && !done ? RESTART_AGAIN : actions;
         },
       },
@@ -138,11 +140,14 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
         staged: {
           put: async (onProgress) => {
             await record.requireRoom(info, pkg.bytes);
-            await begin();
-            await record.stage(pkg.bytes, onProgress);
+            await record.stage(pkg.bytes, running, onProgress);
           },
           verify: () => record.verifyStaged(pkg.bytes),
-          commit: () => record.swap(),
+          commit: async () => {
+            // the new files are on the card, read back: the old files of the update before go
+            await record.dropBefore();
+            await record.swap();
+          },
         },
       },
     );
@@ -155,7 +160,8 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
     throw attempt.restarted ? new PackageNotStartedError(attempt.back, e) : e;
   }
   await finish(session, record, (await readRunning(session)).running);
-  const kept = (await record.read()) ? ['The old files are still on the card.'] : [];
+  const left = await record.read();
+  const kept = left ? [left.complete ? KEPT : 'The old files are still on the card.'] : [];
   if (!changed) return { changed, lines: ['The system package is already active.', ...kept, ...savedLines(record)] };
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));

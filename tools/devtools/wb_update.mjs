@@ -1,13 +1,12 @@
 // `wb transfer update`: the update without a flash; `--back`, the way back; `--remove-old`, Remove Old Files. The steps are the Transfer page's own.
 //
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--library DIR]
-//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back [--yes]  (--yes: go back although something happened since the update)
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --remove-old
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --again          (a package that did not start last time)
 //
 // The package is this checkout's (`patchkit-tools syspkg envelope`), the card files come from the modules packed from this checkout (`dist/modules/<device>/`;
-// `--library DIR` overrides). The old system package and the old card files stay on the card until the new package runs and
-// the selected modules have loaded, or `--remove-old`.
+// `--library DIR` overrides). The old system package and the old card files stay on the card until the next update, or `--remove-old`.
 // A step that is refused or fails ends the command (exit 1) with its reason; the same command again completes the update.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -52,9 +51,15 @@ export async function updateCommand({ host, root, session, opts, fail }) {
   const on = { session, check: () => {}, progress };
   try {
     if (opts.back || opts.removeOld) {
-      const step = opts.back ? restorePackage(on) : removeOldFiles(on);
-      for (const line of (await step).lines) say(line);
-      return 0;
+      const proceed = async (warnings) => {
+        if (opts.yes) for (const line of warnings) say(line);
+        return !!opts.yes;
+      };
+      const done = await (opts.back ? restorePackage({ ...on, proceed }) : removeOldFiles(on));
+      for (const line of done.lines) say(line);
+      if (!done.warnings) return 0;
+      say('To go back all the same: transfer update --back --yes.');
+      return 1;
     }
     const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
     const pkg = await checkoutPackage(host, root, fail);

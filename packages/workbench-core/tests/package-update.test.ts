@@ -41,6 +41,8 @@ const update = (dev: Device, pkg: SystemPackage = brought()) =>
     updateCardFiles: cardStep(dev, pkg),
   });
 const back = (dev: Device) => restorePackage({ session: dev.session, check: () => {} });
+/** The way back of a user who has read the warnings. */
+const anyway = (dev: Device) => restorePackage({ session: dev.session, check: () => {}, proceed: async () => true });
 const remove = (dev: Device) => removeOldFiles({ session: dev.session });
 const offer = (dev: Device, bytes = NEW.package) => packageOffer(dev.session, { bytes });
 
@@ -49,6 +51,15 @@ const newCard = [NEW.package, NEW.service, NEW.module];
 const oldCard = [OLD.package, OLD.service, OLD.module];
 const leftovers = (dev: Device) => [...dev.card.keys()].filter((p) => p.startsWith('digikit/update'));
 const badPackage = packageOf(BUILD.B, FLAVOUR.noStart);
+const OLD_FILES = [
+  'digikit/update-old/services/a.dks',
+  'digikit/update-old/modules/a.dkm',
+  'digikit/update-old/system.dksp',
+];
+/** What a complete update leaves: the record and the three old files. */
+const KEPT_FILES = ['digikit/update', ...OLD_FILES].toSorted();
+const KEPT = 'The old system package and the old files stay on the card until the next update.';
+const complete = { install: undefined, back: true, remove: true, complete: true };
 
 /** How many changes of the card and requests to the core a whole run takes, so that a break can be put after each one. */
 async function stepsOf(run: (dev: Device) => Promise<unknown>, before?: (dev: Device) => Promise<unknown>) {
@@ -77,16 +88,18 @@ test('the record, the package beside the live one, the card files with the old o
     'retry',
     'put', // the record: a restart is asked
     'restart',
-    'delete', // the three old files
-    'delete',
-    'delete',
-    'delete', // the folder that the staged package left
-    'delete', // the record
+    'put', // the record: the update is complete
   ]);
-  expect(out).toEqual({ changed: true, lines: ['Card files updated: 2.', 'System package verified and active.'] });
+  expect(out).toEqual({
+    changed: true,
+    lines: ['Card files updated: 2.', KEPT, 'System package verified and active.'],
+  });
   expect(cardOf(dev)).toEqual(newCard);
-  expect(leftovers(dev)).toEqual([]);
-  expect(await update(dev)).toEqual({ changed: false, lines: ['The system package is already active.'] });
+  expect(leftovers(dev).toSorted()).toEqual(KEPT_FILES);
+  expect(await offer(dev)).toEqual(complete);
+  dev.stopAfter(0);
+  expect(await update(dev)).toEqual({ changed: false, lines: ['The system package is already active.', KEPT] });
+  expect(dev.steps).toEqual([]);
 });
 
 const STEPS = await stepsOf(update);
@@ -106,7 +119,7 @@ describe.each(each(STEPS))('an update stopped after step %i', (stop) => {
     await update(dev);
     expect(cardOf(dev)).toEqual(newCard);
     expect(dev.running()).toEqual(NEW.package);
-    expect(leftovers(dev)).toEqual([]);
+    expect(await offer(dev)).toEqual(complete);
   });
 
   test('after a power cycle the device runs the old package or the new one, or the way back is offered', async () => {
@@ -245,7 +258,10 @@ test('a module that the user installed in the way is saved and named, not delete
   await expect(update(dev, brought(badPackage))).rejects.toThrow(PackageNotStartedError);
   const mine = userModule(1, true);
   dev.card.set(MODULE, mine);
-  const out = await back(dev);
+  expect((await back(dev)).warnings).toEqual([
+    'Changed after the update: modules/a.dkm. The old file goes back. The file there now moves to digikit/saved/.',
+  ]);
+  const out = await anyway(dev);
   expect(out.lines).toContain('Not deleted, now on the card as: digikit/saved/modules/a.dkm.');
   expect(dev.card.get('digikit/saved/modules/a.dkm')).toEqual(mine);
   expect(cardOf(dev)).toEqual(oldCard);
@@ -304,6 +320,146 @@ test('a package that did not start is not started again without a word', async (
       updateCardFiles: cardStep(dev, brought(badPackage)),
     }),
   ).rejects.toThrow(PackageNotStartedError);
+});
+
+/** A device whose update to B is complete, and the package of the update after it. */
+async function updated() {
+  const dev = fakeDevice();
+  await update(dev);
+  dev.stopAfter(0);
+  return dev;
+}
+const NEXT = { package: packageOf(BUILD.C), service: serviceOf(BUILD.C), module: moduleOf(BUILD.C) };
+const next = (dev: Device) => update(dev, brought(NEXT.package));
+const nextCard = [NEXT.package, NEXT.service, NEXT.module];
+/** What the card holds of the update to B: the old files of A. */
+const oldKept = (dev: Device) => OLD_FILES.map((p) => dev.card.get(p));
+const NEXT_STEPS = await stepsOf(next, update);
+
+describe('after a complete update', () => {
+  test('the way back is there days later: after a power cycle, on any Workbench', async () => {
+    const dev = await updated();
+    dev.powerCycle();
+    expect(await back(dev)).toEqual({ lines: ['The old system package is active again.'] });
+    expect(dev.running()).toEqual(OLD.package);
+    expect(cardOf(dev)).toEqual(oldCard);
+    expect(leftovers(dev)).toEqual([]);
+  });
+
+  test('Remove Old Files frees the card and says what is lost', async () => {
+    const dev = await updated();
+    expect((await remove(dev)).lines).toEqual([
+      'The old files are removed. The old system package cannot be put back after this.',
+    ]);
+    expect(leftovers(dev)).toEqual([]);
+  });
+
+  test('the next update keeps its own old files, and the ones before it go', async () => {
+    const dev = await updated();
+    await next(dev);
+    expect(cardOf(dev)).toEqual(nextCard);
+    expect([...dev.card.keys()].filter((p) => p.startsWith('digikit/update-old'))).toEqual([
+      'digikit/update-old-2/services/a.dks',
+      'digikit/update-old-2/modules/a.dkm',
+      'digikit/update-old-2/system.dksp',
+    ]);
+    await back(dev);
+    expect(cardOf(dev)).toEqual(newCard);
+    expect(leftovers(dev)).toEqual([]);
+  });
+
+  test.each([
+    ['a package that does not upload', 'put digikit/update-new/system.dksp'],
+    ['a card file that cannot be written', `rename ${SERVICE}`],
+  ])('the next update with %s leaves the way back as it was', async (_, what) => {
+    const dev = await updated();
+    const before = [...cardOf(dev), ...oldKept(dev)];
+    if (what.startsWith('put')) dev.state.free = 1;
+    else dev.stuck.add(SERVICE);
+    await expect(next(dev)).rejects.toThrow();
+    dev.stuck.clear();
+    dev.state.free = 1_000_000;
+    expect(await offer(dev, NEXT.package)).toMatchObject({ back: true, complete: true });
+    expect([...cardOf(dev), ...oldKept(dev)]).toEqual(before);
+  });
+
+  test('a card without room for both refuses and names Remove Old Files', async () => {
+    const dev = await updated();
+    dev.state.free = 4;
+    await expect(next(dev)).rejects.toThrow('Nothing was changed. Remove Old Files gives more room.');
+    expect(dev.steps).toEqual([]);
+  });
+
+  test('the old files go only when the new files are on the card', async () => {
+    const dev = await updated();
+    await next(dev);
+    const { steps } = dev;
+    const at = (what: string) => steps.findIndex((s) => s.startsWith(what));
+    expect(at('delete digikit/update-old/')).toBeGreaterThan(at(`put ${MODULE}`));
+  });
+
+  /** A next update that stopped after step `stop`, and a power cycle. */
+  const cut = async (stop: number) => {
+    const dev = await updated();
+    dev.stopAfter(stop);
+    await next(dev).catch(() => {});
+    dev.stopAfter(0);
+    dev.powerCycle();
+    return dev;
+  };
+
+  test.each(each(NEXT_STEPS))('a next update stopped after step %i completes with the same step', async (stop) => {
+    const dev = await cut(stop);
+    await next(dev);
+    expect(cardOf(dev)).toEqual(nextCard);
+    expect(await offer(dev, NEXT.package)).toEqual(complete);
+    await back(dev);
+    expect(cardOf(dev)).toEqual(newCard);
+  });
+
+  test.each(each(NEXT_STEPS))('a next update stopped after step %i has a way back', async (stop) => {
+    const dev = await cut(stop);
+    expect((await offer(dev, NEXT.package)).back).toBe(true);
+    await back(dev);
+    expect([newCard, oldCard]).toContainEqual(cardOf(dev));
+  });
+
+  test('a module that the user deleted stays deleted, and its old copy is saved', async () => {
+    const dev = await updated();
+    dev.card.delete(MODULE);
+    expect((await back(dev)).warnings).toEqual(['Deleted after the update, and not put back: modules/a.dkm.']);
+    expect(dev.card.has(MODULE)).toBe(false);
+    const out = await anyway(dev);
+    expect(out.lines).toContain('Not deleted, now on the card as: digikit/saved/modules/a.dkm.');
+    expect(dev.card.has(MODULE)).toBe(false);
+    expect(dev.card.get('digikit/saved/modules/a.dkm')).toEqual(OLD.module);
+    expect(dev.card.get(SERVICE)).toEqual(OLD.service);
+  });
+
+  test('a module that the user installed since stays as it is', async () => {
+    const dev = await updated();
+    const added = userModule(2, true);
+    dev.card.set('modules/mine.dkm', added);
+    await back(dev);
+    expect(dev.card.get('modules/mine.dkm')).toEqual(added);
+  });
+
+  test('a large project file and a flash are said before anything changes', async () => {
+    const dev = await updated();
+    dev.card.set('projects/003-A.dkp', new Uint8Array(20_000));
+    dev.card.set('projects/archive/003-B-00000000.dkp', new Uint8Array(20_000));
+    dev.state.core = 'another core';
+    dev.stopAfter(0);
+    const out = await back(dev);
+    expect(out.warnings).toEqual([
+      'The device was flashed after this update. The old system package may not start. If so, install the system package again.',
+      'Project files larger than 16 KB: projects/003-A.dkp. An older digikit can write over them when you save the project.',
+    ]);
+    expect(out.lines.at(-1)).toBe('The old system package was not put back.');
+    expect(dev.steps).toEqual([]);
+    await anyway(dev);
+    expect(dev.running()).toEqual(OLD.package);
+  });
 });
 
 /** A service file is [name, abi]; a module file is one that needs the service. */

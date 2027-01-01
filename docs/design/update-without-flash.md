@@ -1,6 +1,6 @@
 # Update digikit without a flash
 
-Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review.
+Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review, and on 2027-01-01 a complete update keeps the old files.
 
 **Problem.** digikit is a small flashed core and a system package on the card. The Workbench compared versions with the ones the CORE reports, so each new version number asked for a flash, also when the flashed part did not change.
 
@@ -37,35 +37,69 @@ Everything that an update needs to go on, or to go back, is on the card. So any 
 | | Rule |
 | --- | --- |
 | A | A file is deleted only when the record names it and the file that takes its place is on the card, read back. Any other file is never deleted: where it is in the way, it moves to `digikit/saved/` and the user is told its name. |
-| B | A kept file whose place is empty goes back there before anything else: before an update, the way back and the removal of old files. |
-| C | The old package and the old files go only when the new package runs and every selected module has loaded (a service is loaded for the modules that need it), or when the user says Remove Old Files. "The new one runs" means that it reports the hash the record names: no report is "not known", never yes. |
+| B | In an open update, a kept file whose place is empty goes back there before anything else: before an update, the way back and the removal of old files. In a complete update an empty place was emptied by the user and stays empty. |
+| C | An update is complete when the new package runs and every selected module has loaded (a service is loaded for the modules that need it). "The new one runs" means that it reports the hash the record names: no report is "not known", never yes. A complete update keeps the old package and the old files. They go when the next update has its new files on the card, read back, or when the user says Remove Old Files. |
 | D | The old package is one that has run, not only one that lies on the card. |
 | E | In every state a digikit runs, or the way back that is offered is right, or the page says what to do. |
 
 `firmware/update-state.ts` holds these rules and nothing else does: the card's listing, the record, what runs and what has loaded go in; the state, the offer or a list of renames and deletes comes out. `packages/workbench-core/tests/update-model.test.ts` runs every short sequence of updates, the way back, the removal, the user, another Workbench and a full card on a fake card, with a stop and a busy answer at every change of each run. A run that nothing disturbed must succeed, a disturbed one may fail only in a way that explains itself, and the rules are checked after each step.
+
+### The states
+
+| State | The record | What is offered |
+| --- | --- | --- |
+| no update | none | Install System Package, when the card or the device has another package |
+| open | an update has begun | Install System Package (to go on), the way back, Remove Old Files |
+| complete | `complete` | the way back and Remove Old Files, also days later; nothing is wrong, so the page says it in one quiet line |
+
+An open update is **complete** as in rule C. When its old package is not one to go back to (the Workbench brought the old package again, or it is gone from the card), nothing is kept and the record is removed at once.
+
+**The next update** over a complete one leaves it as it was while it uploads its package: a refusal, a full card or a failed upload changes nothing of the way back. At its first change of the card files it writes a record of its own, keeps the complete one as `digikit/update-before`, and keeps its own old files in the other of the two folders, so the two never meet. While it has neither kept a file nor brought its package, it has changed nothing: the complete one is what is offered, and the next step takes the newer record away again. The files of `before` are removed when the new package is staged and the new card files are written, both read back: before the swap, or when the new update is complete. Until then the way back of the new update returns the device to the complete update, which offers its own way back again.
+
+**The way back writes nothing**, so it runs on a full card: only renames, deletes, RETRY and one restart. A complete record whose old package has been moved back to the live path (or is on the way there) is treated as open: rule B holds, and the same way back again ends it.
+
+On a card too full to mark an update complete, it stays open and a later step marks it.
+
+When the running package cannot be kept (no package runs, as after a flash, or the running one is not the file on the card), or it is the package that the update brings, the complete record is opened again and its old package stays the old one.
+
+**What happened in between** is read from the card and from INFO:
+
+| | On the way back |
+| --- | --- |
+| a module the user installed since | stays; when it does not load on the old package, the result names it |
+| a module the user updated since | the old file goes back and the user's file moves to `digikit/saved/`; the user reads this before |
+| a module the user deleted after a complete update | stays deleted; the old copy moves to `digikit/saved/`; the user reads this before |
+| a project file above 16 KB | an older digikit does not read it and writes over it ([digikit-project](digikit-project.md)); the user reads the names before |
+| a flash (the core has another name than when the old package ran) | the old package may not start on it; the user reads this before |
+| another Workbench or computer | nothing differs: all is on the card |
+
+Before the way back changes anything, these lines are shown and the user can stop (the page: a second click; `wb transfer update --back --yes`).
 
 ### On the card
 
 | Card path | What |
 | --- | --- |
 | `digikit/update` | the record: the package that the update brings (`to`), the package that a restart was last asked for (`tried`), and for each path that it changes the old file (`old`), the files that an update wrote or brought (`ours`) and the file that takes the old one's place (`placed`) |
+| `digikit/update-before` | the record of the complete update, while a newer one still has its old files on the card |
 | `digikit/update-new/system.dksp` | the new package until it takes the live path |
-| `digikit/update-old/<path>` | the old package and the replaced files, moved by rename |
+| `digikit/update-old/<path>`, `digikit/update-old-2/<path>` | the old package and the replaced files, moved by rename; an update after a complete one uses the other folder |
 | `digikit/saved/<path>` | files that no rule allows to delete (`saved-2/` and so on when the name is taken). Nothing loads them, and nothing removes them |
 
-**The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; rename the old package away and the new one to its place; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the old files and the record are removed, the package first. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files; a new update asks this before its first write. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
+**The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; remove the files of `before`; rename the old package away and the new one to its place; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the update is complete. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files, and for the files of a complete update until the new ones are on the card; a new update asks this before its first write, and names Remove Old Files when that would make room. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
 
 **Active** is what the device runs: the package reports the content hash of the file it was started from (MODULES, bit 3 of the flags). A package on the card that does not run gets its restart.
 
 **RETRY** comes before every restart. It clears the core's crash counter, which an upload of the package clears on its own and a rename does not.
 
-**The way back** (Put Old System Package Back; `wb transfer update --back`) is offered while the old package of an open update is on the card: the old package first, because it starts the device, then each card file, then RETRY and one restart. A file that cannot be put back is named, and the way back can be taken again. The install rule is not asked, because that package ran on this core. Nothing is uploaded.
+**The way back** (Put Old System Package Back; `wb transfer update --back`) is offered while the old package of an open or complete update is on the card: the old package first, because it starts the device, then each card file, then RETRY and one restart. A file that cannot be put back is named, and the way back can be taken again. The install rule is not asked, because that package ran on this core. Nothing is uploaded.
 
 **A package that did not start** leaves the device core-only. When it hangs, the flashed core leaves it out after four bad boots (`safe_mode.rs`): the user turns the device off and on until the screen says CORE ONLY. The safe-mode key does not help: a safe boot starts the package without modules. The same package is then not started again without a word: the page says that it did not start last time and offers the way back first; the command line needs `--again`.
 
-**Remove Old Files** (`wb transfer update --remove-old`) is offered when a package that reports its hash, not the old one, runs while an update is open: a module did not load, or another Workbench installed a package. The user keeps what runs, and is told that the old package cannot be put back after it.
+**Remove Old Files** (`wb transfer update --remove-old`) is offered when a package that reports its hash, not the old one, runs while there is a record: the update is complete, a module did not load, or another Workbench installed a package. The user keeps what runs, and is told that the old package cannot be put back after it.
 
-**Owners.** `firmware/update-state.ts`: the rules, pure, with `firmware/card-moves.ts` for the renames and deletes on a listing. `UpdateRecord` (`firmware/update-record.ts`): the record and the files on the card. `activateSystemPackage`: card files before the package is live, on the flash path as on the update. `updatePackage`, `restorePackage`, `removeOldFiles` and `packageOffer`: the step, the way back, the removal and what the page offers.
+**Owners.** `firmware/update-state.ts`: the rules, pure, with `firmware/card-moves.ts` for the renames and deletes on a listing. `UpdateRecord` (`firmware/update-record.ts`): the record and the files on the card. `activateSystemPackage`: card files before the package is live, on the flash path as on the update. `updatePackage`, `restorePackage`, `removeOldFiles` and `packageOffer`: the step, the way back, the removal and what the page offers. `firmware/way-back-warnings.ts`: what the user reads before going back, pure.
+
+**CORE ONLY.** No module can load without the package, so a plain restart (`wb transfer restart`, the Restart button) is refused there with that reason: it would wait for modules that cannot come.
 
 ### Limits
 

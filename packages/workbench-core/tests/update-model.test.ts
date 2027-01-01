@@ -18,6 +18,8 @@ import {
   MODULE,
   newDevice,
   packageOf,
+  SERVICE,
+  serviceOf,
   userModule,
   type Build,
   type Device,
@@ -25,9 +27,11 @@ import {
 } from './update-fake-device.ts';
 
 const RECORD = 'digikit/update';
-const OLD = 'digikit/update-old/';
-const OLD_PACKAGE = `${OLD}system.dksp`;
-const livePath = (kept: string) => (kept === OLD_PACKAGE ? SYSTEM_PACKAGE_PATH : kept.slice(OLD.length));
+const OLD = ['digikit/update-old/', 'digikit/update-old-2/'];
+const OLD_PACKAGES = OLD.map((folder) => `${folder}system.dksp`);
+const isOld = (path: string) => OLD.some((folder) => path.startsWith(folder));
+const livePath = (kept: string) =>
+  OLD_PACKAGES.includes(kept) ? SYSTEM_PACKAGE_PATH : kept.slice(kept.indexOf('/', 'digikit/'.length) + 1);
 /** How often the words for a package that did not start say to turn the device off and on. */
 const TOLD = Number(/at most (\d+)/.exec(new PackageNotStartedError(true).message)?.[1] ?? 1);
 
@@ -49,6 +53,14 @@ interface World {
    */
   stranger?: string;
   held: Set<string>;
+  /** The update that `old` belongs to is complete. A later one that changed nothing of it leaves it so. */
+  complete: boolean;
+  /** The old files of a complete update that a later one took the place of: they may go once the new files are on the card. */
+  stale: Set<string>;
+  /** What the old one needs: the files that were on the card as its update began, and those of the user that it replaced. */
+  needed: Set<string>;
+  /** As the run began there was no old package to go back to, or the update brought it again: old files are not needed. */
+  noWayBack: boolean;
   /** Files of the user and of another Workbench, put on the card while an update is open: never lost. */
   mine: Set<string>;
   users: number;
@@ -75,6 +87,10 @@ function world(hashlessA: boolean): World {
     dev: newDevice({ hashlessA }),
     brought: new Set(),
     held: new Set(),
+    complete: false,
+    stale: new Set(),
+    needed: new Set(),
+    noWayBack: false,
     mine: new Set(),
     users: 0,
     confirming: false,
@@ -86,10 +102,13 @@ function world(hashlessA: boolean): World {
       w.broken.push('C: the package that runs is deleted');
     if (w.mine.has(hash) && hash !== w.stranger) w.broken.push('A: a file that the update did not bring is deleted');
     if (!w.held.has(hash)) return;
-    if (path.startsWith(OLD) && !w.dev.card.has(livePath(path)))
+    if (isOld(path) && !w.dev.card.has(livePath(path)))
       w.broken.push('A: the only copy of a file is deleted and nothing takes its place');
-    else if (!(w.confirming ? keptRuns(w) : newRuns(w) && w.dev.loads()))
-      w.broken.push('C: an old file is deleted before the new package and its modules work');
+    // by the user; by the next update, once its files are there; or when there is nothing to go back to
+    else if (
+      !(w.confirming ? keptRuns(w) : (w.stale.has(hash) && newThere(w)) || (w.noWayBack && newRuns(w) && w.dev.loads()))
+    )
+      w.broken.push('C: an old file is deleted although the way back still needs it');
   });
   return w;
 }
@@ -100,8 +119,29 @@ const newRuns = (w: World) => w.brought.has(reports(w.dev) ?? '');
 /** What the user may keep: another package than the old one, which says which it is. */
 const keptRuns = ({ dev, old, to }: World) => !!reports(dev) && (to === old || reports(dev) !== old);
 
-const oldOnCard = ({ dev, old }: World) =>
-  !!old && [SYSTEM_PACKAGE_PATH, OLD_PACKAGE].some((p) => hashAt(dev, p) === old);
+const packageAt = ({ dev }: World, hash: string | undefined) =>
+  !!hash && [SYSTEM_PACKAGE_PATH, ...OLD_PACKAGES].some((p) => hashAt(dev, p) === hash);
+const oldOnCard = (w: World) => packageAt(w, w.old);
+
+/** The new package and the card files of its build are on the card. */
+const newThere = (w: World) =>
+  [SYSTEM_PACKAGE_PATH, 'digikit/update-new/system.dksp'].some((p) => {
+    const bytes = w.dev.card.get(p);
+    return !!bytes && hashOf(bytes) === w.to && hashAt(w.dev, SERVICE) === hashOf(serviceOf(bytes[0] as Build));
+  });
+
+/** What the record says: which state the update is in, which folder it keeps in and which package it names as the old one. */
+const record = ({ dev }: World) => {
+  // a stop while a newer record is taken away leaves the one of before
+  const bytes = dev.card.get(RECORD) ?? dev.card.get(`${RECORD}-before`);
+  if (!bytes) return undefined;
+  return JSON.parse(new TextDecoder().decode(bytes)) as {
+    to: string;
+    complete?: true;
+    second?: true;
+    files: Record<string, { old?: string }>;
+  };
+};
 
 /** The one state where nobody can tell what ran (the design says so). */
 function noteStranger(w: World) {
@@ -116,7 +156,7 @@ function noteStranger(w: World) {
  */
 function adopt(w: World) {
   // the old one, or the copy that is taken for it, is still there
-  const kept = [hashAt(w.dev, SYSTEM_PACKAGE_PATH), hashAt(w.dev, OLD_PACKAGE)];
+  const kept = [SYSTEM_PACKAGE_PATH, ...OLD_PACKAGES].map((p) => hashAt(w.dev, p));
   if (oldOnCard(w) || (w.stranger && kept.includes(w.stranger))) return;
   noteStranger(w);
   const live = hashAt(w.dev, SYSTEM_PACKAGE_PATH);
@@ -126,19 +166,58 @@ function adopt(w: World) {
   w.mine.delete(live);
 }
 
-/** What an update begins with: taken when no update is open. */
-function begin(w: World) {
-  // an update that was cut in its removal of old files is complete: they may go, and this is a new one
-  const done = !!w.to && w.dev.loads() && reports(w.dev) === w.to && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.to;
-  if (done) w.held.clear();
-  if (w.dev.card.has(RECORD) && !done) return adopt(w);
+const cardFiles = ({ dev }: World) =>
+  new Set([...dev.card.keys()].filter((p) => !p.startsWith('digikit/')).map((p) => hashAt(dev, p)!));
+
+/** A new update, which has nothing of an earlier one to keep. */
+function fresh(w: World) {
   w.brought = new Set();
   w.old = runs(w.dev);
   w.stranger = undefined;
   noteStranger(w);
-  w.held = new Set([...w.dev.card.keys()].filter((p) => !p.startsWith('digikit/')).map((p) => hashAt(w.dev, p)!));
-  if (w.old && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.old) w.held.add(w.old);
-  if (!done) w.mine = new Set();
+  w.held = cardFiles(w);
+  if (w.old && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.old) {
+    w.held.add(w.old);
+    w.mine.delete(w.old);
+  }
+  w.needed = new Set(w.held);
+}
+
+/**
+ * What an update to `brings` begins with. Over a complete update it keeps what runs as the old one, but only from its first change of the card: the
+ * returned function puts the expectation back when the run changed nothing of it.
+ */
+function begin(w: World, brings: string): (() => unknown) | undefined {
+  const held = record(w);
+  // the new package ran with its modules: also when the user has deleted one since, which an open update puts back first
+  const kept = (path: string) => w.dev.card.has(path) || OLD.some((folder) => w.dev.card.has(`${folder}${path}`));
+  const ran = reports(w.dev) === w.to && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.to && !w.dev.state.safe;
+  const done =
+    w.complete ||
+    held?.complete === true ||
+    (ran && w.dev.running()![1] !== FLAVOUR.refuses && kept(SERVICE) && kept(MODULE));
+  if (!held) {
+    w.stale = new Set();
+    fresh(w);
+    w.mine = new Set();
+    return;
+  }
+  const running = runs(w.dev);
+  // the running package cannot be kept, or it is the one that is brought: the old one stays
+  if (!done || !running || running === brings || hashAt(w.dev, SYSTEM_PACKAGE_PATH) !== running) return void adopt(w);
+  const { old, to, stranger, stale: earlier } = w;
+  const before = { old, to, brought: w.brought, stranger, stale: earlier, held: new Set(w.held), complete: true };
+  const files = () => JSON.stringify([SYSTEM_PACKAGE_PATH, SERVICE, MODULE].map((p) => hashAt(w.dev, p)));
+  const was = files();
+  w.stale = new Set([...w.dev.card.keys()].filter(isOld).map((p) => hashAt(w.dev, p)!));
+  const stale = w.stale;
+  fresh(w);
+  w.held = new Set([...w.held, ...stale]);
+  w.complete = false;
+  return () => {
+    if (files() === was) return void Object.assign(w, before);
+    count('an update after a complete one');
+  };
 }
 
 /** A change by the user or another Workbench: what it destroys is theirs to destroy. */
@@ -174,8 +253,11 @@ const taken = (w: World) => (paths: string[]) => {
     const hash = hashAt(w.dev, path);
     if (!hash || w.dev.card.has(`${OLD}${path}`) || !w.mine.delete(hash)) continue;
     w.held.add(hash);
+    w.needed.add(hash);
   }
 };
+
+const back = (dev: Device) => restorePackage({ session: dev.session, check: () => {}, proceed: async () => true });
 
 const update = (w: World, bytes: Uint8Array): Promise<PackageUpdateResult> => {
   const pkg = brought(bytes);
@@ -207,7 +289,12 @@ const updateJob = (name: string, build: Build, flavour: Flavour = FLAVOUR.good):
       const again = out.changed === false && !w.dev.running() && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === hashOf(brings);
       if (again) return undefined;
       if (runs(w.dev) !== hashOf(brings)) return 'an update ended and its package does not run';
-      if (w.dev.loads() && (w.dev.card.has(RECORD) || leftOver(w.dev))) return 'an update ended with old files left';
+      if (!w.dev.loads()) return undefined;
+      const held = record(w);
+      if (held && !held.complete && w.dev.state.free > 1000)
+        return 'an update ran with its modules and is not complete';
+      if (!held && leftOver(w.dev)) return 'an update ended with old files and no record';
+      if (w.old !== hashOf(brings) && oldOnCard(w) && !held) return 'a complete update did not keep the old package';
       return undefined;
     },
   };
@@ -217,12 +304,24 @@ const says = (error: unknown, words: string) => error instanceof Error && error.
 
 const backJob: Job = {
   name: 'way back',
-  run: (w) => restorePackage({ session: w.dev.session, check: () => {} }),
+  run: (w) => back(w.dev),
   refuses: (w, e) => says(e, 'no old system package') && !(w.dev.card.has(RECORD) && w.old !== w.to && oldOnCard(w)),
   wrong(w, out) {
     if (out.lines.some((l) => l.startsWith('Not put back'))) return undefined;
-    if (w.dev.card.has(RECORD) || leftOver(w.dev)) return 'a way back ended with something left';
     if (w.old && runs(w.dev) !== w.old && runs(w.dev) !== w.stranger) return 'a way back ended without the old package';
+    const held = record(w);
+    if (!held) return leftOver(w.dev) ? 'a way back ended with something left' : undefined;
+    // the complete update that the one taken back had taken the place of is the state again
+    if (!held.complete || held.files[SYSTEM_PACKAGE_PATH]!.old === w.old) return 'a way back ended with something left';
+    count('a way back to a complete update');
+    w.old = held.files[SYSTEM_PACKAGE_PATH]!.old;
+    w.stale = new Set();
+    w.complete = true;
+    w.to = held.to;
+    w.brought = new Set([held.to]);
+    w.held = new Set(
+      [...w.dev.card.keys()].filter((p) => isOld(p) || !p.startsWith('digikit/')).map((p) => hashAt(w.dev, p)!),
+    );
     return undefined;
   },
 };
@@ -275,10 +374,12 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
   dev.stopAfter(0);
   if (cut?.how === 'stopped') dev.stopAfter(cut.n);
   if (cut?.how === 'busy') dev.busyAt(cut.n);
+  let settle: (() => unknown) | undefined;
   if (job.brings) {
-    begin(w);
+    settle = begin(w, hashOf(job.brings));
     w.to = hashOf(job.brings);
     w.brought.add(w.to);
+    w.noWayBack = w.to === w.old || !oldOnCard(w);
   }
   count(`run: ${job.name}`);
   let out: Awaited<ReturnType<Job['run']>> | undefined;
@@ -289,6 +390,14 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
     error = e;
   }
   const changes = dev.changes();
+  settle?.();
+  // the old files of the update before are gone: nothing of them is needed any more
+  if (w.stale.size && !dev.card.has(`${RECORD}-before`)) {
+    for (const hash of w.stale) if (!w.needed.has(hash)) w.held.delete(hash);
+    w.stale = new Set();
+  }
+  if (record(w)?.complete) w.complete = true;
+  else if (!record(w)) w.complete = false;
   if (changes.hit) count(`${cut!.how}: ${job.name}`);
   if (!out) {
     const errors = [...chain(error)];
@@ -306,12 +415,14 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
     if (why) w.broken.push(why);
     if (!w.dev.card.has(RECORD) && leftOver(dev)) w.broken.push('something of an update is left with no record');
   }
+  const held = record(w);
+  if (held?.complete && !dev.ran.has(held.to)) w.broken.push('C: an update is complete whose package never ran');
   // B: after a run that resolved, and after the next one that nothing disturbs, whatever it answers. A file that the way back names as not put
   // back waits for the run after.
   const left = out?.lines.some((l) => l.startsWith('Not put back'));
-  if ((out || (!changes.hit && !before.hung)) && !left)
+  if ((out || (!changes.hit && !before.hung)) && !left && held && !held.complete)
     for (const path of dev.card.keys())
-      if (path.startsWith(OLD) && !dev.card.has(livePath(path)))
+      if (path.startsWith(OLD[held.second ? 1 : 0]!) && !dev.card.has(livePath(path)))
         w.broken.push(`B: a kept file was left away from its empty place (${livePath(path)})`);
   // the update is over: what it held is no longer old
   if (!dev.card.has(RECORD)) w.held.clear();
@@ -363,7 +474,9 @@ async function usable(w: World) {
     return;
   }
   const said = await packageOffer(dev.session, brought());
-  const there = w.old !== w.to && [SYSTEM_PACKAGE_PATH, OLD_PACKAGE].some((p) => !!w.old && hashAt(dev, p) === w.old);
+  const there = w.old !== w.to && packageAt({ ...w, dev }, w.old);
+  const held = record(w);
+  if (held?.complete && there && !said.back) w.broken.push('F: a complete update does not offer the way back');
   if (!dev.running()) {
     if (!said.install && !said.back) w.broken.push('E: nothing runs and nothing is offered');
     if (there && dev.card.has(RECORD) && !said.back) w.broken.push('E: nothing runs and no way back is offered');
@@ -375,7 +488,7 @@ async function usable(w: World) {
   }
   if (!said.back) return;
   try {
-    await restorePackage({ session: dev.session, check: () => {} });
+    await back(dev);
   } catch (e) {
     w.broken.push(`E: the offered way back fails: ${String(e)}`);
     return;
@@ -389,6 +502,7 @@ function ending(w: World) {
   const { dev } = w;
   if ([...dev.card.keys()].some((p) => p.startsWith('digikit/saved'))) count('end: a file saved');
   if (!dev.card.has(RECORD)) return count('end: no record');
+  if (record(w)!.complete) count('end: a complete update');
   if (dev.state.hung) return count('end: a record, the device hangs');
   if (!dev.running()) return count('end: a record, nothing runs');
   const live = hashAt(dev, SYSTEM_PACKAGE_PATH);
@@ -511,9 +625,15 @@ test('every short sequence and many long ones end as they should and keep the in
   const must = [
     ...JOBS.flatMap((j) => [`run: ${j.name}`, `stopped: ${j.name}`, `busy: ${j.name}`]),
     ...EVENTS.map((e) => e.name),
-    ...['no record', 'a file saved', 'a record, the new package runs', 'a record, the old package runs'].map(
-      (s) => `end: ${s}`,
-    ),
+    'an update after a complete one',
+    'a way back to a complete update',
+    ...[
+      'no record',
+      'a complete update',
+      'a file saved',
+      'a record, the new package runs',
+      'a record, the old package runs',
+    ].map((s) => `end: ${s}`),
     ...['the device hangs', 'nothing runs', 'another package runs', 'a package runs that is not on the card'].map(
       (s) => `end: a record, ${s}`,
     ),

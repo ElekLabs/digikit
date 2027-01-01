@@ -61,6 +61,8 @@ export interface DeviceState {
   safe: boolean;
   hung: boolean;
   free: number;
+  /** The name of the flashed core: a flash changes it. */
+  core: string;
   /** The builds that are too old to say the hash of their file. */
   hashless: ReadonlySet<number>;
 }
@@ -78,6 +80,7 @@ const fresh = (): DeviceState => ({
   safe: false,
   hung: false,
   free: 1_000_000,
+  core: 'core',
   hashless: new Set([BUILD.H]),
 });
 
@@ -172,7 +175,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     return {
       port: 'dt2',
       runtime: 0x1507,
-      core_name: 'core',
+      core_name: state.core,
       image_id: 'image',
       caps: (1 << CAP.MODULES) | (1 << CAP.LOADS) | (1 << CAP.VERIFY) | (1 << CAP.RENAME),
       safe_mode: !state.started || state.safe,

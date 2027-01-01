@@ -12,6 +12,8 @@ export interface PackageJobResult {
   lines: string[];
   /** Why a flash is needed; nothing was changed. */
   flashNeeded?: string;
+  /** What the user has to read before the way back; nothing was changed. */
+  warnings?: string[];
 }
 
 interface OnTarget {
@@ -73,9 +75,16 @@ export function createPackageJobs(app: TransferApp) {
           throw new Error(`${e.message} Then press ${button}.`, { cause: e });
         }
       }),
-    putBack: () =>
+    /** `read`: the warnings that the page has shown. Another warning stops the way back again. */
+    putBack: (read: readonly string[] = []) =>
       onTarget('Putting the old system package back', async ({ binding, signal }) =>
-        restorePackage({ session: await binding.session(), check: binding.check, signal, progress }),
+        restorePackage({
+          session: await binding.session(),
+          check: binding.check,
+          signal,
+          progress,
+          proceed: async (warnings) => warnings.every((line) => read.includes(line)),
+        }),
       ),
     removeOld: () =>
       onTarget('Removing the old files', async ({ binding }) => removeOldFiles({ session: await binding.session() })),
