@@ -14,6 +14,13 @@ export interface Entry {
   placed?: string;
 }
 
+/** A module file that digikit moved (`placement.ts`). Written before the move, so it says nothing while the file is still at `from`. */
+export interface Moved {
+  from: string;
+  to: string;
+  hash: string;
+}
+
 /** The record of an update that has begun. The system package is the entry at its path; its `old` is the way back. */
 export interface Begun {
   /** The content hash (as LIST gives it) of the system package that the update brings. */
@@ -31,6 +38,8 @@ export interface Begun {
   core?: string;
   /** The modules, services and port files as the card step left them (`cardFiles`). */
   left?: Record<string, string>;
+  /** The moves since the card step, in their order. The way back follows them (firmware/followed-moves.ts). */
+  moves?: Moved[];
   /** The way back of this complete update has begun. Not written: the record says it by its name (`BACK_PATH`). */
   back?: true;
 }
@@ -61,6 +70,16 @@ export async function readRecord(s: DkSession, card: ReadonlyMap<string, string>
   const path = [RECORD_PATH, BACK_PATH].find((p) => card.has(p));
   // a stop between the two steps of `abandon` leaves only the record of before
   return path ? recordOf(await parse(path), before, path === BACK_PATH) : before;
+}
+
+/** Write a move down in each record on the card, before the file is renamed. With no record, nothing is written. */
+export async function noteMove(s: DkSession, move: Moved): Promise<void> {
+  const card = new Set((await s.list()).map((e) => e.path));
+  for (const path of [RECORD_PATH, BEFORE_PATH, BACK_PATH].filter((p) => card.has(p))) {
+    const held = JSON.parse(new TextDecoder().decode(await readStoreFile(s, path))) as Begun;
+    const moves = [...(held.moves ?? []).filter((m) => m.from !== move.from), move];
+    await s.put(path, new TextEncoder().encode(JSON.stringify({ ...held, moves })));
+  }
 }
 
 /** Whether the old files of a complete update are still kept as it left them: a way back of it that has begun says so in the record. */

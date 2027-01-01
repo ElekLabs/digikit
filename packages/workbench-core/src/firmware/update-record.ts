@@ -15,6 +15,7 @@ import { readRecord } from '../card/kept-update.ts';
 import { isDamagedRead } from '../card/read.ts';
 import { freeText } from '../modules/backend.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
+import { followMoves } from './followed-moves.ts';
 import {
   ALL_FOLDERS,
   BACK_PATH,
@@ -51,7 +52,18 @@ export function createUpdateRecord(session: DkSession) {
     return new Map((await session.list()).flatMap((e) => (isFolderEntry(e) ? [] : [[e.path, e.hash] as const])));
   }
 
-  const read = async (): Promise<Begun | undefined> => readRecord(session, await card());
+  /** The record, with the moves since the update followed. */
+  async function read(): Promise<Begun | undefined> {
+    const now = await card();
+    const held = await readRecord(session, now);
+    return held && followMoves(held, now).begun;
+  }
+
+  /** The kept old files to where their modules are now. Renames only. */
+  async function follow(): Promise<void> {
+    const begun = await read();
+    if (begun) await run(followMoves(begun, await card()).renames);
+  }
 
   /** `before` and `back` are not written: the names of the files say them. */
   const put = (path: string, begun: Begun) =>
@@ -101,7 +113,10 @@ export function createUpdateRecord(session: DkSession) {
   /** Write the record of an update to `to`, before its first change of the card. */
   async function begin(to: string, running: Running): Promise<Begun> {
     const held = await read();
-    if (held && !replaces(held, to, await card(), running)) await run(reopenMoves(held, await card()));
+    if (held && !replaces(held, to, await card(), running)) {
+      await follow();
+      await run(reopenMoves(held, await card()));
+    }
     const begun = beginRecord(held, to, await card(), running);
     if (begun.before) await put(BEFORE_PATH, begun.before);
     await write(begun);
@@ -171,10 +186,11 @@ export function createUpdateRecord(session: DkSession) {
       await run(healMoves(await read(), await card()));
     },
     /**
-     * The way back begins: modules deleted since are saved, so that they do not come back, and the record of a complete update says that it has
-     * begun. Renames only.
+     * The way back begins: the old files follow the modules that digikit moved, modules deleted since are saved, so that they do not come back,
+     * and the record of a complete update says that it has begun. Renames only.
      */
     async goingBack(): Promise<void> {
+      await follow();
       const begun = await read();
       if (!begun || !isKept(begun)) return;
       await run(reopenMoves(begun, await card(), (path) => path.startsWith(MODULES_FOLDER)));

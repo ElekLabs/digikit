@@ -9,6 +9,7 @@ import { listModules } from './paths.ts';
 import { readCardFile } from './read.ts';
 import { onCardFile } from './contents.ts';
 import { loadsName } from '../modules/loads-name.ts';
+import { noteMove } from './kept-update.ts';
 
 /** What `migrateModuleFolders` did and could not do. */
 export interface Migration {
@@ -31,7 +32,7 @@ export interface Migration {
 /** What `planMigration` found by reading the card, for `applyMigration` to write. */
 export interface MigrationPlan {
   /** In order; `duplicate`: the new path holds the same file, so the old one is deleted. */
-  moves: { id: string; from: string; to: string; duplicate: boolean }[];
+  moves: { id: string; from: string; to: string; duplicate: boolean; hash: string }[];
   conflicts: Migration['conflicts'];
   /** The module of each file read, by its path before the moves. */
   ids: Map<string, string>;
@@ -113,7 +114,7 @@ export async function planMigration(
     }
     at.delete(e.path);
     if (!there) at.set(to, { ...e, path: to });
-    plan.moves.push({ id, from: e.path, to, duplicate });
+    plan.moves.push({ id, from: e.path, to, duplicate, hash: e.hash });
   }
   await planSelection(
     s,
@@ -207,7 +208,7 @@ async function planSelection(
 }
 
 /**
- * Writes `plan`: the planned selection, then the moves. A file moves with RENAME (the data and its hash stay); a duplicate is deleted. A name of the selection that
+ * Writes `plan`: the planned selection, then the moves. Each move is written down in the record of a kept update first (`noteMove`). A file moves with RENAME (the data and its hash stay); a duplicate is deleted. A name of the selection that
  * matches no file is reported (a `stale-selection` event). A failed RENAME, DELETE or SELECT is thrown. A device without RENAME or READ is left as it is.
  */
 export async function applyMigration(
@@ -228,7 +229,8 @@ export async function applyMigration(
       await s.select(paths);
     }
   }
-  for (const { from, to, duplicate } of plan.moves) {
+  for (const { from, to, duplicate, hash } of plan.moves) {
+    await noteMove(s, { from, to, hash });
     if (duplicate) {
       emit({ event: 'delete', path: from, why: 'duplicate' });
       await s.delete(from);

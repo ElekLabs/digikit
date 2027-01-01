@@ -5,6 +5,7 @@
 import { DkError, fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CAP } from '@digi/dk-session/gen_proto';
+import { applyMigration } from '../src/card/placement.ts';
 import { updateCardFiles } from '../src/card/update.ts';
 import { deviceRuntime } from '../src/modules/device-runtime.ts';
 import { ROLE_MODULE, ROLE_SERVICE, type HeaderReader } from '../src/modules/header-reader.ts';
@@ -16,6 +17,10 @@ import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 
 export const SERVICE = 'services/a.dks';
 export const MODULE = 'modules/a.dkm';
+/** Where a release of digikit can move the module to. */
+export const MOVED_MODULE = 'modules/tool/a.dkm';
+/** Where the module is now. */
+export const moduleAt = (card: ReadonlyMap<string, unknown>) => (card.has(MOVED_MODULE) ? MOVED_MODULE : MODULE);
 
 /**
  * The builds. O and H are packages that another Workbench brings; H is older and reports no hash. P differs from the others only in the package:
@@ -175,7 +180,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     state.counter = 0;
     ran.add(hashOf(file));
     // a safe boot starts the package without modules
-    state.ran = state.safe ? {} : { service: card.get(SERVICE), module: card.get(MODULE) };
+    state.ran = state.safe ? {} : { service: card.get(SERVICE), module: card.get(moduleAt(card)) };
   };
   const supported = () => {
     alive();
@@ -205,7 +210,11 @@ export function fakeDevice(state: DeviceState = fresh()) {
   };
   /** Whether the running package has loaded the selected module and its service. */
   const loads = () =>
-    state.started && !state.safe && state.running[1] !== FLAVOUR.refuses && card.has(SERVICE) && card.has(MODULE);
+    state.started &&
+    !state.safe &&
+    state.running[1] !== FLAVOUR.refuses &&
+    card.has(SERVICE) &&
+    card.has(moduleAt(card));
   const session = {
     clock: { now: async () => now, pause: async (ms: number) => void (now += ms) },
     info,
@@ -331,6 +340,26 @@ export const brought = (bytes: Uint8Array = packageOf(BUILD.B), plan?: SystemPac
       return ['put', 'verify', 'restart', ...(moduleSupport ? (['wait_for_boot'] as const) : []), 'confirm_support'];
     }),
 });
+
+/** A release that has the module at another place: the move that the card step and Install do (`applyMigration`). */
+export async function moveModule({ session, card }: Device): Promise<boolean> {
+  const bytes = card.get(MODULE);
+  if (!bytes || card.has(MOVED_MODULE)) return false;
+  const info = await session.info();
+  // READ is what lets a card be migrated; the card steps of this fake go without it
+  await applyMigration(
+    session,
+    { ...info, caps: info.caps! | (1 << CAP.READ) },
+    {
+      moves: [{ id: 'digikit/a', from: MODULE, to: MOVED_MODULE, duplicate: false, hash: hashOf(bytes) }],
+      conflicts: [],
+      ids: new Map(),
+      paths: [],
+      selection: null,
+    },
+  );
+  return true;
+}
 
 /** The card step of an update to `build`: the real `updateCardFiles`, with the library that goes with that package. */
 export const cardStep =

@@ -7,6 +7,7 @@ import { expect, test } from 'vitest';
 import { packageOffer } from '../src/firmware/package-offer.ts';
 import { removeOldFiles } from '../src/firmware/package-remove.ts';
 import { restorePackage } from '../src/firmware/package-restore.ts';
+import { readUpdatePhase } from '../src/card/kept-update.ts';
 import { PackageNotStartedError, updatePackage, type PackageUpdateResult } from '../src/firmware/package-update.ts';
 import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 import {
@@ -16,6 +17,9 @@ import {
   FLAVOUR,
   hashOf,
   MODULE,
+  moduleAt,
+  MOVED_MODULE,
+  moveModule,
   newDevice,
   packageOf,
   SERVICE,
@@ -52,11 +56,16 @@ const CHECKS = [
   'what differs since the update is named before the way back',
   'a complete update offers the way back',
   'the way back brings a package that ran',
+  'a moved module gets its old file at the new path',
 ] as const;
 function must(w: World, checked: (typeof CHECKS)[number], ok: boolean, why: string) {
   count(`check: ${checked}`);
   if (!ok) w.broken.push(why);
 }
+
+/** The module's paths, the one of before and the one that digikit moves it to. */
+const MODULES = [MODULE, MOVED_MODULE];
+const moduleHash = (dev: Device) => hashAt(dev, moduleAt(dev.card));
 
 /** The card files that a way back can touch, and their hashes. */
 const cardFilesOf = (dev: Device) =>
@@ -103,6 +112,8 @@ interface World {
   mine: Set<string>;
   /** Card files that the user removed and did not bring back. */
   removed: Set<string>;
+  /** digikit moved the module after the complete update, and the user has not touched it since. */
+  moved: boolean;
   /** Files of the user that the card step met where one is kept already. */
   beside: Set<string>;
   users: number;
@@ -136,6 +147,7 @@ function world(hashlessA: boolean): World {
     needed: new Set(),
     noWayBack: false,
     mine: new Set(),
+    moved: false,
     beside: new Set(),
     removed: new Set(),
     users: 0,
@@ -261,7 +273,7 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   // the new package ran with its modules: also when the user has deleted one since, which an open update puts back first
   const kept = (path: string) => w.dev.card.has(path) || OLD.some((folder) => w.dev.card.has(`${folder}${path}`));
   const ran = reports(w.dev) === w.to && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.to && !w.dev.state.safe;
-  const holds = ran && w.dev.running()![1] !== FLAVOUR.refuses && kept(SERVICE) && kept(MODULE);
+  const holds = ran && w.dev.running()![1] !== FLAVOUR.refuses && kept(SERVICE) && MODULES.some(kept);
   // after a cut run that may or may not have written the mark, either is right: only here the record says which
   // a cut way back may or may not have marked its begin: either is right, and the record's name says which
   const done =
@@ -305,7 +317,7 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   };
   const kept_ = { left, prev, deleted: new Set(deleted) };
   const at = OLD_PACKAGES.find((p) => !!old && hashAt(w.dev, p) === old);
-  const files = () => JSON.stringify([SYSTEM_PACKAGE_PATH, SERVICE, MODULE].map((p) => hashAt(w.dev, p)));
+  const files = () => JSON.stringify([SYSTEM_PACKAGE_PATH, SERVICE, ...MODULES].map((p) => hashAt(w.dev, p)));
   const was = files();
   w.stale = new Set([...w.dev.card.keys()].filter(isOld).map((p) => hashAt(w.dev, p)!));
   const stale = w.stale;
@@ -335,6 +347,7 @@ const tookNoStep = (w: World) =>
 
 /** A change by the user or another Workbench: what it destroys is theirs to destroy. */
 function theirs(w: World, path: string, bytes: Uint8Array | undefined) {
+  if (MODULES.includes(path)) w.moved = false;
   const before = hashAt(w.dev, path);
   if (bytes) w.dev.card.set(path, bytes);
   else w.dev.card.delete(path);
@@ -409,6 +422,22 @@ function judgeBack(w: World, dev: Device, paths: readonly string[], named: reado
       named.some((line) => line.includes(path)),
       `G: the way back does not name ${path.split('/')[0]}`,
     );
+}
+
+/** After a way back that put the old module back: at the place that digikit moved it to, and at no other. */
+function judgeMoved(w: World, dev: Device, out: { lines: string[] }) {
+  const old = OLD.map((folder) => `${folder}${MOVED_MODULE}`);
+  if (!w.moved || out.lines.some((l) => l.startsWith('Not put back'))) return;
+  const renamed = dev.steps.find(
+    (s) => s.startsWith('rename digikit/update-old') && MODULES.some((p) => s.endsWith(` ${p}`)),
+  );
+  if (!renamed) return;
+  must(
+    w,
+    'a moved module gets its old file at the new path',
+    renamed.endsWith(` ${MOVED_MODULE}`) && !dev.card.has(MODULE) && !old.some((p) => dev.card.has(p)),
+    'I: the old file of a moved module is not at its new path',
+  );
 }
 
 /** A path that the user emptied and a run filled from the old files. */
@@ -517,6 +546,18 @@ const removeJob: Job = {
   wrong: (w) => (!!record(w) || leftOver(w.dev) ? 'a removal ended with old files left' : undefined),
 };
 
+/** A release of digikit moves the module. Install and the card step refuse that while an update is open. */
+const moveJob: Job = {
+  name: 'digikit moves a module',
+  async run(w) {
+    if ((await readUpdatePhase(w.dev.session, await w.dev.session.info())) === 'open') return { lines: [] };
+    await moveModule(w.dev);
+    return { lines: [] };
+  },
+  refuses: () => false,
+  wrong: () => undefined,
+};
+
 type How = 'stopped' | 'busy';
 interface Step {
   name: string;
@@ -534,7 +575,7 @@ function* chain(error: unknown): Generator<unknown> {
 /** The package that was refused and every card file of its build are on the card already. */
 const allThere = ({ dev }: World, bytes: Uint8Array) =>
   [SYSTEM_PACKAGE_PATH, 'digikit/update-new/system.dksp'].some((p) => hashAt(dev, p) === hashOf(bytes)) &&
-  hashAt(dev, MODULE) === hashOf(Uint8Array.of(20 + bytes[0]!));
+  moduleHash(dev) === hashOf(Uint8Array.of(20 + bytes[0]!));
 
 /** One run; returns how many changes it made and whether its stop happened. */
 async function run(w: World, job: Job, cut?: Step['cut']) {
@@ -551,6 +592,7 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
     w.noWayBack = w.to === w.old || !oldOnCard(w);
   }
   count(`run: ${job.name}`);
+  if (job.brings) w.moved = false;
   const isBack = job.name === backJob.name;
   const paths = isBack ? differs(w, dev) : [];
   w.prevWas = isBack && !w.complete && w.prev && hashAt(dev, w.prev.at) === w.prev.old ? w.prev : undefined;
@@ -563,12 +605,21 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
   }
   const changes = dev.changes();
   settle?.();
+  const record_ = record(w);
+  if (
+    job.name === moveJob.name &&
+    w.complete === true &&
+    record_?.complete &&
+    dev.steps.some((s) => s.endsWith(` ${MOVED_MODULE}`))
+  )
+    w.moved = true;
   // the old files of the update before are gone: nothing of them is needed any more
   if (w.stale.size && !dev.card.has(`${RECORD}-before`)) {
     for (const hash of w.stale) if (!w.needed.has(hash)) w.held.delete(hash);
     w.stale = new Set();
   }
   judgeDeleted(w, dev, job.named ?? []);
+  if (isBack && out) judgeMoved(w, dev, out);
   if (out || job.named?.length) judgeBack(w, dev, paths, job.named ?? []);
   if (isBack && changes.hit && changes.made) w.backBegun = true;
   if (job.brings) {
@@ -621,7 +672,8 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
   // back waits for the run after.
   const left = out?.lines.some((l) => l.startsWith('Not put back'));
   // a way back that refuses writes nothing, so what an update left stays for the next step
-  const refused = !out && isBack;
+  // digikit's move is no step of the update, and puts nothing back
+  const refused = (!out && isBack) || job.name === moveJob.name;
   if ((out || (!changes.hit && !before.hung)) && !refused && !left && held && !held.complete)
     for (const path of dev.card.keys())
       if (path.startsWith(OLD[held.second ? 1 : 0]!) && !dev.card.has(livePath(path)))
@@ -642,6 +694,7 @@ const JOBS: Job[] = [
   updateJob('update to B that refuses a service', BUILD.B, FLAVOUR.refuses),
   backJob,
   removeJob,
+  moveJob,
 ];
 const RUNS: Step[] = JOBS.map((job) => ({ name: job.name, job }));
 
@@ -656,9 +709,15 @@ const otherInstall = (name: string, build: Build, restart: boolean): Step => ({
 });
 
 const EVENTS: Step[] = [
-  { name: 'the user installs a newer module', act: (w) => theirs(w, MODULE, userModule(++w.users, true)) },
-  { name: 'the user installs an older module', act: (w) => theirs(w, MODULE, userModule(++w.users, false)) },
-  { name: 'the user deletes the module', act: (w) => theirs(w, MODULE, undefined) },
+  {
+    name: 'the user installs a newer module',
+    act: (w) => theirs(w, moduleAt(w.dev.card), userModule(++w.users, true)),
+  },
+  {
+    name: 'the user installs an older module',
+    act: (w) => theirs(w, moduleAt(w.dev.card), userModule(++w.users, false)),
+  },
+  { name: 'the user deletes the module', act: (w) => theirs(w, moduleAt(w.dev.card), undefined) },
   otherInstall('another Workbench installs O', BUILD.O, true),
   otherInstall('another Workbench installs A', BUILD.A, true),
   otherInstall('another Workbench installs an older package without a hash', BUILD.H, true),
@@ -709,6 +768,7 @@ async function usable(w: World) {
     return;
   }
   judgeDeleted(w, dev, way.named);
+  judgeMoved(w, dev, await way.done);
   judgeBack(w, dev, paths, way.named);
   const now = runs(dev);
   if (!now) w.broken.push('E: the offered way back leaves nothing running');
@@ -827,6 +887,8 @@ test('every short sequence and many long ones end as they should and keep the in
         await go(hashlessA, steps.with(at, { ...steps[at]!, cut: { how, n } }));
       }
   };
+  const toBStep = RUNS.find((r) => r.name === toB.name)!;
+  const moveStep = RUNS.find((r) => r.name === moveJob.name)!;
   for (const hashlessA of [true, false]) {
     for (const a of ALL) await go(hashlessA, [a]);
     for (const a of ALL) for (const b of ALL) await go(hashlessA, [a, b]);
@@ -837,6 +899,15 @@ test('every short sequence and many long ones end as they should and keep the in
   // the first update of a device today, three steps deep
   for (const a of BASE) for (const b of BASE) for (const c of RUNS) await go(true, [a, b, c]);
   for (const a of RUNS) for (const b of BASE) for (const c of RUNS) await everyCut(true, [a, b, c], 0, ['stopped']);
+  // after a complete update digikit moves the module: something happens, then a run
+  for (const how of HOWS)
+    for (let n = 1; n <= 3; n++)
+      for (const c of ALL)
+        for (const d of RUNS) {
+          cuts++;
+          await go(false, [toBStep, { ...moveStep, cut: { how, n } }, moveStep, c, d]);
+        }
+  for (const c of ALL) for (const d of RUNS) await everyCut(false, [toBStep, moveStep, c, d], 3, ['stopped']);
   // after a complete update: two things happen, then a run
   for (const a of RUNS.filter((r) => r.name === 'update to B' || r.name === 'update that changes no card file'))
     for (const b of ALL) for (const c of ALL) for (const d of RUNS) await go(false, [a, b, c, d]);
@@ -850,9 +921,11 @@ test('every short sequence and many long ones end as they should and keep the in
           await go(false, [RUNS.find((r) => r.name === toB.name)!, backCut, c, d]);
         }
   const pick = random(1);
+  // digikit's move has its own sequences above; drawn here, it would only take the place of the other steps
+  const drawn = ALL.filter((s) => s.job !== moveJob);
   for (let i = 0; i < RANDOM; i++) {
     const steps = Array.from({ length: 4 + pick(4) }, () => {
-      const step = ALL[pick(ALL.length)]!;
+      const step = drawn[pick(drawn.length)]!;
       return step.job && !pick(3) ? { ...step, cut: { how: HOWS[pick(2)]!, n: 1 + pick(18) } } : step;
     });
     await go(i % 2 === 0, steps, true);
