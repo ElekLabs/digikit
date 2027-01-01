@@ -12,8 +12,9 @@ static void keep(uint8_t slot, uint32_t item)
 {
     static knob_list list;
     assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
-    const knob k = {{1, item}, 0, 100, 0};
-    assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
+    const knob k = {{1, item}, 0, 100, 0, 0};
+    assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0 &&
+           snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 
 static snapshot_clipboard clipboard;
@@ -110,7 +111,7 @@ int main(void)
 
     /* the menu has what the place can do: NO and LEFT close it, and no key moves the cursor under it */
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT COPY CLEAR");
+    menu_is(&page, "EDIT SET A SET B MORPH COPY CLEAR");
     tap(&page, DK_KEY_TRIG(9));
     assert(page.cursor == 5 && tap(&page, DK_KEY_NO) == SNAPSHOT_PAGE_TAKEN && !page.menu.open);
     tap(&page, DK_KEY_RIGHT);
@@ -127,7 +128,7 @@ int main(void)
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_OPEN);
     tap(&page, DK_KEY_TRIG(4));
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT");
+    menu_is(&page, "EDIT MORPH");
     tap(&page, DK_KEY_LEFT);
 
     /* nothing copied: PASTE says so and writes nothing; an empty place has nothing to copy or clear */
@@ -143,7 +144,7 @@ int main(void)
     line_is(&page, "COPY SNAPSHOT 3");
     tap(&page, DK_KEY_TRIG(4));
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT PASTE");
+    menu_is(&page, "EDIT PASTE MORPH");
     tap(&page, DK_KEY_DOWN);
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_PASTE);
@@ -152,7 +153,7 @@ int main(void)
     assert(mark_of(4) == mark_of(3) && page.knobs[3] == 2);
     tap(&page, DK_KEY_TRIG(5));
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT COPY PASTE CLEAR");
+    menu_is(&page, "EDIT SET A SET B MORPH COPY PASTE CLEAR");
     tap(&page, DK_KEY_NO);
     snapshot_page_paste(&page, &fake_calls);
     assert(mark_of(5) == mark_of(3));
@@ -190,7 +191,7 @@ int main(void)
     way_back_clear(&back);
     back.slot = 3;
     back.edit = 1;
-    assert(knob_list_put(&back.knobs, &(knob){{1, 9}, 0, 5, 1}) == 0);
+    assert(knob_list_put(&back.knobs, &(knob){{1, 9}, 0, 5, 1, 0}, KNOB_LIST_MAX) == 0);
     assert(snapshot_store_keep_way_back(&fake_calls, fake.kit, &back) == 0);
     snapshot_page_open(&page, &fake_calls, &clipboard);
     assert(page.broke == 3 && !page.on);
@@ -228,7 +229,7 @@ int main(void)
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT PASTE CLEAR");
+    menu_is(&page, "EDIT PASTE MORPH CLEAR");
     tap(&page, DK_KEY_NO);
     snapshot_page_clear(&page, &fake_calls);
     assert(mark_of(7) == 0 && !page.broken);

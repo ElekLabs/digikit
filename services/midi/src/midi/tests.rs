@@ -1,5 +1,5 @@
 use super::actions::{actions, Action};
-use super::fire::run_actions;
+use super::fire::{run_actions, run_values};
 use super::list::{Row, ABSENT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::{control, FakeFirmware};
@@ -712,10 +712,73 @@ fn the_actions_of_the_core_are_listed_from_any_of_them_on() {
         module: [0; 32],
     };
     let mut out = [none; 4];
-    assert_eq!(actions(&core, 1, &mut out), Ok(2));
+    assert_eq!(actions(&core, &FakeFirmware::default(), 1, &mut out), Ok(2));
     assert_eq!(
         (out[0].target, out[1].target.item.0, out[1].label[0]),
         (TargetId::new(7, 1), 2, b'c')
     );
-    assert_eq!(actions(&core, 0, &mut out[..1]), Ok(1));
+    assert_eq!(
+        actions(&core, &FakeFirmware::default(), 0, &mut out[..1]),
+        Ok(1)
+    );
+}
+
+const SETTING: TargetId = TargetId::new(7, 9);
+
+/// `SETTING` is a setting of the module that has the action `ACT`.
+fn load_setting(core: &FakeCore, midi: &Midi<FakeFirmware>) {
+    load_action(core);
+    midi.host.parameters.borrow_mut().push(SETTING);
+    midi.host.settings.borrow_mut().push(SETTING);
+}
+
+#[test]
+fn a_control_moves_a_setting_in_the_ui_task_by_the_latest_value() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    load_setting(&core, &midi);
+    let mapping = Mapping {
+        number: 20,
+        source: CC << 4,
+        target: MODULE << 5,
+        to: 127,
+        param: SETTING,
+        ..Mapping::NONE
+    };
+    midi.add(&core, &mapping).unwrap();
+    midi.refresh(&core);
+    assert_eq!(states(&core, &mut midi), [(0, WORKS)]);
+    assert!(send(&core, &midi, [0xb0, 20, 5]));
+    assert!(send(&core, &midi, [0xb0, 20, 127]));
+    let mut set = Vec::new();
+    run_values(midi.host.mappings(), |p, raw| set.push((p, raw)));
+    run_values(midi.host.mappings(), |p, raw| set.push((p, raw)));
+    assert_eq!(set, [(SETTING, 127 << 8)]);
+    // no knob of the firmware is asked for
+    assert_eq!(*midi.host.received.borrow(), []);
+    // a value that waits goes with the mapping
+    assert!(send(&core, &midi, [0xb0, 20, 1]));
+    midi.host.mappings().kill_modules();
+    let mut set = Vec::new();
+    run_values(midi.host.mappings(), |p, raw| set.push((p, raw)));
+    assert_eq!(set, []);
+}
+
+#[test]
+fn the_actions_end_with_the_settings_and_learn_of_one_waits_for_a_control_change() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    load_setting(&core, &midi);
+    let none = Action {
+        target: TargetId::new(0, 0),
+        label: [0; 24],
+        module: [0; 32],
+    };
+    let mut out = [none; 4];
+    assert_eq!(actions(&core, &midi.host, 0, &mut out), Ok(2));
+    assert_eq!((out[0].target, out[1].target), (ACT, SETTING));
+    assert_eq!(&out[1].label[..5], b"Morph");
+    assert_eq!(actions(&core, &midi.host, 1, &mut out), Ok(1));
+    assert_eq!(out[0].target, SETTING);
+    assert_eq!(actions(&core, &midi.host, 2, &mut out), Ok(0));
+    midi.learn_action(&core, SETTING).unwrap();
+    assert_eq!(midi.learn.state().mapping.target_kind(), MODULE);
 }

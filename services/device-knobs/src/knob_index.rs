@@ -15,8 +15,9 @@ pub trait Rows {
     fn row(&self, code: u32) -> Option<&StockRow>;
 }
 
-/// One code for each knob, sorted by the knob.
+/// One code for each knob, sorted by the knob. The names are held beside the codes: a search reads no row.
 pub struct KnobIndex {
+    names: [Knob; KNOBS_MAX],
     codes: [u16; KNOBS_MAX],
     n: usize,
 }
@@ -24,6 +25,7 @@ pub struct KnobIndex {
 impl KnobIndex {
     pub const fn new() -> KnobIndex {
         KnobIndex {
+            names: [Knob::new(0, 0); KNOBS_MAX],
             codes: [0; KNOBS_MAX],
             n: 0,
         }
@@ -49,7 +51,7 @@ impl KnobIndex {
     }
 
     fn admit(&mut self, rows: &impl Rows, knob: Knob, code: u16, row: &StockRow) {
-        match self.seek(rows, knob) {
+        match self.seek(knob) {
             Ok(at) => {
                 let held = rows.row(u32::from(self.codes[at]));
                 if held.is_some_and(|h| span(row) > span(h)) {
@@ -59,9 +61,11 @@ impl KnobIndex {
             Err(at) if self.n < KNOBS_MAX => {
                 let mut k = self.n;
                 while k > at {
+                    self.names[k] = self.names[k - 1];
                     self.codes[k] = self.codes[k - 1];
                     k -= 1;
                 }
+                self.names[at] = knob;
                 self.codes[at] = code;
                 self.n += 1;
             }
@@ -70,39 +74,38 @@ impl KnobIndex {
     }
 
     /// Where `knob` is (`Ok`), or where it would be (`Err`).
-    fn seek(&self, rows: &impl Rows, knob: Knob) -> Result<usize, usize> {
+    fn seek(&self, knob: Knob) -> Result<usize, usize> {
         let (mut lo, mut hi) = (0, self.n);
         while lo < hi {
             let mid = (lo + hi) / 2;
-            match self.at(rows, mid) {
-                Some(there) if there < knob => lo = mid + 1,
-                Some(there) if there == knob => return Ok(mid),
-                _ => hi = mid,
+            let there = self.names[mid];
+            if there < knob {
+                lo = mid + 1;
+            } else if there == knob {
+                return Ok(mid);
+            } else {
+                hi = mid;
             }
         }
         Err(lo)
     }
 
-    fn at(&self, rows: &impl Rows, at: usize) -> Option<Knob> {
-        rows.row(u32::from(self.codes[at])).and_then(knob_of)
-    }
-
     /// The code of `knob`, `None` for a knob the device does not have.
-    pub fn code(&self, rows: &impl Rows, knob: Knob) -> Option<u32> {
-        let at = self.seek(rows, knob).ok()?;
+    pub fn code(&self, knob: Knob) -> Option<u32> {
+        let at = self.seek(knob).ok()?;
         Some(u32::from(self.codes[at]))
     }
 
     /// The first knob after `after` (`None`: the first of all).
-    pub fn next(&self, rows: &impl Rows, after: Option<Knob>) -> Option<Knob> {
+    pub fn next(&self, after: Option<Knob>) -> Option<Knob> {
         let at = match after {
             None => 0,
-            Some(after) => match self.seek(rows, after) {
+            Some(after) => match self.seek(after) {
                 Ok(at) => at + 1,
                 Err(at) => at,
             },
         };
-        (at < self.n).then(|| self.at(rows, at)).flatten()
+        (at < self.n).then(|| self.names[at])
     }
 }
 

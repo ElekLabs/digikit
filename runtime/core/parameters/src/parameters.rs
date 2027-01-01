@@ -7,12 +7,20 @@ use crate::stored_value::{ParameterFirmware, StoredValue, Write};
 use crate::stores::Stores;
 use crate::write_gate::{Moment, WriteGate};
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::parameter::{ParameterInfo, Track, DEVICE_KNOBS};
+use dkrt_abi::parameter::{ParameterInfo, ParameterRange, Track, DEVICE_KNOBS};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::E_NOT_FOUND;
 
 /// The cursor `next` starts from: no parameter has this id.
 const START: TargetId = TargetId::new(0, 0);
+
+/// A value that a call reached.
+enum Reached<'f, F: ParameterFirmware> {
+    /// In the firmware.
+    Stored(StoredValue<'f, F>),
+    /// A setting's word, at this address, with its range.
+    Word(u32, ParameterRange),
+}
 
 /// The parameter store of the device. Every call is for the UI task.
 pub struct Parameters {
@@ -82,7 +90,9 @@ impl Parameters {
         WriteGate::caller(moment)?;
         let mut info = ParameterInfo::EMPTY;
         let at = Located::find(device.declarations, id, &mut info)?;
-        at.row(device.stores, None, &mut info)?;
+        if !matches!(at, Located::Word(_)) {
+            at.row(device.stores, None, &mut info)?;
+        }
         *out = info;
         Ok(())
     }
@@ -95,10 +105,13 @@ impl Parameters {
         id: TargetId,
         track: Track,
     ) -> Result<i32, Status> {
-        Ok(Self::place(device, moment, id, track, None)?.read())
+        Ok(match Self::place(device, moment, id, track, None)? {
+            Reached::Stored(value) => value.read(),
+            Reached::Word(address, _) => device.declarations.word(address),
+        })
     }
 
-    /// Write `value`, which the firmware limits to the parameter's range, as `write` says. A refusal writes nothing.
+    /// Write `value`, which the firmware limits to the parameter's range, as `write` says. A setting of a module is limited here. A refusal writes nothing.
     pub fn set(
         &self,
         device: &Device<impl Declarations, impl ParameterFirmware>,
@@ -108,12 +121,20 @@ impl Parameters {
         value: i32,
         write: Write,
     ) -> Result<(), Status> {
-        Self::place(device, moment, id, track, Some(write))?.write(value, write);
-        self.refresh.ask();
+        match Self::place(device, moment, id, track, Some(write))? {
+            Reached::Stored(stored) => {
+                stored.write(value, write);
+                self.refresh.ask();
+            }
+            Reached::Word(address, range) => {
+                let value = value.max(range.min).min(range.max);
+                device.declarations.set_word(address, value);
+            }
+        }
         Ok(())
     }
 
-    /// The one way to a value in the firmware, for a read and for a `write`: find the declaration, judge, ask the owner for the row. The store's call is over before the
+    /// The one way to a value, for a read and for a `write`: find the declaration, judge, ask the owner for the row. The store's call is over before the
     /// caller reaches the firmware's setter, which may call back into the service.
     #[inline(never)]
     fn place<'f, F: ParameterFirmware>(
@@ -122,13 +143,16 @@ impl Parameters {
         id: TargetId,
         track: Track,
         write: Option<Write>,
-    ) -> Result<StoredValue<'f, F>, Status> {
+    ) -> Result<Reached<'f, F>, Status> {
         WriteGate::caller(moment)?;
         let mut info = ParameterInfo::EMPTY;
         let at = Located::find(device.declarations, id, &mut info)?;
         let admitted = WriteGate::judge(moment, &info, track, write)?;
+        if let Located::Word(address) = at {
+            return Ok(Reached::Word(address, info.range));
+        }
         let code = at.row(device.stores, Some(admitted.track()), &mut info)?;
-        StoredValue::at(device.firmware, code, admitted)
+        StoredValue::at(device.firmware, code, admitted).map(Reached::Stored)
     }
 
     /// Once per UI pass.

@@ -30,6 +30,9 @@ typedef struct snapshots_calls {
     int32_t (*selected_track)(void);
     /* a number of the sound of a track in the live kit: 0, DK_E_RANGE for a track with none to name, or a negative status */
     int32_t (*sound_mark)(uint32_t track, uint32_t *mark);
+    /* the tracks of a kit whose sound was replaced as a whole and whose marks nobody has taken, and the take: 0, or a negative status */
+    int32_t (*replaced)(uint32_t kit, uint32_t *tracks);
+    int32_t (*replaced_take)(uint32_t kit, uint32_t tracks);
     /* 0, TURN_RECORDED, TURN_TRIG_HELD, or a negative status */
     int32_t (*turn_goes_to_step)(void);
     /* the pattern of the live kit, 0 to 127, or a negative status */

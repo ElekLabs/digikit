@@ -3,15 +3,16 @@
 
 #include <dk/core/status.h>
 
+#include "current_way_back.h"
 #include "work.h"
 
-/* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it only gets smaller, which a full project takes. One with no
-   place among the 48 is let go. */
+/* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it does not grow, and the store has the room for it (G). One
+   with no place left is let go. */
 static void hold_put_backs(recall *plan)
 {
     for (int i = 0; i < plan->count; i++)
         if (plan->writes[i].puts_back)
-            knob_list_put(&plan->next.knobs, &plan->writes[i].entry);
+            knob_list_put(&plan->next.knobs, &plan->writes[i].entry, KNOB_LIST_MAX);
 }
 
 /* After the writes: a knob that is put back leaves the way back, and one that did not take a value stays with what it holds. */
@@ -24,7 +25,7 @@ static void settle_writes(const snapshots_calls *calls, uint32_t kit, recall *pl
             changed |= way_back_forget(&plan->next, w->entry.id, w->entry.track);
         } else if (!w->done && !w->puts_back) {
             w->entry.target = w->was;
-            knob_list_put(&plan->next.knobs, &w->entry);
+            knob_list_put(&plan->next.knobs, &w->entry, KNOB_LIST_MAX);
             changed = 1;
         }
     }
@@ -49,17 +50,18 @@ int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *
     return 0;
 }
 
-/* The live kit and its way back in `work.now`; 0, or why they are not known. */
+/* The live kit and its way back in `work.now`, for a call that may write; 0, or why that may not be. */
 static int32_t live(const snapshots_calls *calls, uint32_t *kit)
 {
     *kit = calls->kit();
-    return *kit ? snapshot_store_way_back(calls, *kit, &work.now) : DK_E_BUSY;
+    return *kit ? current_way_back_read(calls, *kit, &work.now) : DK_E_BUSY;
 }
 
 int32_t snapshots_look(const snapshots_calls *calls, uint8_t *on, uint8_t *broke)
 {
-    uint32_t kit;
-    const int32_t r = live(calls, &kit);
+    /* a look writes nothing, also not for a replaced sound: the timer or the next key sees to that */
+    const uint32_t kit = calls->kit();
+    const int32_t r = kit ? snapshot_store_way_back(calls, kit, &work.now) : DK_E_BUSY;
     *on = r ? 0 : way_back_on(&work.now);
     *broke = r || !work.now.knobs.count ? 0 : way_back_edit(&work.now);
     return r;
@@ -75,11 +77,16 @@ int32_t snapshots_off(const snapshots_calls *calls)
     return snapshots_carry_out(calls, kit, &work.plan);
 }
 
-/* The live way back in `work.now`; `*on`: whether snapshot `slot` is on there. */
+/* The live way back in `work.now`; `*on`: whether the knobs there hang on snapshot `slot`: it is on, or MORPH is and the snapshot is one of its ends. */
 static int32_t live_on(const snapshots_calls *calls, uint8_t slot, uint32_t *kit, int *on)
 {
-    const int32_t r = live(calls, kit);
+    int32_t r = live(calls, kit);
     *on = r == 0 && way_back_on(&work.now) == slot;
+    if (r == 0 && way_back_on(&work.now) == WAY_BACK_MORPH) {
+        snapshot_ends ends;
+        r = snapshot_store_ends(calls, &ends);
+        *on = r == 0 && (ends.a == slot || ends.b == slot);
+    }
     return r;
 }
 
@@ -107,7 +114,10 @@ int32_t snapshots_plan_let_go(const snapshots_calls *calls, uint8_t slot, dk_par
 {
     int on;
     const int32_t r = live_on(calls, slot, kit, &on);
-    if (on)
+    /* under MORPH a change of an end puts all of it off */
+    if (on && way_back_on(&work.now) == WAY_BACK_MORPH)
+        recall_off(&work.now, calls, &work.plan);
+    else if (on)
         recall_release(&work.now, id, track, calls, &work.plan);
     return planned(r, on, kit);
 }

@@ -23,6 +23,28 @@ int32_t world_sound_mark(uint32_t track, uint32_t *mark)
     return 0;
 }
 
+/* A kit of `world_kit` to its place. */
+static uint32_t place(uint32_t kit)
+{
+    return (kit - 100u) % WORLD_KITS;
+}
+
+int32_t world_replaced(uint32_t kit, uint32_t *tracks)
+{
+    if (w.busy_knobs)
+        return DK_E_BUSY;
+    *tracks = w.replaced[place(kit)];
+    return 0;
+}
+
+int32_t world_replaced_take(uint32_t kit, uint32_t tracks)
+{
+    if (w.busy_knobs)
+        return DK_E_BUSY;
+    w.replaced[place(kit)] &= ~tracks;
+    return 0;
+}
+
 int world_has(int kit, uint32_t item, uint32_t track)
 {
     if (item == 0 || item >= WORLD_ITEMS || track >= WORLD_TRACKS)
@@ -106,7 +128,7 @@ int32_t world_save(const char *key, const void *value, uint32_t len)
         return DK_E_BUSY;
     world_setting *s = find(key);
     /* a full project still takes what does not make it larger */
-    if (w.full && (!s || len > s->len))
+    if ((w.full || w.packed) && (!s || len > s->len))
         return DK_E_SET_FULL;
     if (!s)
         s = find("");
@@ -121,11 +143,12 @@ int32_t world_save(const char *key, const void *value, uint32_t len)
 
 int32_t world_remove(const char *key)
 {
-    if (second_write())
+    world_setting *s = find(key);
+    /* a removal of nothing is no write */
+    if (s && second_write())
         return DK_E_BUSY;
     if (w.busy_place && key[0] == 's')
         return DK_E_BUSY;
-    world_setting *s = find(key);
     if (!s)
         return DK_E_SET_NOKEY;
     memset(s, 0, sizeof *s);
@@ -152,10 +175,15 @@ int32_t world_device_first(uint32_t track, dk_param_id *out)
     return 0;
 }
 
+int world_choice(uint32_t item)
+{
+    return item % 4 == 0;
+}
+
 int32_t world_info(dk_param_id id, dk_param_info_t *out)
 {
-    (void)id;
     memset(out, 0, sizeof *out);
+    out->flags = world_choice(id.item) ? DK_PARAM_INFO_CHOICE : 0;
     out->scope = DK_PARAM_SCOPE_TRACK;
     return 0;
 }

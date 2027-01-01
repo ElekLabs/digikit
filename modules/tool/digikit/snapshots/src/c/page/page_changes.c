@@ -2,6 +2,7 @@
 #include "page_changes.h"
 
 #include "../line/snapshot_words.h"
+#include "../morph/morph.h"
 #include "../snapshot/saved_place.h"
 #include "../snapshot/work.h"
 
@@ -46,4 +47,22 @@ void snapshot_page_put_back(snapshot_page *page, const snapshots_calls *calls)
     const int32_t r = snapshots_off(calls);
     snapshot_page_load(page, calls);
     snapshot_page_say(page, r != 0 ? snapshot_words_refusal(r) : 0);
+}
+
+static void set_end(snapshot_page *page, const snapshots_calls *calls, int is_b)
+{
+    const int32_t r = morph_set_end(calls, is_b, page->cursor);
+    snapshot_page_load(page, calls);
+    if (r != 0)
+        snapshot_page_say(page, snapshot_words_refusal(r));
+}
+
+void snapshot_page_set_a(snapshot_page *page, const snapshots_calls *calls)
+{
+    set_end(page, calls, 0);
+}
+
+void snapshot_page_set_b(snapshot_page *page, const snapshots_calls *calls)
+{
+    set_end(page, calls, 1);
 }

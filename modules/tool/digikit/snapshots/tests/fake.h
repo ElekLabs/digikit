@@ -26,6 +26,9 @@ static struct {
     int32_t unreadable; /* what a load answers */
     int device;         /* the device has knobs */
     uint32_t sound[16]; /* the mark of each track's sound */
+    uint32_t replaced
+        [2]; /* the marks of the kit 100 and of every other one: a bit for each replaced track */
+    int refuse_take; /* the next take is refused */
     struct {
         char key[8];
         uint8_t bytes[1024];
@@ -35,10 +38,14 @@ static struct {
     int32_t refuse_place;    /* what a save or removal of a snapshot answers */
     int32_t refuse_way_back; /* what a save or removal of a way back answers */
     int full;                /* a full project: no save that takes more room */
+    int refuse_in;           /* the save or removal that this counts down to is refused, once */
+    int cut_in;              /* the power goes at the save or removal that this counts down to */
+    int cut;                 /* it has gone: nothing is written any more */
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
     int fail_set; /* the next write of a knob is refused */
+    int stuck;    /* every write of a knob is refused */
 } fake;
 
 static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
@@ -53,6 +60,8 @@ static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
 
 static int32_t fake_set(dk_param_id id, uint32_t track, int32_t value)
 {
+    if (fake.stuck)
+        return DK_E_BUSY;
     if (fake.fail_set) {
         fake.fail_set = 0;
         return DK_E_BUSY;
@@ -93,6 +102,13 @@ static int32_t fake_load(const char *key, void *out, uint32_t cap)
     return (int32_t)fake.settings[at].len;
 }
 
+static int refused_now(void)
+{
+    if (fake.cut_in && !--fake.cut_in)
+        fake.cut = 1;
+    return fake.cut || (fake.refuse_in && !--fake.refuse_in);
+}
+
 static int32_t fake_save(const char *key, const void *value, uint32_t len)
 {
     if (fake.refuse)
@@ -101,6 +117,8 @@ static int32_t fake_save(const char *key, const void *value, uint32_t len)
         return fake.refuse_place;
     if (fake.refuse_way_back && key[0] == 'w')
         return fake.refuse_way_back;
+    if (refused_now())
+        return DK_E_SET_FULL;
     int at = find(key);
     if (fake.full && (at < 0 || len > fake.settings[at].len))
         return DK_E_SET_FULL;
@@ -123,6 +141,8 @@ static int32_t fake_remove(const char *key)
         return fake.refuse_place;
     if (fake.refuse_way_back && key[0] == 'w')
         return fake.refuse_way_back;
+    if (refused_now())
+        return DK_E_BUSY;
     memset(&fake.settings[at], 0, sizeof fake.settings[at]);
     return 0;
 }
@@ -187,6 +207,22 @@ static int32_t fake_sound_mark(uint32_t track, uint32_t *mark)
     return 0;
 }
 
+static int32_t fake_replaced(uint32_t kit, uint32_t *tracks)
+{
+    *tracks = fake.replaced[kit != 100];
+    return 0;
+}
+
+static int32_t fake_replaced_take(uint32_t kit, uint32_t tracks)
+{
+    if (fake.refuse_take) {
+        fake.refuse_take = 0;
+        return DK_E_BUSY;
+    }
+    fake.replaced[kit != 100] &= ~tracks;
+    return 0;
+}
+
 static int32_t fake_step(void)
 {
     return fake.step;
@@ -212,6 +248,8 @@ static const snapshots_calls fake_calls = {
     .free = fake_free,
     .selected_track = fake_selected,
     .sound_mark = fake_sound_mark,
+    .replaced = fake_replaced,
+    .replaced_take = fake_replaced_take,
     .turn_goes_to_step = fake_step,
     .pattern = fake_pattern,
 };

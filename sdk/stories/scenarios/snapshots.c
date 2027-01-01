@@ -24,6 +24,12 @@
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_snapshot.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_screen.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_fill.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/morph/morph_blend.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/morph/morph_choice.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/morph/morph_plan.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/morph/morph.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/morph/morph_page.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/morph/morph_screen.c"
 #pragma GCC pop_options
 #pragma GCC diagnostic pop
 
@@ -36,20 +42,21 @@
         static const page_screen screen = {__VA_ARGS__};                                           \
         page_screen_draw(c, &screen);                                                              \
     }
-SN_PAGE(sn_on, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
-SN_PAGE(sn_empty_slot, 4, 3, SN_SAVED, "4: EMPTY", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
-SN_PAGE(sn_none, 1, 0, 0, "NO SNAPSHOTS", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_on, 3, 3, 1, 2, SN_SAVED, "3: 6 KNOBS, ON", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_empty_slot, 4, 3, 1, 2, SN_SAVED, "4: EMPTY", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_none, 1, 0, 0, 0, 0, "NO SNAPSHOTS", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 /* the rows of the menu of a saved place and of an empty one, after COPY */
-static const char *const sn_saved_rows[] = {"EDIT", "COPY", "CLEAR"};
-static const char *const sn_empty_rows[] = {"EDIT", "PASTE"};
-SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1, 0, sn_saved_rows, 3)
-SN_PAGE(sn_menu_empty, 4, 3, SN_SAVED, "4: EMPTY", 1, 0, sn_empty_rows, 2)
-SN_PAGE(sn_copied, 3, 3, SN_SAVED, "COPY SNAPSHOT 3", 0, 0, sn_saved_rows, 3)
-SN_PAGE(sn_pasted, 4, 3, SN_SAVED | 8u, "PASTE SNAPSHOT 4", 0, 0, sn_saved_rows, 3)
-SN_PAGE(sn_cleared, 3, 0, SN_SAVED & ~4u, "CLEAR SNAPSHOT 3", 0, 0, sn_saved_rows, 3)
-SN_PAGE(sn_project, 1, 0, 0, "SAVE PROJECT FIRST", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
-SN_PAGE(sn_broke, 3, 0, SN_SAVED, "YES: PUT BACK EDIT 3", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
-SN_PAGE(sn_unread, 3, 0, SN_SAVED, "CANNOT READ", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+static const char *const sn_saved_rows[] = {"EDIT", "SET A", "SET B", "MORPH", "COPY", "CLEAR"};
+static const char *const sn_empty_rows[] = {"EDIT", "PASTE", "MORPH"};
+SN_PAGE(sn_menu, 3, 3, 1, 2, SN_SAVED, "3: 6 KNOBS, ON", 1, 0, sn_saved_rows, 6)
+SN_PAGE(sn_menu_empty, 4, 3, 1, 2, SN_SAVED, "4: EMPTY", 1, 0, sn_empty_rows, 3)
+SN_PAGE(sn_copied, 3, 3, 1, 2, SN_SAVED, "COPY SNAPSHOT 3", 0, 0, sn_saved_rows, 6)
+SN_PAGE(sn_pasted, 4, 3, 1, 2, SN_SAVED | 8u, "PASTE SNAPSHOT 4", 0, 0, sn_saved_rows, 6)
+SN_PAGE(sn_cleared, 3, 0, 1, 2, SN_SAVED & ~4u, "CLEAR SNAPSHOT 3", 0, 0, sn_saved_rows, 6)
+SN_PAGE(sn_project, 1, 0, 0, 0, 0, "SAVE PROJECT FIRST", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_broke, 3, 0, 1, 2, SN_SAVED, "YES: PUT BACK EDIT 3", 0, 0, page_menu_labels,
+        PAGE_MENU_ROWS)
+SN_PAGE(sn_unread, 3, 0, 1, 2, SN_SAVED, "CANNOT READ", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 
 /* The header line of EDIT 3 with `knobs` knobs, over the firmware's page. */
 static void sn_edit(const dk_canvas *c, uint8_t knobs, uint8_t quiet, uint8_t away,
@@ -171,8 +178,8 @@ static void sn_opened(const dk_canvas *c, const sn_knob *knobs, uint32_t count,
     static opened_snapshot opened;
     knob_list_clear(&list);
     for (uint32_t i = 0; i < count; i++) {
-        const knob k = {{1, knobs[i].item}, knobs[i].track, (int16_t)(knobs[i].steps * 256), 0};
-        knob_list_put(&list, &k);
+        const knob k = {{1, knobs[i].item}, knobs[i].track, (int16_t)(knobs[i].steps * 256), 0, 0};
+        knob_list_put(&list, &k, KNOB_LIST_MAX);
     }
     snapshot_store_keep(&sn_calls, 3, &list);
     opened_snapshot_open(&opened, &sn_calls, 0, 3);
@@ -207,7 +214,43 @@ SN_OPENED(sn_open_machine, sn_gone, 3, sn_to_other, 1, 0)
 SN_OPENED(sn_open_said, sn_some, 6, 0, 0, "SNAPSHOT 3 ON")
 SN_OPENED(sn_open_empty, sn_some, 0, 0, 0, 0)
 
+/* ---- MORPH: the page's own words for a made-up state ---- */
+
+/* `value`: the parameter; `on`: MORPH is on in this pattern; `ends`: A and B are set */
+static void sn_morph(const dk_canvas *c, int32_t value, uint8_t on, uint8_t ends)
+{
+    morph knob = {value, value, 0};
+    const morph_page page = {.open = 1,
+                             .a = ends,
+                             .b = (uint8_t)(ends ? 2 : 0),
+                             .knobs_a = (uint8_t)(ends ? 5 : 0),
+                             .knobs_b = (uint8_t)(ends ? 4 : 0),
+                             .on = on,
+                             .knob = &knob};
+    morph_page_words words;
+    morph_page_say(&page, &words);
+    const morph_screen screen = {page.a,         page.b,      page.knobs_a, page.knobs_b,
+                                 words.position, words.value, words.hint};
+    morph_screen_draw(c, &screen);
+}
+
+#define SN_MORPH(fn, value, on, ends)                                                              \
+    static void fn(const dk_canvas *c)                                                             \
+    {                                                                                              \
+        sn_morph(c, value, on, ends);                                                              \
+    }
+SN_MORPH(sn_morph_off, 0, 0, 1)
+SN_MORPH(sn_morph_a, 0, 1, 1)
+SN_MORPH(sn_morph_mid, 64 * MORPH_STEP, 1, 1)
+SN_MORPH(sn_morph_b, MORPH_END, 1, 1)
+SN_MORPH(sn_morph_unset, 0, 0, 0)
+
 static const dk_story sn_stories[] = {
+    {"snapshots-morph-off", sn_morph_off, 0, "MORPH before the first turn", DK_STORY_SCREEN},
+    {"snapshots-morph-a", sn_morph_a, 0, "at 0: all of A", DK_STORY_SCREEN},
+    {"snapshots-morph-mid", sn_morph_mid, 0, "in the middle", DK_STORY_SCREEN},
+    {"snapshots-morph-b", sn_morph_b, 0, "at 127: all of B", DK_STORY_SCREEN},
+    {"snapshots-morph-unset", sn_morph_unset, 0, "MORPH without A and B", DK_STORY_SCREEN},
     {"snapshots-open", sn_open, 0, "YES on a saved place: its knobs by track", DK_STORY_SCREEN},
     {"snapshots-open-module", sn_open_module, 0, "a knob of a module on track 5", DK_STORY_SCREEN},
     {"snapshots-open-filter", sn_open_filter, 0, "LEFT: one track", DK_STORY_SCREEN},

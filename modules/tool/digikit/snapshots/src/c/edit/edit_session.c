@@ -93,6 +93,10 @@ static int32_t finish(edit_session *s, int save)
         return 1; /* another pattern: the line says where to go */
     const uint8_t slot = s->edit.slot;
     const int32_t r = save ? edit_save(&s->edit, s->calls) : edit_cancel(&s->edit, s->calls);
+    if (r == EDIT_SAVED) {
+        warn(s, "SAVED, YES AGAIN");
+        return r;
+    }
     if (r != 0) {
         warn(s, r == DK_E_SET_FULL ? "NOT SAVED: NO ROOM" : snapshot_words_refusal(r));
         return r;

@@ -23,6 +23,10 @@ void snapshot_page_load(snapshot_page *page, const snapshots_calls *calls)
         if (r != 0)
             page->broken |= (uint16_t)(1u << (slot - 1));
     }
+    snapshot_ends ends;
+    snapshot_store_ends(calls, &ends);
+    page->a = ends.a;
+    page->b = ends.b;
     page->unknown = snapshots_look(calls, &page->on, &page->broke);
 }
 
@@ -31,7 +35,7 @@ void snapshot_page_open(snapshot_page *page, const snapshots_calls *calls,
 {
     page->clipboard = clipboard;
     snapshot_page_load(page, calls);
-    page->cursor = page->on ? page->on : 1;
+    page->cursor = page->on && page->on <= SNAPSHOTS ? page->on : 1;
     panel_menu_clear(&page->menu);
     page->yes = (yes_key){0, 0};
     page->said[0] = 0;
@@ -76,10 +80,16 @@ static void open_menu(snapshot_page *page)
     const uint32_t bit = 1u << (page->cursor - 1);
     panel_menu_clear(&page->menu);
     panel_menu_add(&page->menu, PAGE_MENU_EDIT);
-    if (page->saved & bit)
+    if (page->saved & bit) {
+        panel_menu_add(&page->menu, PAGE_MENU_SET_A);
+        panel_menu_add(&page->menu, PAGE_MENU_SET_B);
+        panel_menu_add(&page->menu, PAGE_MENU_MORPH);
         panel_menu_add(&page->menu, PAGE_MENU_COPY);
+    }
     if (snapshot_clipboard_full(page->clipboard))
         panel_menu_add(&page->menu, PAGE_MENU_PASTE);
+    if (!(page->saved & bit))
+        panel_menu_add(&page->menu, PAGE_MENU_MORPH);
     if ((page->saved | page->broken) & bit)
         panel_menu_add(&page->menu, PAGE_MENU_CLEAR);
     panel_menu_open(&page->menu, PAGE_MENU_EDIT);
@@ -89,10 +99,11 @@ static void open_menu(snapshot_page *page)
 static __attribute__((noinline)) enum snapshot_page_answer menu_key(snapshot_page *page,
                                                                     uint32_t key, int down)
 {
-    static const uint8_t answers[PAGE_MENU_ROWS] = {[PAGE_MENU_EDIT] = SNAPSHOT_PAGE_EDIT,
-                                                    [PAGE_MENU_COPY] = SNAPSHOT_PAGE_COPY,
-                                                    [PAGE_MENU_PASTE] = SNAPSHOT_PAGE_PASTE,
-                                                    [PAGE_MENU_CLEAR] = SNAPSHOT_PAGE_CLEAR};
+    static const uint8_t answers[PAGE_MENU_ROWS] = {
+        [PAGE_MENU_EDIT] = SNAPSHOT_PAGE_EDIT,   [PAGE_MENU_SET_A] = SNAPSHOT_PAGE_SET_A,
+        [PAGE_MENU_SET_B] = SNAPSHOT_PAGE_SET_B, [PAGE_MENU_MORPH] = SNAPSHOT_PAGE_MORPH,
+        [PAGE_MENU_COPY] = SNAPSHOT_PAGE_COPY,   [PAGE_MENU_PASTE] = SNAPSHOT_PAGE_PASTE,
+        [PAGE_MENU_CLEAR] = SNAPSHOT_PAGE_CLEAR};
     const int item = panel_menu_key(&page->menu, key, down);
     return item < 0 ? SNAPSHOT_PAGE_TAKEN : (enum snapshot_page_answer)answers[item];
 }
@@ -213,4 +224,6 @@ void snapshot_page_line(const snapshot_page *page, char *out)
     n = dk_text_append(out, cap, n, knobs == 1 ? " KNOB" : " KNOBS");
     if (page->on == page->cursor)
         dk_text_append(out, cap, n, ", ON");
+    else if (page->on == WAY_BACK_MORPH && (page->a == page->cursor || page->b == page->cursor))
+        dk_text_append(out, cap, n, ", MORPH");
 }

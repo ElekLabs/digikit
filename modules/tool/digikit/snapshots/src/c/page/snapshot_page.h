@@ -12,7 +12,8 @@
 
 typedef struct snapshot_page {
     uint8_t cursor;  /* 1 to 16 */
-    uint8_t on;      /* the snapshot that is on in the live kit, or 0 */
+    uint8_t on;      /* the snapshot that is on in the live kit, WAY_BACK_MORPH, or 0 */
+    uint8_t a, b;    /* the ends of MORPH, or 0 */
     uint8_t broke;   /* the snapshot whose EDIT broke off in the live kit, or 0 */
     panel_menu menu; /* its items are enum page_menu_row */
     int32_t unknown; /* 0, or why it is not known what is on */
@@ -36,6 +37,9 @@ enum snapshot_page_answer {
     SNAPSHOT_PAGE_PASTE,
     SNAPSHOT_PAGE_CLEAR,
     SNAPSHOT_PAGE_PUT_BACK, /* put back what an EDIT that broke off left */
+    SNAPSHOT_PAGE_SET_A,    /* the snapshot under the cursor becomes A of MORPH */
+    SNAPSHOT_PAGE_SET_B,
+    SNAPSHOT_PAGE_MORPH, /* show the page of MORPH */
 };
 
 /* A new page: the cursor on the snapshot that is on, else the first. `clipboard`: where COPY keeps and PASTE takes from. */

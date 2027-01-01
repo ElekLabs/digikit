@@ -6,6 +6,7 @@ use crate::stock_call::limits;
 use dkrt_abi::binding::ActionInfo;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 use dkrt_sdk::OK;
 use dkrt_svc_device_knob_rows as knob_rows;
 
@@ -29,7 +30,12 @@ impl<H: Host> Midi<H> {
             MODULE => {
                 let code = core.parameter_code(m.param, m.track());
                 if code < 0 {
-                    return 0;
+                    let mut label = [0; ACTION_LABEL_BYTES];
+                    return if self.host.setting(m.param, &mut label) {
+                        Mappings::word(0, ANY_MACHINE)
+                    } else {
+                        0
+                    };
                 }
                 let machine = core.track_type(m.track());
                 let machine = if (0..i32::from(ANY_MACHINE)).contains(&machine) {
