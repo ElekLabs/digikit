@@ -366,6 +366,16 @@ static void get_trigs_gives_the_trigs_that_are_not_muted_of_every_track(void)
         assert(reply.tracks[t].steps_len == 0);
 }
 
+static uint32_t scripts_reading(void)
+{
+    mantra_GetStateRequest request;
+    mantra_GetStateReply reply;
+    memset(&request, 0, sizeof request);
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_state(ctx, &request, &reply) == DK_OK);
+    return reply.scripts_reading;
+}
+
 static uint32_t scripts_revision(void)
 {
     mantra_GetStateRequest request;
@@ -379,7 +389,7 @@ static uint32_t scripts_revision(void)
 static void load_scripts_reads_again_and_the_state_says_when(void)
 {
     begin();
-    assert(scripts_revision() == 0);
+    assert(scripts_revision() == 0 && scripts_reading() == 1);
     ui_ticks(2); /* the reading of the start */
     assert(scripts_revision() == script_store_hash());
     mantra_LoadScriptsRequest request;
@@ -387,6 +397,9 @@ static void load_scripts_reads_again_and_the_state_says_when(void)
     memset(&request, 0, sizeof request);
     memset(&reply, 0, sizeof reply);
     assert(mantra_load_scripts(ctx, &request, &reply) == DK_OK);
+    assert(scripts_reading() == 1 && "it runs from the reply on");
+    ui_ticks(2);
+    assert(scripts_reading() == 2 && "complete");
 }
 
 int main(void)

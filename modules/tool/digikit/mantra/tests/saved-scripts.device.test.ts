@@ -1,4 +1,6 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import type { ModuleFileClient } from '@digi/module-ui';
+import { bindModuleFiles } from '@digi/workbench-core/module-ui/module-files.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pollUntil } from '@digi/test-support';
@@ -11,14 +13,18 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { hasTrig } from '@digi/regression/runtime/pattern-flags.ts';
+import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { compile } from '../../../../../packages/script-lang/src/index.ts';
+import { readScriptNamed } from '../workbench/declared.ts';
+import { ScriptLibrary, type DeviceScripts } from '../workbench/script-editor/script-library.ts';
 import { answer, asking, ledIs, pageOf, placeTrigs, stepsOf, untilReleased } from './mantra-device.ts';
 
 /**
  * A saved script on a device: a file of mantra's folder on the card is a generator.
  * The track plays the first trigs of the script's file. A new file plays from the next pass after
  * `LoadScripts`, and again after a restart. With no file the track is released, so all trigs play.
+ * The Workbench page's library writes the new file and deletes it, over the device's own card and queries.
  * Host tests cover the reading, its errors and the list.
  */
 const MANTRA = 'digikit/mantra';
@@ -30,9 +36,34 @@ const HITS = 3;
 const WITHIN = { withinMs: 60_000, intervalMs: 20 } as const;
 const SET_TRIG = 'cf.pattern.fn.set_trig';
 
-/** A script that plays the first `hits` trigs, counted from the start or from the end. */
-function script(step: string): Uint8Array {
-  const compiled = compile(`param hits 0..length = 2;
+/** The page's library on the paused device: its files and queries move the emulator, so its own waits take no time. */
+function pageLibrary(h: CardRig, rt: () => TestRuntime) {
+  const onCard = <T>(use: (card: ModuleFileClient) => Promise<T>) =>
+    h.usb(rt(), (dk) => use(bindModuleFiles(MANTRA, { session: async () => dk, check: () => {} }, () => true)));
+  const files: ModuleFileClient = {
+    list: () => onCard((card) => card.list()),
+    read: (name) => onCard((card) => card.read(name)),
+    send: (name, bytes, progress) => onCard((card) => card.send(name, bytes, progress)),
+    remove: (name) => onCard((card) => card.remove(name)),
+  };
+  let tells: boolean | undefined;
+  const state = async () => answer(await asking(h, rt(), (client) => client.getState({})));
+  const device: DeviceScripts = {
+    tellsReading: () => tells,
+    reload: () => asking(h, rt(), (client) => client.loadScripts({})),
+    readingEnd: async () => {
+      const end = await pollUntil(rt().clock, async () => (await state()).scriptsReading, (now) => now !== 1, { ...WITHIN, message: 'the card reading does not end' });
+      return end === 3 ? 'failed' : 'complete';
+    },
+    script: (name) => asking(h, rt(), (client) => readScriptNamed(client, (run) => run(), name)),
+  };
+  /** The page knows from its state poll whether the mantra says how a reading ends. */
+  const look = async () => void (tells = (await state()).scriptsReading !== 0);
+  const clock = { now: () => 0, after: () => () => {} };
+  return { library: new ScriptLibrary({ files, device, clock }), look };
+}
+
+const textOf = (step: string) => `param hits 0..length = 2;
 fn generate(ctx: ctx) -> bools {
   let play = ctx.none();
   let n = 0;
@@ -42,7 +73,11 @@ fn generate(ctx: ctx) -> bools {
   }
   return play;
 }
-`);
+`;
+
+/** A script that plays the first `hits` trigs, counted from the start or from the end. */
+function script(step: string): Uint8Array {
+  const compiled = compile(textOf(step));
   if (!compiled.ok) throw new Error(compiled.diagnostics[0]!.message);
   return compiled.bytes;
 }
@@ -74,18 +109,13 @@ cardRigs('mantra: saved scripts', { devices: devicesOf((d) => portHasAnchor(d, F
     expect(set, 'SetTrack takes the saved script').toMatchObject({ changed: false, track: { generator: NAME, values: [HITS] } });
     await picked(firstTrigs);
 
-    const reload = async (change: () => Promise<void>) => {
-      const before = (await state()).scriptsRevision;
-      await change();
-      await asking(h, rt, (client) => client.loadScripts({}));
-      await readAfter(before);
-    };
+    const { library, look } = pageLibrary(h, () => rt);
+    await look();
+    await library.refresh();
     await rt.ui.tap('PLAY', { until: ledIs(h, rt, 'PLAY', true) });
     const playing = await picked(firstTrigs, 1);
-    await reload(() => h.usb(rt, async (dk) => {
-      await dk.delete(FILE);
-      await dk.put(FILE, script('ctx.length - 1 - i'));
-    }));
+    const last = 'ctx.length - 1 - i';
+    expect(await library.save(NAME, textOf(last)), 'the page saves over the file that plays').toEqual({ name: NAME, played: true });
     const replaced = await picked(lastTrigs, playing.pass + 1);
     await rt.ui.tap('STOP', { until: ledIs(h, rt, 'PLAY', false) });
 
@@ -96,7 +126,10 @@ cardRigs('mantra: saved scripts', { devices: devicesOf((d) => portHasAnchor(d, F
     expect((await placeTrigs(h, rt, PLACED, STEPS)).track, 'the same free track').toBe(track);
     await picked(lastTrigs);
 
-    await reload(() => h.usb(rt, (dk) => dk.delete(FILE)));
+    await look();
+    await library.refresh();
+    expect(await library.delete(NAME), 'the page deletes the script').toBe(true);
+    expect(library.error()).toBeUndefined();
     await untilReleased(h, rt, track);
     const released = (await state()).driven.map((d) => d.track);
     const gone = await trackNow();
