@@ -2,12 +2,11 @@
  * The count is four bits that wrap, so a change is a new fault. The ColdFire looks in every frame, one block of the DSP apart. Exactly 16 faults (or a
  * multiple) between two looks read as none: that needs two blocks' worth of guards to fault inside one block, or 16 blocks without a look. Nothing is
  * lost for good: the next fault changes the count. */
-/* */
 #ifndef DL_ASK_H
 #define DL_ASK_H
 
 #define DL_ASK_FRAMES                                                                              \
-    3000u /* 2 s of tables after a fault count rose: the runtime's watch reads once a second */
+    3000u /* 2 s of tables after the fault count changed: the runtime's watch reads once a second */
 
 typedef struct DlAsk {
     unsigned int faults; /* the fault count of the last record, as its four bits say it */

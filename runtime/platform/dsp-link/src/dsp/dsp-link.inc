@@ -7,8 +7,8 @@
 // in an acknowledgement in the record the DSP sends back to the ColdFire.
 //
 // What we write into that record (dk_reply.inc, [dsp.reply] of sdk/decl, docs/findings/257): the firmware reads or sends to USB every byte of it but
-// two. In every block the tail writes only the second of the two, the block count and the guards' fault count (the first, who runs now, is the
-// services'). Everything else is written only while asked: a byte of a slot row is audio that goes to USB, so a row takes our words, in the least
+// two. In every block the tail writes only one of the two, the block count and the guards' fault count (byte +0x1a as the ColdFire counts, the second
+// here); the other, who runs now (+0x1b, the first here), is the services'. Everything else is written only while asked: a byte of a slot row is audio that goes to USB, so a row takes our words, in the least
 // significant byte of some samples, for a page of the stats window while stats are on, for the fault table in the reply of a block whose frame tail
 // starts with DK_REPLY_ASK, and for the acknowledgement while a transfer is active. Header word 2, the playhead, is touched only while a track is
 // selected; otherwise it is stock's.

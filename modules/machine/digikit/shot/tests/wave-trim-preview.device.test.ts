@@ -1,6 +1,7 @@
 import { portAnchorAddress, deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
-import { expectCursorAsStock, playheadWord, tap, trimPreview, wait, type TrimPreview } from '@digi/regression/runtime/trim-preview.ts';
+import { tap, wait } from '@digi/regression/runtime/stepped-panel.ts';
+import { expectCursorAsStock, playheadWord, trimPreview, type TrimPreview } from '@digi/regression/runtime/trim-preview.ts';
 import { word } from '@digi/test-support';
 import { usesRealDspFor } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';

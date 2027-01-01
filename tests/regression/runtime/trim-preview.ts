@@ -1,21 +1,10 @@
 // The preview of the recorder's trim screen on the Digitakt II, as the screen shows it. Its cursor is the DSP's play position, which the firmware
 // reads from header word 2 (byte +0x08) of the DSP's reply record, the word that also carries our playhead while a track is selected
 // (docs/findings/257). The device tests that compare this screen of an image of ours with stock's share it.
-import { MS } from '@digi/test-support';
 import type { Session } from '@digi/test-support/device';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { hold, tap, wait } from '@digi/regression/runtime/stepped-panel.ts';
 import { expect } from 'vitest';
-
-/** A stepped session driven by the panel: the guest takes input while the emulator steps. */
-export const wait = (session: Session, ms: number) => session.client.step(ms * MS);
-export async function tap(session: Session, key: string, ms = 500) {
-  await session.client.inputTap(session.key(key), 50 * MS);
-  await wait(session, ms);
-}
-export async function hold(session: Session, key: string, down: boolean, ms = 50) {
-  await session.client.inputButton(session.key(key), down);
-  await wait(session, ms);
-}
 
 /** Header word 2 (byte `+0x08`) of the reply record copy at `record`. The DSP stores it little-endian in halfwords: the halves are swapped for a ColdFire long. */
 export async function playheadWord(session: Session, record: number): Promise<number> {

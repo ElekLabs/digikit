@@ -223,7 +223,7 @@ for (const device of ['dt2', 'dn2'] as const) {
         }
       });
 
-      it('the fault count is the sum of both guards and stays at its maximum', async () => {
+      it('the fault count is the sum of both guards and wraps', async () => {
         const rig = await TailRig.open(on);
         try {
           rig.poke(nw(DVDIAG) + 15, 2);
