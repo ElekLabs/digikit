@@ -29,6 +29,7 @@ import struct
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -196,6 +197,32 @@ def poke_bytes(emu: Any, addr: int, data: bytes) -> None:
     data = data + b"\0" * (-len(data) % 4)
     for i in range(0, len(data), 4):
         emu.poke32(addr + i, struct.unpack(">I", data[i : i + 4])[0])
+
+
+def reply_layout() -> dict:
+    """`[dsp.reply]` of sdk/decl: our words in the DSP's reply record."""
+    with (ROOT / "sdk/decl/dsp.toml").open("rb") as f:
+        return tomllib.load(f)["dsp"]["reply"]
+
+
+def reply_words(area: str) -> range:
+    """The words of one owner (`link`, `diag`), in the order of the declaration."""
+    at = 0
+    for a in reply_layout()["areas"]:
+        if a["name"] == area:
+            return range(at, at + a["words"])
+        at += a["words"]
+    raise KeyError(area)
+
+
+def reply_byte(word: int, i: int) -> int:
+    """The ColdFire record byte that holds byte i (0 the lowest) of a reply word."""
+    r = reply_layout()
+    size, per_row = r["sample_bytes"], r["channels"] // 4
+    first = r["header_bytes"] + r["first_channel"] * size + size - 1
+    return (
+        first + r["row_bytes"] * (word // per_row) + size * (4 * (word % per_row) + i)
+    )
 
 
 def peek_link(emu: Any, link: int) -> dict[str, int]:

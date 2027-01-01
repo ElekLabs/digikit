@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   DATA_BASE,
   CODE_BASE,
@@ -16,11 +16,14 @@ import {
   SW_ALIAS_BASE,
   STOCK_BP,
   assembleSource,
+  diagWord,
   link,
   nw,
   openRig,
   placeData,
+  replyWord,
   sharcIncludeDirs,
+  strayBytes,
   type CallResult,
   type Op,
   type RigPort,
@@ -31,7 +34,8 @@ const [REC, RING, FRAME, DVDIAG, FXDIAG, DVREC, FXREC] = [
   0x20090000, 0x20092000, 0x20093800, 0x20094000, 0x20094100, 0x20094200, 0x20094210,
 ];
 const DL_MAGIC = 0xd15c;
-const ACK_OFF = 0x60;
+/** The record as the engine leaves it for the tail: 0x2af words (0xabc bytes). */
+const REC_WORDS = 0x2af;
 const STATS_MAGIC = 0x57a7;
 const WINDOW_WORDS = 100;
 const HEAD = 4;
@@ -131,9 +135,13 @@ class TailRig {
     words.forEach((w, k) => this.poke(nw(RING + this.b.tailOff) + k, w));
   }
 
-  /** One call of the tail. The record is cleared first, as the engine does. */
-  async block(stockDelta: number, reads: [number, number][] = []): Promise<{ res: CallResult; words: (number | null)[][] }> {
-    for (let k = 0; k < 0x180; k++) this.poke(nw(REC) + k, 0);
+  /** One call of the tail. The record is filled first, as the engine does: with `fill`, its word `k` (0 without). */
+  async block(
+    stockDelta: number,
+    reads: [number, number][] = [],
+    fill: (k: number) => number = () => 0,
+  ): Promise<{ res: CallResult; words: (number | null)[][] }> {
+    for (let k = 0; k < REC_WORDS; k++) this.poke(nw(REC) + k, fill(k));
     this.poke(nw(FRAME) - 3, RING);
     const regs = { I4: REC, I6: FRAME, I7: FRAME, R2: rotl16(stockDelta), R1: 0, M5: 0, M6: 1, L2: 0, L3: 0 };
     const [res] = (await this.port.run([
@@ -174,22 +182,30 @@ for (const device of ['dt2', 'dn2'] as const) {
       return rig;
     }
 
-    // Finding 257: the ColdFire sends every byte of the 32 slot rows to the USB host as audio, so the tail must leave them as the engine made them. It writes
-    // its diagnostic words into rows 1 to 16 today: `fails` records that, and the run turns red when the words move.
-    describe('no transfer and stats off', () => {
-      let rows: number[];
-      beforeAll(async () => {
-        const rig = await TailRig.open(on);
-        try {
-          const { words } = await rig.block(0, [[nw(REC) + 7, 8 * 21 * 4]]);
-          rows = words[0]!.map((x) => x ?? 0);
-        } finally {
-          await rig.close();
+    // Finding 257: the ColdFire sends every byte of the slot rows to the USB host as audio, so the tail may write only the bytes nobody hears.
+    it('a block changes nothing of the record but our bytes and the playhead word of the header', async () => {
+      const rig = await TailRig.open(on);
+      try {
+        // audio-like words, different in every byte
+        const stock = (k: number): number => u32(Math.imul(k + 1, 0x9e3779b1));
+        const before = Array.from({ length: REC_WORDS }, (_, k) => stock(k));
+        const idle = await rig.block(0, [[nw(REC), REC_WORDS]], stock); // no transfer, stats off
+        rig.chunk({ win: 3, off: 0, payload: [1, 7, 1000], xid: 1 }); // an acknowledgement in the link words
+        const ack = await rig.block(0, [[nw(REC), REC_WORDS]], stock);
+        rig.chunk({ win: 3, off: 0, payload: [], xid: 1, end: true });
+        const page = await rig.block(0, [[nw(REC), REC_WORDS]], stock);
+        for (const { words } of [idle, ack, page]) {
+          const after = words[0]!;
+          // 4 link words and 32 diagnostic words; byte 8 to 11 of the header is the playhead
+          expect(strayBytes(before, after, 36).filter((at) => at < 8 || at > 11)).toEqual([]);
+          expect(diagWord(after, 0), 'the diagnostic header').toBe(0x20d1a6);
+          expect(diagWord(after, 29), 'the address of this record').toBe(REC);
         }
-      });
-      it.fails('the tail writes nothing into the slot rows of the reply record', () => {
-        expect(rows.flatMap((w, k) => (w === 0 ? [] : [k]))).toEqual([]);
-      });
+        expect(replyWord(ack.words[0]!, 0) & 0xffff).toBe(0xa5d1);
+        expect(replyWord(page.words[0]!, 0) & 0xffff).toBe(STATS_MAGIC);
+      } finally {
+        await rig.close();
+      }
     });
 
     it('window 3 sets the window pointer and the words the services test, clears the window and stops it again', async () => {
@@ -253,10 +269,9 @@ for (const device of ['dt2', 'dn2'] as const) {
       try {
         const win = rig.sym('_dk_stats');
         for (let r = 0; r < 16; r++) rig.poke(nw(win) + HEAD + ROW * r + 3, 0x2000 + r); // the largest call of each row
-        const slot = nw(REC + ACK_OFF);
-        for (let p = 0; p < 52; p++) {
-          const { words } = await rig.block(0, [[nw(win), WINDOW_WORDS], [slot, 3]]);
-          const [w, page] = [words[0]!.map((x) => x ?? 0), words[1]!.map((x) => x ?? 0)];
+                for (let p = 0; p < 52; p++) {
+          const { words } = await rig.block(0, [[nw(win), WINDOW_WORDS], [nw(REC), REC_WORDS]]);
+          const [w, page] = [words[0]!.map((x) => x ?? 0), [0, 1, 2].map((k) => replyWord(words[1]!, k))];
           const q = p % 50;
           expect(page[0], `page ${p}: tag`).toBe(u32(STATS_MAGIC | (q << 16) | (7 << 24)));
           expect([page[1], page[2]], `page ${p}: the window words after the fold`).toEqual([w[2 * q], w[2 * q + 1]]);
@@ -270,8 +285,8 @@ for (const device of ['dt2', 'dn2'] as const) {
       const rig = await started(on);
       try {
         rig.chunk({ win: 3, off: 0, payload: [1, 7, 1000], xid: 2 });
-        const a = await rig.block(0, [[nw(REC + ACK_OFF), 3]]);
-        expect(a.words[0]![0]! & 0xffff, 'the acknowledgement, not a page').toBe(0xa5d1);
+        const a = await rig.block(0, [[nw(REC), REC_WORDS]]);
+        expect(replyWord(a.words[0]!, 0) & 0xffff, 'the acknowledgement, not a page').toBe(0xa5d1);
       } finally {
         await rig.close();
       }
@@ -287,9 +302,9 @@ for (const device of ['dt2', 'dn2'] as const) {
         const { words } = await rig.block(0, [[nw(win), 104]]);
         expect(words[0]!.slice(0, 3), 'the clear zeroes the window, this block is the first one folded').toEqual([1, 0, 0]);
         rig.chunk({ win: 3, off: 0, payload: [], xid: 3, end: true });
-        const next = await rig.block(0, [[nw(win), 4], [nw(REC + ACK_OFF), 3]]);
+        const next = await rig.block(0, [[nw(win), 4], [nw(REC), REC_WORDS]]);
         expect(next.words[0]!.slice(0, 3), 'counts again from 1, not on from the old counts').toEqual([2, 0, 0]);
-        expect(next.words[1]![0], 'page 1 of generation 8 (page 0 was the block of the clear, which acknowledges its transfer)').toBe(
+        expect(replyWord(next.words[1]!, 0), 'page 1 of generation 8 (page 0 was the block of the clear, which acknowledges its transfer)').toBe(
           u32(STATS_MAGIC | (1 << 16) | (8 << 24)),
         );
       } finally {
@@ -301,10 +316,10 @@ for (const device of ['dt2', 'dn2'] as const) {
       const rig = await started(on, { on: 0 });
       const ref = await started(base, { on: 0 });
       try {
-        const a = await rig.block(1200, [[nw(rig.sym('_dk_stats')), 4], [nw(REC + ACK_OFF), 3]]);
+        const a = await rig.block(1200, [[nw(rig.sym('_dk_stats')), 4], [nw(REC), REC_WORDS]]);
         const b = await ref.block(1200);
         expect(a.res.instructions - b.res.instructions).toBe(3);
-        expect(a.words[1]!.every((x) => (x ?? 0) === 0), 'no page').toBe(true);
+        expect([0, 1, 2].map((k) => replyWord(a.words[1]!, k)), 'no page').toEqual([0, 0, 0]);
       } finally {
         await rig.close();
         await ref.close();

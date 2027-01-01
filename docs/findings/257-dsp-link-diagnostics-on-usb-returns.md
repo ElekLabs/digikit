@@ -7,7 +7,8 @@ Nothing was sent to or heard on a unit. This is an independent check of finding 
 **Result.** `core/dsp-link` writes its diagnostic words into bytes `+0x44` to `+0x4b` of the reply record's slot rows 1 to 16,
 in every block. The firmware sends those bytes to the USB host as audio. In Overbridge mode three effect return channels carry a
 buzz at the block rate (1.5 kHz) near full scale, with no note playing. Stock firmware gives digital silence there. This breaks
-the rule that nothing of ours changes the firmware's sound. No fix is made here.
+the rule that nothing of ours changes the firmware's sound. Fixed on 2027-01-01 (section "The fix"); a core flashed before that keeps
+the buzz until it is flashed again.
 
 ## The path on the ColdFire **[V]**
 
@@ -31,7 +32,9 @@ the rule that nothing of ours changes the firmware's sound. No fix is made here.
 ## The channels
 
 - DSP packing, DN2 `0x1c26b2` to `0x1c26ec` **[V]**: 14 pairs, 32 samples, 24 bits a channel, three halfwords a pair. As the
-  ColdFire sees a row, channel `c` is bytes `3c` to `3c + 2`, most significant first. The DT2 loop was not read **[O]**.
+  ColdFire sees a row, channel `c` is bytes `3c` to `3c + 2`, most significant first.
+- DSP packing, DT2 `0x1c29a3` to `0x1c29dd` **[D]**: the same loop (14 pairs, 32 samples, the same three halfword stores, rows
+  from `+0x1c`).
 - Host channel = row channel + 15 (counting from 1, after the ColdFire's 14). One send at a time in the emulator, stock
   firmware, both devices **[D]**: row channels 20-21 are the **delay** return (host 35-36), 22-23 **reverb** (37-38), 24-25
   **chorus** (39-40). Rows 0-19 are tracks 7-16 and 26-27 the external input (finding 31, `0x400259fa`). The names that
@@ -100,10 +103,28 @@ Turn the monitors **down** first: the buzz can be at full scale.
   the current engine the emulator shows the effect returns in those rows on both devices.
 - The comment in `dsp-link.inc` calls these bytes unread by the ColdFire for DT2. The packet builder reads all of them.
 
+## The fix
+
+Our bytes are only the least significant byte of channels 20 to 27 of a row (below -138 dBFS), declared once in `[dsp.reply]` of
+`sdk/decl/dsp.toml`: the link's words (acknowledgement or stats page) and the 32 diagnostic words. `patchkit gen` writes the
+layout for the DSP, the ColdFire reader, Rust and TypeScript. `core/dsp-link` sets the marker word of its slot block, and the
+`machines` and `fx` services write their breadcrumbs in the layout of the core that runs: on an older core they write whole
+words as before.
+
+## Older cores, and silencing them from the card (not built)
+
+The flashed DSP tail has no data switch and no slot after it, so a new system package or service cannot stop its writes. A way
+that should work, not tried **[O]**: the system package loads at every boot, and its ColdFire code could hook the two calls of
+the USB packet builder `0x40003118` and send a copy of the rows with channels 23 to 25 zeroed. The record itself stays, so
+`dl_diag` and the other readers keep working. Cost: reverb right and both chorus returns silent in Overbridge (reverb left is
+intact), about 1% of the ColdFire's time while Overbridge streams [an estimate], and two hooks on the USB audio path. Cores
+without a system package, or which refuse today's package, would need a flash anyway. Owner's decision, 2027-01-01: not built;
+users of an older core are to be told instead (follow-up: the install plan, `patchkit-module` `syspkg/install_plan.rs`, knows
+the cores; `wb info`, the Firmware page and the update would say it).
+
 ## Test
 
-`runtime/platform/dsp-link/tests/dsp-stats.rig.test.ts`: "the tail writes nothing into the slot rows of the reply record", marked
-`it.fails` on both devices. A fix turns the run red until the mark is removed.
+`runtime/platform/dsp-link/tests/dsp-stats.rig.test.ts`: "a block changes nothing of the record but our bytes and the playhead
+word of the header", on both devices.
 
-Open: the channel choice for a fix (finding 244 proposes the low byte of each channel, below -138 dBFS), a listen on a unit, and
-the items marked **[O]** above.
+Open: a listen on a unit, and the items marked **[O]** above.

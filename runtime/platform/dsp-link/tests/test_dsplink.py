@@ -12,7 +12,7 @@ from support.paths import REPO_ROOT
 
 from tools.firmware import config
 from tools.patchkit import patchkit as front_end  # noqa: E402
-from tools.patchkit import pk_device, pk_toolchains
+from tools.patchkit import pk_device, pk_dsplink, pk_toolchains
 from tools.patchkit.port_files import load_port
 
 pytestmark = pytest.mark.port
@@ -36,7 +36,25 @@ def gen_inc(dev: str) -> str:
     return (MOD / "build" / "gen" / f"device-{dev}.inc").read_text()
 
 
-MAGIC, ACK_MAGIC, ACK_OFF = 0xD15C, 0xA5D1, 0x60
+MAGIC, ACK_MAGIC = 0xD15C, 0xA5D1
+DG_MAGIC = 0xD1A6
+DIAG = pk_dsplink.reply_words("diag").start
+DG_WORDS = len(pk_dsplink.reply_words("diag"))
+
+
+def reply_record(words: dict[int, int]) -> bytes:
+    """A reply record with these reply words, every other byte audio-like."""
+    rec = bytearray(b"\x5a" * 0xABC)
+    for w, v in words.items():
+        for i in range(4):
+            rec[pk_dsplink.reply_byte(w, i)] = (v >> (8 * i)) & 0xFF
+    return bytes(rec)
+
+
+def ack_record(cum: int, xid: int, status: int, nerr: int = 0) -> bytes:
+    return reply_record({0: ACK_MAGIC | cum << 16, 1: xid | status << 8 | nerr << 16})
+
+
 BASE = 0x47E8B000
 DATA = 0x47EC0000
 needs_gcc = pytest.mark.skipif(
@@ -85,7 +103,6 @@ def test_constants_agree_between_the_two_sides():
     for name, want in (
         ("DL_MAGIC", MAGIC),
         ("DL_ACK_MAGIC", ACK_MAGIC),
-        ("DL_ACK_OFF", ACK_OFF),
     ):
         assert define(c, name) == want == define(s, name)
     # the area of each device: the DL_AREA_BYTES define, the .PKBSS literal and the word count agree, and the 17-bit offset reaches it
@@ -381,18 +398,11 @@ def test_acknowledgements_drive_the_state(machine, built):
     )  # 128 words: one chunk on DT2 geometry... use DN2 geometry: 12 words per chunk
     n_chunks = 11  # 128 / 12 rounded up
 
-    def ack(cum, xid, status, nerr=0):
-        rec = bytearray(0xABC)
-        struct.pack_into(
-            ">HHHH", rec, ACK_OFF, ACK_MAGIC, cum, xid | (status << 8), nerr
-        )
-        return bytes(rec)
-
     def tick(rec_addr):
         return call(built, "dl_tick", [0xA80, 0, 0xABC, rec_addr], [(ln, 72)])
 
     recs = {
-        REC + 0x1000 * i: ack(*a)
+        REC + 0x1000 * i: ack_record(*a)
         for i, a in enumerate([(0, 1, 0), (5, 1, 0), (5, 2, 0), (11, 1, 1), (11, 1, 1)])
     }
     r0, r1, r2, r3, r4 = recs
@@ -434,15 +444,12 @@ def test_acknowledgements_drive_the_state(machine, built):
 def test_dsp_error_status_and_timeout_stop_the_transfer(machine, built):
     ln = built.symbols["dl_link"]
     src = DATA + 0x4000
-    rec = bytearray(0xABC)
-    struct.pack_into(
-        ">HHHH", rec, ACK_OFF, ACK_MAGIC, 0, 1 | (3 << 8), 0
-    )  # status 3: destination refused
+    rec = ack_record(0, 1, 3)  # status 3: destination refused
     tick = call(built, "dl_tick", [0xA80, 0, 0xABC, REC], [(ln, 72)])
     r = run(
         machine,
         built,
-        {src: bytes(64), REC: bytes(rec)},
+        {src: bytes(64), REC: rec},
         [call(built, "dl_send", [AREA, src, 64]), tick],
     )
     lk = link_of(built, r[1])
@@ -513,47 +520,9 @@ def test_window_transfers_carry_the_window_and_refuse_bad_arguments(machine, bui
     assert [x.d0 & 0xFFFFFFFF for x in res] == [0xFFFFFFFE] * len(bad)
 
 
-DG_MAGIC, DG_WORDS = 0xD1A6, 32
-
-
-def diag_off(j: int) -> int:
-    """Record byte offset of diagnostic word j: slot row 1 + j // 2 (0x1c + 0x54 row), +0x44 or +0x48."""
-    return 0x1C + 0x54 * (1 + j // 2) + (0x48 if j & 1 else 0x44)
-
-
 def diag_record(words: list[int], magic: int = DG_MAGIC) -> bytes:
-    rec = bytearray(0xABC)
-    for j, w in enumerate([magic | (len(words) + 1) << 16, *words]):
-        struct.pack_into(">HH", rec, diag_off(j), w & 0xFFFF, w >> 16)
-    return bytes(rec)
-
-
-def test_diagnostic_words_have_the_same_slots_on_both_sides():
-    """The DSP writes word j at word index 7 + 21 (1 + j / 2) + 17 + j % 2 of the record (dsp-link.inc); dl_diag reads the same bytes.
-    None of them collides with the acknowledgement (row 0, +0x60 and +0x64) or with the entries the DSP writes (6 to 9 of each row)."""
-    inc = (MOD / "src/dsp/dsp-link.inc").read_text()
-    assert (
-        define(inc, "DL_DG_MAGIC")
-        == DG_MAGIC
-        == define((MOD / "src/cf/dsp-link.c").read_text(), "DL_DG_MAGIC")
-    )
-    assert define((MOD / "src/cf/dsp-link.c").read_text(), "DL_DG_WORDS") == DG_WORDS
-    # the stores of the DSP routine, as written in the source
-    stores = {
-        int(m.group(1)): int(m.group(2))
-        for m in re.finditer(r"DM\((\d+), I2\) = R0;\s+// word (\d+)", inc)
-    }
-    # the step is stored by the carry of the static word, which the loop above does not need to see twice
-    assert sorted(stores.values()) == list(range(DG_WORDS))
-    for widx, j in stores.items():
-        assert 4 * widx == diag_off(j), (j, widx)
-        row = (diag_off(j) - 0x1C) // 0x54
-        entry_off = (diag_off(j) - 0x1C) % 0x54
-        assert 1 <= row <= 16
-        assert (
-            entry_off >= 6 * 11 and entry_off + 4 <= 6 * 13 - 2
-        )  # entries 11 and 12 only
-    assert define(inc, "DL_ACK_OFF") not in {diag_off(j) for j in range(DG_WORDS)}
+    block = [magic | (len(words) + 1) << 16, *words]
+    return reply_record({DIAG + j: w for j, w in enumerate(block)})
 
 
 @pytest.mark.integration
@@ -664,7 +633,7 @@ def test_tick_callback_gets_the_reply_record_and_can_be_cleared(machine, built):
 
 @pytest.mark.integration
 @needs_gcc
-def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine, built):
+def test_stats_pages_in_the_link_words_go_to_the_runtime_feed(machine, built):
     stub, seen, rec = DATA + 0x7000, DATA + 0x7100, DATA + 0x8000
     # the feed stores its three arguments (tag, a, b) at seen, seen + 4, seen + 8
     code = struct.pack(
@@ -676,9 +645,8 @@ def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine,
     )
     tag, a, b = 0x57A7 | 3 << 16 | 9 << 24, 0x11223344, 0x55667788
 
-    def record(words):  # the slot at +0x60: three words, the low half first
-        slot = b"".join(struct.pack(">HH", w & 0xFFFF, w >> 16) for w in words)
-        return bytes(0x60) + slot
+    def record(words):  # the link words
+        return reply_record(dict(enumerate(words)))
 
     tick = call(built, "dl_tick", [0x802, 0, 0xABC, rec], [(seen, 12)])
     r = run(
@@ -693,7 +661,7 @@ def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine,
     )
     assert r[0].reads[0] == bytes(12)
     assert struct.unpack(">3I", r[2].reads[0]) == (tag, a, b)
-    # an acknowledgement (magic 0xA5D1) in the slot is not a page
+    # an acknowledgement (magic 0xA5D1) is not a page
     r = run(
         machine,
         built,

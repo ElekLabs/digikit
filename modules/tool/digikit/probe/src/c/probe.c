@@ -18,6 +18,7 @@
 #include <dk/core/bytes.h>
 #include <dk/core/log.h>
 #include <dk/platform/dsp_link.h>
+#include <dk/platform/gen/reply_words.h>
 #include <dk/platform/host.h>
 
 typedef uint32_t u32;
@@ -38,8 +39,7 @@ typedef uint8_t u8;
 #define MAGIC 0xB0u
 #define MAX_PAYLOAD 64u
 
-/* byte offset of diagnostic word j in the reply record (core/dsp-link, dl_diag) */
-#define DIAG_OFF(j) (0x1cu + 0x54u * (1u + (j) / 2u) + (((j) & 1u) ? 0x48u : 0x44u))
+#define DG_MAGIC 0xD1A6u /* low half of diagnostic word 0 */
 #define W_BEAT 1u
 #define W_STEP 25u
 #define W_CALLS_MASTER 26u
@@ -74,9 +74,21 @@ typedef struct Probe {
 static Probe pr;
 static dk_dsp_link *dsp; /* core/dsp-link, opened in init */
 
+/* Diagnostic word j as a core with [dsp.reply] writes it: four low bytes of samples. */
+static u32 diag_low(const volatile u16 *rec, u32 j)
+{
+    const volatile u8 *b = (const volatile u8 *)rec;
+    u32 w = DK_REPLY_DIAG + j;
+    return (u32)b[DK_REPLY_BYTE(w, 0u)] | ((u32)b[DK_REPLY_BYTE(w, 1u)] << 8) |
+           ((u32)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((u32)b[DK_REPLY_BYTE(w, 3u)] << 24);
+}
+
+/* Diagnostic word j. A core from before [dsp.reply] writes whole words; word 0 says which core runs. */
 static u32 diag(const volatile u16 *rec, u32 j)
 {
-    u32 h = DIAG_OFF(j) / 2u;
+    u32 h = DK_REPLY_BEFORE_DIAG_BYTE(j) / 2u;
+    if ((diag_low(rec, 0u) & 0xffffu) == DG_MAGIC)
+        return diag_low(rec, j);
     return (u32)rec[h] | ((u32)rec[h + 1u] << 16);
 }
 

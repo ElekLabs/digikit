@@ -90,6 +90,14 @@ pub const C_SAMPLE_OUT: &str = "sdk/include/dk/sample/gen/sample.h";
 pub const SAMPLE_INC_OUT: &str = "sdk/dsp/contract/dk_sample_pool.inc";
 /// The generated slot offsets of the hook stubs (`[dsp.slots]`).
 pub const STUB_INC_OUT: &str = "sdk/dsp/contract/dk_stub.inc";
+/// The generated words of `[dsp.reply]` for DSP code (the writer is the hand-written `dk_reply.inc` beside it).
+pub const REPLY_INC_OUT: &str = "sdk/dsp/contract/dk_reply_words.inc";
+/// The same layout for ColdFire C (core/dsp-link's reader, the probe tool).
+pub const REPLY_C_OUT: &str = "sdk/include/dk/platform/gen/reply_words.h";
+/// The same layout for Rust (`dkrt_sdk::reply`).
+pub const REPLY_RS_OUT: &str = "runtime/core/sdk/src/gen_reply.rs";
+/// The same layout for the TypeScript rig kit.
+pub const REPLY_TS_OUT: &str = "packages/sharc-rig-kit/src/gen_reply.ts";
 /// The generated register classes of the DSP contract for the rules check of `dksharc`, relative to the repository root.
 pub const RULES_RS_OUT: &str = "packages/dksharc/src/rules_table.rs";
 /// The generated document of the DSP register contract, relative to the repository root.
@@ -167,6 +175,7 @@ struct CoreTableVerb {
 struct DspToml {
     registers: DspRegisters,
     slots: DspSlots,
+    reply: crate::reply_layout::ReplyLayout,
 }
 /// `[dsp.slots]`: the slot block of core/dsp-link that the hook stubs of the image read.
 #[derive(Deserialize)]
@@ -1451,7 +1460,8 @@ pub fn command_part_runtime() -> u32 {
 
 /// The floor of a file that carries the device knob store part.
 pub fn device_knobs_part_runtime() -> u32 {
-    parse_runtime(&sdk_embedded().runtime.device_knobs_part).expect("sdk/decl [runtime] device_knobs_part")
+    parse_runtime(&sdk_embedded().runtime.device_knobs_part)
+        .expect("sdk/decl [runtime] device_knobs_part")
 }
 
 /// The floor of a file that carries the parameter store part.
@@ -2430,6 +2440,7 @@ fn sample_inc(sdk: &Sdk) -> Result<String> {
 /// `sdk/dsp/contract/dk_stub.inc`: the slot offsets of the hook stubs, decimal. Part of the service ABI hash (`SVC_ABI_FILES`).
 fn stub_inc(sdk: &Sdk) -> Result<String> {
     let d = &sdk.dsp.slots;
+    sdk.dsp.reply.check_marker(d.names.len(), d.words)?;
     if d.names.len() as u32 > d.words {
         return Err(err!(
             "[dsp.slots]: {} names for {} words",
@@ -3612,6 +3623,10 @@ pub fn render(
         (C_SAMPLE_OUT.to_string(), sample_h(&sdk)?),
         (SAMPLE_INC_OUT.to_string(), sample_inc(&sdk)?),
         (STUB_INC_OUT.to_string(), stub_inc(&sdk)?),
+        (REPLY_INC_OUT.to_string(), sdk.dsp.reply.inc(HEADER)?),
+        (REPLY_C_OUT.to_string(), sdk.dsp.reply.c_header(HEADER)?),
+        (REPLY_RS_OUT.to_string(), sdk.dsp.reply.rust(HEADER)?),
+        (REPLY_TS_OUT.to_string(), sdk.dsp.reply.typescript(HEADER)?),
         (BULK_RS_OUT.to_string(), rust_bulk(&sdk)),
         (BULK_TS_OUT.to_string(), ts_bulk(&sdk)),
         (LIMITS_RS_OUT.to_string(), rust_limits(&sdk)),

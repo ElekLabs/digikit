@@ -373,19 +373,40 @@ _fx_mk0:
     R0 = DM(0, I1);
     R0 = PASS R0;
     IF EQ JUMP _fx_mk1;
-    I1 = R0;
-    DM(297, I1) = R3;
-    R0 = 0x20D1A6;                        // DL_DG_MAGIC | 32 << 16: a record the engine had cleared still decodes
-    DM(45, I1) = R0;
+    CALL _fx_put;
     I1 = _fx_rec;
 _fx_mk1:
     R0 = DM(1, I1);
     R0 = PASS R0;
     IF EQ RTS;
+    JUMP _fx_put;                         // returns to our caller
+
+// Puts the mark (R3) and the header of the diagnostic words into the reply record at R0, where the core that runs reads them (dk_reply.inc): a record
+// that the engine had cleared still decodes. Clobbers R0, I1.
+_fx_put:
     I1 = R0;
-    DM(297, I1) = R3;
-    R0 = 0x20D1A6;
-    DM(45, I1) = R0;
+    R0 = DM(_dl_slots + DK_REPLY_MARKER);
+    R0 = PASS R0;
+    IF EQ JUMP _fx_put_before;
+    R0 = I1;
+    DM(_fx_keep) = R6;
+    DM(_fx_keep + 4) = R7;
+    R6 = DK_REPLY_DIAG_OFF_24;
+    R6 = R0 + R6;
+    I1 = R6;
+    DK_REPLY_PUT(I1, R3, R6, R7);
+    R6 = DK_REPLY_DIAG_OFF_0;
+    R6 = R0 + R6;
+    I1 = R6;
+    R7 = 2150822;                         // DL_DG_MAGIC | 32 << 16
+    DK_REPLY_PUT(I1, R7, R0, R6);
+    R6 = DM(_fx_keep);
+    R7 = DM(_fx_keep + 4);
+    RTS;
+_fx_put_before:                           // a core from before [dsp.reply] reads whole words
+    DM(DK_REPLY_DIAG_WHOLE_24, I1) = R3;
+    R0 = 2150822;                         // DL_DG_MAGIC | 32 << 16
+    DM(DK_REPLY_DIAG_WHOLE_0, I1) = R0;
     RTS;
 
 // Saves every register that the stock function expects back and the context registers, pins the context and sets the output and the
@@ -552,3 +573,6 @@ _fx_xchan:
 _fx_xl: DM(I0, M6) = R1;
     RTS;
 
+
+// The registers _fx_put saves.
+.PKDATA _fx_keep, 8;

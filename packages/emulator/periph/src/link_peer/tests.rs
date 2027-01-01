@@ -1,6 +1,7 @@
 use super::*;
-use crate::dsp_frame::{ACK_MAGIC, ACK_OFF, diag_off, put_word, word_at};
+use crate::dsp_frame::{ACK_MAGIC, put_word, word_at};
 use crate::dspi::FRAME_BYTES;
+use dkrt_sdk::reply;
 
 const GEOMETRY: LinkGeometry = LinkGeometry {
     tail: Tail {
@@ -40,12 +41,8 @@ fn frame(idx: u32, xid: u32, last: bool, payload: &[u32]) -> Vec<u8> {
 
 /// (cum, status) of the acknowledgement slot, `None` when the DSP wrote none.
 fn ack(rx: &[u8]) -> Option<(u32, u32)> {
-    (word_at(rx, ACK_OFF) & 0xffff == ACK_MAGIC).then(|| {
-        (
-            word_at(rx, ACK_OFF) >> 16,
-            word_at(rx, ACK_OFF + 4) >> 8 & 0xff,
-        )
-    })
+    let a0 = reply::get(rx, reply::LINK);
+    (a0 & 0xffff == ACK_MAGIC).then(|| (a0 >> 16, reply::get(rx, reply::LINK + 1) >> 8 & 0xff))
 }
 
 fn idle() -> Vec<u8> {
@@ -62,7 +59,7 @@ fn a_restored_peer_continues_the_heartbeat_and_the_transfer() {
     // the chunk taken before the snapshot is acknowledged after it, and the transfer goes on with the next idx
     let mut next = frame(1, 5, true, &[5, 6, 7, 8]);
     for rx in [a.exchange(&next), b.exchange(&next)] {
-        assert_eq!(word_at(&rx, diag_off(DIAG_HEARTBEAT)), 3);
+        assert_eq!(reply::get(&rx, reply::DIAG + DIAG_HEARTBEAT), 3);
     }
     next = idle();
     let seen = |p: &mut LinkPeer| {

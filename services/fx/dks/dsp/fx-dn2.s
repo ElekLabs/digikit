@@ -32,6 +32,7 @@
 .EXTERN _fx_c;
 .EXTERN _fx_diag;
 .EXTERN _fx_rec;
+.EXTERN _dl_slots;
 .EXTERN _fxs_idle;
 .EXTERN _fxs_return;
 .EXTERN _fxs_bus;
@@ -46,6 +47,7 @@
 .EXTERN _fxs_fbuf;
 
 #include "dk_trace.inc"
+#include "dk_reply.inc"
 #include "fx-rows.inc"
 #include "fx-chain.inc"
 #include "fxsend-a.inc"

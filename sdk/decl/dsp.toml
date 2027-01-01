@@ -22,3 +22,22 @@ entry       = { entry = "I12", return = "I13" }
 words = 16
 names = ["voice_render", "voice_unpack", "fx_entry", "fx_send"]
 
+
+# Our words in the DSP's reply record. The record's 32 rows are the 32 samples of a block, 28 channels of 24 bits each (most significant byte first
+# as the ColdFire reads them), and every byte of a row also goes to USB (docs/findings/257). So our bytes are only the least significant bytes of
+# channels `first_channel` to `first_channel + channels - 1`: below -138 dBFS. A word is four such bytes, its lowest byte in the lowest channel.
+# `areas` are the owners, in word order: `link` is core/dsp-link's acknowledgement or one page of the stats window, `diag` its fault table.
+# `patchkit gen` writes the layout for every reader and writer; no other file states an offset.
+# `marker_slot`: the word of the slot block that a core with this layout sets, so that a service file knows which layout its core reads.
+# `before`: where a core from before this layout reads diagnostic word j (row `first_row + j / 2`, at `row_offsets[j % 2]`); a service file
+# still writes there on such a core.
+[dsp.reply]
+header_bytes  = 28
+rows          = 32
+row_bytes     = 84
+sample_bytes  = 3
+first_channel = 20
+channels      = 8
+marker_slot   = 15
+areas  = [{ name = "link", words = 4 }, { name = "diag", words = 32 }]
+before = { first_row = 1, row_offsets = [68, 72] }

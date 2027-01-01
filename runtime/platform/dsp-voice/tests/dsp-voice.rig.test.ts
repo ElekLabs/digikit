@@ -23,6 +23,11 @@ import {
   RETURN_SW,
   RING_A,
   RING_B,
+  diagWord,
+  REPLY_MARKER_SLOT,
+  SLOTS,
+  replyWordOfDsp,
+  strayBytes,
   STACK,
   STEP_WORD,
   STOCK_BP,
@@ -335,12 +340,28 @@ describe('core/dsp-voice context and breadcrumbs on the rig', () => {
       expect([out.reads.diag![12], out.reads.diag![13], out.reads.diag![14]], `voice ${v}`).toEqual([want, 1, 1]); // one dispatch, one return
       for (const ring of ['ra', 'rb'] as const) {
         const r = out.reads[ring]!;
-        expect([r[192], r[193], r[213]], `${ring} ${v}`).toEqual([want, 1, 1]);
-        expect(r[45], `${ring} ${v}`).toBe(0x20d1a6); // the header: 0xD1A6, 32 words
-        // nothing else in the record was written
-        expect(r.filter((x) => x).length, `${ring} ${v}`).toBe(4);
+        expect([14, 15, 16].map((j) => diagWord(r, j)), `${ring} ${v}`).toEqual([want, 1, 1]);
+        expect(diagWord(r, 0), `${ring} ${v}`).toBe(0x20d1a6); // the header: 0xD1A6, 32 words
+        // nothing else in the record was written: the breadcrumbs are our bytes of its rows
+        expect(strayBytes(r.map(() => 0), r, 36), `${ring} ${v}`).toEqual([]);
       }
     }
+  });
+
+  it('on a core from before [dsp.reply] the breadcrumbs are whole words, as that core reads them', async () => {
+    // The machines service is a card file: it also runs on a core that does not set the marker word of the slot block.
+    const rig = crumbRig();
+    rig.setRings();
+    rig.dm.set(nw(SLOTS) + REPLY_MARKER_SLOT, 0);
+    rig.setType(1, TYPE);
+    rig.setNote(1, 60);
+    rig.recWord(2, 0x1b8, 1);
+    const reads: Record<string, [number, number]> = { ra: [nw(RING_A), 0x400 / 4] };
+    const out = await rig.call(2, { reads, ctx: 'friendly' });
+    expect(stopsAt(out, RETURN_SW), out.halt).toBe(true);
+    const ra = out.reads.ra!;
+    expect([ra[192], ra[193], ra[213], ra[45]]).toEqual([crumb(7, 2, TYPE), 1, 1, 0x20d1a6]);
+    expect(ra.filter((x) => x).length, 'nothing else').toBe(4);
   });
 
   it('the module step word is cleared before the call and the records are left alone', async () => {
@@ -373,10 +394,11 @@ describe('core/dsp-voice context and breadcrumbs on the rig', () => {
     rig.setType(1, TYPE);
     rig.setNote(1, 60);
     rig.recWord(2, 0x1b8, 1);
-    const out = await rig.call(2, { reads: { seen: [nw(VOICE_STATE), 4] }, ctx: 'friendly' });
+    const out = await rig.call(2, { reads: { seen: [nw(VOICE_STATE), 8] }, ctx: 'friendly' });
     expect(stopsAt(out, RETURN_SW), out.halt).toBe(true);
     const want = crumb(4, 2, TYPE); // ROUTINE_CALLED: voice 2, the type in play
-    expect(out.reads.seen).toEqual([want, want, want, 1]);
+    const seen = out.reads.seen!;
+    expect([seen[0], replyWordOfDsp(seen.slice(1, 4)), replyWordOfDsp(seen.slice(4, 7)), seen[7]]).toEqual([want, want, want, 1]);
   });
 
   it('the odd voice counts no dispatch and ends at the epilogue', async () => {
@@ -405,7 +427,7 @@ describe('core/dsp-voice context and breadcrumbs on the rig', () => {
     out = await rig.call(5, { reads, ctx: 'friendly' });
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     expect(out.reads.diag![12]).toBe(crumb(3, 5, 12));
-    expect(out.reads.ra![192]).toBe(crumb(3, 5, 12));
+    expect(diagWord(out.reads.ra!, 14)).toBe(crumb(3, 5, 12));
     expect(out.regs.R3).toBe(out.in.R3);
     expect(out.regs.R5).toBe(out.in.R5);
     // a type below 7 that is not registered either: the engine's own, no stage 3
@@ -431,8 +453,8 @@ describe('core/dsp-voice context and breadcrumbs on the rig', () => {
       // the dispatch counter counts stage 3 passes in this build; the routine is never called, so no return
       expect(out.reads.diag![12]).toBe(crumb(3, 5, t));
       expect(out.reads.diag!.slice(13, 15)).toEqual([1, 0]);
-      expect(out.reads.ra![192]).toBe(crumb(3, 5, t));
-      expect(out.reads.ra![193]).toBe(1);
+      expect(diagWord(out.reads.ra!, 14)).toBe(crumb(3, 5, t));
+      expect(diagWord(out.reads.ra!, 15)).toBe(1);
       expect(out.regs.R3).toBe(out.in.R3);
       expect(out.regs.R5).toBe(out.in.R5);
     }
@@ -442,7 +464,7 @@ describe('core/dsp-voice context and breadcrumbs on the rig', () => {
     rig.setType(2, 12);
     const ref = await rig.call(5, { reads, ctx: 'friendly' });
     expect(ref.reads.diag![12]).toBe(crumb(3, 5, 12));
-    expect(ref.reads.ra![192]).toBe(crumb(3, 5, 12));
+    expect(diagWord(ref.reads.ra!, 14)).toBe(crumb(3, 5, 12));
     // a type below 7 is the engine's own in both builds: no breadcrumb beyond stage 1
     rig = crumbRig(bisect);
     rig.setRings();
@@ -486,8 +508,8 @@ describe('core/dsp-voice build variants on the rig', () => {
         const even = v % 2 === 0 ? 1 : 0;
         expect(out.reads.diag!.slice(12, 15), `${name} ${v}`).toEqual([want, even, even]);
         for (const ring of ['ra', 'rb'] as const) {
-          expect(out.reads[ring]![192]).toBe(want);
-          expect(out.reads[ring]![45]).toBe(0x20d1a6);
+          expect(diagWord(out.reads[ring]!, 14)).toBe(want);
+          expect(diagWord(out.reads[ring]!, 0)).toBe(0x20d1a6);
         }
         contextIntact(out);
         expect(out.regs.I7, 'RFRAME: I7 = I6, as the stock epilogue').toBe(out.in.I6);
@@ -505,8 +527,8 @@ describe('core/dsp-voice build variants on the rig', () => {
       ] as const) {
         const out = await rig.call(2, { reads, ctx: 'friendly', breaks: [rig.coreSymbols[label]!] });
         expect(out.reads.diag![12], `${name} ${label}`).toBe(crumb(stage, 2, TYPE));
-        expect(out.reads.ra![192]).toBe(crumb(stage, 2, TYPE));
-        expect(out.reads.rb![192]).toBe(crumb(stage, 2, TYPE));
+        expect(diagWord(out.reads.ra!, 14)).toBe(crumb(stage, 2, TYPE));
+        expect(diagWord(out.reads.rb!, 14)).toBe(crumb(stage, 2, TYPE));
         // none of the fine breadcrumbs counts as a dispatch
         expect(out.reads.diag!.slice(13, 15)).toEqual([0, 0]);
       }
@@ -524,7 +546,7 @@ describe('core/dsp-voice build variants on the rig', () => {
     for (let stage = 11; stage < 23; stage++) {
       const out = await rig.call(2, { reads, ctx: 'friendly', breaks: [rig.coreSymbols[`_dv_d${stage}b`]!] });
       expect(out.reads.diag![12], `stage ${stage}`).toBe(crumb(stage, 2, TYPE));
-      expect(out.reads.ra![192]).toBe(crumb(stage, 2, TYPE));
+      expect(diagWord(out.reads.ra!, 14)).toBe(crumb(stage, 2, TYPE));
       expect(out.reads.diag!.slice(13, 15)).toEqual([0, 0]);
     }
     const out = await rig.call(2, { reads, ctx: 'friendly' });
