@@ -207,7 +207,7 @@ test.each(Object.entries(ROUTES))(
     await run(whole);
     const { deps } = await library();
     assert.deepEqual(whole.files.get(SYSTEM_PACKAGE_PATH), PACKAGE);
-    assert.deepEqual(whole.files.get('services/fx.dks'), deps.services[0]!.bytes);
+    assert.deepEqual(whole.files.get('services/fx.dks'), deps.services[0].bytes);
     assert.deepEqual(updateFiles(whole), kept);
     const end = state(whole);
     whole.changed = [];
