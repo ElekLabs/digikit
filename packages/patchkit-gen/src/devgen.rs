@@ -60,6 +60,8 @@ struct SoundKnobsDoc {
     machine_owners: u64,
     /// The owners that every sound track has.
     common: Vec<u64>,
+    /// Where the first sound's record lies in a kit's record.
+    sounds_off: u64,
     /// The owner of the knobs of filter type 0, the number of types with knobs and the byte of the type in a sound (all 0: no owner per filter type).
     #[serde(default)]
     filter_owner_first: u64,
@@ -3316,12 +3318,13 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         let common: Vec<String> = k.common.iter().map(u64::to_string).collect();
         let _ = writeln!(
             body,
-            "    DeviceFacts {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n    }},",
+            "    DeviceFacts {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n        sounds_off: {},\n    }},",
             e.digikit.id,
             k.machine_owners,
             k.filter_types,
             common.join(", "),
-            hex(k.filter_type_off as i64)
+            hex(k.filter_type_off as i64),
+            hex(k.sounds_off as i64)
         );
         n += 1;
     }

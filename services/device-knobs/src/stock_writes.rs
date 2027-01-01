@@ -8,7 +8,7 @@ pub fn sound_written<H: Host>(host: &H, tracks: u32, sound: u32) {
     let Some(track) = (0..tracks).find(|t| sound != 0 && host.track_sound(*t) == sound) else {
         return;
     };
-    let kit = host.kit_place(host.live_record());
+    let kit = host.live_kit();
     host.replacements(|r| r.replaced(kit, track));
 }
 

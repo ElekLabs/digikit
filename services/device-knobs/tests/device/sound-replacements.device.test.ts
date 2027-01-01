@@ -77,6 +77,8 @@ cardRigs(
       // TEMP SAVE, a turn and the reload of the pattern from it; then the reload of one track's sound
       await turn(40);
       await s.opens('YES', 'the temporary save', 'FUNC');
+      // its popup takes a NO
+      await closeToMain(rt);
       await turn(70);
       await rt.ui.tap('NO', { held: 'FUNC', until: { state: cutoff, done: (v) => v === 40 << 8, what: 'the temporary save is back' } });
       await unchanged('a reload of the pattern');

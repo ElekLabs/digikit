@@ -26,13 +26,13 @@ pub struct FakeHost {
     pub named: Cell<(u8, u8)>,
     /// The firmware's id of the key that is held, 0 for none.
     pub held: Cell<u32>,
-    /// The record of the live kit.
-    pub record: Cell<u32>,
     pub counts: RefCell<SoundReplacements>,
 }
 
 /// The project's data: a kit record lies after it.
 pub const DATA: u32 = 0x4100_0000;
+/// Where the first sound lies in a kit record.
+pub const SOUNDS_OFF: u32 = 0x34;
 /// The Sound object of the first track of the live kit.
 pub const SOUNDS: u32 = 0x4200_0000;
 
@@ -56,12 +56,11 @@ impl FakeHost {
                 row(10, 60, [0x100, 0x200, 0x100], [4, 5, 6]),
             ],
             filter: Cell::new(0),
-            kit: Cell::new(7),
+            kit: Cell::new(0x100 + SOUNDS_OFF),
             recording: Cell::new(false),
             grid: Cell::new(false),
             named: Cell::new((b'A', b'K')),
             held: Cell::new(0),
-            record: Cell::new(DATA + 0x100),
             counts: RefCell::new(SoundReplacements::NONE),
         }
     }
@@ -101,12 +100,8 @@ impl Host for FakeHost {
         self.kit.get()
     }
 
-    fn live_record(&self) -> u32 {
-        self.record.get()
-    }
-
     fn kit_place(&self, record: u32) -> u32 {
-        record.saturating_sub(DATA)
+        record.wrapping_add(SOUNDS_OFF).wrapping_sub(DATA)
     }
 
     fn track_sound(&self, track: u32) -> u32 {

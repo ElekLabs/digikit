@@ -13,11 +13,10 @@ const VERSION: u16 = 1;
 
 impl<H: Host> DeviceKnobs<H> {
     pub fn sound_replacements<C: CoreApi>(&self, _: &C, track: Track) -> Result<u32, Status> {
-        let record = self.host.live_record();
-        if record == 0 {
+        let kit = self.host.live_kit();
+        if kit == 0 {
             return Err(E_SET_NO_PROJECT);
         }
-        let kit = self.host.kit_place(record);
         Ok(self.host.replacements(|r| r.count(kit, track.0)))
     }
 }

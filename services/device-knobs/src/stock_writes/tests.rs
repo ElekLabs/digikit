@@ -1,5 +1,5 @@
 use super::{kit_restored, kit_written, sound_written};
-use crate::fake::{FakeHost, DATA, FACTS, SOUNDS};
+use crate::fake::{FakeHost, DATA, FACTS, SOUNDS, SOUNDS_OFF};
 use crate::{DeviceKnobs, Host};
 use dkrt_abi::parameter::Track;
 use dkrt_test_support::FakeCore;
@@ -30,14 +30,15 @@ fn a_kit_counts_for_every_track_of_that_kit_alone() {
     let knobs = DeviceKnobs::new(FakeHost::new(), FACTS);
     kit_written(knobs.host(), DATA + 0x200);
     assert_eq!(counts(&knobs), [0, 0, 0], "a kit that is not live");
-    knobs.host().record.set(DATA + 0x200);
+    knobs.host().kit.set(0x200 + SOUNDS_OFF);
     assert_eq!(counts(&knobs), [1, 1, 1], "that kit is the live one now");
 }
 
 #[test]
 fn an_undo_counts_only_when_it_writes_another_kit() {
     let knobs = DeviceKnobs::new(FakeHost::new(), FACTS);
-    let record = knobs.host().record.get();
+    // the live kit's record
+    let record = DATA + 0x100;
     kit_restored(knobs.host(), record, &[1, 2], &[1, 2]);
     assert_eq!(counts(&knobs), [0, 0, 0]);
     kit_restored(knobs.host(), record, &[1, 2], &[1, 3]);
@@ -50,7 +51,7 @@ fn a_reload_of_the_service_keeps_every_number() {
     let core = FakeCore::new();
     let mut old = DeviceKnobs::new(FakeHost::new(), FACTS);
     sound_written(old.host(), 8, SOUNDS);
-    kit_written(old.host(), old.host().record.get());
+    kit_written(old.host(), DATA + 0x100);
     let before = counts(&old);
     let mut bytes = vec![0; State::<FakeCore>::export_max(&old, &core)];
     let len = old.export(&core, &mut bytes);

@@ -15,6 +15,7 @@ pub(super) static DEVICES: [DeviceFacts; 3] = [
             common: &[11, 13, 14, 15, 26, 27, 28],
         },
         filter_type_off: 0xdf,
+        sounds_off: 0x34,
     },
     DeviceFacts {
         device: 1,
@@ -25,6 +26,7 @@ pub(super) static DEVICES: [DeviceFacts; 3] = [
             common: &[13, 15, 16, 17, 28, 29, 30],
         },
         filter_type_off: 0xa3,
+        sounds_off: 0x34,
     },
     DeviceFacts {
         device: 3,
@@ -35,5 +37,6 @@ pub(super) static DEVICES: [DeviceFacts; 3] = [
             common: &[45, 47, 48, 59, 60],
         },
         filter_type_off: 0x0,
+        sounds_off: 0x2a,
     },
 ];

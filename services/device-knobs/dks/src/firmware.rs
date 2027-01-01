@@ -82,6 +82,18 @@ struct Counts(UnsafeCell<SoundReplacements>);
 unsafe impl Sync for Counts {}
 static COUNTS: Counts = Counts(UnsafeCell::new(SoundReplacements::NONE));
 
+/// The data block of the project, in which its kits lie.
+fn project_data() -> Option<u32> {
+    #[cfg(target_arch = "m68k")]
+    // SAFETY: the stock getter of the project and a word of its object
+    unsafe {
+        let project = device_knobs_project();
+        (project != 0).then(|| word(project + PROJECT_DATA))
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    None
+}
+
 /// The Sound object of `track` in the active kit; 0 before there is one.
 fn track_sound_object(track: u32) -> u32 {
     #[cfg(target_arch = "m68k")]
@@ -102,26 +114,6 @@ fn track_sound_object(track: u32) -> u32 {
         let _ = track;
         0
     }
-}
-
-/// The project and the record of the active kit.
-fn live_kit_record() -> Option<(u32, u32)> {
-    #[cfg(target_arch = "m68k")]
-    // SAFETY: as `track_sound_object`; the word of the kit's value object
-    unsafe {
-        let project = device_knobs_project();
-        if project == 0 {
-            return None;
-        }
-        let kit = device_knobs_active_kit(project);
-        if kit == 0 {
-            return None;
-        }
-        let record = word(kit + KIT_RECORD);
-        (record != 0).then_some((project, record))
-    }
-    #[cfg(not(target_arch = "m68k"))]
-    None
 }
 
 #[derive(Default)]
@@ -176,14 +168,12 @@ impl Host for Fw {
         u8::try_from(kind).ok()
     }
 
-    fn live_record(&self) -> u32 {
-        live_kit_record().map_or(0, |(_, record)| record)
-    }
-
     fn kit_place(&self, record: u32) -> u32 {
-        // SAFETY: a word of the project's object
-        live_kit_record().map_or(0, |(project, _)| {
-            record.wrapping_sub(unsafe { word(project + PROJECT_DATA) })
+        let Some(device) = DeviceFacts::of(ImportCore.device_id()) else {
+            return 0;
+        };
+        project_data().map_or(0, |data| {
+            record.wrapping_add(device.sounds_off).wrapping_sub(data)
         })
     }
 
