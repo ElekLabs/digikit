@@ -1,4 +1,5 @@
 //! [`Host`]: the firmware as the service reads it. A test puts a fake in its place.
+use crate::sound_replacements::SoundReplacements;
 use crate::track_knobs::KnobFacts;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_svc_device_knob_rows::StockRow;
@@ -24,6 +25,14 @@ pub trait Host {
     /// A number of the active kit, the one whose Sound objects the knobs are: it changes when another kit becomes active; 0 before there is one. It is the same for
     /// one kit after a restart.
     fn live_kit(&self) -> u32;
+    /// The number that [`Host::live_kit`] gives while the kit of the record at `record` is the live one; 0 without a project.
+    fn kit_place(&self, record: u32) -> u32;
+    /// The Sound object of `track` of the live kit, which the stock writes of one sound name; 0 before there is a kit.
+    fn track_sound(&self, track: u32) -> u32;
+    /// The live stamp of the project: a load and a New give a new one, a save keeps it (findings 229 and 236); 0 while there is no project.
+    fn project_stamp(&self) -> u32;
+    /// Run `f` on the marks of replaced sounds, with no other task in them.
+    fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R;
     /// The selected pattern, 0 to 127: the pattern of the active kit.
     fn pattern(&self) -> u32;
     /// Whether live recording is on: the firmware then writes a turned knob into steps.

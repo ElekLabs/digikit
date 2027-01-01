@@ -283,7 +283,7 @@
       "pools": [],
       "records": [],
       "service": "device-knobs",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "hash": "0x4d22c733",

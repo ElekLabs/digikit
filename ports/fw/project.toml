@@ -61,6 +61,15 @@ users = ["tests/regression", "core/services/fx", "core/services/project"]
 codegen = false
 doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator. The project service reads the live stamp through it in the setter and save hooks: `*(*(*ptr + 0x10) + 8)` (the getter `Value<project_t>::vfunc_10` returns `*(this + 0x10)` on DT2 0x401a61ea, DN2 0x40195b5a and ST 0x401752f2 [V]; the stamp word at +8 is the one the stamp writer sets, DT2 0x40041c96 / DN2 0x4003e38c [V]; ST: the stamp writer is not checked [O])."
 
+[[value]]
+name = "cf.project.value.live_stamp_off"
+cpu = "cf"
+codegen = false
+rule = { kind = "cf_imm", hash = "c883ab4940ca700c4055c6ca201dc0ab", offset = 0x30, len = 2 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "The offset of the live stamp in the project's data (`*(Project + 0x10)`): the displacement of `move.l D0,(0x8,A3)` in the stamp writer (DT2 1.17 0x40041c96, DN2 1.12 0x4003e38c, ST 1.42 0x400183d6, one hash; findings 229 and 236: a load and a New give a new stamp, a save keeps it). A number, read as the address of an extern (`device_knobs_live_stamp_off`). The project service reads the same word in its own hooks."
+
 [[fn]]
 name = "cf.project.fn.track_type"
 was = ["dkrt.fw.track_type"]
@@ -331,3 +340,204 @@ context = "task"
 readers = ["bgworker"]
 users = ["test/relay-task"]
 doc = "Test only: a relay hook of the BgWorker at the entry of the project mirror job, a single site. The job runs after a panel project save (once) and a project load (three times)."
+
+# Where the firmware replaces a sound as a whole (finding 258): the device-knobs service counts these.
+[[site]]
+name = "cf.project.site.sound_load.notify"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "f2dedb6015e93e046556491f0f7e6c8c", offset = 0x114, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "bf81f17ed9b2dfa14df152ee63377b77", offset = 0x108, len = 6 }
+rule.st = { kind = "cf_func", hash = "3310e73fb2e1be4f75fb2866965eb15a", offset = 0xd4, len = 6 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the library load of a sound (`KitActive::vfunc_30`), the `movea.l (0x10,A0),A0; jsr (A0)` that tells the track's Sound object it changed (6 bytes; DT2 0x40036bd0, DN2 0x40031cac, ST 0x4000ecb4). The record is written; 0(SP) = the Sound object. Only a load that succeeded reaches it."
+
+[[hook]]
+name = "cf.project.hook.sound_load"
+site = "cf.project.site.sound_load.notify"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "A sound from the library is on a track. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.sound_paste.notify"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "5f4d8b1135d6743b128c5459fea9b57f", offset = 0x98, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "625bc18b18cf5a25a7796e28689d94b2", offset = 0x98, len = 6 }
+rule.st = { kind = "cf_func", hash = "4e006bf654652ee14800d84d23a88d3e", offset = 0x1f6, len = 6 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the paste and redo of paste of a track's sound, `lea (-0x4,A6),A2; jsr (A0)` (ST `lea (-0x10,A6),A2`), the notify call after the copy (6 bytes; DT2 0x400521ba, DN2 0x4004d860, ST 0x40025924). 0(SP) = the Sound object."
+
+[[hook]]
+name = "cf.project.hook.sound_paste"
+site = "cf.project.site.sound_paste.notify"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "A pasted sound is on a track. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.sound_clear.notify"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "7f1e50c133569dcd529398b2a272269c", offset = 0xf2, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "ff1a2c30c4d3ad15636a7ba8e8095b47", offset = 0xf2, len = 6 }
+rule.st = { kind = "cf_func", hash = "792c4d35fd23708dca8e6690fcd7a0ca", offset = 0xc4, len = 6 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the clear and redo of clear of a track's sound, the `movea.l (0x10,A0),A0; jsr (A0)` of the notify call (6 bytes; DT2 0x4005203c, DN2 0x4004d6e2, ST 0x40025b42). 0(SP) = the Sound object."
+
+[[hook]]
+name = "cf.project.hook.sound_clear"
+site = "cf.project.site.sound_clear.notify"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "A cleared sound is on a track. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.sound_undo.notify"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "a2454563a2ad5aef5ad7b20df90d677b", offset = 0xd4, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "a7019570695edb1c50501c020ae81421", offset = 0xd4, len = 6 }
+rule.st = { kind = "cf_func", hash = "5b2782b39567b1c3fe8a93a2f369e0c6", offset = 0xd4, len = 6 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the undo of a sound paste or clear, the `movea.l (0x10,A0),A0; jsr (A0)` of the notify call after the copy back (6 bytes; DT2 0x40051f16, DN2 0x4004d0ea, ST 0x40025a4a). 0(SP) = the Sound object."
+
+[[hook]]
+name = "cf.project.hook.sound_undo"
+site = "cf.project.site.sound_undo.notify"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "The undo brought the earlier sound of a track back. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.kit_assign.copy"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "179904b0b5b2774f33be9b34120793be", offset = 0x3c, len = 8 }
+rule.dn2 = { kind = "cf_func", hash = "5c322aae3611e40738c64e2d7d9bcbe1", offset = 0x3c, len = 8 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the assignment of a kit to the live kit (the function of `cf.page.site.kit_assign.copied`), before it: `move.l D0,-(SP); jsr memcpy` (8 bytes; DT2 0x40036c38, DN2 0x40031d12). D0 = the kit record written."
+
+[[hook]]
+name = "cf.project.hook.kit_assigned"
+site = "cf.project.site.kit_assign.copy"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = ["d0"], clobbers = [] }
+devices = ["dt2", "dn2"]
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "Another kit is loaded to the live kit (Kit Load, SysEx kit load). The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.kit_load_empty.copy"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "1f7e7a112d4fb8c2478538751b82304b", offset = 0x14c, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "dbf2f2158e1f8523aabc807223481807", offset = 0xde, len = 6 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: the copy of a loaded kit into the kit of an empty pattern (the job Kit Load to all empty patterns), `movea.l D6,A0; move.l D0,-(SP); jsr (A0)` (6 bytes; DT2 0x4008eb36, DN2 0x4008482a). D0 = the kit record written."
+
+[[hook]]
+name = "cf.project.hook.kit_filled"
+site = "cf.project.site.kit_load_empty.copy"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = ["d0"], clobbers = [] }
+devices = ["dt2", "dn2"]
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "A loaded kit is copied to an empty pattern's kit. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.kit_clear.init"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "06490e046234db1bf75c4ba49b4ece96", offset = 0x30, len = 10 }
+rule.dn2 = { kind = "cf_func", hash = "06490e046234db1bf75c4ba49b4ece96", offset = 0x30, len = 10 }
+rule.st = { kind = "cf_func", hash = "7584ba74aa2165c0c21ead581841e4ec", offset = 0x18, len = 8 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the clear of one kit (Clear kit data, Clear whole pattern), `move.l D3,-(SP); move.l D0,-(SP); jsr init` (10 bytes; DT2 0x40037a0c, DN2 0x40032b68); ST 0x4000f1be `move.l D0,-(SP); jsr init` (8 bytes). D0 = the kit record that is made new."
+
+[[hook]]
+name = "cf.project.hook.kit_cleared"
+site = "cf.project.site.kit_clear.init"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = ["d0"], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "A kit is cleared. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.pattern_paste.kit_copy"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "3c86e04e1b547f9b1f09cdd635a88c8d", offset = 0x18e, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "091947c279067d0edc16a5c105a1686a", offset = 0x18e, len = 6 }
+rule.st = { kind = "cf_func", hash = "bfd03a2650b57fbf17e5e9ba4da38739", offset = 0x18e, len = 6 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the paste of patterns, the copy of the kit: `move.l D1,-(SP); move.l D0,-(SP); jsr (A5)` (6 bytes; DT2 0x4004a700, DN2 0x4004687c, ST 0x4001fb9c). D0 = the kit record written."
+
+[[hook]]
+name = "cf.project.hook.kit_pasted"
+site = "cf.project.site.pattern_paste.kit_copy"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = ["d0"], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "A pasted pattern brings its kit. The routine keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.pattern_undo.kit_copy"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "66c34034a082d9e56fa4bd23c9f439ae", offset = 0xdc, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "8981c1df12dbb62a74ffc0f9699711e6", offset = 0xdc, len = 6 }
+rule.st = { kind = "cf_func", hash = "4530668949b557603cce73b7890df788", offset = 0xdc, len = 6 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Finding 258: in the undo of a pattern paste or clear, the copy of the kit back: `move.l A0,-(SP); move.l D0,-(SP); jsr (A4)` (6 bytes; DT2 0x400443cc, DN2 0x400407de, ST 0x4001ae4c). D0 = the kit record, A0 = the copy it gets, 0(SP) = the bytes of a kit."
+
+[[hook]]
+name = "cf.project.hook.kit_restored"
+site = "cf.project.site.pattern_undo.kit_copy"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = ["a0", "d0"], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/device-knobs"]
+doc = "The undo writes a kept kit back; the hook sees the kit before and the copy. The routine keeps every register and the flags."

@@ -13,6 +13,9 @@ pub struct StockRows {
 }
 
 impl StockRows {
+    /// No rows: for a reader of the firmware that asks for none.
+    pub const NONE: StockRows = StockRows { info: None };
+
     /// # Safety
     /// With the bound core API.
     pub unsafe fn of<C: CoreApi>(core: &C) -> StockRows {

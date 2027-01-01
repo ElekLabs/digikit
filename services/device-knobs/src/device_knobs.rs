@@ -15,6 +15,8 @@ use dkrt_sdk::proto::E_SET_NO_PROJECT;
 use dkrt_sdk::{E_MISSING, E_NOT_FOUND};
 use dkrt_svc_device_knob_rows::{StockRow, NAME_WORD, OWNER_NAME_WORD, SHORT_NAME_WORD};
 
+mod replacements;
+
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 

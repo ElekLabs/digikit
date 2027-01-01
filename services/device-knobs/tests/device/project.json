@@ -13,6 +13,15 @@
         "modules": ["test/knob-user", "core/services/device-knobs", "digikit/debug"],
         "plusdrive": true,
         "incidental": [{ "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" }]
+      },
+      {
+        "files": ["sound-replacements.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "link",
+        "firmwareOnly": "where the firmware writes a sound or a kit as a whole: the loads, pastes, clears and undos of the panel move the number of a track, and the turns, saves, reloads and pattern changes do not (the counting is host tested, the hook entries run on the ColdFire core)",
+        "modules": ["test/knob-user", "core/services/device-knobs", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [{ "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" }]
       }
     ]
   }

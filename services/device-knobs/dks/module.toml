@@ -1,6 +1,6 @@
 [module]
 id = "core/services/device-knobs"
-version = "0.1.0"
+version = "0.1.1"
 name = "device knobs service"
 category = "core"
 role = "service"
@@ -22,6 +22,54 @@ pools_reason = "modules claim nothing: a knob is read and set by whoever asks"
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
+
+# The places where the firmware replaces a sound as a whole (ports/fw/project.toml, finding 258), all in task context. Each is a routine of `src/hooks.s` that runs
+# in place of the site and leaves by its tail. The Syntakt has no kit library, so the two kit load hooks are `optional`.
+[[hook]]
+name = "cf.project.hook.sound_load"
+entry = "dkn_sound_load"
+
+[[hook]]
+name = "cf.project.hook.sound_paste"
+entry = "dkn_sound_paste"
+
+[[hook]]
+name = "cf.project.hook.sound_clear"
+entry = "dkn_sound_clear"
+
+[[hook]]
+name = "cf.project.hook.sound_undo"
+entry = "dkn_sound_undo"
+
+[[hook]]
+name = "cf.project.hook.kit_assigned"
+entry = "dkn_kit_assigned"
+optional = true
+
+[[hook]]
+name = "cf.project.hook.kit_filled"
+entry = "dkn_kit_filled"
+optional = true
+
+[[firmware]]
+name = "cf.project.site.kit_assign.copy"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.project.site.kit_load_empty.copy"
+devices = ["dt2", "dn2"]
+
+[[hook]]
+name = "cf.project.hook.kit_cleared"
+entry = "dkn_kit_cleared"
+
+[[hook]]
+name = "cf.project.hook.kit_pasted"
+entry = "dkn_kit_pasted"
+
+[[hook]]
+name = "cf.project.hook.kit_restored"
+entry = "dkn_kit_restored"
 
 # The owners of the sound's knobs and where a track's filter type lies, from the device files ([sound_knobs]).
 [[gen]]
@@ -48,3 +96,15 @@ device_knobs_grid_rec = "cf.project.fn.grid_rec"
 device_knobs_key_down = "cf.input.fn.key_down"
 # The record of each parameter code, which holds the feel of its encoder (finding 201): a list is a choice.
 device_knobs_value_class = "cf.param.fn.value_class"
+# The offset of the project's live stamp in its data: a number, not an address.
+device_knobs_live_stamp_off = "cf.project.value.live_stamp_off"
+# The tails of the hooks: the displaced instructions, then the rest of the stock code.
+device_knobs_t_sound_load = "hook.cf.project.hook.sound_load.tail"
+device_knobs_t_sound_paste = "hook.cf.project.hook.sound_paste.tail"
+device_knobs_t_sound_clear = "hook.cf.project.hook.sound_clear.tail"
+device_knobs_t_sound_undo = "hook.cf.project.hook.sound_undo.tail"
+device_knobs_t_kit_assigned = "hook.cf.project.hook.kit_assigned.tail"
+device_knobs_t_kit_filled = "hook.cf.project.hook.kit_filled.tail"
+device_knobs_t_kit_cleared = "hook.cf.project.hook.kit_cleared.tail"
+device_knobs_t_kit_pasted = "hook.cf.project.hook.kit_pasted.tail"
+device_knobs_t_kit_restored = "hook.cf.project.hook.kit_restored.tail"
