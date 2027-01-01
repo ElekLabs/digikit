@@ -1,5 +1,6 @@
 // What the user reads before the way back changes anything: what happened since the update that putting it back would undo or damage. Pure: the record,
 // the card's listing and what runs go in, sentences come out (docs/design/update-without-flash.md, "What happened in between").
+import { isFolderEntry } from '@digi/dk-session';
 import { MODULES_FOLDER } from '../card/paths.ts';
 import { cardFiles, isKept, oldPath, type Begun, type Running } from './update-state.ts';
 
@@ -54,7 +55,9 @@ export function wayBackWarnings(
   running: Running,
 ): string[] {
   const flashed = begun.core && running.core && begun.core !== running.core;
-  const large = entries.filter((e) => PROJECT.test(e.path) && e.size > OLD_PROJECT_BYTES).map((e) => e.path);
+  // an empty folder has an entry of its own, which is no file
+  const files = entries.filter((e) => !isFolderEntry(e));
+  const large = files.filter((e) => PROJECT.test(e.path) && e.size > OLD_PROJECT_BYTES).map((e) => e.path);
   return [
     ...(flashed
       ? [
@@ -65,7 +68,7 @@ export function wayBackWarnings(
       large,
       (f) => `Project files larger than 16 KB: ${f}. An older digikit can write over them when you save the project.`,
     ),
-    ...changes(begun, new Map(entries.map((e) => [e.path, e.hash]))),
+    ...changes(begun, new Map(files.map((e) => [e.path, e.hash]))),
   ];
 }
 

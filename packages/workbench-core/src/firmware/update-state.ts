@@ -66,7 +66,7 @@ export const givesBack = (begun: Begun, card: Card): boolean =>
 
 /** Whether the step of an update to `to` has nothing to finish: the package runs and no open update is to another one. */
 export const upToDate = (held: Begun | undefined, to: string, running: Running): boolean =>
-  running.hash === to && (held?.complete ?? (!held || held.to === to));
+  running.hash === to && (!held || isKept(held) || held.to === to);
 /** The new system package, until it takes the live path. */
 export const STAGED_PACKAGE = 'digikit/update-new/system.dksp';
 const OLD_FOLDERS = ['digikit/update-old/', 'digikit/update-old-2/'] as const;
@@ -100,10 +100,13 @@ const oldPackage = (begun: Begun | undefined): string | undefined => begun?.file
 export const isKept = (begun: Begun): boolean => !!begun.complete && !begun.back;
 
 /**
- * The update that the user sees. A new one over a complete one that has not yet kept a file or brought its package has changed nothing: the complete
- * one stands.
+ * The update that the user sees, without a step that has changed nothing yet:
+ * - a way back takes the package first: while the new one is in its place and was never moved aside, the complete update is as it was;
+ * - a new update over a complete one that has not yet kept a file or brought its package leaves the complete one standing.
  */
 export function standing(begun: Begun | undefined, card: Card): Begun | undefined {
+  if (begun?.back && card.get(PACKAGE) === begun.to && card.get(STAGED_PACKAGE) !== begun.to)
+    return { ...begun, back: undefined };
   if (!begun?.before || card.get(PACKAGE) === begun.to) return begun;
   return [...card.keys()].some((p) => p.startsWith(oldFolder(begun))) ? begun : begun.before;
 }
@@ -170,9 +173,18 @@ export function beginRecord(held: Begun | undefined, to: string, card: Card, run
   const stays = !!held && onCard(held, card, kept);
   const old = stays ? kept : runningHash(card, running);
   const ours = [...new Set([...(held?.files[PACKAGE]?.ours ?? []), to])];
-  const { complete: _, back: __, ...open } = held ?? {};
+  // `left` is what one update left: a later one writes its own
+  const { complete, back: _, left, ...open } = held ?? {};
   const core = stays ? held.core : running.core;
-  return { ...open, to, tried: held?.tried, core, files: { ...held?.files, [PACKAGE]: { old, ours } } };
+  const goesOn = !complete && held?.to === to;
+  return {
+    ...open,
+    to,
+    tried: held?.tried,
+    core,
+    ...(goesOn && left && { left }),
+    files: { ...held?.files, [PACKAGE]: { old, ours } },
+  };
 }
 
 /** A complete record that the upload of the package `to` is noted in, so that the file is known as ours. It stays complete. */

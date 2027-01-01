@@ -15,7 +15,7 @@ import { notLoadedText, readBootSelection, selectionLostText } from '../transfer
 import { cardUpdateLines, type CardUpdateResult } from '../card/update.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
-import { didNotStart, hasWayBack, isComplete, upToDate, type Running } from './update-state.ts';
+import { didNotStart, hasWayBack, isComplete, isKept, upToDate, type Running } from './update-state.ts';
 
 const KEPT = 'The old system package and the old files stay on the card until the next update.';
 
@@ -84,7 +84,7 @@ export async function settledLoads(session: DkSession): Promise<ModuleState[] | 
 /** Record that the update is complete, when the rules say so. */
 async function finish(session: DkSession, record: UpdateRecord, running: Running): Promise<void> {
   const begun = await record.read();
-  if (begun && !begun.complete && (await isComplete(begun, await record.card(), running, () => settledLoads(session))))
+  if (begun && !isKept(begun) && (await isComplete(begun, await record.card(), running, () => settledLoads(session))))
     await record.complete();
 }
 
@@ -160,7 +160,7 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
   }
   await finish(session, record, (await readRunning(session)).running);
   const left = await record.read();
-  const kept = left ? [left.complete ? KEPT : 'The old files are still on the card.'] : [];
+  const kept = left ? [isKept(left) ? KEPT : 'The old files are still on the card.'] : [];
   if (!changed) return { changed, lines: ['The system package is already active.', ...kept, ...savedLines(record)] };
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));

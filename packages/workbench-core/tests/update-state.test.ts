@@ -208,6 +208,15 @@ describe('a complete update', () => {
     expect(reopenMoves(begun, deleted)).toEqual([]);
   });
 
+  test('the card files as they were left belong to one update', () => {
+    const left = { 'modules/a.dkm': 'g' };
+    const held: Begun = { ...done, left };
+    expect(beginRecord(held, 'third', card({ [LIVE]: 'new', ...old }), none).left).toBeUndefined();
+    const open: Begun = { ...held, complete: undefined };
+    expect(beginRecord(open, 'third', card(old), none).left).toBeUndefined();
+    expect(beginRecord(open, 'new', card(old), none).left).toEqual(left);
+  });
+
   test('a later card step adds only what it wrote to the card files as they were left', () => {
     const first = wroteRecord(done, ['modules/a.dkm'], card({ 'modules/a.dkm': 'g', 'services/s.dks': 's' }));
     const again = wroteRecord(first, ['modules/a.dkm'], card({ 'modules/a.dkm': 'h', 'services/s.dks': 'mine' }));

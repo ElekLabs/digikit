@@ -481,6 +481,21 @@ describe('after a complete update', () => {
     expect(dev.card.get(SERVICE)).toEqual(OLD.service);
   });
 
+  test('Put Back cut before its first step: the update is complete again, and a module deleted later stays deleted', async () => {
+    const dev = await updated();
+    dev.stopAfter(1);
+    await expect(back(dev)).rejects.toThrow();
+    dev.stopAfter(0);
+    expect(dev.card.has('digikit/update-back')).toBe(true);
+    expect(await offer(dev)).toEqual(complete);
+    await update(dev);
+    expect(dev.card.has('digikit/update-back')).toBe(false);
+    dev.card.delete(MODULE);
+    await update(dev);
+    expect(dev.card.has(MODULE)).toBe(false);
+    expect((await back(dev)).warnings).toEqual(['Deleted since the update: modules/a.dkm. It is not put back.']);
+  });
+
   test('a module that the user installed since stays as it is', async () => {
     const dev = await updated();
     const added = userModule(2, true);

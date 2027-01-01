@@ -56,7 +56,7 @@ An open update is **complete** as in rule C. When its old package is not one to 
 
 **The next update** over a complete one leaves it as it was while it uploads its package: a refusal, a full card or a failed upload changes nothing of the way back. At its first change of the card files it writes a record of its own, keeps the complete one as `digikit/update-before`, and keeps its own old files in the other of the two folders, so the two never meet. While it has neither kept a file nor brought its package, it has changed nothing: the complete one is what is offered, and the next step takes the newer record away again. The files of `before` are removed once the new card files are written and the new package is in its place, both read back: after the swap, or when the new update is complete. Until then the way back of the new update returns the device to the complete update, which offers its own way back again.
 
-**A way back has begun only when the record says so.** Before its first step the way back of a complete update renames the record to `digikit/update-back`; nothing is concluded from the files that lie on the card, so a package that another Workbench installed changes nothing of a complete update. The way back writes no file, so it runs on a full card: only renames, deletes, RETRY and one restart.
+**A way back has begun only when the record says so.** Before its first step the way back of a complete update renames the record to `digikit/update-back`; nothing is concluded from the files that lie on the card, so a package that another Workbench installed changes nothing of a complete update. The way back writes no file, so it runs on a full card: only renames, deletes, RETRY and one restart. Its first step on the card moves the package. A way back that was cut before that has taken no step: while the new package is in its place and was never moved aside, the update is complete again, and the next step renames the record back.
 
 On a card too full to mark an update complete, it stays open and a later step marks it.
 
@@ -74,7 +74,7 @@ When the running package cannot be kept (no package runs, as after a flash, or t
 | a flash (the core has another name than when the old package ran) | the old package may not start on it |
 | another Workbench or computer | nothing differs: all is on the card |
 
-These lines are shown before the way back writes anything, and the user can stop (the page: a second click, Put Back Anyway; `wb transfer update --back --yes`). A card step that never ended says nothing of the files: who wrote them is not known.
+These lines are shown before the way back writes anything, and the user can stop (the page: a second click, Put Back Anyway; `wb transfer update --back --yes`). A card step that never ended says nothing of the files: who wrote them is not known. The files as a card step left them belong to one update and end with it; an empty folder is no file.
 
 ### On the card
 

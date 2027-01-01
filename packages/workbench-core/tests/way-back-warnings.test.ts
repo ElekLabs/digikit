@@ -24,6 +24,11 @@ describe('the way back says nothing', () => {
     expect(wayBackWarnings(BEGUN, entries, runs)).toEqual([]);
   });
 
+  test('about the entry of an empty folder', () => {
+    const folder = { path: 'modules/tool', size: 0, hash: '0'.repeat(64) };
+    expect(wayBackWarnings(BEGUN, [file(MODULE, 'g'), OLD_MODULE, folder], runs)).toEqual([]);
+  });
+
   test('about a file of a card step that never ended', () => {
     const open: Begun = { ...BEGUN, left: undefined };
     expect(wayBackWarnings(open, [file(MODULE, 'g'), OLD_MODULE], runs)).toEqual([]);

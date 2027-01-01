@@ -151,12 +151,13 @@ function world(hashlessA: boolean): World {
         by !== 'delete' || path === SYSTEM_PACKAGE_PATH,
         'C: the package that runs is deleted',
       );
-    must(
-      w,
-      'a file of the user is not deleted',
-      !w.mine.has(hash) || hash === w.stranger,
-      'A: a file that the update did not bring is deleted',
-    );
+    if (w.mine.size)
+      must(
+        w,
+        'a file of the user is not deleted',
+        !w.mine.has(hash) || hash === w.stranger,
+        'A: a file that the update did not bring is deleted',
+      );
     if (!w.held.has(hash)) return;
     if (isOld(path))
       must(
@@ -263,9 +264,10 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   const holds = ran && w.dev.running()![1] !== FLAVOUR.refuses && kept(SERVICE) && kept(MODULE);
   // after a cut run that may or may not have written the mark, either is right: only here the record says which
   // a cut way back may or may not have marked its begin: either is right, and the record's name says which
-  const done = w.backBegun
-    ? held?.complete === true && !w.dev.card.has(`${RECORD}-back`)
-    : w.complete === true || holds || (w.complete === 'maybe' && held?.complete === true);
+  const done =
+    w.backBegun && !tookNoStep(w)
+      ? held?.complete === true && !w.dev.card.has(`${RECORD}-back`)
+      : w.complete === true || holds || (w.complete === 'maybe' && held?.complete === true);
   if (!held) {
     w.stale = new Set();
     fresh(w);
@@ -280,9 +282,15 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   const running = runs(w.dev);
   // the running package cannot be kept, or it is the one that is brought: the old one stays
   if (!done || !reports(w.dev) || running === brings || hashAt(w.dev, SYSTEM_PACKAGE_PATH) !== running) {
+    // a later update than the complete one, or than the one to another package, leaves its own card files
+    const later = !!w.complete || w.to !== brings;
     adopt(w);
     // an update over a complete one that cannot keep what runs may have opened it again
-    return () => void (w.dev.changes().made && w.complete && (w.complete = 'maybe'));
+    return () => {
+      if (!w.dev.changes().made) return;
+      if (later) w.left = undefined;
+      if (w.complete) w.complete = 'maybe';
+    };
   }
   const { old, to, stranger, stale: earlier } = w;
   const { left, prev, deleted } = w;
@@ -322,6 +330,9 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   };
 }
 
+const tookNoStep = (w: World) =>
+  hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.to && hashAt(w.dev, 'digikit/update-new/system.dksp') !== w.to;
+
 /** A change by the user or another Workbench: what it destroys is theirs to destroy. */
 function theirs(w: World, path: string, bytes: Uint8Array | undefined) {
   const before = hashAt(w.dev, path);
@@ -330,7 +341,8 @@ function theirs(w: World, path: string, bytes: Uint8Array | undefined) {
   if (bytes) w.removed.delete(path);
   else w.removed.add(path);
   if (bytes) w.deleted.delete(path);
-  else if (before && w.complete === true && !w.backBegun) w.deleted.add(path);
+  // a way back takes the package first: while the new one is still in its place and was never moved aside, it has done nothing
+  else if (before && w.complete === true && (!w.backBegun || tookNoStep(w))) w.deleted.add(path);
   if (before && ![...w.dev.card.keys()].some((p) => hashAt(w.dev, p) === before)) {
     w.held.delete(before);
     w.mine.delete(before);
@@ -828,6 +840,15 @@ test('every short sequence and many long ones end as they should and keep the in
   // after a complete update: two things happen, then a run
   for (const a of RUNS.filter((r) => r.name === 'update to B' || r.name === 'update that changes no card file'))
     for (const b of ALL) for (const c of ALL) for (const d of RUNS) await go(false, [a, b, c, d]);
+  // a way back of a complete update, cut before, at and after its first step, then something happens, then a run
+  for (const n of [1, 2, 3])
+    for (const how of HOWS)
+      for (const c of ALL)
+        for (const d of RUNS) {
+          cuts++;
+          const backCut = { ...RUNS.find((r) => r.name === backJob.name)!, cut: { how, n } };
+          await go(false, [RUNS.find((r) => r.name === toB.name)!, backCut, c, d]);
+        }
   const pick = random(1);
   for (let i = 0; i < RANDOM; i++) {
     const steps = Array.from({ length: 4 + pick(4) }, () => {

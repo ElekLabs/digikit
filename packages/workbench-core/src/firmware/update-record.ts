@@ -173,7 +173,10 @@ export function createUpdateRecord(session: DkSession) {
      */
     async heal(): Promise<void> {
       const held = await read();
-      if (standing(held, await card()) !== held) await abandon();
+      const stands = standing(held, await card());
+      // a way back that took no step is taken back by a rename; a newer update that changed nothing is taken away
+      if (held?.back && !stands?.back) await session.rename(BACK_PATH, RECORD_PATH);
+      else if (stands !== held) await abandon();
       await run(healMoves(await read(), await card()));
     },
     /**
@@ -190,7 +193,7 @@ export function createUpdateRecord(session: DkSession) {
     /** The new package runs and the modules loaded. The old files are kept, unless there is nothing to go back to. */
     async complete(): Promise<void> {
       const begun = await read();
-      if (!begun || begun.complete) return;
+      if (!begun || isKept(begun)) return;
       if (!hasWayBack(begun, await card())) return clear();
       await dropBefore();
       const { tried: _, ...done } = (await read())!;
@@ -249,7 +252,7 @@ export function createUpdateRecord(session: DkSession) {
       const need = bytes.length + Math.ceil(files.reduce((n, f) => n + f.size, 0) * 1.25);
       const { free } = await storeSpace(session, info);
       if (need <= free) return;
-      const room = held?.complete ? ' Remove Old Files gives more room.' : '';
+      const room = held && isKept(held) ? ' Remove Old Files gives more room.' : '';
       throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed.${room}`);
     },
   };
