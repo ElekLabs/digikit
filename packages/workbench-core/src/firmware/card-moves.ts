@@ -35,5 +35,7 @@ export function createCardMoves(card: Card) {
       rename(path, to());
     },
     list: (): readonly Move[] => moves,
+    /** The card after the moves so far. */
+    card: (): Card => now,
   };
 }

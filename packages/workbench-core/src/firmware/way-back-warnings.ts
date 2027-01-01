@@ -2,6 +2,7 @@
 // the card's listing and what runs go in, sentences come out (docs/design/update-without-flash.md, "What happened in between").
 import { isFolderEntry } from '@digi/dk-session';
 import { MODULES_FOLDER } from '../card/paths.ts';
+import { followMoves } from './followed-moves.ts';
 import { cardFiles, isKept, oldPath, type Begun, type Running } from './update-state.ts';
 
 /** An older digikit takes a project file above this size as no file and writes over it (docs/design/digikit-project.md). */
@@ -17,8 +18,11 @@ const line = (paths: string[], words: (named: string) => string): string[] =>
  * What was added, replaced or deleted since the card step, by the user or by anyone else. Without `left` the card step never ended, and nothing is
  * known about who wrote what.
  */
-function changes(begun: Begun, card: ReadonlyMap<string, string>): string[] {
+function changes(held: Begun, listed: ReadonlyMap<string, string>): string[] {
+  // a module that digikit moved is compared at its new path, with its old file there
+  const { begun, card, moved } = followMoves(held, listed);
   if (!begun.left) return [];
+  const moves = moved.map(({ from, to }) => ({ text: `${from} to ${to}`, old: card.has(oldPath(begun, to)) }));
   const left = new Map(Object.entries(begun.left));
   const now = cardFiles(card);
   const hasOld = (path: string) => card.has(oldPath(begun, path));
@@ -26,6 +30,14 @@ function changes(begun: Begun, card: ReadonlyMap<string, string>): string[] {
   const gone = [...left.keys()].filter((path) => !now.has(path));
   const stays = (path: string) => isKept(begun) && path.startsWith(MODULES_FOLDER);
   return [
+    ...line(
+      moves.filter((m) => m.old).map((m) => m.text),
+      (f) => `Moved since the update: ${f}. The old file is put back at the new path.`,
+    ),
+    ...line(
+      moves.filter((m) => !m.old).map((m) => m.text),
+      (f) => `Moved since the update: ${f}.`,
+    ),
     ...line(
       differ.filter(hasOld),
       (f) => `Replaced since the update: ${f}. The old file is put back. The file there now moves to digikit/saved/.`,
@@ -36,15 +48,15 @@ function changes(begun: Begun, card: ReadonlyMap<string, string>): string[] {
     ),
     ...line(
       gone.filter((p) => hasOld(p) && stays(p)),
-      (f) => `Deleted since the update: ${f}. It is not put back.`,
+      (f) => `No longer at its place since the update: ${f}. It is not put back.`,
     ),
     ...line(
       gone.filter((p) => hasOld(p) && !stays(p)),
-      (f) => `Deleted since the update: ${f}. The old file is put back.`,
+      (f) => `No longer at its place since the update: ${f}. The old file is put back.`,
     ),
     ...line(
       gone.filter((p) => !hasOld(p)),
-      (f) => `Deleted since the update: ${f}.`,
+      (f) => `No longer at its place since the update: ${f}.`,
     ),
   ];
 }

@@ -430,7 +430,9 @@ describe('after a complete update', () => {
   test('a module that the user deleted stays deleted, and its old copy is saved', async () => {
     const dev = await updated();
     dev.card.delete(MODULE);
-    expect((await back(dev)).warnings).toEqual(['Deleted since the update: modules/a.dkm. It is not put back.']);
+    expect((await back(dev)).warnings).toEqual([
+      'No longer at its place since the update: modules/a.dkm. It is not put back.',
+    ]);
     expect(dev.card.has(MODULE)).toBe(false);
     const out = await anyway(dev);
     expect(out.lines).toContain('Not deleted, now on the card as: digikit/saved/modules/a.dkm.');
@@ -445,7 +447,9 @@ describe('after a complete update', () => {
     dev.card.set(SYSTEM_PACKAGE_PATH, OLD.package);
     dev.powerCycle();
     dev.stopAfter(0);
-    expect((await back(dev)).warnings).toContain('Deleted since the update: modules/a.dkm. It is not put back.');
+    expect((await back(dev)).warnings).toContain(
+      'No longer at its place since the update: modules/a.dkm. It is not put back.',
+    );
     expect(dev.steps).toEqual([]);
     await expect(remove(dev)).rejects.toThrow('The old files are kept');
     expect(dev.card.has(MODULE)).toBe(false);
@@ -477,7 +481,7 @@ describe('after a complete update', () => {
     dev.card.set('ports/mine.dkport', Uint8Array.of(70));
     expect((await back(dev)).warnings).toEqual([
       'Added or replaced since the update: ports/mine.dkport, services/mine.dks. It stays, and it may not load on the old version.',
-      'Deleted since the update: services/a.dks. The old file is put back.',
+      'No longer at its place since the update: services/a.dks. The old file is put back.',
     ]);
     await anyway(dev);
     expect(dev.card.get(SERVICE)).toEqual(OLD.service);
@@ -495,7 +499,9 @@ describe('after a complete update', () => {
     dev.card.delete(MODULE);
     await update(dev);
     expect(dev.card.has(MODULE)).toBe(false);
-    expect((await back(dev)).warnings).toEqual(['Deleted since the update: modules/a.dkm. It is not put back.']);
+    expect((await back(dev)).warnings).toEqual([
+      'No longer at its place since the update: modules/a.dkm. It is not put back.',
+    ]);
   });
 
   test('a module that the user installed since stays as it is', async () => {

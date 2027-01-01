@@ -68,7 +68,8 @@ When the running package cannot be kept (no package runs, as after a flash, or t
 | --- | --- |
 | added, or replaced where no old file is kept | stays; it may not load on the old version, and the result names what did not load |
 | replaced where an old file is kept | the old file is put back and the file there moves to `digikit/saved/` |
-| a module deleted after a complete update | stays deleted; the old copy moves to `digikit/saved/` |
+| a module moved by digikit after a complete update | the old file is put back at the new path |
+| a module no longer at its place after a complete update (deleted) | stays away; the old copy moves to `digikit/saved/` |
 | a service or port file deleted | the old one is put back, because the old version needs it |
 | a project file above 16 KB | an older digikit does not read it and writes over it ([digikit-project](digikit-project.md)) |
 | a flash (the core has another name than when the old package ran) | the old package may not start on it |
@@ -80,7 +81,7 @@ These lines are shown before the way back writes anything, and the user can stop
 
 | Card path | What |
 | --- | --- |
-| `digikit/update` | the record: the package that the update brings (`to`), the package that a restart was last asked for (`tried`), and for each path that it changes the old file (`old`), the files that an update wrote or brought (`ours`) and the file that takes the old one's place (`placed`) |
+| `digikit/update` | the record: the package that the update brings (`to`), the package that a restart was last asked for (`tried`), and for each path that it changes the old file (`old`), the files that an update wrote or brought (`ours`) and the file that takes the old one's place (`placed`); the moves since (`moves`) |
 | `digikit/update-before` | the record of the complete update, while a newer one still has its old files on the card |
 | `digikit/update-back` | the record of a complete update once its way back has begun |
 | `digikit/update-new/system.dksp` | the new package until it takes the live path |
@@ -103,7 +104,9 @@ These lines are shown before the way back writes anything, and the user can stop
 
 **While old files are kept** (an open or a complete update) no service that no module needs is deleted, by the card step, Install or Delete: the way back may put back a module that needs it. A service that stays does no harm.
 
-**After a complete update** Install, Delete and the card step work otherwise as with no update, and leave `digikit/update*` and `digikit/saved/` alone. The update runs the card step once more after its own (`settleCardFiles`), for what its own step does not do (moves). Not covered: a module that the card step moves after a complete update (its path changed with the release) counts as deleted at its old path, so the way back does not put the old file there.
+**After a complete update** Install, Delete and the card step work otherwise as with no update, and leave `digikit/update*` and `digikit/saved/` alone. The update runs the card step once more after its own (`settleCardFiles`), for what its own step does not do (moves).
+
+**A move is written down** (a module's path changed with the release). `applyMigration` (`card/placement.ts`), the one place that moves a module file, writes all its moves (from, to) into the record on the card first, before the selection and the renames; with no record it writes nothing. The way back follows an entry when a file is at the new path and none at the old one (`firmware/followed-moves.ts`): the old file goes to the new path, where the selection names it. An entry whose rename did not happen says nothing, and the next run does the move. A record from before has no entries, and such a module is named as no longer at its place. A card too full for the record refuses the moves before anything is changed, and says so.
 
 **A restart is due** (`card/restart.ts`) when the run wrote a file, or when a loaded service (by its content hash) or a loaded module (by its version) is not the card's file. Not noticed after a run that stopped before its restart: a loaded module with the same version and other bytes, a port file, and a module that the last boot refused and that was rewritten.
 
@@ -117,7 +120,7 @@ These lines are shown before the way back writes anything, and the user can stop
 
 **Remove Old Files** (`wb transfer update --remove-old`) is offered when a package that reports its hash, not the old one, runs while there is a record: the update is complete, a module did not load, or another Workbench installed a package. The user keeps what runs, and is told that the old package cannot be put back after it.
 
-**Owners.** `firmware/update-state.ts`: the rules, pure, with `firmware/card-moves.ts` for the renames and deletes on a listing. `UpdateRecord` (`firmware/update-record.ts`): the record and the files on the card. `activateSystemPackage`: card files before the package is live, on the flash path as on the update. `updatePackage`, `restorePackage`, `removeOldFiles` and `packageOffer`: the step, the way back, the removal and what the page offers. `firmware/way-back-warnings.ts`: what the user reads before going back, pure.
+**Owners.** `firmware/update-state.ts`: the rules, pure, with `firmware/card-moves.ts` for the renames and deletes on a listing and `firmware/followed-moves.ts` for the moves that digikit made since. `UpdateRecord` (`firmware/update-record.ts`): the record and the files on the card. `activateSystemPackage`: card files before the package is live, on the flash path as on the update. `updatePackage`, `restorePackage`, `removeOldFiles` and `packageOffer`: the step, the way back, the removal and what the page offers. `firmware/way-back-warnings.ts`: what the user reads before going back, pure.
 
 **CORE ONLY.** No module can load without the package, so a plain restart (`wb transfer restart`, the Restart button) is refused there with that reason: it would wait for modules that cannot come.
 
