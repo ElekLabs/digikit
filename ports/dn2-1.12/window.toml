@@ -123,6 +123,17 @@ mark = "D"
 rule = "fw/window:cf_ptr"
 
 [[anchor]]
+name = "cf.window.site.confirm_vptr_lit"
+cpu = "cf"
+kind = "data"
+addr = 0x4020671c
+src = 0x40112d48
+len = 4
+sha256 = "031bf4bd3d8b5144938fe05e3ab6f994de57e83ca775fbcf175d55c4627db4f1"
+mark = "D"
+rule = "fw/window:cf_ptr"
+
+[[anchor]]
 name = "cf.window.site.message_cb_vptr_lit"
 cpu = "cf"
 kind = "data"

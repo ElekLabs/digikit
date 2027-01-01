@@ -17,7 +17,7 @@ Today `fx` registers its part of the project file with `project`, so no effect l
 | --- | --- | --- |
 | `fx` | what its bytes mean | files, slots, that `project` exists |
 | system: `ProjectParts` | who registered which part (tag, reserve, callback), and which service carries them now | the bytes, slots, formats |
-| `project` | the 16 KB image, the file, when a project is saved or loaded | what is in a part |
+| `project` | the project image, the file, when a project is saved or loaded | what is in a part |
 
 ```rust
 impl ProjectParts {
@@ -30,7 +30,7 @@ impl ProjectParts {
 }
 ```
 
-One part for now, as today: a second tag is refused as busy. The worst case of `fx` with send amounts is 11,631 of the 16,384 bytes on a DT2, so a second part (MIDI, snapshots) needs a rule for sharing the room, or a larger image. That comes with its first user, not here.
+One part for now, as today: a second tag is refused as busy. The worst case of `fx` with send amounts is 11,631 of the 32,768 bytes on a DT2 ([digikit-project](digikit-project.md) "Room"), so a second part (MIDI, snapshots) still needs a rule for sharing the room. That comes with its first user, not here.
 
 Files: `runtime/core/src/rs/src/package/project_parts.rs`, with `project_parts/tests.rs`. `services/fx/src/knobs/project_link.rs` keeps its trait and changes only whom it calls. The four calls keep their names' meaning and move from `sdk/decl/imports/project.toml` to the system's.
 
@@ -49,7 +49,7 @@ Files: `runtime/core/src/rs/src/package/project_parts.rs`, with `project_parts/t
 
 ## What must stay as proven in #1524
 
-All or nothing for each effect. The part is asked at once, on the save path, before the image is frozen, for the project being saved. Nothing writes the file earlier. The reserve of the 16 KB. A part of an unknown version stays untouched.
+All or nothing for each effect. The part is asked at once, on the save path, before the image is frozen, for the project being saved. Nothing writes the file earlier. The reserve of the image. A part of an unknown version stays untouched.
 
 ## Tests
 

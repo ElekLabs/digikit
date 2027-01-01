@@ -42,7 +42,7 @@ static void draw_filter(const dk_canvas *c, mapping_page *p, dk_scroll_text *scr
     panel.selected = panel_cursor_at(&f->cursor);
     panel.first = panel_cursor_top(&f->cursor);
     for (uint32_t i = 0; i < PANEL_ROWS_MAX && panel.first + i < f->count; i++) {
-        group_filter_text(f, panel.first + i, text[i]);
+        group_filter_text(f, panel.first + i, p->list.actions, text[i]);
         item[panel.first + i] = text[i];
     }
     /* the names of the group under the cursor of the filter, with the list's cursor when it is one of them */
@@ -50,7 +50,7 @@ static void draw_filter(const dk_canvas *c, mapping_page *p, dk_scroll_text *scr
     const int32_t row = mapping_rows_of_slot(&preview, p->slot);
     dk_detail_list_view names = mapping_rows_view(&preview, row < 0 ? 0 : (uint32_t)row);
     names.cursor = row < 0 ? names.count : (uint32_t)row;
-    group_filter_text(f, panel.selected, heading);
+    group_filter_text(f, panel.selected, p->list.actions, heading);
     names.group = heading;
     names.scroll = scroll;
 
@@ -62,8 +62,29 @@ static void draw_filter(const dk_canvas *c, mapping_page *p, dk_scroll_text *scr
         panel_cursor_shown(&f->cursor, shown.panel_rows);
 }
 
+/* The actions that LEARN ACTION offers, or the words of none. */
+static void draw_picker(const dk_canvas *c, mapping_page *p, dk_scroll_text *scroll)
+{
+    mapping_screen screen = {0};
+    dk_detail_list_view actions;
+    screen.scroll = scroll;
+    screen.empty_words = "NO ACTIONS";
+    if (p->actions.count) {
+        actions = action_picker_view(&p->picker);
+        actions.scroll = scroll;
+        screen.list = &actions;
+    }
+    const mapping_screen_shown shown = mapping_screen_draw(c, &screen);
+    if (shown.list_rows)
+        action_picker_shown(&p->picker, shown.list_rows);
+}
+
 void mapping_fill_draw(const dk_canvas *c, mapping_page *p, dk_scroll_text *scroll)
 {
+    if (p->picker.open) {
+        draw_picker(c, p, scroll);
+        return;
+    }
     if (p->filter.open) {
         draw_filter(c, p, scroll);
         return;

@@ -4,14 +4,13 @@ use crate::memory::guarded_block::{BASE_OFFSET, GUARD, LEN_OFFSET};
 use crate::test_lock::LOCK;
 use core::mem::offset_of;
 use dkrt_abi::mem::write32;
-use std::sync::MutexGuard;
 
 const BASE: u32 = 0x4000_0000;
 const ARENA_SPAN: u32 = GuardedBlock::span(ARENA_BYTES as u32);
 
 /// The claims write the boot info's package length (a view of what the memory holds): the tests that claim take the runtime's test lock.
-fn lock() -> MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+fn lock() -> crate::test_lock::TestGuard {
+    LOCK.lock()
 }
 
 fn published() -> u32 {

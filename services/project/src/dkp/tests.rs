@@ -266,7 +266,7 @@ fn edits_in_the_middle_keep_every_section_whole() {
 }
 
 #[test]
-fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
+fn a_put_over_the_limit_is_full_and_leaves_the_image_as_it_was() {
     let mut i = image(&name16(b"X"));
     let b = &mut i.0;
     let mut n = 0;
@@ -280,9 +280,12 @@ fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
             }
         }
     }
-    assert!(
-        (15..=16).contains(&n),
-        "{n} values of 1000 bytes fit in 16 KiB"
+    // one entry: two length fields, the key "a/b/kNNN" and the value
+    let entry = 1 + 8 + 2 + 1000;
+    assert_eq!(
+        n,
+        (AREA - HEADER - 7) / entry,
+        "values of 1000 bytes up to the limit (7: the section's own header)"
     );
     // then small ones until nothing fits
     let mut m = 0;
@@ -291,7 +294,7 @@ fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
         Room::whole(),
         b"a/b",
         std::format!("s{m:03}").as_bytes(),
-        &[3u8; 20],
+        &[3u8; 1],
     ) == Ok(true)
     {
         m += 1;
@@ -323,6 +326,48 @@ fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
     assert_eq!(put(b, Room::whole(), b"a/b", b"k000", &[2u8; 10]), Ok(true));
     seal(b, 1);
     assert!(check(b, DEV).is_ok());
+}
+
+#[test]
+fn a_file_of_exactly_the_limit_is_taken_and_one_byte_more_is_refused() {
+    let mut i = image(&name16(b"X"));
+    let b = &mut i.0;
+    let used = |b: &[u8]| get32(b, FMT.o_used()) as usize;
+    let mut n = 0;
+    while AREA - used(b) > 1019 {
+        let key = std::format!("k{n:03}");
+        assert_eq!(
+            put(b, Room::whole(), b"a/b", key.as_bytes(), &[9u8; 1000]),
+            Ok(true)
+        );
+        n += 1;
+    }
+    // the last entry takes what is left: a u8 key length, "a/b/z", a u16 value length and the value
+    let last = AREA - used(b) - (1 + 5 + 2);
+    assert_eq!(
+        put(b, Room::whole(), b"a/b", b"z", &std::vec![7u8; last]),
+        Ok(true)
+    );
+    assert_eq!(used(b), AREA);
+    seal(b, 1);
+    assert_eq!(check(b, DEV).map(|head| head.used as usize), Ok(AREA));
+    let snap = b.to_vec();
+    assert_eq!(
+        put(b, Room::whole(), b"a/b", b"z", &std::vec![7u8; last + 1]),
+        Err(E_SET_FULL)
+    );
+    assert_eq!(&b[..], &snap[..], "the image is unchanged");
+    // a file one byte longer, whole by its own header and crc32, is no file
+    let wide = dkrt_sdk::settings::Fmt {
+        area: AREA + 1,
+        ..FMT
+    };
+    let mut longer = snap;
+    longer.push(0);
+    dkrt_sdk::settings::put32(&mut longer, FMT.o_used(), AREA as u32 + 1);
+    wide.seal(&mut longer, 1);
+    assert!(wide.crc_ok(&longer, AREA + 1));
+    assert_eq!(check(&longer, DEV).err(), Some(Ignore::Format));
 }
 
 #[test]
@@ -364,7 +409,8 @@ fn a_module_list_over_the_limit_is_refused_whole() {
     assert_eq!(put(b, Room::whole(), b"a/b", b"k", &[1u8; 1000]), Ok(true));
     let used = get32(b, FMT.o_used());
     let id = [b'm'; 200];
-    let many: Vec<(&[u8], u32)> = (0..100).map(|n| (&id[..], n)).collect();
+    // more entries of 205 bytes than the image holds
+    let many: Vec<(&[u8], u32)> = (0..AREA as u32 / 205 + 1).map(|n| (&id[..], n)).collect();
     assert_eq!(set_modules(b, Room::whole(), &many), Err(E_SET_FULL));
     assert_eq!(get32(b, FMT.o_used()), used);
 }

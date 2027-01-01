@@ -8,10 +8,10 @@ use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, SourceKind};
 use dkrt_sdk::binding_keys;
 use dkrt_sdk::shortcuts::{
-    action_kind, binding_source, ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL,
-    ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_RESERVED_A, ACTION_DEF_RESERVED_B,
-    ACTION_DEF_RESERVED_C, ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, BINDING_DEF_KEY_HOLD,
-    BINDING_DEF_KEY_PRESS, BINDING_DEF_NUMBER, BINDING_DEF_SOURCE, BINDING_DEF_TARGET,
+    action_kind, binding_source, ACTION_DEF_ARG, ACTION_DEF_COUNT, ACTION_DEF_ID, ACTION_DEF_KIND,
+    ACTION_DEF_LABEL, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_RESERVED_B, ACTION_DEF_RESERVED_C,
+    ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, BINDING_DEF_KEY_HOLD, BINDING_DEF_KEY_PRESS,
+    BINDING_DEF_NUMBER, BINDING_DEF_SOURCE, BINDING_DEF_TARGET,
 };
 use module_tables::{Entry, Memory};
 
@@ -49,11 +49,8 @@ impl ModuleBindings {
         if word(ACTION_DEF_KIND)? != u32::from(action_kind::TRIGGER) {
             return Err(Reason::NotTrigger);
         }
-        for reserved in [
-            ACTION_DEF_RESERVED_A,
-            ACTION_DEF_RESERVED_B,
-            ACTION_DEF_RESERVED_C,
-        ] {
+        out.count = word(ACTION_DEF_COUNT)?;
+        for reserved in [ACTION_DEF_RESERVED_B, ACTION_DEF_RESERVED_C] {
             if word(reserved)? != 0 {
                 return Err(Reason::ReservedSet);
             }

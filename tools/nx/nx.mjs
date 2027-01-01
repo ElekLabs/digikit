@@ -138,12 +138,27 @@ export function needsHeavySlot(args, run, warn = () => {}) {
   }
 }
 
-const queryNx = (env) => (query) => {
-  const [file, ...argv] = niceCommand(LAUNCHER_NICE, ['pnpm', 'exec', 'nx', ...query]);
+export const nxCommand = (query) => niceCommand(LAUNCHER_NICE, ['pnpm', 'exec', 'nx', ...query]);
+
+export const queryNx = (env) => (query) => {
+  const [file, ...argv] = nxCommand(query);
   const done = spawnSync(file, argv, { env, encoding: 'utf8', maxBuffer: 1 << 30 });
   if (done.status !== 0) throw new Error(done.stderr);
   return done.stdout;
 };
+
+// Whether an invocation is heavy by its names. It takes a heavy-run place when `needsHeavySlot` agrees too.
+export const heavyByName = (args, query) =>
+  runsTasks(args) && isHeavyRun(targetsOf(args), runTags(args, query), projectsOf(args));
+
+// The environment of every Nx call of this checkout.
+export const nxEnv = (env, cwd) => ({
+  ...gateEnv(env),
+  NX_CACHE_DIRECTORY: `${cwd}/.nx/cache`,
+  NX_WORKSPACE_DATA_DIRECTORY: `${cwd}/.nx/workspace-data`,
+  NX_DAEMON: 'false',
+  NX_NO_CLOUD: 'true',
+});
 
 // Plain launcher runs read and write the shared remote cache when its server already answers; they
 // never start it. `remote-cache.mjs exec` (the gate) sets the Nx variables first and wins.
@@ -209,13 +224,7 @@ async function main() {
     console.error(`nx: ${error.message}`);
     process.exit(2);
   }
-  const env = {
-    ...gateEnv(process.env),
-    NX_CACHE_DIRECTORY: `${cwd}/.nx/cache`,
-    NX_WORKSPACE_DATA_DIRECTORY: `${cwd}/.nx/workspace-data`,
-    NX_DAEMON: 'false',
-    NX_NO_CLOUD: 'true',
-  };
+  const env = nxEnv(process.env, cwd);
   // The run's directory: the launcher log's stem. Per-test records (tests.jsonl) of the run's tasks go there; it is not a cache input.
   const runStem = `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
   env.DIGI_RUN_DIR ??= `${cwd}/out/runs/nx/${runStem}`;
@@ -248,14 +257,14 @@ async function main() {
   // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
   // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).
   // A nested launcher (DIGI_HEAVY_HOLDER set) runs under a slot already held: no graph call.
-  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), runTags(args, queryNx(env)), projectsOf(args));
+  const heavy = heavyByName(args, queryNx(env));
   const heavyPrefix =
-    heavyByName && !process.env.DIGI_HEAVY_HOLDER && needsHeavySlot(args, queryNx(env), console.error)
+    heavy && !process.env.DIGI_HEAVY_HOLDER && needsHeavySlot(args, queryNx(env), console.error)
       ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), [], process.env)
       : undefined;
   // One run's share of the cores: a run heavy by its target names divides by the heavy-run slots (resources.mjs heavyJobShare),
   // whether or not it takes the slot; any other run by the holders of the shared benchlock now (jobShare).
-  const share = heavyByName
+  const share = heavy
     ? heavyJobShare(b.budget)
     : jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
   env.CARGO_BUILD_JOBS ??= String(share);

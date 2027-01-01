@@ -11,7 +11,14 @@ import { bootLoading, parseBootReport, type DkBootReport } from './boot-report.t
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
-import { decodeModulesPage, MODULES_FLAG, OLD_MODULES, type ModuleSpace } from './modules-reply.ts';
+import {
+  decodeModulesPage,
+  MODULES_FLAG,
+  OLD_MODULES,
+  packageIdentityOf,
+  type ModuleSpace,
+  type PackageIdentity,
+} from './modules-reply.ts';
 import {
   CAP as GCAP,
   CMD as GCMD,
@@ -648,8 +655,10 @@ export interface DkCardGuard {
 
 /** INFO with the fields of later runtimes (`caps` and the 32-bit runtime version appeared in 0.2). */
 export interface DkInfoFull extends DkInfo {
-  /** The packed runtime version (major << 16 | minor << 8 | patch). */
+  /** The packed runtime version (major << 16 | minor << 8 | patch) of the flashed core. */
   runtime: number;
+  /** What the system package says about itself. Null or absent: the package is older than this answer, or it does not run. */
+  package?: PackageIdentity | null;
   caps: number | null;
   card_read_only: boolean;
   /** INFO flags bit 3: the debug module's log sink is present. */
@@ -666,6 +675,10 @@ export interface DkInfoFull extends DkInfo {
   image_id: string | null;
   /** The runtime's ABI fingerprint for service files (`CAP_SVC_ABI`; the word a `.dks` carries at header 0x3c), or null when the runtime does not report it. */
   svc_abi: number | null;
+  /** What the flashed core is, by content: 16 hex digits (capability CORE_IDENTITY); null or absent for a core without the record. */
+  core_name?: string | null;
+  /** The hash of what the flashed core was built from, 16 hex digits, with `core_name`. */
+  core_built?: string | null;
   /** The firmware identity of the image as 16 hex digits (`CAP_FW_ID`): the first 8 bytes of the SHA-256 of the stock firmware, the `FW` item of its port file; null when the runtime does not report it. */
   fw_id: string | null;
   /** The boot report when the resident core supplies it. */
@@ -1017,6 +1030,12 @@ export interface RemoteState {
  * The whole protocol over a transport (`send` one message, `recv` the next): pure TypeScript, requests one at a time.
  * Required reply fields assume the command's wire format; indexed assertions retain that existing decoder contract.
  */
+/** The last 16 bytes of an INFO reply of a core with the identity record: its name and what it was built from. */
+function coreIdentity(caps: number | null, b: Uint8Array): Pick<DkInfoFull, 'core_name' | 'core_built'> {
+  if (caps === null || ((caps >>> GCAP.CORE_IDENTITY) & 1) === 0) return { core_name: null, core_built: null };
+  return { core_name: hexOf(b.subarray(b.length - 16, b.length - 8)), core_built: hexOf(b.subarray(b.length - 8)) };
+}
+
 export class DkSession {
   private t: DkTransport;
   private seq = 0;
@@ -1427,6 +1446,7 @@ export class DkSession {
       caps,
       image_id: imageId,
       svc_abi: svcAbi,
+      ...coreIdentity(caps, b),
       fw_id: fwId,
       card_sectors: cardSectors,
       card_state: cardState,
@@ -1445,7 +1465,25 @@ export class DkSession {
     };
     this.fileHashOk = hasCap(info, 'FILEHASH');
     this.lastCaps = caps;
+    info.package = hasCap(info, 'MODULES') ? await this.packageIdentity(quick) : null;
     return info;
+  }
+
+  /** The identity of the running system package (MODULES with the identity flag, for no record); null when the package is older or does not run. */
+  private async packageIdentity(quick: Quick): Promise<PackageIdentity | null> {
+    try {
+      const body = await this.ok(
+        GCMD.MODULES,
+        'modules',
+        Uint8Array.of(255, MODULES_FLAG.IDENTITY | MODULES_FLAG.FILE),
+        quick,
+      );
+      return packageIdentityOf(body);
+    } catch (e) {
+      // a core with no package does not know the command
+      if (e instanceof DkError && e.status === 'E_PROTO') return null;
+      throw e;
+    }
   }
 
   /**

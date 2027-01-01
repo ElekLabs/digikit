@@ -321,7 +321,7 @@ impl Env for Fake {
                 buf[..b.len()].copy_from_slice(b);
                 b.len() as i32
             }
-            Some(_) => -2,
+            Some(_) => dkrt_sdk::E_TOO_BIG,
             None => E_NOT_FOUND,
         }
     }

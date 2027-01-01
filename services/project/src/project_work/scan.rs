@@ -1,19 +1,18 @@
 //! The scan of the store's `projects/` folder for the files of one slot, and the check of what it found. UI task only.
-use super::is_busy;
 use super::save_fact::SaveFact;
 use crate::bytes_equal::bytes_equal;
 use crate::dkp::{self, Head, Ignore, Image, AREA};
 use crate::env::{Env, ListPoll, ListRow, SlotRecord};
 use crate::open_project::OpenProject;
 use crate::store_name::{self, Path, SLOTS};
-use dkrt_sdk::E_NOT_FOUND;
+use dkrt_sdk::{E_NOT_FOUND, E_SHA, E_TOO_BIG};
 
 /// The most files of one slot that are looked at.
 pub const SLOT_FILES_MAX: usize = 4;
 /// Rows of the listing taken in one pass.
 const ROWS_PER_PASS: usize = 32;
 
-/// A file of a slot: what its header said and whether it can be used.
+/// A file of a slot: what its header said and whether it can be used. `Err` is a file that cannot be read: it is never written over (`plan`).
 #[derive(Clone, Copy)]
 pub struct SlotFile {
     pub path: Path,
@@ -33,6 +32,7 @@ impl SlotFile {
             stamp: 0,
             counter: 0,
             used: 0,
+            crc: 0,
         }),
     };
 }
@@ -130,7 +130,7 @@ impl ScanResult<'_> {
     pub fn files(&self) -> &[SlotFile] {
         self.files
     }
-    /// Paste: the usable file of another slot with the pasted project's name part and stamp (the highest write counter if there are several).
+    /// Paste: the file of another slot to copy (`choose_paste_source`).
     pub fn paste_source(&self) -> Option<Path> {
         self.paste_source
     }
@@ -279,7 +279,7 @@ impl SlotScan {
     }
 
     /// The listing ended: read the header of each file of the slot (and, for a paste, choose the source). Uses `buffer` as scratch (no job runs while a scan does). `Err`: the
-    /// store answered a read busy with this status, so the files are not known (the scan is refused like a busy listing).
+    /// store did not give a file, with this status, so the files are not known (the scan is tried again like a busy listing).
     pub fn finish<E: Env + ?Sized>(
         &mut self,
         env: &mut E,
@@ -307,7 +307,8 @@ impl SlotScan {
         })
     }
 
-    /// Paste copies the stamp and the name of the project, so the source is the usable file of another slot with the same name part and stamp.
+    /// Paste copies the stamp and the name of the project, so the source is the usable file of another slot with the same name part and stamp. Without one, a file of that name
+    /// that cannot be read is taken as it is: its stamp is not known, and leaving it behind would lose the copy's data.
     fn choose_paste_source<E: Env + ?Sized>(
         &self,
         env: &mut E,
@@ -317,6 +318,7 @@ impl SlotScan {
             return Ok(None);
         };
         let mut best: Option<(Path, u32)> = None;
+        let mut unread = None;
         let mut at = 0;
         while at < self.same_name_count {
             let path = self.same_name[at];
@@ -328,10 +330,12 @@ impl SlotScan {
                     {
                         best = Some((path, head.counter));
                     }
+                } else {
+                    unread.get_or_insert(path);
                 }
             }
         }
-        Ok(best.map(|b| b.0))
+        Ok(best.map(|b| b.0).or(unread))
     }
 }
 
@@ -341,27 +345,26 @@ impl Default for SlotScan {
     }
 }
 
-/// Read one file and check it: the file with its check result, `None` when it cannot be read (it is no file for the scan), `Err` when the store is busy (nothing is known).
+/// What is at `path`: `None` for no file, a header for a file that can be read, `Ok(SlotFile { head: Err(..) })` for one that cannot (too big, damaged, of a newer version or of
+/// another device). `Err` with the status when the store did not give the file (busy, a read error): nothing is known about it, and the scan is tried again.
 fn probe_file<E: Env + ?Sized>(
     env: &mut E,
     path: &Path,
     buffer: &mut Image,
 ) -> Result<Option<SlotFile>, i32> {
     let size = env.read(path.as_bytes(), &mut buffer.0);
-    if is_busy(size) {
-        return Err(size);
-    }
-    if size < 0 {
+    if size == E_NOT_FOUND {
         return Ok(None);
     }
-    let size = size as usize;
-    let head = dkp::check(&buffer.0[..size.min(AREA)], env.device());
-    Ok(Some(SlotFile {
-        path: *path,
-        head: if size > AREA {
-            Err(Ignore::Format)
-        } else {
-            head
-        },
-    }))
+    // the two refusals that are the file's own: it is above the buffer, or its data is damaged
+    let head = if size == E_TOO_BIG || size == E_SHA {
+        Err(Ignore::Format)
+    } else if size < 0 {
+        return Err(size);
+    } else if size as usize > AREA {
+        Err(Ignore::Format)
+    } else {
+        dkp::check(&buffer.0[..size as usize], env.device())
+    };
+    Ok(Some(SlotFile { path: *path, head }))
 }

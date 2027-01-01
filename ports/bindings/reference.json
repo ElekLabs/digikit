@@ -1020,7 +1020,9 @@
       "users": [
         "core/runtime",
         "core/services/machines",
-        "core/ui"
+        "core/ui",
+        "core/services/device-knobs",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -9744,6 +9746,136 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40121aae",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40121d8e",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40120920",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401055ea",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_midi_note_off",
+        "rust": "dkfw::midi::note_off"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note off handler of the MIDI task (DT2 1.17 0x40120920), entry 8 of cf.midi.site.status_table.",
+      "file": "devices/fw/midi.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.midi.fn.note_off",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4012200a",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401222ea",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40120944",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4010560e",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_midi_note_on",
+        "rust": "dkfw::midi::note_on"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note on handler of the MIDI task (DT2 1.17 0x40120944), entry 9 of cf.midi.site.status_table.",
+      "file": "devices/fw/midi.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.midi.fn.note_on",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x401231a4",
             "len": 2
           }
@@ -9839,6 +9971,100 @@
       "mode": "replace",
       "name": "cf.midi.hook.cc_word",
       "offset": 44,
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.midi.site.status_table",
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40207bb0"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40208068"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021e69c"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x402424ac"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note off entry (word 8) of the status table: the midi service's leaf.",
+      "file": "devices/fw/midi.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.midi.hook.note_off_word",
+      "offset": 32,
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.midi.site.status_table",
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40207bb4"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4020806c"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021e6a0"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x402424b0"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note on entry (word 9) of the status table: the midi service's leaf.",
+      "file": "devices/fw/midi.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.midi.hook.note_on_word",
+      "offset": 36,
       "regs": {
         "clobbers": [],
         "in": []
@@ -10449,7 +10675,8 @@
       "users": [
         "core/rows",
         "core/runtime",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -16932,6 +17159,122 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x400f6df8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400f6fc4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400f55e8",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c2154",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_selected_index",
+        "rust": "dkfw::pattern::selected_index"
+      },
+      "cpu": "cf",
+      "doc": "The index of the selected pattern, clamped to 0..127, the second call of `current_pattern`. DT2 1.17 0x400f55e8. Finding 213 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.selected_index",
+      "rule": {
+        "dn2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "dt2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "st": {
+          "kind": "cf_call",
+          "len": 4
+        }
+      },
+      "sig": "i32 (u32 states)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4018aa20",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4018ad00",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4019995c",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4016eb0a",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_sequencer_states",
+        "rust": "dkfw::pattern::sequencer_states"
+      },
+      "cpu": "cf",
+      "doc": "The singleton getter of the sequencer states, the first call of `current_pattern`. DT2 1.17 0x4019995c.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.sequencer_states",
+      "rule": {
+        "dn2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "dt2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "st": {
+          "kind": "cf_call",
+          "len": 4
+        }
+      },
+      "sig": "u32 ()",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40054850",
             "len": 4
           }
@@ -17370,12 +17713,135 @@
       "sig": "u32 (u32 project)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.project.fn.kit_of",
         "dkrt.fw.kit_of"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40055cca",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40055cca",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005ac1e",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c2f02",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_project_grid_rec",
+        "rust": "dkfw::project::grid_rec"
+      },
+      "cpu": "cf",
+      "doc": "Whether grid recording is on: two bytes of `UIStates` (+0x269 and +0x270 on DT2 and DN2, +0x161 and +0x168 on ST 1.42). The low byte of the result is the answer. A turn with a TRIG held then goes into that step, else into the sound (measured in the emulator on all three). Findings 147, 205. DT2 1.17 0x4005ac1e, DN2 1.12 0x40055cca, ST 1.42 0x400c2f02.",
+      "file": "devices/fw/project.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.project.fn.grid_rec",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *ui_states)",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40055dec",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40055dec",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005ad40",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c3016",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_project_live_rec",
+        "rust": "dkfw::project::live_rec"
+      },
+      "cpu": "cf",
+      "doc": "Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016.",
+      "file": "devices/fw/project.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.project.fn.live_rec",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *ui_states)",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -17624,7 +18090,8 @@
       "users": [
         "core/runtime",
         "core/services/sequencer",
-        "core/services/midi"
+        "core/services/midi",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.project.fn.get",
@@ -24220,7 +24687,8 @@
       "subsystem": "view",
       "users": [
         "core/digikit-menu",
-        "core/services/midi"
+        "core/services/midi",
+        "core/services/shortcuts"
       ],
       "was": [
         "cf.menu.fn.brain",
@@ -25982,7 +26450,8 @@
       "sig": "u8 *()",
       "subsystem": "window",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -26040,6 +26509,63 @@
       "subsystem": "window",
       "users": [
         "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40206264",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4020671c",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021cd50",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40240cb4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The vtable pointer that the ConfirmWindow constructor stores at +0 of its object (the immediate of `move.l #vptr,(a2)`); the anchor is that vtable. A device test recognises a ConfirmWindow on top of the view stack by it (the [ui.boot_window] confirm_vptr fact of the device file).",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.confirm_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "tests/regression",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -26153,6 +26679,63 @@
       "subsystem": "window",
       "users": [
         "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4020693c",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40206df4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021d428",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4024138c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The vtable pointer that the MultiChoiceWindow constructor stores at +0 of its object (the immediate of `move.l #vptr,(A6)` after the base constructors); the anchor is that vtable. A device test recognises a choice popup (`dk_ui_choice`) on top of the view stack by it.",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.multichoice_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "tests/regression",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -32219,7 +32802,7 @@
       "name": "menu"
     },
     {
-      "count": 8,
+      "count": 12,
       "cpu": "cf",
       "file": "devices/fw/midi.toml",
       "meaning": "MIDI send and receive",
@@ -32240,7 +32823,7 @@
       "name": "param"
     },
     {
-      "count": 4,
+      "count": 6,
       "cpu": "cf",
       "file": "devices/fw/pattern.toml",
       "meaning": "the pattern objects of the project: the current pattern, a track's object and its per-step trig setters",
@@ -32254,7 +32837,7 @@
       "name": "peer"
     },
     {
-      "count": 21,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",
@@ -32324,7 +32907,7 @@
       "name": "view"
     },
     {
-      "count": 21,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/window.toml",
       "meaning": "popups and dialogs",

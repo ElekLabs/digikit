@@ -9,14 +9,6 @@ import type { FirmwareRun } from './env.ts';
 import type { InstallOutcome, InstallOptions, ModuleInstaller } from './module-installer.ts';
 import { errorText } from '@digi/error-text';
 
-/** The card files are not at the package's version, so the package was not written. The caller says how to go on: its own route runs the step again. */
-export class CardFilesError extends Error {
-  constructor(cause: unknown) {
-    super(`Card files not updated: ${errorText(cause).replace(/\.$/, '')}.`, { cause });
-    this.name = 'CardFilesError';
-  }
-}
-
 /** What the Provisioner needs of the runtime that is up: its session, the card's files, the log and the progress line. */
 export interface ProvisionTarget {
   /** Throws when the target is not the one the run began on. */
@@ -101,14 +93,8 @@ export async function provision(
       target.signal?.throwIfAborted();
       check();
       report(undefined, 'Checking system package');
-      // the card files first: a run that stops here leaves the package out of date, so the next run does the rest
-      const beforeWrite = async () => {
-        try {
-          cardLines = await target.updateCardFiles(pkg, report);
-        } catch (e) {
-          target.signal?.throwIfAborted();
-          throw new CardFilesError(e);
-        }
+      const cardFiles = async () => {
+        cardLines = await target.updateCardFiles(pkg, report);
         for (const line of cardLines) log({ level: 'info', text: line });
         check();
       };
@@ -116,7 +102,7 @@ export async function provision(
         identity: sp.identity,
         check,
         signal: target.signal,
-        beforeWrite,
+        cardFiles,
         beforeRestart: target.beforeRestart,
         stillBooting,
         progress: report,

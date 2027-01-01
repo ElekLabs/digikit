@@ -8,7 +8,7 @@ fn name(n: usize) -> std::string::String {
 
 #[test]
 fn a_path_is_added_at_the_end_and_checked() {
-    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _l = LOCK.lock();
     let _a = ScriptedArena::up();
     unsafe {
         let mut l = PathList::empty();
@@ -31,7 +31,7 @@ fn a_path_is_added_at_the_end_and_checked() {
 
 #[test]
 fn the_list_holds_the_selection_ceiling_and_no_more() {
-    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _l = LOCK.lock();
     let _a = ScriptedArena::up();
     unsafe {
         let mut l = PathList::empty();
@@ -41,15 +41,24 @@ fn the_list_holds_the_selection_ceiling_and_no_more() {
         assert_eq!(l.push(b"modules/fx/x-y.dkm"), Err(E_SEL_COUNT));
         assert_eq!(l.count(), SEL_CEIL);
         // the head's paths and the tail's are where the card format has them
-        assert_eq!(&l.head_paths()[SEL_V1_PATHS - 1][..name(7).len()], name(7).as_bytes());
-        assert_eq!(&l.path(SEL_V1_PATHS).unwrap()[..name(8).len()], name(8).as_bytes());
-        assert_eq!(&l.path(SEL_CEIL - 1).unwrap()[..name(63).len()], name(63).as_bytes());
+        assert_eq!(
+            &l.head_paths()[SEL_V1_PATHS - 1][..name(7).len()],
+            name(7).as_bytes()
+        );
+        assert_eq!(
+            &l.path(SEL_V1_PATHS).unwrap()[..name(8).len()],
+            name(8).as_bytes()
+        );
+        assert_eq!(
+            &l.path(SEL_CEIL - 1).unwrap()[..name(63).len()],
+            name(63).as_bytes()
+        );
     }
 }
 
 #[test]
 fn a_list_takes_its_block_from_the_top_on_the_first_path_and_gives_it_back_on_drop() {
-    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _l = LOCK.lock();
     let _a = ScriptedArena::up();
     unsafe {
         let before = crate::arena::stats();
@@ -66,7 +75,7 @@ fn a_list_takes_its_block_from_the_top_on_the_first_path_and_gives_it_back_on_dr
 
 #[test]
 fn no_memory_for_the_block_is_no_path() {
-    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _l = LOCK.lock();
     let _a = ScriptedArena::up();
     unsafe {
         let hog = crate::arena::alloc(crate::arena::stats().1);
@@ -80,7 +89,7 @@ fn no_memory_for_the_block_is_no_path() {
 
 #[test]
 fn a_head_with_no_tail_is_the_list_of_its_paths() {
-    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _l = LOCK.lock();
     let _a = ScriptedArena::up();
     unsafe {
         let mut head = Record::empty();

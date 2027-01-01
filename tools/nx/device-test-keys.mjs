@@ -341,6 +341,7 @@ export const declaredArtifacts = (recs, uploadable, opts = {}) => {
   return [
     ...leaves.map((leaf) => `pack:${leaf}`),
     ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : []),
+    ...(recs.some((rec) => rec.oldestCoreImage) ? ['oldest-core'] : []),
     // `opts.wasm`: the key holds patchkit.wasm (`deviceInputs` returns it as `patchkitWasm`)
     ...(opts.wasm ? ['wasm'] : []),
   ].join(',');
@@ -586,6 +587,10 @@ export const deviceInputs = (
           // tools the test runs directly
           ...(recs.some((r) => r.plusdrive)
             ? [{ dependentTasksOutputFiles: 'dist/plusdrive/plusdrive', transitive: true }]
+            : []),
+          // the oldest core image of the device, by its bytes
+          ...(recs.some((r) => r.oldestCoreImage)
+            ? [{ dependentTasksOutputFiles: 'dist/bytes/oldest-core/{device}.*', transitive: true }]
             : []),
           ...(recs.some((r) => r.dksampleWasm)
             ? [{ dependentTasksOutputFiles: 'apps/web/public/dksample.wasm', transitive: true }]

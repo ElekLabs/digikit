@@ -79,9 +79,8 @@ jobs:
         with:
           fetch-depth: 0
       - id: image
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
+          base="$(node tools/nx/ci-base.mjs)"
           image="ghcr.io/eleklabs/digikit-toolchain:$(tools/ci/toolchain-tag.sh)"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -90,7 +89,7 @@ jobs:
           # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`)
           changed=0
           # shellcheck disable=SC2046
-          git diff --quiet "$BASE_SHA" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
+          git diff --quiet "$base" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
           if [ "$changed" = 1 ]; then echo "recipe=true" >> "$GITHUB_OUTPUT"; else echo "recipe=false" >> "$GITHUB_OUTPUT"; fi
       # The plan and the listing need only stable Rust: the source hash is computed without the ColdFire toolchains
       # (`patchkit build --check-hash`, the Rust and DSP objects; the full rebuild check is `patchkit:objects-check`).
@@ -163,7 +162,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/work" -w /work -e GITHUB_TOKEN "$IMAGE" bash -c '
             git config --global --add safe.directory /work
-            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar'
+            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar --proof'
       # the test job unpacks the objects and their sidecars into its checkout
       - uses: actions/upload-artifact@v4.6.2
         with:
@@ -386,17 +385,13 @@ jobs:
           node tools/nx/clippy.mjs --fetch
       - name: Gate base
         id: base
-        env:
-          EVENT: ${{ github.event_name }}
-          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
-          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
-            echo "sha=$(git rev-list --max-parents=0 HEAD | tail -n 1)" >> "$GITHUB_OUTPUT"
-            echo "skip_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "sha=$DIFF_BASE" >> "$GITHUB_OUTPUT"
-            echo "skip_cache=false" >> "$GITHUB_OUTPUT"
-          fi
+          sha="$(node tools/nx/ci-base.mjs)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          case "$GITHUB_EVENT_NAME" in
+            schedule | workflow_dispatch) echo "skip_cache=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "skip_cache=false" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Level test
         env:
           DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
@@ -407,6 +402,10 @@ jobs:
       - name: Size budget
         if: matrix.shard == 1 && !cancelled()
         run: pnpm nx:pilot run workspace:size-budget --output-style=static
+      # A change of the flashed part must say whether an update needs a flash (docs/DEVELOPMENT.md "When the flashed part changes").
+      - name: Core list
+        if: matrix.shard == 1 && !cancelled()
+        run: pnpm nx:pilot run workspace:core-list --output-style=static
       - name: Save Rust builds
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key
         uses: actions/cache/save@v6.1.0
@@ -471,7 +470,6 @@ jobs:
       # a test that lacks an input fails: there are no stock images here, so a misnamed test cannot pass by skipping
       DIGI_REQUIRE_INPUTS: '1'
       GITHUB_TOKEN: ${{ github.token }}
-      BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -494,6 +492,10 @@ jobs:
           # rustfmt: `patchkit gen --check` formats what it generates
           mise exec rust -- rustup component add rustfmt --toolchain "$toolchain"
           mise exec rust -- rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
+      - name: Base
+        run: |
+          base="$(mise exec node -- node tools/nx/ci-base.mjs)"
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: cargo fetch --locked
       - name: Checks and host integration tests
@@ -501,7 +503,10 @@ jobs:
         run: |
           # the targets and the excluded projects; `mise run test:all` reads the same list and does not run them again
           args="$(mise exec node -- node tools/nx/ci-coverage.mjs)"
-          pnpm nx:pilot affected --base="$BASE" --output-style=static $args 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          diff="$(mise exec node -- node tools/nx/lock-touched.mjs "$BASE" HEAD)"
+          mapfile -t diff <<< "$diff"
+          # not `pnpm nx:pilot`: its one shell string cannot hold the `--files` list of a lock change
+          mise exec node -- node tools/nx/nx.mjs affected "${diff[@]}" --output-style=static $args 2>&1 | tee "$RUNNER_TEMP/tests.log"
       # Every Rust crate with integration tests, unless its project.json has the tag `integration-local` (and says why). Cargo is
       # called here for the `tests/*.rs` kind, because a crate's rust-tests-integration target also runs its stock_* tests. The
       # patchkit tests read the core objects and patchkit.wasm (tools/nx/cached-integration.mjs says the same for the local target).
@@ -512,8 +517,10 @@ jobs:
           # the compile is most of this part: at the release opt-level it is longer than the longest shard
           CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
         run: |
+          diff="$(node tools/nx/lock-touched.mjs "$BASE" HEAD)"
+          mapfile -t diff <<< "$diff"
           crates() {
-            pnpm --silent nx:pilot show projects --affected --base="$BASE" --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
+            node tools/nx/nx.mjs show projects --affected "${diff[@]}" --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
           }
           tests="$(crates --with-target rust-tests-integration --exclude=tag:integration-local,tag:rust-local)"
           uncached="$(crates --with-target rust-tests --exclude=tag:integration-local,tag:rust-local,tag:rust-cached)"

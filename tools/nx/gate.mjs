@@ -11,6 +11,7 @@ import { ciGap, deviceGate, factsOf } from './device-ready.mjs';
 import { closingLines, detailsWriter, NARRATION, newTally, PASSED_TASK_LINE, tallyLine } from './failures.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { changedFiles, DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
+import { HeavyPlace } from './heavy-place.mjs';
 import { parseGraph } from './heavy-tasks.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
@@ -133,18 +134,20 @@ const stopAll = (signal) => {
   }
 };
 
-/** A SIGINT or SIGTERM to the gate stops every command, waits for them (SIGKILL after `grace` ms) and exits 128 + the signal. */
-export function installShutdown({ grace = 20000 } = {}) {
+/** A SIGINT or SIGTERM to the gate stops every command and a wait for the heavy-run `place`, waits for the commands (SIGKILL
+ * after `grace` ms) and exits 128 + the signal. */
+export function installShutdown({ grace = 20000, place } = {}) {
   for (const [name, number] of Object.entries({ SIGINT: 2, SIGTERM: 15 }))
     process.on(name, () => {
       if (stopping) return;
       stopping = true;
       drained = () => process.exit(128 + number);
       stopAll(name);
+      place?.stop();
       if (!groups.size) drained();
       setTimeout(() => (stopAll('SIGKILL'), drained()), grace);
     });
-  process.on('exit', () => stopAll('SIGKILL')); // a throw leaves no command running
+  process.on('exit', () => (stopAll('SIGKILL'), place?.stop())); // a throw leaves no command and no wait
 }
 
 /** Runs a command to its end and gives its exit status. A `tag` prefixes each output line, so two commands at once stay readable. */
@@ -231,26 +234,23 @@ function sharded(commands, text, durations, explain) {
 }
 
 // What levels `all` and `integration` leave to CI: the calls that run the rest, and the targets left out.
-function leftToCi(commands, { projects, diff, targets }) {
-  const known = { testTargets: TEST.targets, integration: diff[0] !== '--files' };
+function leftToCi(commands, { projects, targets }) {
   // CI has no stock image: the stock tests stay here. Without CI's part, rust-tests-integration runs them.
-  const stock = known.integration ? ['rust-tests-stock'] : [];
-  const { calls, left } = ciSplit([...targets, ...stock], projects, known);
+  const { calls, left } = ciSplit([...targets, 'rust-tests-stock'], projects, { testTargets: TEST.targets });
   const [command] = commands;
   const narrowed = calls.map((call) => ({
     ...command,
     targets: call.targets,
     flags: call.only ? [...command.flags, '--exclude', call.only.map((n) => `!${n}`).join(',')] : command.flags,
   }));
-  return { commands: narrowed, left: left.join(', '), integration: known.integration };
+  return { commands: narrowed, left: left.join(', ') };
 }
 
 // The line of a split. Level `integration` asked nobody, so it says what CI will run, not what CI ran.
-function leftLine(level, { left, integration }) {
+function leftLine(level, { left }) {
   if (level === 'integration')
     return `left to CI, which runs them on the PR: ${left}; (part): see --exclude. To run them here: mise run test:integration -- --with-ci`;
-  const why = integration ? '' : '; a lock or manifest changed, so integration runs here';
-  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}${why}; (part): see --exclude`;
+  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}; (part): see --exclude`;
 }
 
 // The host commands of a level, as `nx` arguments. `ci`: the projects and whether
@@ -270,7 +270,7 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }, c
       flags: ['--exclude', '!tag:rust-cached'],
     });
   commands = commands.filter((c) => c.targets.length);
-  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, diff, targets }) : undefined;
+  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, targets }) : undefined;
   if (split) commands = split.commands;
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
@@ -309,8 +309,8 @@ function devicePart(root, { level, wide, allDevices, explain }) {
   if (refused) fail(refused);
   // The dependencies: every task of the graph of the selection that is not itself selected.
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
-  const selected = new Set([...picked.pairs, ...picked.runs].map((p) => `${p.project}:${p.target}`));
-  const ids = invocations(picked.pairs, projects).flatMap((call) => Object.keys(graphOf(call).tasks.tasks));
+  const selected = new Set(picked.runs.map((p) => `${p.project}:${p.target}`));
+  const ids = invocations(picked.runs, projects).flatMap((call) => Object.keys(graphOf(call).tasks.tasks));
   const deps = [...new Set(ids)]
     .filter((id) => !selected.has(id))
     .map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) }))
@@ -355,10 +355,9 @@ function baseGap() {
 // Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
 const gapOf = ({ explain }, facts) => (explain ? undefined : (baseGap() ?? ciGap(facts, process.env)));
 
-// Why CI may not run what level `integration` would leave to it, or undefined. A lock or manifest change can be missed by the
-// selection of the CI job `integration`, and a change of the toolchain image's recipe skips that job (ci.yml).
+// Why CI may not run what level `integration` would leave to it, or undefined: a change of the toolchain image's recipe skips the
+// CI job `integration` (ci.yml).
 function unrunGap(root) {
-  if (diffArgs(process.env.DIGI_GATE_BASE, undefined, root)[0] === '--files') return 'a lock or manifest changed';
   const listed = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { cwd: root, encoding: 'utf8' });
   if (listed.status !== 0) return 'tools/ci/toolchain-tag.sh failed, so it is unknown whether CI runs integration';
   const recipe = listed.stdout.split('\n');
@@ -408,13 +407,24 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.exit(status);
   }
 
-  installShutdown();
+  let narration = console.log;
+  const place = new HeavyPlace(`gate ${level}`, {
+    cwd: root,
+    env: process.env,
+    // The line that says how long the wait was is narration; the rest (the place in the queue, an error) is shown.
+    say: (line) => {
+      const text = runsDevice ? `[host] ${line}` : line;
+      if (line.startsWith('benchlock: acquired')) narration(text);
+      else console.log(text);
+    },
+  });
+  installShutdown({ place });
   if (host.ciLine) console.log(`gate: ${host.ciLine}`);
   // A run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
   const quiet = !process.env.CI && !process.env.DIGI_NX_TICKS;
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
   const details = quiet ? `out/runs/gate-log/${stamp()}-${process.pid}.txt` : undefined;
-  const narration = details ? detailsWriter(resolve(details)) : console.log;
+  if (details) narration = detailsWriter(resolve(details));
   const divert = (line) => quiet && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
   const tallies = { host: newTally(), device: newTally() };
   // A pass says what else it rests on: what CI ran, on the commit device-ready.mjs checked (level `all`), or what is left to CI.
@@ -423,6 +433,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     (ci.gap || level === 'integration'
       ? `gate: ${host.ciLine}`
       : `gate: CI ran the rest on ${device.facts.head().slice(0, 10)} (${CI_CHECKS.join(', ')})`);
+  // Registered first, so it stands above the outcome.
+  process.on('exit', () => place.waitedLine() && console.log(place.waitedLine()));
   if (!details) process.on('exit', (code) => !code && proof && console.log(proof));
   if (details)
     process.on('exit', (code) => {
@@ -438,7 +450,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   };
 
   // One `nx` call of the host or the device part, with the shared cache, its trace and the read audit of what it ran.
-  const run = async (args, part, dir = traceDir(part)) => {
+  const run = async (args, part, dir = traceDir(part), held = {}) => {
     const tag = runsDevice ? part : '';
     const say = (text) => divert(tag ? `[${tag}] ${text}` : text) || console.log(tag ? `[${tag}] ${text}` : text);
     // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end;
@@ -454,7 +466,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     say(`gate: ${file} ${fileArgs.join(' ')}`);
     say(`gate: trace dir ${dir}`);
     // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
-    const env = { ...process.env, DIGI_NX_TICKS: '1', DIGI_TRACE_DIR: dir };
+    const env = { ...process.env, ...held, DIGI_NX_TICKS: '1', DIGI_TRACE_DIR: dir };
     env.NX_PROFILE = relative(root, `${dir}/nx-profile.json`);
     const recording = readAuditRecording(dir, process.env);
     if (recording) Object.assign(env, recording.env);
@@ -473,14 +485,26 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     return status === 0 ? 1 : status;
   };
   // One after the other, up to the first failure: the later commands would only add output to a failed run.
-  const chain = async (commands, part) => {
+  // The calls of the host part, the dependency build included, share one heavy-run place.
+  const chain = async (commands) => {
     for (const args of commands) {
-      const status = await run(args, part);
+      let held;
+      try {
+        held = await place.envFor(args);
+      } catch (error) {
+        if (!stopping) console.error(`gate: ${error.message}`);
+        return 1;
+      }
+      const status = await run(args, 'host', undefined, held);
       if (status) return status;
     }
     return 0;
   };
-  const hostChain = () => chain([...(host.lint ? [WORKSPACE_LINT] : []), ...host.commands], 'host');
+  const hostChain = async () => {
+    const status = await chain([...(host.lint ? [WORKSPACE_LINT] : []), ...host.commands]);
+    place.release();
+    return status;
+  };
 
   // The picked tasks, after the rig preflight, with what each was picked for in selection.json (`tia:explain` reads it).
   const deviceChain = async () => {
@@ -491,7 +515,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       return 1;
     }
     const dir = traceDir('device');
-    const { tests, basic, conformance, suites, basicRuns, pairs, changed } = device.picked;
+    const { tests, basic, conformance, suites, basicRuns, runs, changed } = device.picked;
     const whys = new Map();
     const add = (id, why) => whys.set(id, [...(whys.get(id) ?? []), ...why]);
     for (const t of tests) for (const target of t.targets) add(`${t.project}:${target}`, t.why);
@@ -499,7 +523,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     for (const id of basicRuns) add(id, basic);
     const deviceRuns = [...whys].map(([id, why]) => ({ id, why }));
     writeFileSync(join(dir, 'selection.json'), `${JSON.stringify({ changed, deviceRuns }, null, 2)}\n`);
-    console.log(`gate: selected ${pairs.length} device tasks; list in ${relative(root, dir)}/selection.json`);
+    console.log(`gate: selected ${runs.length} device tasks; list in ${relative(root, dir)}/selection.json`);
     // Every call runs and the first failure is the status, so one failure does not hide the others.
     let status = 0;
     for (const args of device.calls) {
@@ -510,7 +534,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   };
 
   // First what the device tasks depend on, then both parts at the same time; a failure in one does not stop the other.
-  const built = runsDevice ? await chain(device.prebuild, 'host') : 0;
+  const built = runsDevice ? await chain(device.prebuild) : 0;
   if (built) console.error('gate: building the device dependencies failed; the device part did not start');
   const [quick, picked] = await Promise.all([hostChain(), runsDevice && !built ? deviceChain() : 0]);
   // The coverage map of the device runs of a recording gate (`mise run tia:record`): a step after the run, never a failure of it.

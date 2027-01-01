@@ -21,6 +21,7 @@
 #define MAPPINGS_Refusal_REFUSAL_NOT_SAVED 9
 #define MAPPINGS_Refusal_REFUSAL_CHANGED 10
 #define MAPPINGS_Refusal_REFUSAL_EXISTS 11
+#define MAPPINGS_Refusal_REFUSAL_SOURCE 12
 
 #define MAPPINGS_Stage_STAGE_OFF 0
 #define MAPPINGS_Stage_STAGE_KNOB 1
@@ -40,7 +41,7 @@ typedef struct {
 } mappings_Record;
 
 /* Mapping */
-#define mappings_Mapping_MAX_SIZE 100u
+#define mappings_Mapping_MAX_SIZE 133u
 typedef struct {
     uint32_t slot;
     mappings_Record record;
@@ -48,6 +49,8 @@ typedef struct {
     char name[32];
     uint32_t name_len;
     int32_t state;
+    char module[32];
+    uint32_t module_len;
 } mappings_Mapping;
 
 /* ListRequest */
@@ -57,10 +60,10 @@ typedef struct {
 } mappings_ListRequest;
 
 /* ListReply */
-#define mappings_ListReply_MAX_SIZE 726u
+#define mappings_ListReply_MAX_SIZE 828u
 typedef struct {
     uint32_t revision;
-    mappings_Mapping mappings[7];
+    mappings_Mapping mappings[6];
     uint32_t mappings_count;
     uint32_t next;
 } mappings_ListReply;
@@ -101,7 +104,7 @@ typedef struct {
 } mappings_LearnRequest;
 
 /* LearnReply */
-#define mappings_LearnReply_MAX_SIZE 69u
+#define mappings_LearnReply_MAX_SIZE 81u
 typedef struct {
     int32_t stage;
     int32_t refusal;
@@ -110,6 +113,8 @@ typedef struct {
     char name[32];
     uint32_t name_len;
     uint32_t track;
+    uint32_t source;
+    uint32_t target;
 } mappings_LearnReply;
 
 /* WriteReply */

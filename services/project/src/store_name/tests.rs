@@ -67,6 +67,19 @@ fn a_numbered_archive_copy_adds_a_suffix_and_the_longest_still_fits() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_goes_to_the_archive_under_its_file_name() {
+    assert_eq!(
+        unread_path_copy(b"MY SONG", 1).as_bytes(),
+        b"projects/archive/MY SONG-unread.dkp"
+    );
+    assert_eq!(
+        unread_path_copy(b"MY SONG", 2).as_bytes(),
+        b"projects/archive/MY SONG-unread-2.dkp"
+    );
+    assert!(unread_path_copy(&[b'W'; 16], ARCHIVE_COPIES_MAX).n <= PATH_MAX);
+}
+
+#[test]
 fn the_file_number_is_the_menu_number_of_the_slot() {
     assert_eq!(file_path(0, &pad(b"X")).as_bytes(), b"projects/001-X.dkp");
     assert_eq!(file_path(127, &pad(b"X")).as_bytes(), b"projects/128-X.dkp");

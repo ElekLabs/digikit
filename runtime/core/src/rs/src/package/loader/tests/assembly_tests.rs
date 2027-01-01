@@ -966,11 +966,11 @@ pub(super) type Boot = Loader<FakePlatform, Card, DeviceRegistry>;
 pub(super) struct Clean {
     // the image's tables go down before the lock is given back (fields drop in order)
     _image: crate::package::handlers::lfo_tests::WaveImage,
-    _lock: std::sync::MutexGuard<'static, ()>,
+    _lock: crate::test_lock::TestGuard,
 }
 
 pub(super) fn clean() -> Clean {
-    let g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let g = LOCK.lock_with_package();
     let image;
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row
@@ -2515,8 +2515,8 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
             .count();
         assert_eq!(keys.count(tag::HOOKS), 6, "{}", dev.name);
         assert_eq!(present, 6, "{}: every hook has a site", dev.name);
-        // the functions the service gives modules: current, status, list, get, modules, settings, read, and the four of the record part
-        assert_eq!(keys.count(tag::EXPORTS), 11, "{}", dev.name);
+        // the functions the service gives modules: current, status, list, get, modules, settings, read, the four of the record part and the project setting's put
+        assert_eq!(keys.count(tag::EXPORTS), 12, "{}", dev.name);
     }
 }
 

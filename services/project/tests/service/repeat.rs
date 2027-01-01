@@ -22,8 +22,40 @@ fn put_file(r: &mut Rig, slot: u32, name: &[u8], stamp: u32, counter: u32, v: &[
     );
 }
 
+/// A file of `slot` close to the size limit, with `k` = `v` among its settings.
+fn put_large_file(r: &mut Rig, slot: u32, name: &[u8], stamp: u32, v: &[u8]) {
+    let file = large_file(slot as u8, name, stamp, 3, v);
+    r.f().store.insert(path(slot, name), file);
+}
+
 pub(crate) fn cases() -> Vec<Case> {
     vec![
+        Case {
+            name: "load of a large project",
+            converges: true,
+            current: Some(12),
+            setup: || {
+                let mut r = Rig::new();
+                r.rec(12, b"SONG", 9);
+                put_large_file(&mut r, 12, b"SONG", 9, b"v");
+                r
+            },
+            act: |r| r.hook_slot(12),
+        },
+        Case {
+            name: "save of a large project",
+            converges: false,
+            current: Some(12),
+            setup: || {
+                let mut r = Rig::new();
+                r.rec(12, b"SONG", 9);
+                put_large_file(&mut r, 12, b"SONG", 9, b"old");
+                r.load(12);
+                r.put(b"k", b"new");
+                r
+            },
+            act: |r| r.hook_save(12),
+        },
         Case {
             name: "load, file renamed outside",
             converges: true,

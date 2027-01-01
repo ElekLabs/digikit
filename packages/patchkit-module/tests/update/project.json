@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "patchkit-module-update-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["patchkit-module", "core/runtime", "core/runtime-package"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["oldest-core.device.test.ts"],
+        "firmwareOnly": "the flashed core of the oldest listed release boots today's system package, a service and a module from the card: no host or assembly test runs that core. Picked by folder when the install rule or the list changes; a change of the package alone does not pick it: there the table check at boot protects (version and group sizes, the resident tests of the runtime). Not tested: a module with a DSP part on an old core (the emulator's DSP link needs what the modules build now)",
+        "dsp": "zero",
+        "oldestCoreImage": true,
+        "patchkitWasm": true,
+        "modules": ["test/lfo-shape", "core/services/lfo"],
+        "incidental": [
+          {
+            "module": "core/services/lfo",
+            "reason": "loaded as the service the fixture needs; its own behaviour is not asserted here"
+          }
+        ],
+        "plusdrive": true,
+        "sources": ["packages/patchkit-module/src/syspkg/cores.toml"]
+      }
+    ]
+  }
+}

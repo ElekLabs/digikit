@@ -4,7 +4,7 @@
 // carry no UI types, so the folder can move into a shared package (the browser app would implement the same interface).
 
 import type { SaveFile, SaveResult } from '@digi/module-ui';
-import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { InstallAnswer, SystemPackagePlanInput } from '../runtime/activate-system-package.ts';
 import type { CaptureHost } from '../audition/capture.ts';
 import type { DspBaselineHost } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
@@ -196,7 +196,7 @@ export interface FirmwareHost {
   save(bytes: Uint8Array, name: string): Promise<string | null>;
   /** The built system package, prefixed by the packed runtime version (4 bytes, big endian). */
   systemPackage?(): Promise<ArrayBuffer>;
-  systemPackagePlan?: SystemPackage['plan'];
+  systemPackagePlan?: (input: SystemPackagePlanInput) => Promise<InstallAnswer>;
   /** What the file at `path` is, read without making it the console's file: its device and, for a stock image, its firmware id (16 hex digits). None: not a known image. */
   identity?(path: string): Promise<{ device: string; fwId: string | null } | null>;
   patchkitWasm(): Promise<ArrayBuffer>;

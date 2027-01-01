@@ -10,7 +10,7 @@ rule.dt2 = { kind = "cf_func", hash = "f29fb6421b637b6883ebb6d384a09179", offset
 rule.dn2 = { kind = "cf_func", hash = "f29fb6421b637b6883ebb6d384a09179", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "de47aaff47908a835e74157ca842c122", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/services/device-knobs"]
 doc = "`Kit *f(Project *)`: the active kit of a project. core/runtime uses it with the project singleton and track_type to watch each track's machine type."
 
 [[fn]]
@@ -47,7 +47,7 @@ rule.dt2 = { kind = "cf_func", hash = "ec70a039cd46fc8071a7e84112decfb1", offset
 rule.dn2 = { kind = "cf_func", hash = "e722721313b9899418dac1e1d039205c", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "54deb7456141c1db15b19223126a2f54", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime", "core/services/sequencer", "core/services/midi"]
+users = ["core/runtime", "core/services/sequencer", "core/services/midi", "core/services/device-knobs"]
 doc = "The Project singleton getter `Project *f(void)`; its code differs per image. core/runtime reads it for the machine-change watch."
 
 [[value]]
@@ -81,6 +81,28 @@ rule = { kind = "cf_func", hash = "abf06de823684dac9b8ac6a8a12a81eb", offset = 0
 mark = "D"
 users = ["core/runtime", "core/services/sequencer"]
 doc = "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass)."
+
+[[fn]]
+name = "cf.project.fn.live_rec"
+cpu = "cf"
+sig = "u32 (u8 *ui_states)"
+rule.dt2 = { kind = "cf_func", hash = "dae4a4462417901868a30fa7a6d6b6e0", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "dae4a4462417901868a30fa7a6d6b6e0", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "4c9184465ee8a6dbed0c11e0189685cb", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016."
+
+[[fn]]
+name = "cf.project.fn.grid_rec"
+cpu = "cf"
+sig = "u32 (u8 *ui_states)"
+rule.dt2 = { kind = "cf_func", hash = "7bea7b73478f4ecf5425adfb85cd108b", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "7bea7b73478f4ecf5425adfb85cd108b", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "aefdf533d037a5a3bc830f4ea940931c", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "Whether grid recording is on: two bytes of `UIStates` (+0x269 and +0x270 on DT2 and DN2, +0x161 and +0x168 on ST 1.42). The low byte of the result is the answer. A turn with a TRIG held then goes into that step, else into the sound (measured in the emulator on all three). Findings 147, 205. DT2 1.17 0x4005ac1e, DN2 1.12 0x40055cca, ST 1.42 0x400c2f02."
 
 [[value]]
 name = "cf.project.value.transport_word.first"

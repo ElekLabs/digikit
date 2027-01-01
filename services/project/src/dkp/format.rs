@@ -4,8 +4,9 @@ use dkrt_sdk::settings::Fmt;
 pub const MAGIC: u32 = 0x444b_504a; // "DKPJ"
 pub const VERSION: u16 = 1;
 pub const HEADER: usize = 42;
-/// The most bytes of a file and of a RAM image.
-pub const AREA: usize = 16384;
+/// The most bytes of a file and of a RAM image. The one owner of the limit: the room of the module list, the settings and the record part, the buffers and the carry of a reload all
+/// take it from here.
+pub const AREA: usize = 32768;
 pub const FMT: Fmt = Fmt {
     magic: MAGIC,
     version: VERSION,

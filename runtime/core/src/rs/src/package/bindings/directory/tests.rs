@@ -306,11 +306,35 @@ fn an_action_with_no_off_does_nothing_on_a_release_and_is_not_an_error() {
 }
 
 #[test]
+fn a_numbered_action_runs_for_its_numbers_and_refuses_any_other() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    let numbered = Act {
+        count: 16,
+        ..action("set", "Set")
+    };
+    let plain = action("go", "Go");
+    d.hold(0, module(&core, 0, b"m", &[numbered, plain], &[]))
+        .unwrap();
+    d.publish(0);
+    let d = RefCell::new(d);
+    let set = target(b"m", "set");
+    assert_eq!(fire(&d, &core, set, 15, true), OK);
+    assert_eq!(core.module_calls.borrow().len(), 1);
+    assert_eq!(fire(&d, &core, set, 16, true), E_RANGE);
+    assert_eq!(fire(&d, &core, set, 16, false), E_RANGE);
+    assert_eq!(core.module_calls.borrow().len(), 1);
+    // a plain action takes the place of a key in its group, as before
+    assert_eq!(fire(&d, &core, target(b"m", "go"), 16, true), OK);
+    assert_eq!(core.module_calls.borrow().len(), 2);
+}
+
+#[test]
 fn a_call_resolved_before_its_module_was_reloaded_runs_nothing() {
     let (core, mut d) = two();
     d.publish(0);
     let t = target(b"mod/one", "open");
-    let call = d.resolve(&core, t, true).unwrap().unwrap();
+    let call = d.resolve(&core, t, 0, true).unwrap().unwrap();
     // another file goes into the record before the call runs
     core.load_module(1, b"mod/next");
     assert_eq!(call.call(&core, 0), E_NOT_FOUND);

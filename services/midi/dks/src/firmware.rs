@@ -3,10 +3,9 @@
 use crate::hooks::dk_midi_key;
 use dkrt_svc_midi::control_word::ControlWord;
 use dkrt_svc_midi::mappings::Mappings;
+use dkrt_svc_midi::source::Sources;
 use dkrt_svc_midi::stock_call::{Firmware, Set, StockCall};
 use dkrt_svc_midi::{Host, StockRow};
-use dkrt_svc_rows::rows_info;
-use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
@@ -16,6 +15,7 @@ use dkrt_svc_rt::ImportCore;
 pub static MAPPINGS: Mappings = Mappings::new();
 pub static CALLS: StockCall = StockCall::new();
 pub static WORD: ControlWord = ControlWord::new();
+pub static SOURCES: Sources = Sources::new();
 
 #[derive(Default)]
 pub struct Fw;
@@ -119,18 +119,7 @@ impl Host for Fw {
     }
 
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
-        // SAFETY: the UI task; `core` is the bound core API. The table's copy holds the stock rows first.
-        unsafe {
-            let info = rows_info(core);
-            if info.is_null() {
-                return None;
-            }
-            let word = |at: usize| info.add(at).read();
-            if code == 0 || code >= word(w::P_FIRST) || word(w::P_TABLE) == 0 {
-                return None;
-            }
-            let row = word(w::P_TABLE) + code * word(w::PF_SIZE);
-            Some(&*dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr::new(row).ptr::<StockRow>())
-        }
+        // SAFETY: the UI task; `core` is the bound core API
+        unsafe { dkrt_svc_device_knob_rows::row_of(core, code) }
     }
 }

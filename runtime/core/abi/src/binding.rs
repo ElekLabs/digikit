@@ -29,6 +29,11 @@ impl TargetId {
             item: ItemId(item),
         }
     }
+
+    /// A knob of the device itself, by its item number (`parameter::DEVICE_KNOBS`).
+    pub const fn device(item: u32) -> TargetId {
+        TargetId::new(crate::parameter::DEVICE_KNOBS, item)
+    }
 }
 
 /// The kind of a source (the `DK_SOURCE_*` of `<dk/platform/bindings.h>`): what the four bytes of a source mean. A kind that is not one of these is kept by the list and skipped by the

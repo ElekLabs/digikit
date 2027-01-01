@@ -27,6 +27,7 @@ impl CurrentProject {
                 stamp: 0,
                 counter: 0,
                 used: 0,
+                crc: 0,
             },
             path: Path::EMPTY,
         });
@@ -38,6 +39,7 @@ impl CurrentProject {
         out.u32(head.stamp);
         out.u32(head.counter);
         out.u32(head.used);
+        out.u32(head.crc);
         out.u8(file.path.n as u8);
         out.bytes(&file.path.b);
         out.u8(self.dirty as u8);
@@ -73,6 +75,7 @@ impl CurrentProject {
             stamp: from.u32()?,
             counter: from.u32()?,
             used: from.u32()?,
+            crc: from.u32()?,
         };
         let n = from.u8()? as usize;
         let b: [u8; PATH_MAX] = from.bytes(PATH_MAX)?.try_into().ok()?;

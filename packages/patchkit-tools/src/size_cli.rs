@@ -7,7 +7,7 @@
 //!
 //! `measure` fills a [`SizeReport`] (numbers and errors, no printing); `render_text` and `to_json` show it.
 
-use crate::resident::closure;
+use patchkit::resident::closure;
 use patchkit::apply::{self, Options};
 use patchkit::error::*;
 use patchkit::module::{LibrarySource, library_with};
@@ -512,6 +512,7 @@ fn measure_device(
     };
     // the limit check of `apply` stays: this measures without the flash cap
     let opts = Options {
+        core_name: false,
         record: true,
         flash_cap: false,
     };

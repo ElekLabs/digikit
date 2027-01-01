@@ -211,9 +211,7 @@ fn a_full_provider_table_sets_truncated_for_a_service_and_for_the_port_file() {
 
 #[test]
 fn a_service_file_of_the_old_format_is_named_with_the_code_that_refuses_it() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let table = |abi: u32| {
         let stock = [0u8; 6];
         let binds = [dkheader::Bind {

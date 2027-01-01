@@ -24,7 +24,7 @@ fn keys(mk: &[u32], fk: &[u32], rows: (u32, u32, u32)) -> KeysCopy {
 fn dsp(k: &KeysCopy, nvoice: usize, voice_key: impl Fn(usize) -> u32, nfx: usize) -> i32 {
     use crate::package::fixture_provider::Nothing;
     // the machines row is the test table's own; the effect service is only declared here, with the kind pair the generated table gives it
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let _ = crate::package::handlers::services();
     let rec = dkrt_abi::PROVIDER_BASE + 1;
     // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
@@ -69,7 +69,7 @@ fn a_dsp_section_must_match_the_keys_table() {
 #[test]
 fn a_generic_record_of_an_unknown_or_a_typed_kind_is_refused_and_the_error_is_kept() {
     // `add_record` reads the service table, a static that the tests of the service rows replace under this lock
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let body = [0u8; 0x100];
     // no service owns kind 999
     let mut a = Collect::new();
@@ -149,7 +149,7 @@ fn what_init_declared_must_be_what_the_header_table_carries() {
     let n = write_table(&t, &mut b).unwrap();
     let keys = KeysCopy::from_bytes(&b[..n], 1).unwrap();
     let base = 0x1000;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     // nothing declared: the table's entries are missing
     assert!(!decl_matches(&Collect::new(), &keys, base));
     // the same items, with the addresses of the loaded image
@@ -209,7 +209,7 @@ fn what_init_declared_must_be_what_the_header_table_carries() {
 #[test]
 fn a_service_file_declares_one_row_in_init_and_only_there() {
     use crate::package::fixture_provider::Nothing;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let row = Nothing::named("nothing").row();
     let mut instance = 0u64;
     let instance = &mut instance as *mut u64 as *mut u8;
@@ -250,7 +250,7 @@ fn a_service_file_declares_one_row_in_init_and_only_there() {
 fn a_patch_is_declared_in_init_with_a_length_that_fits_its_value_and_matches_a_hooks_item_with_the_patch_entry(
 ) {
     use dkheader::HOOK_ENTRY_PATCH;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let base = 0x4100_0000;
     unsafe {
         let mut b = Box::new(Collect::new());
@@ -315,7 +315,7 @@ fn a_kind_is_generic_because_its_service_declares_it_and_the_runtime_names_none(
     use dkrt_sdk::records::KIND_GENERIC;
     // a service the runtime has never heard of: a generic kind (record of 12 bytes, 4 of body) and a typed one; the flag is the service's, in its kind pair
     static KINDS: [(u32, u32); 2] = [(1, 12 | KIND_GENERIC), (2, 12)];
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let _ = crate::package::handlers::services(); // the first call adds the test row
     let rec = dkrt_abi::PROVIDER_BASE;
     // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
@@ -344,7 +344,7 @@ fn a_dsp_section_binds_to_the_kinds_its_service_declares_and_the_runtime_names_n
     use dkrt_sdk::records::{KIND_DSP_FX, KIND_DSP_VOICE};
     // a service the runtime has never heard of: kind 1 carries the DSP voices, kind 2 the effects, kind 3 neither
     static KINDS: [(u32, u32); 3] = [(1, 12 | KIND_DSP_VOICE), (2, 12 | KIND_DSP_FX), (3, 12)];
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let _ = crate::package::handlers::services(); // the first call adds the test row
     let rec = dkrt_abi::PROVIDER_BASE;
     // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
@@ -379,7 +379,7 @@ fn the_generic_records_are_appended_to_the_block_the_services_write_in_the_order
     use dkrt_abi::service::RecordSink;
     use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
     // the record length comes from the lfo service, a loaded file: its row must be in the table, and no other test may change the table meanwhile
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let _l = crate::package::handlers::lfo_tests::Loaded::new();
     let mut c = Collect::new();
     let mut shape = std::vec![0u8; LEN_LFO_SHAPE as usize - 8];

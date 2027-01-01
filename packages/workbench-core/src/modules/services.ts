@@ -55,7 +55,8 @@ export interface PortFile {
 }
 
 export interface RuntimeIdentity {
-  version: number;
+  /** Null when there is no system package to ask: no version is judged. */
+  version: number | null;
   /** The runtime's service ABI fingerprint (INFO `svc_abi`); null when the runtime does not report it (not checked). */
   fingerprint: number | null;
   /** The firmware identity of the device (INFO `fw_id`, 16 hex digits); null when the runtime does not report it. */
@@ -82,7 +83,7 @@ export interface ServiceRefusal {
   why?: string;
 }
 
-export type ServiceState = 'not on device' | 'on device' | 'differs';
+export type ServiceState = 'not on device' | 'on device' | 'differs' | 'damaged';
 
 export interface ServiceRef {
   stem: string;
@@ -212,6 +213,24 @@ export interface ResolvedServices {
 
 const PORT_HASH = nameHash(PORT_NAME);
 
+/**
+ * Whether a service file of this workbench fits the runtime `rt`, which is the system package's (`deviceRuntime`). The one question of everyone who
+ * writes a service to a card. An `rt` that says nothing is not judged here.
+ */
+export function serviceFits(s: Pick<ServiceFile, 'abi' | 'builtFor'>, rt: RuntimeIdentity): boolean {
+  if (rt.version === null) return true;
+  if (s.builtFor && !runtimeAccepts(rt.version, s.builtFor)) return false;
+  // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
+  return rt.fingerprint === null || s.abi === 0 || s.abi === rt.fingerprint;
+}
+
+/**
+ * Whether this workbench's port files may be written for the runtime `rt`. A port file states no version and no ABI, and it serves the services of
+ * the build it is from: it goes where they fit. Else the card keeps its own, as it keeps its services.
+ */
+export const portsFit = (services: readonly Pick<ServiceFile, 'abi' | 'builtFor'>[], rt: RuntimeIdentity): boolean =>
+  services.length === 0 || services.some((s) => serviceFits(s, rt));
+
 export function resolveServices(
   mods: {
     id: string;
@@ -249,7 +268,7 @@ export function resolveServices(
           continue;
         }
         if (runtimeServices.has(n.hash32)) {
-          if (!versionFits(rt.version, n.minVersion)) {
+          if (rt.version !== null && !versionFits(rt.version, n.minVersion)) {
             const format = n.minVersion & 255 ? fmtVersion : fmt;
             return {
               module: id,
@@ -266,15 +285,14 @@ export function resolveServices(
           return { module: id, service: SERVICE_NAMES.get(n.hash32 >>> 0) ?? hex(n.hash32), kind: 'unknown-hash' };
         if (!providerFits(s.version, n.minVersion))
           return { module: id, service: s.stem, kind: 'version', need: fmt(n.minVersion), have: fmt(s.version) };
-        // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
-        if (rt.fingerprint !== null && s.abi !== 0 && s.abi !== rt.fingerprint)
+        if (rt.version !== null && !serviceFits(s, rt))
           return {
             module: id,
             service: s.stem,
             kind: 'fingerprint',
             runtime: fmtVersion(rt.version),
             builtFor: fmtVersion(s.builtFor),
-            runtimeAbi: abiHex(rt.fingerprint),
+            ...(rt.fingerprint !== null && { runtimeAbi: abiHex(rt.fingerprint) }),
             serviceAbi: abiHex(s.abi),
           };
         if (seen.has(s)) continue;
@@ -296,7 +314,7 @@ export function resolveServices(
       continue;
     }
     // the loader's own rule on the runtime word: the load would refuse the file (E_CONTRACT)
-    if (m.builtRuntime && !runtimeAccepts(rt.version, m.builtRuntime)) {
+    if (rt.version !== null && m.builtRuntime && !runtimeAccepts(rt.version, m.builtRuntime)) {
       const why = contractRefusal({ built: m.builtRuntime, device: rt.version });
       refused.push({ module: m.id, service: 'runtime', kind: 'runtime-build', why });
       continue;
@@ -328,7 +346,9 @@ export function resolveServices(
     byModule,
     order,
     port:
-      port && (portDirect || [...chosen].some((s) => s.needs.some((n) => n.hard && n.hash32 === PORT_HASH)))
+      port &&
+      portsFit(set, rt) &&
+      (portDirect || [...chosen].some((s) => s.needs.some((n) => n.hard && n.hash32 === PORT_HASH)))
         ? port
         : null,
     refused,

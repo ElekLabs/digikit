@@ -22,6 +22,7 @@ import {
   planSymbol,
   prepareOfflineWith,
   prepareRuntimePlanListedOffline,
+  prepareRuntimePlanOldestCore,
   prepareRuntimePlanOffline,
   type PreparedRuntimePlan,
 } from '../rig/runtime-plan.ts';
@@ -109,6 +110,8 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
       switch (image.source) {
         case 'daemon':
           return undefined;
+        case 'oldest-core':
+          return prepareRuntimePlanOldestCore(target, artifacts, artifacts, image.symbols);
         case 'patchExec':
           if (!image.exec)
             throw new Error(

@@ -18,9 +18,19 @@ import { lineOf, violation } from './violation.mjs';
 
 // the crates of the services of the runtime and of the test services (a service is a folder under one of them)
 const SERVICE_ROOTS = ['services', 'tests/fixtures/services'];
-// dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo;
+// dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo; dkrt-svc-device-knob-rows the stock row behind a
+// code, which midi and knobs read;
 // dkcontrols is the pure no_std knob turn rule (curve and motion) that machines applies
-const DEPS = new Set(['dkrt-abi', 'dkrt-sdk', 'dkheader', 'dkrt-svc-rows', 'dkrt-svc-bitmap', 'dkcontrols', 'dkchain']);
+const DEPS = new Set([
+  'dkrt-abi',
+  'dkrt-sdk',
+  'dkheader',
+  'dkrt-svc-rows',
+  'dkrt-svc-bitmap',
+  'dkrt-svc-device-knob-rows',
+  'dkcontrols',
+  'dkchain',
+]);
 const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-service-suite', 'dkrt-svc-rt']);
 // `dkrt_svc_rt` is the support crate of a service file (runtime/core/svc-rt), not a service
 const CRATE_REF = /\bdkrt_svc_(?!rt\b)\w+/;

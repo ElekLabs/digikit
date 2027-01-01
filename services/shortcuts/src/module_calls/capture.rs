@@ -24,10 +24,12 @@ impl<R: KeyRoutine> Shortcuts<R> {
             .find(|a| a.target == target)
             .ok_or(E_NOT_FOUND)?;
         let caller = core.current_source();
-        let page = R::top_page(core)
+        let top = R::on_top(core);
+        let page = top
+            .page()
             .filter(|page| caller != 0 && page.owner() == caller)
             .ok_or(E_CONTEXT)?;
-        self.begin_capture(core, &found, &page);
+        self.begin_capture(core, &found, page);
         Ok(())
     }
 

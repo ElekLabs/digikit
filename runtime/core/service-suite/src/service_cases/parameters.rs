@@ -206,11 +206,10 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
         let moment = self.moment(true, false);
         let mut all = Vec::new();
         let mut at = TargetId::new(0, 0);
-        while let Ok(id) = self
-            .l
-            .core
-            .within(|| self.parameters.next(&self.l.core, &moment, at))
-        {
+        while let Ok(id) = self.l.core.within(|| {
+            self.parameters
+                .next(&self.l.core, &self.stores, &moment, at)
+        }) {
             assert!(
                 !all.contains(&id),
                 "{}: {id:?} is listed twice",

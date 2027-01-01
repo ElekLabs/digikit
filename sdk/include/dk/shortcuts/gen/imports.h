@@ -88,4 +88,30 @@ void dk_shortcuts_capture_cancel(void);
  */
 int32_t dk_shortcuts_check(uint32_t module, uint32_t action, uint32_t hold, uint32_t press, void *out);
 
+/**
+ * Begins the key mode of your module: the keys of the table count until the mode ends. They are not
+ * actions and no list shows them. While the firmware's main page is on top, they operate nothing
+ * else; a menu, a popup, a question and a module page keep them. A second call gives the table
+ * anew.
+ *
+ * @param keys an array of `dk_mode_key` (\<dk/platform/shortcuts.h\>). The service copies it
+ * @param count the number of entries, 1 to DK_SHORTCUT_MODE_KEYS
+ * @param arg given to each call, or NULL
+ * @return 0, or a negative error. DK_E_RANGE: `keys` is NULL, `count` is wrong, or a key is 0 or
+ * given twice. DK_E_CONTRACT: `size` of an entry is wrong. DK_E_CONTEXT: not the UI task, or not
+ * module code. DK_E_BUSY: the mode of another module is on.
+ * @since shortcuts 0.13.5
+ * @note Context: ui.
+ */
+int32_t dk_shortcuts_mode_begin(const void *keys, uint32_t count, void *arg);
+
+/**
+ * Ends the key mode of your module. For the mode of another module, or with no mode, the call does
+ * nothing. An unload and a reload of your module end the mode too.
+ *
+ * @since shortcuts 0.13.5
+ * @note Context: ui.
+ */
+void dk_shortcuts_mode_end(void);
+
 #endif /* DK_GEN_IMPORTS_SHORTCUTS_H */

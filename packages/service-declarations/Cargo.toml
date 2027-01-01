@@ -7,6 +7,7 @@ publish = false
 description = "The declarations of the init of every service file, for the assembly tests of the runtime"
 
 [dependencies]
+dkrt-svc-device-knobs-dks = { path = "../../services/device-knobs/dks" }
 dkrt-svc-fx-dks = { path = "../../services/fx/dks" }
 dkrt-svc-lfo-dks = { path = "../../services/lfo/dks" }
 dkrt-svc-local-count-dks = { path = "../../tests/fixtures/services/local-count/dks" }

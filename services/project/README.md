@@ -8,7 +8,7 @@ It owns no record kind and takes six hooks on the stock project paths. The layou
 
 ### Owns
 
-The `.dkp` files of the store (`projects/<number>-<name>.dkp`, and `projects/archive/` for the copies of projects that left a slot), the image of the current
+The `.dkp` files of the store (`projects/<number>-<name>.dkp`, and `projects/archive/` for the copies of projects that left a slot and for files it cannot read), the image of the current
 project, and the table of the runtime's settings overlay. It owns no record kind and no pool; the overlay and the files take memory from the core's arena only.
 
 ### Offers
@@ -18,6 +18,8 @@ project, and the table of the runtime's settings overlay. It owns no record kind
 current project's data first (`sdk/sdk.toml`, `surface.toml`).
 
 ### Save order
+
+A project file that digikit cannot read and cannot move stays in `projects/`, and the project's digikit data is not saved. The Workbench app cannot download or delete it: move it out of the way with `mise run dk:store -- --port Digitakt mv projects/003-NAME.dkp NAME.old` (`ls projects` lists the files; `rm` deletes one).
 
 A file of the card holds the project as it is when we freeze it, after the stock save: the edits made between the stock save and our freeze are in it (one UI pass normally, up to 30 s with a busy store), and no edit that stock refused (`docs/design/digikit-project.md` section 9, "Save order"). The hook at the save exit records only a successful save (D0.b nonzero). The hook reads the slot, the live stamp (the stamp the slot gets, finding 236 section 7) and the live project's name in that moment, and the first pass after it (`HookRecord::take`) puts them and the clock into a `SaveFact`, the one owner of those facts until the file is written, so nothing waits for the firmware's list, which refreshes seconds later, and no later load, retry or wait changes them. The firmware's records are no source of the name: after a menu rename the live mirror's record keeps the old name until the save writes it (finding 229). A save whose live project cannot be read writes nothing and shows the toast. Loads, saves, clears and pastes
 queue in the one order they happened (`Events`; one pass queues load, save, clears, pastes): a save goes before a load that came after it, so the image it freezes is the saved project's. The record part is asked just before the save freezes (the save at the front of the queue, its project bound), never earlier. The write replaces the slot's file under the live stamp and removes the others of the same project in one job. A load takes the file whose slot and stamp both equal the slot's record; between two
@@ -34,9 +36,9 @@ A write the store refuses leaves the files as they were, logs the status in `PRO
 
 ### Limits
 
-128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; 6 queued loads and saves (a load after a load and a save after a save of the same slot are one); at most 9 file operations in one piece of work;
+128 slots (`store_name::SLOTS`); one image of 32 KiB (`dkp::AREA`, the one owner of the limit); 9 archive copies of one name and stamp; 6 queued loads and saves (a load after a load and a save after a save of the same slot are one); at most 9 file operations in one piece of work;
 a busy store is asked again after 100 ms and then every second for 30 s (`FIRST_RETRY_MS`, `RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
-project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A record part may reserve (`dk_project_part_reserve`, any time) a minimum of the 16 KiB for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
+project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout `CARRY_VERSION`. A record part may reserve (`dk_project_part_reserve`, any time) a minimum of the image for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
 
 ### Firmware
 

@@ -99,7 +99,7 @@ fn modules() -> Vec<FileEntry> {
 
 #[test]
 fn a_store_dir_and_a_samples_dir_list_the_content_of_the_provider() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         for profile in [profiles::DN2, profiles::DT2] {
             reset();
@@ -119,7 +119,7 @@ fn a_store_dir_and_a_samples_dir_list_the_content_of_the_provider() {
 /// A service file is a record after the modules: it opens the client through `dk_files_open` in its `init` only, lists as a module does, and its client and listing go with the record.
 #[test]
 fn a_service_record_opens_the_listing_client_in_init_only_and_lists_and_retires() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);
@@ -164,7 +164,7 @@ fn a_service_record_opens_the_listing_client_in_init_only_and_lists_and_retires(
 
 #[test]
 fn a_provider_that_pends_still_completes_with_the_same_rows() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::ALL[0]);
@@ -178,7 +178,7 @@ fn a_provider_that_pends_still_completes_with_the_same_rows() {
 
 #[test]
 fn two_listings_run_at_once_and_a_third_is_busy_until_one_ends() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);
@@ -200,7 +200,7 @@ fn two_listings_run_at_once_and_a_third_is_busy_until_one_ends() {
 
 #[test]
 fn cancel_and_a_new_request_free_the_block_and_no_memory_is_an_error() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);
@@ -231,7 +231,7 @@ fn cancel_and_a_new_request_free_the_block_and_no_memory_is_an_error() {
 
 #[test]
 fn a_client_replaces_its_own_request_when_the_arena_holds_one_block() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);
@@ -254,7 +254,7 @@ fn a_client_replaces_its_own_request_when_the_arena_holds_one_block() {
 
 #[test]
 fn a_listing_nobody_polls_for_10_s_is_freed_and_its_poll_gives_e_lost() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);
@@ -301,7 +301,7 @@ fn a_listing_nobody_polls_for_10_s_is_freed_and_its_poll_gives_e_lost() {
 
 #[test]
 fn a_failed_open_ends_the_request_with_the_error_and_frees_the_block() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);
@@ -320,7 +320,7 @@ fn a_failed_open_ends_the_request_with_the_error_and_frees_the_block() {
 
 #[test]
 fn retire_frees_the_listing_now_or_at_the_next_tick_when_a_step_uses_it() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         let f = fixture(profiles::DN2);

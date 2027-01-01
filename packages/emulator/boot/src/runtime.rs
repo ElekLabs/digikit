@@ -1183,12 +1183,7 @@ impl Emulator {
             {
                 #[cfg(feature = "cf-profile")]
                 let t = clock(timing);
-                let ram_clear_budget = if self.peer_cpu.is_some() {
-                    (budget - iterations).min(self.peer_slice_limit())
-                } else {
-                    budget - iterations
-                };
-                let count = self.advance_ram_clear(ram_clear_budget);
+                let count = self.advance_ram_clear(self.peer_batch_limit(budget - iterations));
                 #[cfg(feature = "cf-profile")]
                 if prof_on && count != 0 {
                     self.prof.add(0, clock(timing) - t, u64::from(count));
@@ -1200,11 +1195,7 @@ impl Emulator {
             }
             #[cfg(feature = "cf-profile")]
             let t0 = clock(timing);
-            let fast = self.run_fast(if self.peer_cpu.is_some() {
-                (budget - iterations).min(self.peer_slice_limit())
-            } else {
-                budget - iterations
-            });
+            let fast = self.run_fast(self.peer_batch_limit(budget - iterations));
             if fast != 0 {
                 #[cfg(feature = "cf-profile")]
                 if prof_on {
@@ -1493,13 +1484,23 @@ impl Emulator {
             .collect()
     }
 
-    /// MAIN instructions to run before the next peer slice: `PEER_SLICE`, cut at the next frame or reply deadline, so the audio frame
-    /// starts at its own tick and not up to a slice late.
-    fn peer_slice_limit(&self) -> u32 {
-        match (self.oracle_ticks(), self.bus.board.peer()) {
-            (Ok(now), Some(m)) => peer_slice(now, m.next_deadline(now)),
-            _ => PEER_SLICE as u32,
-        }
+    /// How many of `remaining` MAIN instructions may run in one batch. A peer, with a CPU or as the responder with frames, ends it at
+    /// its next frame or reply deadline: a frame starts at its own tick, and a busy MAIN skips none.
+    fn peer_batch_limit(&self, remaining: u32) -> u32 {
+        // Asked first: a board without a peer pays this one test. A peer CPU exists only with a board peer, as `new` enables the one for the
+        // same `[emulator] peer` that makes the other.
+        let Some(peer) = self.bus.board.peer() else {
+            return remaining;
+        };
+        let Ok(now) = self.oracle_ticks() else {
+            return remaining;
+        };
+        peer_batch(
+            remaining,
+            now,
+            peer.next_deadline(now),
+            self.peer_cpu.is_some(),
+        )
     }
 
     /// The asserted converter IRQ is separate from the next converter deadline and the timer cache.
@@ -5016,9 +5017,12 @@ fn decode_intro_bitmap(board: &mut Board, bmp: u32) -> Option<Vec<u8>> {
     Some(raw)
 }
 
-/// MAIN instructions to run before the peer's next event: `PEER_SLICE`, cut at `deadline` (a tick after `now`; none without a peer).
-fn peer_slice(now: u64, deadline: Option<u64>) -> u32 {
-    deadline.map_or(PEER_SLICE, |at| at.saturating_sub(now).min(PEER_SLICE)) as u32
+/// `remaining`, cut at `deadline` (a tick after `now`; none: no peer event is ahead) and, with a peer CPU to interleave with
+/// (`interleaved`), at `PEER_SLICE`.
+fn peer_batch(remaining: u32, now: u64, deadline: Option<u64>, interleaved: bool) -> u32 {
+    let slice = if interleaved { PEER_SLICE } else { u64::MAX };
+    let until = deadline.map_or(u64::MAX, |at| at.saturating_sub(now));
+    u64::from(remaining).min(slice).min(until) as u32
 }
 
 /// The earlier of two optional deadlines.
@@ -7087,10 +7091,14 @@ mod tests {
         peer.delivered(periph::peer::PeerIrq::Frame);
         // the next frame is due at FRAME_TICKS: far away, so the slice is the full PEER_SLICE
         let far = peer.next_deadline(0).unwrap();
-        assert_eq!(peer_slice(0, Some(far)), PEER_SLICE as u32);
+        assert_eq!(peer_batch(CHUNK_MAX, 0, Some(far), true), PEER_SLICE as u32);
+        // without a peer CPU only the deadline cuts: a long batch still ends at the frame
+        assert_eq!(peer_batch(CHUNK_MAX, 0, Some(far), false), far as u32);
+        assert_eq!(peer_batch(CHUNK_MAX, 0, None, false), CHUNK_MAX);
         // a deadline 100 ticks ahead cuts the slice there, and the idle skip stops one instruction before it
         let due = now + 100;
-        assert_eq!(peer_slice(now, Some(due)), 100);
+        assert_eq!(peer_batch(CHUNK_MAX, now, Some(due), true), 100);
+        assert_eq!(peer_batch(CHUNK_MAX, now, Some(due), false), 100);
         let skip = idle_advance_limit(250_000, 1, now, earliest(None, Some(due)));
         assert_eq!(u64::from(skip), 99);
         assert!(now + u64::from(skip) < due);
@@ -7098,9 +7106,9 @@ mod tests {
         assert_eq!(earliest(Some(now + 10), Some(due)), Some(now + 10));
         assert_eq!(earliest(Some(now + 500), Some(due)), Some(due));
         // a deadline that has passed (MAIN has not taken its interrupt) does not stall the slice
-        assert_eq!(peer_slice(now, Some(now - 5)), 0);
-        // no peer: inert
-        assert_eq!(peer_slice(now, None), PEER_SLICE as u32);
+        assert_eq!(peer_batch(CHUNK_MAX, now, Some(now - 5), true), 0);
+        // no event ahead: a peer CPU still ends the slice
+        assert_eq!(peer_batch(CHUNK_MAX, now, None, true), PEER_SLICE as u32);
         assert_eq!(earliest(None, None), None);
         assert_eq!(
             idle_advance_limit(250_000, 1, now, earliest(None, None)),
@@ -7110,6 +7118,30 @@ mod tests {
             idle_advance_limit(250_000, 1, now, earliest(Some(now + 50), None)),
             49
         );
+    }
+
+    /// The responder with frames has no peer CPU to interleave with. A busy MAIN, here a loop with the frame interrupt masked,
+    /// still ends its batches at each frame deadline, so that the frame source skips none.
+    #[test]
+    fn a_busy_main_skips_no_frame_of_the_responder() {
+        let Some(syx) = peer_cpu_firmware() else {
+            return;
+        };
+        let mut emu = Emulator::new(&syx, None).unwrap();
+        emu.use_peer_responder_with_frames();
+        let base = 0x47e8_b000u32;
+        emu.bus.board.map_zeroed_ram_page(base & !0xf_ffff).unwrap();
+        emu.bus.board.write_guest(base, 4, 0x60fe_60fe).unwrap(); // bra.s *
+        emu.cpu.pc = base;
+        emu.cpu.sr = 0x2700;
+        emu.rebuild_watch();
+        for _ in 0..8 {
+            emu.step_chunk(CHUNK_MAX);
+        }
+        let peer = emu.peer_report().unwrap();
+        assert_eq!(emu.error, None);
+        assert!(peer.frames_due > 8, "{} frames", peer.frames_due);
+        assert_eq!((peer.frames_dropped, peer.frame_resyncs), (0, 0));
     }
 
     #[test]

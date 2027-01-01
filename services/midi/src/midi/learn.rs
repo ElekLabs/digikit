@@ -3,6 +3,8 @@ use super::calls::on_ui_task;
 use super::{Host, Midi};
 use crate::held_keys::Press;
 use crate::learn::{LearnState, Stage, BLINK_TICKS};
+use crate::mappings::{Mapping, ACTION};
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 
@@ -19,6 +21,20 @@ impl<H: Host> Midi<H> {
         Ok(())
     }
 
+    /// Turn LEARN on, if it is off, with the action `target` selected: the next control or note is for it. The save judges it, as any mapping.
+    pub fn learn_action<C: CoreApi>(&mut self, core: &C, target: TargetId) -> Result<(), Status> {
+        self.learn_start(core)?;
+        self.host.word().arm(true);
+        let action = Mapping {
+            target: ACTION << 5,
+            to: 127,
+            param: target,
+            ..Mapping::NONE
+        };
+        self.learn.select(Ok(action), self.host.now());
+        Ok(())
+    }
+
     /// Turn LEARN off; while it is off this changes nothing.
     pub fn learn_stop<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
         on_ui_task(core)?;
@@ -27,11 +43,26 @@ impl<H: Host> Midi<H> {
         Ok(())
     }
 
-    /// The state for a screen that shows it. The asking is what keeps LEARN on ([`UNHEARD`](crate::learn::UNHEARD)).
-    pub fn learn_state<C: CoreApi>(&mut self, core: &C) -> Result<&LearnState, Status> {
+    /// Put the state into `out`. `shown`: the asker shows LEARN, and its asking is what keeps LEARN on ([`UNHEARD`](crate::learn::UNHEARD)); another reader changes
+    /// nothing.
+    #[inline(never)]
+    pub fn learn_read<C: CoreApi>(
+        &mut self,
+        core: &C,
+        shown: bool,
+        out: &mut LearnState,
+    ) -> Result<(), Status> {
         on_ui_task(core)?;
-        self.learn.heard();
-        Ok(self.learn.state())
+        if shown {
+            self.learn.heard();
+        }
+        *out = *self.learn.state();
+        if out.stage != Stage::Off {
+            if let Some(page) = self.host.open_page(core) {
+                out.page = self.host.page_number(page) + 1;
+            }
+        }
+        Ok(())
     }
 
     /// One key event of the panel, in the UI task. True to take it: a new press of a data knob while LEARN is on.
@@ -58,7 +89,7 @@ impl<H: Host> Midi<H> {
                 };
                 // a control that came for the knob before is dropped
                 if knob.is_ok() {
-                    self.host.word().arm();
+                    self.host.word().arm(false);
                 } else {
                     self.host.word().disarm();
                 }
@@ -74,8 +105,8 @@ impl<H: Host> Midi<H> {
             return;
         }
         let now = self.host.now();
-        if let Some((channel, number)) = self.host.word().take() {
-            if self.learn.take(channel, number, now) {
+        if let Some((source, number)) = self.host.word().take() {
+            if self.learn.take(source, number, now) {
                 let mapping = self.learn.state().mapping;
                 let slot = self.add(core, &mapping);
                 self.learn.saved(slot);

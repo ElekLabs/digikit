@@ -1,6 +1,7 @@
 //! The upload commands about modules: MODULES, LOADS and SELECT, and the commands that modules register (`dk_host_register`).
 
 use crate::package::modules_request::{ModulesRequest, KIND_MODULE, KIND_SERVICE};
+use crate::package::package_identity::PackageIdentity;
 use crate::package::resident::transport::{rbody, reply};
 use crate::package::resident::{boot, dlog};
 use core::ptr::{addr_of, addr_of_mut};
@@ -204,7 +205,18 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
         i += 1;
     }
     *rb.add(16) = total;
-    let room = dkrt_abi::command::REPLY_BODY_MAX - 1;
+    // the identity is the last part of the reply: the records leave room for it
+    let tail = if req.has_identity() {
+        PackageIdentity::BYTES
+            + if req.has_file() {
+                PackageIdentity::FILE_BYTES
+            } else {
+                0
+            }
+    } else {
+        0
+    };
+    let room = dkrt_abi::command::REPLY_BODY_MAX - 1 - tail;
     let table = crate::package::handlers::services();
     let mut at = 18usize;
     let mut n = 0u8;
@@ -230,7 +242,14 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
         i += 1;
     }
     *rb.add(17) = n;
-    reply(CMD_MODULES, seq, OK, at)
+    if tail != 0 {
+        PackageIdentity::THIS.write(&mut *(rb.add(at) as *mut [u8; PackageIdentity::BYTES]));
+        if req.has_file() {
+            let out = rb.add(at + PackageIdentity::BYTES) as *mut [u8; PackageIdentity::FILE_BYTES];
+            PackageIdentity::write_file(&mut *out);
+        }
+    }
+    reply(CMD_MODULES, seq, OK, at + tail)
 }
 
 /// The bytes of the fixed part of a MODULES record: `u8 index` to `u32 dsp_len`.
@@ -295,8 +314,17 @@ static mut IN_FLIGHT: [u8; dkrt_abi::REC_CEIL] = [0; dkrt_abi::REC_CEIL];
 /// another slot never sees it half done and the set needs no read-modify-write of a shared word; the mask in `set_draining` orders it against the command lookup.
 static mut DRAINING: [bool; dkrt_abi::REC_CEIL] = [false; dkrt_abi::REC_CEIL];
 
+/// Test only: every module takes commands and none is in flight.
+#[cfg(test)]
+pub(crate) unsafe fn test_reset_gates() {
+    *addr_of_mut!(IN_FLIGHT) = [0; dkrt_abi::REC_CEIL];
+    *addr_of_mut!(DRAINING) = [false; dkrt_abi::REC_CEIL];
+}
+
 /// Refuse (`on`) or accept again the commands of the module whose source index is `owner`.
 pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
+    #[cfg(test)]
+    crate::test_lock::assert_held("the module command gates");
     if owner == 0 || owner as usize > dkrt_abi::REC_CEIL {
         return;
     }

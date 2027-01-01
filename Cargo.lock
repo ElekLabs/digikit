@@ -1462,6 +1462,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-device-knob-rows"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-svc-rows",
+]
+
+[[package]]
+name = "dkrt-svc-device-knobs"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-service-suite",
+ "dkrt-svc-device-knob-rows",
+ "dkrt-svc-rt",
+ "dkrt-test-support",
+]
+
+[[package]]
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
@@ -1525,7 +1545,7 @@ dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-service-suite",
- "dkrt-svc-rows",
+ "dkrt-svc-device-knob-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -4021,6 +4041,7 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "dkaddrmap",
+ "dkdecl",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -4066,13 +4087,16 @@ name = "patchkit-tools"
 version = "0.1.0"
 dependencies = [
  "dk-service-rules",
+ "dkdecl",
  "dkheader",
+ "dkpatchrecord",
  "dkrt-abi",
  "dkrt-sdk",
  "dkupload",
  "emmc-card",
  "midir",
  "patchkit",
+ "patchkit-contract",
  "patchkit-firmware",
  "plusdrive-format",
  "proc-macro2",

@@ -11,7 +11,7 @@ fn plain_block() -> RecordBlock {
 
 #[test]
 fn a_placement_that_finds_no_memory_leaves_the_index_the_cells_and_the_arena_as_they_were() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.m.fail_alloc = Some(1);
@@ -35,7 +35,7 @@ fn a_placement_that_finds_no_memory_leaves_the_index_the_cells_and_the_arena_as_
 
 #[test]
 fn a_loaded_module_has_its_record_in_the_block_and_an_unload_returns_the_whole_block() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let record = records::index().get(0).expect("the placement enrolled it");
@@ -70,7 +70,7 @@ fn a_loaded_module_has_its_record_in_the_block_and_an_unload_returns_the_whole_b
 
 #[test]
 fn a_reload_places_a_new_record_and_the_old_block_is_free() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -95,7 +95,7 @@ fn a_reload_places_a_new_record_and_the_old_block_is_free() {
 
 #[test]
 fn a_module_that_registered_settings_in_init_and_was_refused_at_the_commit_leaves_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         use dkrt_abi::service::commit_phase::PREPARE;
         let mut file = module_file_with(&[], &[b"dk_workbench_register"]);
@@ -122,7 +122,7 @@ fn a_module_that_registered_settings_in_init_and_was_refused_at_the_commit_leave
 
 #[test]
 fn a_module_that_imports_the_register_call_gets_the_part_and_one_that_does_not_gets_none() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         assert_eq!(l.load(PATH.as_ptr()), OK);
@@ -148,7 +148,7 @@ fn refused_row(code: i32, name: &[u8]) -> BootRow {
 
 #[test]
 fn a_refused_module_keeps_its_row_in_an_image_less_record_and_a_load_into_its_slot_frees_it() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         let row = refused_row(E_IMPORT, b"mod.dkm");
@@ -188,7 +188,7 @@ fn a_refused_module_keeps_its_row_in_an_image_less_record_and_a_load_into_its_sl
 
 #[test]
 fn an_image_less_record_that_finds_no_room_leaves_the_slot_empty() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.m.fail_alloc = Some(1);
@@ -200,7 +200,7 @@ fn an_image_less_record_that_finds_no_room_leaves_the_slot_empty() {
 
 #[test]
 fn a_loaded_module_keeps_its_record_when_the_pass_names_it() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let block = records::index().get(0).unwrap().block();

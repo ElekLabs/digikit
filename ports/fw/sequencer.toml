@@ -53,6 +53,17 @@ codegen = false
 doc = "`void f(Event *ev, Time absolute_time)`: queues an event at an absolute time; masks interrupts at IPL 7 while it does. DT2 1.17 0x4013a98c. Finding 194."
 
 [[fn]]
+name = "cf.sequencer.fn.panel_note"
+cpu = "cf"
+rule.dt2 = { kind = "cf_call", hash = "82ef67f628878c1be6f535c6e97695d6", call = 0x78, len = 4 }
+rule.dn2 = { kind = "cf_call", hash = "82ef67f628878c1be6f535c6e97695d6", call = 0x78, len = 4 }
+rule.st = { kind = "cf_call", hash = "4cb04df7eb856bb64f0cf26ef3a7af86", call = 0x74, len = 4 }
+mark = "D"
+codegen = false
+users = ["tests/regression"]
+doc = "The start of a note from a TRIG key of the panel: called once for each press that plays its track, not for a press that a key combination takes. DT2 1.17 0x401200f2, DN2 1.12 0x40121db2, ST 1.42 0x40104dc6. A device test counts its calls."
+
+[[fn]]
 name = "cf.sequencer.fn.pass_wrap"
 cpu = "cf"
 devices = ["dt2"]

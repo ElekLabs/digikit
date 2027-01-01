@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/snapshots",
+  "implicitDependencies": [
+    "core/services/device-knobs",
+    "core/services/project",
+    "core/services/shortcuts",
+    "dkrt-svc-device-knobs",
+    "dkrt-svc-project",
+    "dkrt-svc-shortcuts"
+  ],
+  "targets": {
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: all sequences of three operations of the model of the snapshots, over the module's own C.",
+      "inputs": [
+        "hostCIntegration",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        "{workspaceRoot}/sdk/tests/host/fake_focus.c",
+        "{workspaceRoot}/sdk/tests/host/*.h",
+        "{workspaceRoot}/runtime/apps/ui-components/src/text.c"
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/tool/digikit/snapshots/",
+        "cwd": "."
+      }
+    }
+  },
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/snapshots.device.test.ts"],
+        "modules": [
+          "core/services/device-knobs",
+          "core/services/project",
+                "core/services/shortcuts",
+          "digikit/debug"
+        ],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "link",
+        "firmwareOnly": "the firmware's Sound objects of each pattern's kit, its project save and load, YES + TRIG reaching the module over the firmware's page and not over its question, FUNC + REC, STOP and PLAY reaching the module's page instead of the firmware, and its pattern reload that keeps the way back (what a press writes and what each screen shows are host tests and stories)",
+        "plusdrive": true,
+        "incidental": [{ "module": "digikit/debug", "reason": "loaded for the log; its own behaviour is not asserted here" }],
+        "sources": ["sdk/stories/golden/*/snapshots-*.*", "tests/regression/runtime/golden-screen.ts", "tests/regression/runtime/project-menus.ts"]
+      }
+    ]
+  }
+}

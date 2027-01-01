@@ -174,16 +174,17 @@ int32_t dk_project_part_bytes(uint32_t tag, const uint8_t **out);
  * @param remove the number of bytes to remove
  * @param insert the number of bytes to insert
  * @param out receives the address of the inserted bytes
- * @return 0, or a negative error. DK_E_SET_FULL: the image would be larger than 16 KiB. Nothing
- * changes. DK_E_RANGE: the range is not in the part, the part would be larger than 65535 bytes, or
- * `out` is NULL. DK_E_SET_OFF: no project is current. DK_E_NOT_FOUND: `tag` is not registered.
+ * @return 0, or a negative error. DK_E_SET_FULL: the image would be larger than a project file can
+ * be. Nothing changes. DK_E_RANGE: the range is not in the part, the part would be larger than
+ * 65535 bytes, or `out` is NULL. DK_E_SET_OFF: no project is current. DK_E_NOT_FOUND: `tag` is not
+ * registered.
  * @since project 0.13.8
  * @note Context: ui.
  */
 int32_t dk_project_part_splice(uint32_t tag, uint32_t at, uint32_t remove, uint32_t insert, uint8_t **out);
 
 /**
- * Keeps free space in the 16 KiB image for the part `tag`. The module list and the settings cannot
+ * Keeps free space in the project image for the part `tag`. The module list and the settings cannot
  * use this space. A change to them that needs the space returns DK_E_SET_FULL. The calls of
  * `dk_project_part_splice` for this part can use it. A change that does not make the image larger
  * always works. The service removes nothing from an image that is already fuller. This call does
@@ -197,5 +198,23 @@ int32_t dk_project_part_splice(uint32_t tag, uint32_t at, uint32_t remove, uint3
  * @note Context: ui.
  */
 int32_t dk_project_part_reserve(uint32_t tag, uint32_t bytes);
+
+/**
+ * Saves a value under a key of your module in the current project only, never on the card, so that
+ * a new project does not start with it. The value is in the file of the project after the next save
+ * of the project; `dk_settings_get` gives it and `dk_settings_remove` removes it. The Workbench
+ * does not show the change in its list of settings. A module that calls it needs the `project`
+ * service.
+ *
+ * @param key the key, ended by NUL
+ * @param value the value
+ * @param len the length of the value, 0 to 1024 bytes
+ * @return 0, or a negative error. DK_E_SET_OFF: there is no saved project. DK_E_SET_FULL: the
+ * project is full. DK_E_SET_KEY or DK_E_SET_VALUE: a wrong key or a value too long. DK_E_CONTEXT:
+ * no module runs. DK_E_BUSY: the service is busy. Call again.
+ * @since project 0.13.9
+ * @note Context: ui.
+ */
+int32_t dk_project_setting_put(const char *key, const void *value, uint32_t len);
 
 #endif /* DK_GEN_IMPORTS_PROJECT_H */
