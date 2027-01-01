@@ -18,6 +18,8 @@ Native: saved with the sound, locks, LFO, live recording, copy and paste, by the
 
 **Moved while a note plays** (agreed 2027-01-01, no click). In a loop, moved START, LOOP, END and XFD count from the next pass. In a one-shot START counts from the next note. END moved to or behind the read position ends the note with a fade of about 3 ms. A change of PLAY reaches the new reading by the same fade. With the knobs at rest the output is as before.
 
+**Cost of a turn** (SHARC, instructions for one voice in a block, measured on the rig). During the fade both readings are read the direct way, and the fine reading takes its history in the block after it. The dearest block of a turn is under 9,500, except in a loop of a few hundred frames with XFD near full, where it is 11,136: above the 10,725 at which SHOT fits on all 16 tracks of the Digitakt II. Accepted: a block with a note start in the same case costs 12,408 (12,224 before this change), which is a question of its own.
+
 **Stored values.** 0 REV, 1 and 2 the loops of older sounds, 3 FWD, 4 and 5 FWD too, 6 REV.L and 7 FWD.L with LOOP and XFD.
 
 **The limit of the old-pattern promise, for an LFO, a CC or a lock that moves PLAY of an older sound.** On main PLAY ended at FWD (3): every higher value played FWD. Now the same holds up to a moved value below 6.0, so two units above FWD. A moved value of 6.0 or more plays a new loop (6 REV.L, 7 and above FWD.L) with whatever LOOP and XFD hold: on an old FWD sound that is a movement of 3 or more units up, on REV.L 5 or more, on REV 6 or more. Movements down are as on main.
