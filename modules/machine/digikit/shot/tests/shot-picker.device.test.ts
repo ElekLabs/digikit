@@ -12,43 +12,49 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
+import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { RATE, trackApi, wav } from './shot-support.ts';
 
-// DT2 1.17: the glue of digikit/shot with the shared sample picker (docs/design/sample-picker.md): a click on knob D (SMP) opens shot's slot list;
+// DT2 1.17 and DN2 1.12: the glue of digikit/shot with the shared sample picker (docs/design/sample-picker.md): a click on knob D (SMP) opens shot's slot list;
 // YES on an empty slot, a folder and a file loads the file into that pool slot and sets SMP; YES on a filled slot selects it (no load); RIGHT, REPLACE opens the
 // browser on that slot's file; a TRIG pressed inside the chooser reaches no step and the pick sets SMP; NO goes
 // back to the page; a press with a turn opens no list. The picker logic (order, levels, the cursor on the SMP slot and on a slot's file, NO up to the list) is tested once, in runtime/platform/ui/host/tests/picker.rs;
 // this test is the only one that runs the real hooks (the page click, `smp_pick`, the keys). State comes from the pool API (`sample_pool_status`) and
 // SMP (the stock word the setter writes, read from the sound object); a view opening or closing is read from the view stack. The fixed waits left are those with nothing to read (the card listing, a side panel, a press with a turn). It runs on link: shot's DSP part is part of its pack, and with no DSP at all (zero) the load fails with E_DSP_XFER (-35); link
 // acknowledges the code channel and the pool pages, which is all the load needs. No PCM and no DSP-written word is read.
+// On the DN2, whose samples are the digikit store and whose pool is the DDR range, the flow goes on: the project is saved and loaded, which brings SMP
+// back, and after a restart the pool holds the picked files again (from shot's settings).
 
 const FOLDER = 'KICKS';
 
-runtimeTests(
-  'SHOT: a click on SMP opens the slot list and a chosen file is loaded into that pool slot',
-  async (runtime) => {
+async function flow(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0]) {
     const { session, dk } = runtime;
     const artifacts = liveArtifacts(session, 'shot-picker');
+    const device = session.options.device as 'dt2' | 'dn2';
+    // a device whose pool is the DDR range reads its samples from the digikit store; the other borrows the stock pool
+    const ownPool = deviceProfile(device).capabilities!.sample_pool === 'ddr';
     const api = trackApi(runtime);
     const ui = panelKeys(runtime);
     try {
-      await installWithDebug(runtime, 'digikit/shot', 'test/track-select', 'test/stock-pool');
+      await installWithDebug(runtime, 'digikit/shot', 'test/track-select', ...(ownPool ? [] : ['test/stock-pool']));
       const plan = await prepareRuntimePlan(session, artifacts, []);
       await selectDynamicMachine(runtime, artifacts);
       await ui.settle(2500);
 
       const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
-      const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
+      const backend = openSamples(ownPool ? 'digikit' : 'stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
       await backend.mkdir(FOLDER);
       // K2 is shorter than K1: the frames of a slot tell which of the two it holds.
       for (const [name, seconds, tones] of [
         ['K1.wav', 3, [440, 660]],
         ['K2.wav', 2, [330, 495]],
       ] as const) {
-        const file = prepareUpload(sample, name, wav(seconds, [...tones]));
+        // K1 of the DDR pool is mono, so that the flow loads one file of each kind
+        const file = prepareUpload(sample, name, wav(seconds, ownPool && name === 'K1.wav' ? [tones[0]!] : [...tones]));
         await backend.put(FOLDER, file);
         expect((await backend.verify(FOLDER, file)).ok, `${name} verifies on the card`).toBe(true);
       }
@@ -76,8 +82,8 @@ runtimeTests(
       expect((await api.status(1)).state, 'pool slot 1 starts unused').toBe(0);
 
       /** SMP of track 1 as the sound object stores it: the word a pick (`dk_param_turn`) writes (a held TRK, FUNC or PAGE refuses it, so the base word stays). */
-      const smpWord = deviceProfile('dt2').adapter!.machine!.param_slots![0]!;
-      const smp = async () => (await storedKnobWord(runtime, 'dt2', 1, smpWord)) >> 8;
+      const smpWord = deviceProfile(device).adapter!.machine!.param_slots![0]!;
+      const smp = async () => (await storedKnobWord(runtime, device, 1, smpWord)) >> 8;
       /** Press D, turn `name` once, release D. */
       const pressTurn = async (name: 'ENC D' | 'ENC C') => {
         await session.client.inputButton(session.key('PUSH D'), true);
@@ -133,7 +139,7 @@ runtimeTests(
       await loadSlot(0, 'K1', true);
       const ready0 = await api.settle(0);
       expect(ready0.state, 'slot 0 is READY').toBe(3);
-      expect(ready0.channels).toBe(2);
+      expect(ready0.channels).toBe(ownPool ? 1 : 2);
       expect(ready0.rate).toBe(RATE);
       expect(await smp(), 'SMP is slot 0').toBe(0);
 
@@ -206,6 +212,30 @@ runtimeTests(
         runtime.ui.wait({ stack: stackChanged, withinMs: 3000, what: 'a message that does not come again' }),
       ).rejects.toThrow();
 
+      if (ownPool) {
+        const pick = async (slot: number) => {
+          await openList();
+          await move('UP', 20);
+          await move('DOWN', slot);
+          await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the list closes on YES' } });
+        };
+        await pick(1);
+        const saved = [await api.status(0), await api.status(1)];
+        await savePanelProject(runtime);
+        await closeToMain(runtime);
+        await pick(0);
+        expect(await smp(), 'SMP moved away from the saved slot').toBe(0);
+        await loadPanelProject(runtime);
+        await pollEmulated(session, smp, (v) => v === 1, { emulatedMs: 20_000, message: 'the project load brings SMP back' });
+        expect((await api.status(1)).token, 'the pool kept the sample over the load').toBe(saved[1]!.token);
+        await dk.restart();
+        await dk.waitForBoot();
+        for (const slot of [0, 1]) {
+          const back = await api.settle(slot);
+          expect([back.state, back.frames, back.channels], `slot ${slot} after the restart`).toEqual([3, saved[slot]!.frames, saved[slot]!.channels]);
+        }
+      }
+
       for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
       await session.expectNoFault('SMP click flow');
       await expectNoRefusedCalls(runtime, plan, 'machines');
@@ -216,6 +246,9 @@ runtimeTests(
         // The log is a diagnostic only.
       }
     }
-  },
-  { dsp: 'link', devices: ['dt2'] },
-);
+}
+
+const TITLE = 'SHOT: a click on SMP opens the slot list and a chosen file is loaded into that pool slot';
+// The Digitakt II borrows the stock pool (the test patch set); the Digitone II is proven on the set that is flashed.
+runtimeTests(TITLE, flow, { dsp: 'link', devices: ['dt2'], patchSet: 'sample-tracks' });
+runtimeTests(TITLE, flow, { dsp: 'link', devices: ['dn2'], patchSet: 'device' });

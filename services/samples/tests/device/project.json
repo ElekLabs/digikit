@@ -30,6 +30,7 @@
         "files": [
           "samples-store-live.device.test.ts"
         ],
+        "patchSets": ["device"],
         "devices": [
           "dn2"
         ],
