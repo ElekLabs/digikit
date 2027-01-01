@@ -248,6 +248,13 @@ cardRigs(
       await turn(40);
       await make(1, 100, 40);
       await make(2, 20, 40);
+      /* the Syntakt's analog tracks, 9 to 12: nothing of MORPH writes their sounds */
+      const analog = async () => {
+        if (run.device !== 'st') return [];
+        const read = emulatorRead(rt.session);
+        return Promise.all([9, 10, 11, 12].map(async (t) => [...(await read(await soundObjectAddress(rt, run.device, t), 0x100))]));
+      };
+      const untouched = await analog();
 
       await openPage();
       await row(1, 'SET A');
@@ -271,6 +278,7 @@ cardRigs(
       expect(await knob(), 'all of A').toBe(100 << 8);
       await shot('morph-a');
       await rt.ui.tap('YES', { until: reads(40, 'MORPH off gives the user’s value back') });
+      expect(await analog(), 'the sounds of the analog tracks').toEqual(untouched);
 
       await rt.session.expectNoFault('snapshots');
     });

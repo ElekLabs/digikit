@@ -40,7 +40,7 @@
         ],
         "devices": ["dt2", "dn2", "st"],
         "dsp": "link",
-        "firmwareOnly": "the firmware's Sound objects of each pattern's kit, its project save and load, YES + TRIG reaching the module over the firmware's page and not over its question, FUNC + REC, STOP and PLAY reaching the module's page instead of the firmware, its pattern reload that keeps the way back, and MORPH writing the knob from its page (what a press writes and what each screen shows are host tests and stories)",
+        "firmwareOnly": "the firmware's Sound objects of each pattern's kit, its project save and load, YES + TRIG reaching the module over the firmware's page and not over its question, FUNC + REC, STOP and PLAY reaching the module's page instead of the firmware, its pattern reload that keeps the way back, and MORPH writing the knob from its page and nothing on the Syntakt's analog tracks (what a press writes and what each screen shows are host tests and stories)",
         "plusdrive": true,
         "incidental": [{ "module": "digikit/debug", "reason": "loaded for the log; its own behaviour is not asserted here" }],
         "sources": ["sdk/stories/golden/*/snapshots-*.*", "tests/regression/runtime/golden-screen.ts", "tests/regression/runtime/project-menus.ts"]
