@@ -40,6 +40,7 @@ sources = [
   "src/c/page/snapshot_page.c",
   "src/c/snapshot/snapshots.c",
   "src/c/snapshot/work.c",
+  "src/c/snapshot/current_way_back.c",
   "src/c/snapshots_module.c",
   "src/c/store/snapshot_store.c",
   "src/c/edit/knob_values.c",

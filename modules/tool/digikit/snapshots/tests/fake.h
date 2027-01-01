@@ -26,6 +26,9 @@ static struct {
     int32_t unreadable; /* what a load answers */
     int device;         /* the device has knobs */
     uint32_t sound[16]; /* the mark of each track's sound */
+    uint32_t replaced
+        [2]; /* the marks of the kit 100 and of every other one: a bit for each replaced track */
+    int refuse_take; /* the next take is refused */
     struct {
         char key[8];
         uint8_t bytes[1024];
@@ -42,6 +45,7 @@ static struct {
     int blocks; /* blocks of the arena that are not freed */
     int sets;
     int fail_set; /* the next write of a knob is refused */
+    int stuck;    /* every write of a knob is refused */
 } fake;
 
 static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
@@ -56,6 +60,8 @@ static int32_t fake_get(dk_param_id id, uint32_t track, int32_t *value)
 
 static int32_t fake_set(dk_param_id id, uint32_t track, int32_t value)
 {
+    if (fake.stuck)
+        return DK_E_BUSY;
     if (fake.fail_set) {
         fake.fail_set = 0;
         return DK_E_BUSY;
@@ -201,6 +207,22 @@ static int32_t fake_sound_mark(uint32_t track, uint32_t *mark)
     return 0;
 }
 
+static int32_t fake_replaced(uint32_t kit, uint32_t *tracks)
+{
+    *tracks = fake.replaced[kit != 100];
+    return 0;
+}
+
+static int32_t fake_replaced_take(uint32_t kit, uint32_t tracks)
+{
+    if (fake.refuse_take) {
+        fake.refuse_take = 0;
+        return DK_E_BUSY;
+    }
+    fake.replaced[kit != 100] &= ~tracks;
+    return 0;
+}
+
 static int32_t fake_step(void)
 {
     return fake.step;
@@ -226,6 +248,8 @@ static const snapshots_calls fake_calls = {
     .free = fake_free,
     .selected_track = fake_selected,
     .sound_mark = fake_sound_mark,
+    .replaced = fake_replaced,
+    .replaced_take = fake_replaced_take,
     .turn_goes_to_step = fake_step,
     .pattern = fake_pattern,
 };

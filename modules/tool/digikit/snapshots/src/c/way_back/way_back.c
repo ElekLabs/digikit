@@ -44,7 +44,7 @@ static int missing(const way_back *back, const snapshots_calls *calls)
 
 int way_back_room(const way_back *back)
 {
-    return back->slot == WAY_BACK_MORPH ? KNOB_LIST_MAX : SNAPSHOT_KNOBS;
+    return back->slot && back->slot != WAY_BACK_MORPH ? SNAPSHOT_KNOBS : KNOB_LIST_MAX;
 }
 
 int way_back_hold(way_back *back, const knob *entry, const snapshots_calls *calls)
@@ -73,4 +73,22 @@ int way_back_forget(way_back *back, dk_param_id id, uint8_t track)
 void way_back_forget_track(way_back *back, uint8_t track)
 {
     knob_list_remove_track(&back->knobs, track);
+}
+
+int way_back_let_go(way_back *back, uint32_t tracks)
+{
+    int changed = 0;
+    /* from the end: a removal moves what follows */
+    for (int i = back->knobs.count; i-- > 0;) {
+        knob *k = &back->knobs.knobs[i];
+        const int morph = back->slot == WAY_BACK_MORPH;
+        if (!((tracks >> k->track) & 1u) || (morph && k->left))
+            continue;
+        if (morph)
+            k->left = 1;
+        else
+            knob_list_remove(&back->knobs, i);
+        changed = 1;
+    }
+    return changed;
 }

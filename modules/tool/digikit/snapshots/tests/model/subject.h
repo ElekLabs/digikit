@@ -51,6 +51,10 @@ uint8_t subject_on(void);
 uint8_t subject_broke(void);
 /* The value that snapshot `slot` saves for `item` of `track`: 0 when it does not hold that knob. */
 int subject_snapshot_value(uint8_t slot, uint32_t item, uint32_t track, int16_t *value);
+/* Whether the saved way back of `kit` holds a knob of another track than `tracks`. */
+int subject_way_back_keeps(uint32_t kit, uint32_t tracks);
+/* The module reads the way back of the live kit as for a key, and writes no knob. */
+void subject_see_replaced(void);
 /* A snapshot that is there from the start. */
 void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t value);
 

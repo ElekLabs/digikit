@@ -12,14 +12,23 @@
 #include "../way_back/way_back_code.h"
 
 #define VERSION 1u
-#define PART 1024u /* the most bytes of one setting */
-#define MORE 0x40u /* in the slot byte of a way back: there is a second part */
-#define IN_Y 0x20u /* with MORE: it is in `y`, not in `x` */
-#define REST 2u    /* in a second part: the bytes of the length that is in front */
-#define SPARE 432u /* the size of each second part */
+/* The model test builds the store with small parts, so that it meets a way back of two parts too; the product builds with these. */
+#ifndef SNAPSHOT_STORE_SETTING
+#define SNAPSHOT_STORE_SETTING 1024u /* the most bytes of one setting */
+#endif
+#ifndef SNAPSHOT_STORE_PART
+#define SNAPSHOT_STORE_PART SNAPSHOT_STORE_SETTING
+#endif
+#define PART SNAPSHOT_STORE_PART /* the bytes of the first of two parts */
+#define MORE 0x40u               /* in the slot byte of a way back: there is a second part */
+#define IN_Y 0x20u               /* with MORE: it is in `y`, not in `x` */
+#define REST 2u                  /* in a second part: the bytes of the length that is in front */
+#define SPARE                                                                                      \
+    (WAY_BACK_MAX - PART +                                                                         \
+     REST) /* the size of each second part: what the largest way back leaves over */
 
-_Static_assert(SPARE <= PART, "a second part is one setting");
-_Static_assert(WAY_BACK_MAX <= PART + SPARE - REST, "the largest way back takes two settings");
+_Static_assert(PART <= SNAPSHOT_STORE_SETTING && SPARE <= SNAPSHOT_STORE_SETTING,
+               "a part is one setting");
 
 /* One buffer for all the reads and writes: the UI task. A second part lies at PART. */
 static uint8_t bytes[PART + SPARE];

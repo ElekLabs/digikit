@@ -9,6 +9,7 @@
 #include "../../src/c/morph/morph.h"
 #include "../../src/c/page/page_changes.h"
 #include "../../src/c/page/snapshot_screens.h"
+#include "../../src/c/snapshot/current_way_back.h"
 #include "../../src/c/store/snapshot_store.h"
 #include "subject.h"
 #include "world.h"
@@ -25,6 +26,8 @@ static const snapshots_calls calls = {
     .device_first = world_device_first,
     .info = world_info,
     .sound_mark = world_sound_mark,
+    .replaced = world_replaced,
+    .replaced_take = world_replaced_take,
     .alloc = world_alloc,
     .free = world_free,
     .selected_track = world_selected,
@@ -297,6 +300,26 @@ int subject_snapshot_value(uint8_t slot, uint32_t item, uint32_t track, int16_t 
         return 0;
     *value = list.knobs[at].target;
     return 1;
+}
+
+int subject_way_back_keeps(uint32_t kit, uint32_t tracks)
+{
+    static way_back back;
+    const int busy = w.busy_store, bad = w.bad_store;
+    w.busy_store = w.bad_store = 0;
+    snapshot_store_way_back(&calls, kit, &back);
+    w.busy_store = busy;
+    w.bad_store = bad;
+    for (int i = 0; i < back.knobs.count; i++)
+        if (!((tracks >> back.knobs.knobs[i].track) & 1u))
+            return 1;
+    return 0;
+}
+
+void subject_see_replaced(void)
+{
+    static way_back back;
+    current_way_back_read(&calls, world_kit(), &back);
 }
 
 void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t value)

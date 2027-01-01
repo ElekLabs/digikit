@@ -3,6 +3,7 @@
 
 #include <dk/core/status.h>
 
+#include "../snapshot/current_way_back.h"
 #include "../snapshot/work.h"
 #include "morph_blend.h"
 #include "morph_plan.h"
@@ -18,7 +19,7 @@ static int32_t read_ends_of(const snapshots_calls *calls, snapshot_ends *ends, u
     *kit = calls->kit();
     if (!*kit)
         return DK_E_BUSY;
-    r = snapshot_store_way_back(calls, *kit, &work.now);
+    r = current_way_back_read(calls, *kit, &work.now);
     if (r == 0)
         r = snapshot_store_load(calls, ends->a, &work.a);
     if (r == 0)

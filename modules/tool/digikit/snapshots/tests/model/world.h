@@ -13,7 +13,9 @@
 #define WORLD_OWN 20
 #define WORLD_ITEMS (WORLD_COMMON + 2 * WORLD_OWN + 1) /* item 0 is none */
 #define WORLD_KEYS 20
+#ifndef WORLD_BYTES
 #define WORLD_BYTES 1024
+#endif
 
 typedef struct world_setting {
     char key[12];
@@ -52,6 +54,8 @@ typedef struct world {
     int packed;      /* the same while other data fills the project to its last byte */
     int no_memory;
     int blocks;
+    uint32_t replaced
+        [WORLD_KITS]; /* the service's marks: a bit for each track whose sound was written as a whole */
     /* every write of a knob goes to the oracle first */
     void (*on_set)(uint32_t item, uint32_t track, int32_t value);
 } world;
@@ -78,5 +82,7 @@ int32_t world_step(void);
 int32_t world_pattern(void);
 uint32_t world_kit(void);
 uint32_t world_project_number(void);
+int32_t world_replaced(uint32_t kit, uint32_t *tracks);
+int32_t world_replaced_take(uint32_t kit, uint32_t tracks);
 
 #endif

@@ -5,6 +5,8 @@
      C     while something is not known, a refusal writes nothing;
      D     after off, YES and NO each knob holds what it would hold with no snapshot, unless the hand moved it;
      E     a new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved;
+     H     a sound that is written as a whole (a load, paste or clear, with equal or other values) has left what is on: its track is written only for what
+           the user asks for after it; a reload is none;
      F     no key stays taken when EDIT is over;
      G     in a full project every off works, and what is refused there changes no knob and says PROJECT FULL.
    MORPH: a knob of A or B is where the position puts it between the two, or between the one and the user's own value; a choice switches at the middle with its
@@ -44,7 +46,8 @@ typedef struct truth {
     int32_t position;          /* of MORPH, as the project holds it */
     int16_t morphed[WORLD_KITS][WORLD_TRACKS]
                    [WORLD_ITEMS];                        /* what MORPH holds a knob at, or NONE */
-    uint8_t left[WORLD_KITS][WORLD_TRACKS][WORLD_ITEMS]; /* turned under MORPH */
+    uint8_t left[WORLD_KITS][WORLD_TRACKS][WORLD_ITEMS]; /* turned under MORPH, or replaced */
+    uint8_t gone[WORLD_KITS][WORLD_TRACKS]; /* replaced: it has left the snapshot that is on */
 } truth;
 
 #define MORPH 17 /* in `on` */
@@ -205,6 +208,18 @@ static void count_new_knobs(void)
             }
 }
 
+/* Whether the way back of `kit` is in two parts: then the project holds the room of all its later writes (G). */
+static int two_parts(int kit)
+{
+    char key[12];
+    snprintf(key, sizeof key, "x%u", 100u + (unsigned)kit);
+    for (int i = 0; i < WORLD_KEYS; i++)
+        if (!strcmp(w.live.settings[i].key, key) ||
+            (w.live.settings[i].key[0] == 'y' && !strcmp(w.live.settings[i].key + 1, key + 1)))
+            return 1;
+    return 0;
+}
+
 /* A knob gets a value by the hand or MIDI. In EDIT that is the snapshot's; while it goes into a step it is the user's own. */
 static void hand(int kit, uint32_t track, uint32_t item, int16_t value)
 {
@@ -213,7 +228,7 @@ static void hand(int kit, uint32_t track, uint32_t item, int16_t value)
         mine(kit, track, item, value);
         return;
     }
-    int refused_by_project = full_project() && !edit.held[track][item];
+    int refused_by_project = full_project() && !edit.held[track][item] && !two_parts(kit);
     /* with the 48 places taken, a knob that is not there gives its place to a new one, also in a full project: then either end is right */
     for (uint32_t t = 0; refused_by_project && way_back_full(kit) && t < WORLD_TRACKS; t++)
         for (uint32_t i = 1; i < WORLD_ITEMS; i++)
@@ -297,7 +312,10 @@ enum op {
     TRACK,
     SOUND_LOAD,
     SOUND_RELOAD,
+    SOUND_SAME,
     KIT_LOAD,
+    KIT_AWAY,
+    KIT_AWAY_SAME,
     CLEAR,
     COPY,
     PASTE,
@@ -363,7 +381,10 @@ static const char *const names[OPS] = {
     "track",
     "sound load",
     "sound reload",
+    "sound load same",
     "kit load",
+    "kit replaced away",
+    "kit same away",
     "clear",
     "copy",
     "paste",
@@ -437,6 +458,14 @@ static const char *const move_names[MOVES] = {
     "a knob that is missing from the track", "a refused write"};
 static long move_count[MOVES], move_met[MOVES]; /* of all, and of the move at hand */
 
+/* The sounds that were written as a whole, and the reloads, while something was on in that kit: by whether a knob got another value. */
+enum { NEW_SOUND, NEW_KIT, NEW_AWAY, RELOADED, NEW_PROJECT, REPLACES };
+static const char *const replace_names[REPLACES] = {"a sound replaced", "a kit replaced",
+                                                    "a kit replaced in the background", "a reload",
+                                                    "another project"};
+static long replace_count[REPLACES][2]; /* 1: equal values */
+static long two_part_count;             /* steps that ended with a way back in two parts */
+
 /* In a full project: the offs that worked and what was refused, of a snapshot and of MORPH. */
 enum { FULL_SNAPSHOT, FULL_MORPH, FULLS };
 static const char *const full_names[FULLS] = {"a snapshot", "MORPH"};
@@ -456,9 +485,9 @@ static void check_knobs(uint8_t slot, const char *what)
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
             const int k = w.kit;
-            const int16_t held = slot == MORPH ? now.morphed[k][t][item]
-                                 : slot        ? now.snap[slot][t][item]
-                                               : NONE;
+            const int16_t held = slot == MORPH             ? now.morphed[k][t][item]
+                                 : slot && !now.gone[k][t] ? now.snap[slot][t][item]
+                                                           : NONE;
             const int16_t want = held != NONE && !(slot == MORPH && now.left[k][t][item])
                                      ? held
                                      : now.own[k][t][item];
@@ -497,6 +526,94 @@ static void let_go(void)
             if (world_has(w.kit, item, t) &&
                 w.live.value[w.kit][t][item] != now.written[w.kit][t][item])
                 now.wrote[w.kit][t][item] = 0;
+}
+
+/* What is on now applies to the sounds as they are. */
+static void take_all(int k)
+{
+    memset(now.gone[k], 0, sizeof now.gone[k]);
+}
+
+static int on_in(int k)
+{
+    return now.on[k] || (edit.slot && edit.kit == k);
+}
+
+/* A sound of `track` as it is about to be written: `same` gives the one that is there. */
+static void new_sound(int kit, uint32_t track, int same, int16_t *values)
+{
+    const uint32_t some = same ? 0 : rnd(5); /* 0: no knob differs, 4: all do */
+    for (uint32_t item = 0; item < WORLD_ITEMS; item++)
+        values[item] = item && rnd(4) < some ? other_value(w.live.value[kit][track][item])
+                                             : w.live.value[kit][track][item];
+}
+
+/* The firmware writes the sounds of `tracks` of kit `k` as a whole (H): what they hold is the user's, they have left what was on, and the service marks them. */
+static void replace(int k, uint32_t tracks, int16_t values[WORLD_TRACKS][WORLD_ITEMS],
+                    const uint16_t *name, int kind)
+{
+    int equal = 1;
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t i = 1; (tracks >> t) & 1u && i < WORLD_ITEMS; i++)
+            equal &= values[t][i] == w.live.value[k][t][i];
+    replace_count[kind][equal] += on_in(k);
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++) {
+        if (!((tracks >> t) & 1u))
+            continue;
+        w.live.name[k][t] = name[t];
+        now.gone[k][t] = 1;
+        for (uint32_t i = 1; i < WORLD_ITEMS; i++) {
+            if (now.on[k] == MORPH && now.morphed[k][t][i] != NONE)
+                now.left[k][t][i] = 1;
+            w.live.value[k][t][i] = now.own[k][t][i] = values[t][i];
+            now.wrote[k][t][i] = now.excused[k][t][i] = 0;
+        }
+    }
+    w.replaced[k] |= tracks;
+    now.broke[k] = 0;
+    /* a snapshot whose way back held these tracks alone is not on any more */
+    if (now.on[k] && now.on[k] != MORPH &&
+        !subject_way_back_keeps(100u + (uint32_t)k, w.replaced[k]))
+        now.on[k] = 0;
+    if (edit.slot && k == edit.kit && w.kit == k)
+        edit.changed |= (uint16_t)tracks;
+}
+
+/* A whole kit: other sounds, or the same ones (`same`). */
+static void replace_kit(int k, int same, int kind)
+{
+    int16_t values[WORLD_TRACKS][WORLD_ITEMS];
+    uint16_t name[WORLD_TRACKS];
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++) {
+        new_sound(k, t, same, values[t]);
+        name[t] = same ? w.live.name[k][t] : other_name();
+    }
+    replace(k, (1u << WORLD_TRACKS) - 1u, values, name, kind);
+}
+
+static void replace_track(uint32_t track, int same)
+{
+    int16_t values[WORLD_TRACKS][WORLD_ITEMS];
+    uint16_t name[WORLD_TRACKS];
+    new_sound(w.kit, track, same, values[track]);
+    name[track] = same ? w.live.name[w.kit][track] : other_name();
+    replace(w.kit, 1u << track, values, name, NEW_SOUND);
+}
+
+static int replaces(enum op op)
+{
+    return op == SOUND_LOAD || op == SOUND_SAME || op == KIT_LOAD || op == KIT_AWAY ||
+           op == KIT_AWAY_SAME || op == CLEAR || op == PASTE;
+}
+
+/* Whether a track that has not left what is on has a knob of the snapshot that is there. */
+static int has_knobs_left(uint8_t slot)
+{
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t item = 1; item < WORLD_ITEMS && !now.gone[w.kit][t]; item++)
+            if (now.snap[slot][t][item] != NONE && world_has(w.kit, item, t))
+                return 1;
+    return 0;
 }
 
 /* The snapshot as the module has saved it is what the oracle holds for it. */
@@ -607,6 +724,7 @@ static void look_for_new_sounds(void)
 {
     if (!edit.slot || w.kit != edit.kit)
         return;
+    edit.changed |= (uint16_t)w.replaced[edit.kit];
     for (uint32_t t = 0; t < WORLD_TRACKS; t++)
         if (sound_of(edit.kit, t) != edit.sound[t])
             edit.changed |= (uint16_t)(1u << t);
@@ -703,6 +821,7 @@ static void press(enum op op, uint8_t slot, int disturbed, const world_project *
         fail(off ? "the key of the snapshot that is on did not put it off"
                  : "the key of a snapshot did not set it");
     now.on[k] = a.said == SUBJECT_ON && has_knobs(slot, 1) ? slot : 0;
+    take_all(k);
     check_knobs(now.on[k], off ? "D: after off a knob does not hold the user's value"
                                : "set: a knob does not hold the snapshot's or the user's value");
 }
@@ -742,6 +861,7 @@ static void begin_edit(enum op op, uint8_t slot, int disturbed, const world_proj
     if (w.failed_item)
         edit.held[w.failed_track][w.failed_item] = 1;
     now.on[k] = now.broke[k] = 0;
+    take_all(k);
     check_knobs(slot, "EDIT: a knob does not hold the snapshot's or the user's value");
 }
 
@@ -758,7 +878,11 @@ static void finish_edit(enum op op, int disturbed, const world_project *before)
     }
     if (refused(op, a, disturbed, before))
         return;
-    if (!runs) {
+    if (runs && edit.changed) {
+        /* the look of the key sees the new sound first: EDIT ends there */
+        if (a.said != SUBJECT_NOTHING)
+            fail("E: YES or NO saved or cancelled over a new sound");
+    } else if (!runs) {
         if (a.said != SUBJECT_NOTHING)
             fail("YES or NO did something with no EDIT in this pattern");
     } else if (a.said != SUBJECT_DONE) {
@@ -782,6 +906,7 @@ static void put_back(enum op op, int disturbed, const world_project *before)
     }
     let_go();
     now.broke[k] = now.on[k] = 0;
+    take_all(k);
     check_knobs(0, "D: after put back a knob does not hold the user's value");
 }
 
@@ -836,6 +961,7 @@ static void is_off(void)
 {
     let_go();
     now.on[w.kit] = 0;
+    take_all(w.kit);
     check_knobs(0, "D: after the off of a change a knob does not hold the user's value");
 }
 
@@ -894,7 +1020,7 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
             now.wrote[k][t][item] = 0;
         /* with no knob left that is there, the way back may be empty: then it is off */
         if (subject_on() != slot) {
-            if (has_knobs(slot, 1))
+            if (has_knobs_left(slot))
                 fail("REMOVE of one knob put the snapshot off");
             now.on[k] = 0;
         }
@@ -1052,6 +1178,8 @@ static void morph_to(enum op op, int32_t position, int disturbed, const world_pr
         fail("nothing happened at a move of MORPH");
         return;
     }
+    if (now.on[k] != MORPH)
+        memset(moved.gone[k], 0, sizeof moved.gone[k]);
     now = moved;
     for (int m = 0; m < MOVE_REFUSED; m++)
         move_count[m] += move_met[m];
@@ -1142,6 +1270,10 @@ static void load_project(void)
     static world_project was;
     was = w.live;
     w.recording = 0; /* a load stops the transport */
+    for (int k = 0; k < WORLD_KITS; k++)
+        replace_count[NEW_PROJECT][!memcmp(was.value[k], w.saved.value[k], sizeof was.value[k])] +=
+            on_in(k) || w.replaced[k];
+    memset(w.replaced, 0, sizeof w.replaced);
     /* what EDIT holds is of the project that goes, unless the one that comes holds the same way back */
     const world_setting *a = way_back_of(&was, edit.kit), *b = way_back_of(&w.saved, edit.kit);
     const int same = edit.slot && !memcmp(a, b, sizeof *a);
@@ -1180,6 +1312,7 @@ static void new_project(void)
     static uint32_t made = 1;
     w.live.number = ++made;
     w.packed = 0; /* a new project is empty */
+    memset(w.replaced, 0, sizeof w.replaced);
     memset(w.live.settings, 0, sizeof w.live.settings);
     memset(w.live.machine, 0, sizeof w.live.machine);
     for (int kit = 0; kit < WORLD_KITS; kit++)
@@ -1190,11 +1323,40 @@ static void new_project(void)
     memset(now.excused, 0, sizeof now.excused);
     memset(now.snap, 0xff, sizeof now.snap);
     memset(now.on, 0, sizeof now.on);
+    memset(now.gone, 0, sizeof now.gone);
     memset(now.broke, 0, sizeof now.broke);
     now.a = now.b = 0;
     now.position = 0;
     if (loads_anew(&was))
         load_anew();
+}
+
+/* A save and a load take the user a while: before them the timer has seen the new sounds of the live kit, EDIT of those of its own, and the module those of the
+   other kit when the user goes there. */
+static void timer_sees(void)
+{
+    const int k = w.kit, busy = w.busy_store, bad = w.bad_store, knobs = w.busy_knobs;
+    w.busy_store = w.bad_store = w.busy_knobs = 0;
+    for (int other = 0; other < WORLD_KITS; other++) {
+        if (edit.slot && edit.kit == other)
+            continue;
+        w.kit = other;
+        subject_see_replaced();
+    }
+    w.kit = k;
+    if (edit.slot && (edit.kit == k || w.replaced[edit.kit])) {
+        w.kit = edit.kit;
+        look_for_new_sounds();
+        passes(PASSES);
+        if (edit.changed && !subject_editing()) {
+            new_sound_ends++;
+            end_edit(0, "E: after a new sound a knob of another track keeps the turn");
+        }
+        w.kit = k;
+    }
+    w.busy_store = busy;
+    w.bad_store = bad;
+    w.busy_knobs = knobs;
 }
 
 static void apply(enum op op)
@@ -1227,7 +1389,9 @@ static void apply(enum op op)
         break;
     case YES:
     case NO:
-        finish_edit(op, fault || (op == YES && full_project()), &before);
+        /* with a new sound that no pass has seen, YES and NO wait */
+        finish_edit(op, fault || (edit.slot && edit.changed) || (op == YES && full_project()),
+                    &before);
         break;
     case PUT_BACK:
         put_back(op, fault, &before);
@@ -1251,17 +1415,26 @@ static void apply(enum op op)
         w.selected = (w.selected + 1) % WORLD_TRACKS;
         break;
     case SOUND_LOAD:
-        new_values(k, (uint32_t)w.selected, other_name());
+    case SOUND_SAME:
+        replace_track((uint32_t)w.selected, op == SOUND_SAME);
         break;
-    case SOUND_RELOAD:
-        /* the pattern is reloaded, or the same sound loaded again */
+    case SOUND_RELOAD: {
+        /* the pattern or a track's sound is reloaded */
+        const int was_on = on_in(k);
         for (uint32_t t = 0; t < WORLD_TRACKS; t++)
             new_values(k, t, w.live.name[k][t]);
+        replace_count[RELOADED]
+                     [!memcmp(before.value[k], w.live.value[k], sizeof before.value[k])] += was_on;
         break;
+    }
     case KIT_LOAD:
     case CLEAR:
-        for (uint32_t t = 0; t < WORLD_TRACKS; t++)
-            new_values(k, t, other_name());
+        replace_kit(k, 0, NEW_KIT);
+        break;
+    case KIT_AWAY:
+    case KIT_AWAY_SAME:
+        /* a pattern pasted or cleared in the background writes that kit */
+        replace_kit(1 - k, op == KIT_AWAY_SAME, NEW_AWAY);
         break;
     case COPY:
         memcpy(clip, w.live.value[k], sizeof clip);
@@ -1270,8 +1443,7 @@ static void apply(enum op op)
         break;
     case PASTE:
         if (clip_full)
-            for (uint32_t t = 0; t < WORLD_TRACKS; t++)
-                content(k, t, clip_name[t], clip[t]);
+            replace(k, (1u << WORLD_TRACKS) - 1u, clip, clip_name, NEW_KIT);
         break;
     case REMOVE1:
     case REMOVE3:
@@ -1296,12 +1468,14 @@ static void apply(enum op op)
         w.queued = 1 - w.kit;
         break;
     case SAVE:
+        timer_sees();
         w.saved = w.live;
         at_save = now;
         if (edit.slot)
             broken(&at_save);
         break;
     case LOAD:
+        timer_sees();
         load_project();
         break;
     case NEW:
@@ -1432,15 +1606,21 @@ static void step(enum op op)
     if (script_n < SCRIPT)
         script[script_n++] = (int)op;
     apply(op);
+    two_part_count += two_parts(w.kit);
     forget_morph();
     look_for_new_sounds();
     if (edit.slot)
         count_new_knobs();
     if (fault_op)
         return;
-    /* a queued change comes while the next operation runs */
+    /* a queued change comes while the next operation runs, and the next key may come before the timer has seen a new sound */
     if (op == QUEUED)
         return;
+    if (replaces(op)) {
+        w.busy_store = w.bad_store = w.busy_knobs = w.fail_write = w.busy_place = w.fail_second = 0;
+        w.full = w.no_memory = 0;
+        return;
+    }
     /* a busy call is one moment; a full project and no memory also meet the passes after the operation */
     w.busy_store = w.bad_store = w.busy_knobs = w.fail_write = w.busy_place = w.fail_second = 0;
     passes(PASSES);
@@ -1449,7 +1629,8 @@ static void step(enum op op)
         return;
     passes(PASSES);
     w.failed_item = 0;
-    if (edit.slot && edit.changed) {
+    /* in another pattern EDIT may not have looked yet */
+    if (edit.slot && edit.changed && (w.kit == edit.kit || !subject_editing())) {
         new_sound_ends++;
         if (subject_editing())
             fail("E: EDIT goes on with a new sound");
@@ -1623,6 +1804,12 @@ static const char *const found_once[][8] = {
     {"project filled", "set 1"},
     {"set A 1", "set B 2", "morph to A", "project filled", "morph to B", "morph off"},
     {"set A 1", "set B 2", "project filled", "morph to B"},
+    {"set 1", "sound load same", "set 1"},
+    {"set 1", "kit same away", "pattern", "set 1"},
+    {"set A 1", "set B 2", "morph to A", "sound load same", "morph to B", "morph off"},
+    {"set 1", "track", "sound load same", "set 2", "set 2"},
+    {"edit 1", "sound load same", "yes"},
+    {"edit 1", "turn", "sound load same", "turn", "no"},
 };
 
 static enum op op_named(const char *name)
@@ -1735,11 +1922,21 @@ int main(int argc, char **argv)
                full_refusals[f]);
         never += !full_offs[f] + !full_refusals[f];
     }
+    for (int r = 0; r < REPLACES; r++) {
+        printf("  with something on, %-34s other values %ld, equal %ld\n", replace_names[r],
+               replace_count[r][0], replace_count[r][1]);
+        never += !replace_count[r][0] + !replace_count[r][1];
+    }
     printf("  YES saved and EDIT went on %ld\n", saved_in_edit);
     never += !saved_in_edit;
     printf("  EDIT ended by a new sound %ld, with more than 48 knobs %ld\n", new_sound_ends,
            overflowed);
     never += !new_sound_ends + !overflowed;
+    printf("  steps with a way back in two parts %ld\n", two_part_count);
+#ifdef SNAPSHOT_STORE_PART
+    /* the run with small parts is there for these; what else occurred is the other run's */
+    never = !two_part_count;
+#endif
     int kinds = 0;
     for (int i = 0; i < FAILURES && failures[i].what; i++, kinds++)
         shortest(i);

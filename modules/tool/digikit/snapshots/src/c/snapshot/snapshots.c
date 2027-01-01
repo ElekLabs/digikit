@@ -3,6 +3,7 @@
 
 #include <dk/core/status.h>
 
+#include "current_way_back.h"
 #include "work.h"
 
 /* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it does not grow, and the store has the room for it (G). One
@@ -49,17 +50,18 @@ int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *
     return 0;
 }
 
-/* The live kit and its way back in `work.now`; 0, or why they are not known. */
+/* The live kit and its way back in `work.now`, for a call that may write; 0, or why that may not be. */
 static int32_t live(const snapshots_calls *calls, uint32_t *kit)
 {
     *kit = calls->kit();
-    return *kit ? snapshot_store_way_back(calls, *kit, &work.now) : DK_E_BUSY;
+    return *kit ? current_way_back_read(calls, *kit, &work.now) : DK_E_BUSY;
 }
 
 int32_t snapshots_look(const snapshots_calls *calls, uint8_t *on, uint8_t *broke)
 {
-    uint32_t kit;
-    const int32_t r = live(calls, &kit);
+    /* a look writes nothing, also not for a replaced sound: the timer or the next key sees to that */
+    const uint32_t kit = calls->kit();
+    const int32_t r = kit ? snapshot_store_way_back(calls, kit, &work.now) : DK_E_BUSY;
     *on = r ? 0 : way_back_on(&work.now);
     *broke = r || !work.now.knobs.count ? 0 : way_back_edit(&work.now);
     return r;

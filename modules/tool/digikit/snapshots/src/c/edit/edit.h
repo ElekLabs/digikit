@@ -1,5 +1,5 @@
 /* edit: the EDIT of one snapshot, without keys and drawing. What the hand or MIDI turns until it ends is the snapshot; only a new sound on a track ends it (E of
-   rules/rules.h). From its begin the way back of the kit holds what EDIT changed (marked as EDIT's), so that a project save,
+   rules/rules.h): a replaced one (snapshot/current_way_back.h), or one with another mark, which a machine or filter type or a name by hand also makes. From its begin the way back of the kit holds what EDIT changed (marked as EDIT's), so that a project save,
    an unload or a power cut with a saved project loses nothing. Save keeps the snapshot; save and cancel both give the
    kit's own values back and leave nothing on. All zero is no EDIT. */
 #ifndef DK_SNAPSHOTS_EDIT_H
@@ -13,6 +13,7 @@ typedef struct edit {
     uint8_t next_track; /* the track of the next pass */
     uint32_t kit;       /* its kit: nothing is compared or written while another one is live */
     uint32_t sound[VALUE_TRACKS]; /* the mark of each track's sound at the begin */
+    uint16_t replaced;            /* a bit for each track that the firmware replaced since */
     knob_values own;              /* the kit's own values */
     knob_list taken;              /* the snapshot as it will be saved */
     way_back back;

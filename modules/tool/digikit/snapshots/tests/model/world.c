@@ -23,6 +23,28 @@ int32_t world_sound_mark(uint32_t track, uint32_t *mark)
     return 0;
 }
 
+/* A kit of `world_kit` to its place. */
+static uint32_t place(uint32_t kit)
+{
+    return (kit - 100u) % WORLD_KITS;
+}
+
+int32_t world_replaced(uint32_t kit, uint32_t *tracks)
+{
+    if (w.busy_knobs)
+        return DK_E_BUSY;
+    *tracks = w.replaced[place(kit)];
+    return 0;
+}
+
+int32_t world_replaced_take(uint32_t kit, uint32_t tracks)
+{
+    if (w.busy_knobs)
+        return DK_E_BUSY;
+    w.replaced[place(kit)] &= ~tracks;
+    return 0;
+}
+
 int world_has(int kit, uint32_t item, uint32_t track)
 {
     if (item == 0 || item >= WORLD_ITEMS || track >= WORLD_TRACKS)

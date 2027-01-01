@@ -16,6 +16,7 @@ const CORE = [
   'way_back/recall',
   'store/snapshot_store',
   'snapshot/work',
+  'snapshot/current_way_back',
   'snapshot/snapshots',
   'morph/morph',
   'morph/morph_blend',
@@ -54,6 +55,10 @@ test('MORPH: the blend and a choice, a move and its off, one thing on, the pass 
   run('morph-driver.c', [...sources(...CORE), TEXT]);
 }, 120_000);
 
+test('a replaced sound: off leaves its track, the next on takes it, the marks, MORPH, and an off that cannot write', () => {
+  run('replaced-driver.c', [...sources(...CORE), TEXT]);
+}, 120_000);
+
 test('the way back in the project: one part and two, each write refused or cut off, a full project', () => {
   run('store-driver.c', [...sources(...CORE), TEXT]);
 }, 120_000);
@@ -80,4 +85,8 @@ test('the header line and the key of a snapshot: a note over a source, on the pa
 
 test('the model: all sequences of two operations, those that once found a fault and seeded long ones keep the invariants', () => {
   expect(buildModel().run({ timeoutMs: 60_000 }).status).toBe(0);
+}, 120_000);
+
+test('the model with a way back in two parts: the same invariants', () => {
+  expect(buildModel('small').run({ args: ['2000'], timeoutMs: 60_000 }).status).toBe(0);
 }, 120_000);

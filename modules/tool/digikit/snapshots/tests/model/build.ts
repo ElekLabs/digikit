@@ -10,6 +10,7 @@ const PARTS = [
   'way_back/recall',
   'store/snapshot_store',
   'snapshot/work',
+  'snapshot/current_way_back',
   'snapshot/snapshots',
   'snapshot/saved_place',
   'morph/morph',
@@ -34,8 +35,13 @@ const PARTS = [
   'keys/slot_key',
 ];
 
-export function buildModel() {
+/** Parts so small that the model's way backs are in two of them; the settings of the fake take the second one, which is then long. */
+const SMALL_PARTS = ['SNAPSHOT_STORE_PART=96u', 'SNAPSHOT_STORE_SETTING=2048u', 'WORLD_BYTES=2048'];
+
+/** `parts`: the product's size of a setting, or small parts. */
+export function buildModel(parts: 'product' | 'small' = 'product') {
   return buildCHarness({
+    ...(parts === 'small' ? { defines: SMALL_PARTS } : {}),
     sources: [
       ...['model', 'world', 'subject'].map((name) => `${MODULE}/tests/model/${name}.c`),
       ...PARTS.map((name) => `${MODULE}/src/c/${name}.c`),
