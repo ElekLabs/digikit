@@ -1,7 +1,7 @@
 use super::*;
 use crate::sdkgen::{
     declaration_tables_runtime, device_knobs_part_runtime, large_arena_runtime, minor_runtime,
-    action_numbers_runtime, module_bindings_runtime, module_exports_runtime, parameters_part_runtime,
+    action_numbers_runtime, module_bindings_runtime, setting_words_runtime, module_exports_runtime, parameters_part_runtime,
 };
 
 #[test]
@@ -134,4 +134,14 @@ fn a_numbered_action_needs_the_runtime_that_reads_its_count() {
         ..Default::default()
     };
     assert_eq!(floor.runtime(), action_numbers_runtime());
+}
+
+#[test]
+fn a_setting_with_a_word_needs_the_runtime_that_takes_it() {
+    let floor = RegistrationFloor {
+        declaration_tables: true,
+        setting_words: true,
+        ..Default::default()
+    };
+    assert_eq!(floor.runtime(), setting_words_runtime());
 }

@@ -25,8 +25,12 @@ pub const SHORT_LABEL_BYTES: usize = 16;
 pub const SCOPE_TRACK: u8 = 1;
 /// `ParameterInfo::scope`: one value for the kit (an effect's knob), stored on the device's FX track.
 pub const SCOPE_KIT: u8 = 2;
+/// `ParameterInfo::scope`: one value of a module, on no track: a setting that the module keeps in a word of its own.
+pub const SCOPE_MODULE: u8 = 3;
 /// `ParameterInfo::flags`: an LFO may not move it.
 pub const PARAMETER_NO_LFO: u8 = 2;
+/// `ParameterInfo::flags`: a choice (a list or a picker), not a number.
+pub const PARAMETER_CHOICE: u8 = 4;
 
 /// The values the firmware's row of a parameter holds: raw, the knob value times 256.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -45,7 +49,7 @@ pub struct ParameterInfo {
     pub short_label: [u8; SHORT_LABEL_BYTES],
     /// `min`, `max` and `def` of the C struct.
     pub range: ParameterRange,
-    /// `SCOPE_TRACK` or `SCOPE_KIT`.
+    /// `SCOPE_TRACK`, `SCOPE_KIT` or `SCOPE_MODULE`.
     pub scope: u8,
     pub flags: u8,
     pub reserved: [u8; 2],

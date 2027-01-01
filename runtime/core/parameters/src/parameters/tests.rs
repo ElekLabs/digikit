@@ -363,3 +363,54 @@ fn the_list_of_the_modules_is_the_same_with_the_knobs_service_and_without() {
     );
     assert_eq!(list(&without, TargetId::device(3)), []);
 }
+
+/// A setting of module 3 in word 1.
+const WORD_TABLES: Tables = Tables(&[Module {
+    owner: 3,
+    id: 3,
+    entries: &[(crate::declarations::fake::SETTING, 1, 4)],
+}]);
+
+#[test]
+fn a_setting_is_read_and_set_in_its_word_with_no_firmware_call_and_no_track() {
+    let (parameters, stores) = (Parameters::new(), stores(&[]));
+    let firmware = FakeFirmware::default();
+    let device = Device::new(&WORD_TABLES, &stores, &firmware);
+    let id = TargetId::new(3, 4);
+    // any track, also an analog one of the Syntakt
+    let syntakt = moment(profiles::ST.id, true, false);
+    for (value, held) in [(0x100, 0x100), (-5, 0), (0x9000, 0x7f00)] {
+        assert_eq!(
+            parameters.set(&device, &syntakt, id, Track(11), value, Write::Received),
+            Ok(())
+        );
+        assert_eq!(parameters.get(&device, &syntakt, id, Track(0)), Ok(held));
+    }
+    let held = moment(profiles::DT2.id, true, true);
+    assert_eq!(
+        parameters.set(&device, &held, id, Track(0), 1, Write::Turn),
+        Err(E_HELD)
+    );
+    let elsewhere = moment(profiles::DT2.id, false, false);
+    assert_eq!(
+        parameters.set(&device, &elsewhere, id, Track(0), 1, Write::Base),
+        Err(E_CONTEXT)
+    );
+    assert_eq!(parameters.get(&device, &held, id, Track(0)), Ok(0x7f00));
+    assert_eq!(firmware.calls(), []);
+}
+
+#[test]
+fn a_setting_is_listed_and_told_of_from_its_declaration_alone() {
+    let (parameters, stores) = (Parameters::new(), stores(&[]));
+    let firmware = FakeFirmware::default();
+    let next = parameters.next(&WORD_TABLES, &stores, &here(), TargetId::new(0, 0));
+    assert_eq!(next, Ok(TargetId::new(3, 4)));
+    let mut info = ParameterInfo::EMPTY;
+    let device = Device::new(&WORD_TABLES, &stores, &firmware);
+    assert_eq!(
+        parameters.info(&device, &here(), TargetId::new(3, 4), &mut info),
+        Ok(())
+    );
+    assert_eq!((info.range.max, info.flags), (0x7f00, 0));
+}

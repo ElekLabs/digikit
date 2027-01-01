@@ -82,7 +82,9 @@ impl Parameters {
         WriteGate::caller(moment)?;
         let mut info = ParameterInfo::EMPTY;
         let at = Located::find(device.declarations, id, &mut info)?;
-        at.row(device.stores, None, &mut info)?;
+        if !matches!(at, Located::Word(_)) {
+            at.row(device.stores, None, &mut info)?;
+        }
         *out = info;
         Ok(())
     }
@@ -95,10 +97,18 @@ impl Parameters {
         id: TargetId,
         track: Track,
     ) -> Result<i32, Status> {
-        Ok(Self::place(device, moment, id, track, None)?.read())
+        WriteGate::caller(moment)?;
+        let mut info = ParameterInfo::EMPTY;
+        match Located::find(device.declarations, id, &mut info)? {
+            Located::Word(address) => {
+                WriteGate::judge(moment, &info, track, None)?;
+                Ok(device.declarations.word(address))
+            }
+            at => Ok(Self::place(device, moment, at, info, track, None)?.read()),
+        }
     }
 
-    /// Write `value`, which the firmware limits to the parameter's range, as `write` says. A refusal writes nothing.
+    /// Write `value`, which the firmware limits to the parameter's range, as `write` says. A setting of a module is limited here. A refusal writes nothing.
     pub fn set(
         &self,
         device: &Device<impl Declarations, impl ParameterFirmware>,
@@ -108,24 +118,34 @@ impl Parameters {
         value: i32,
         write: Write,
     ) -> Result<(), Status> {
-        Self::place(device, moment, id, track, Some(write))?.write(value, write);
-        self.refresh.ask();
+        WriteGate::caller(moment)?;
+        let mut info = ParameterInfo::EMPTY;
+        match Located::find(device.declarations, id, &mut info)? {
+            Located::Word(address) => {
+                WriteGate::judge(moment, &info, track, Some(write))?;
+                let range = info.range;
+                let value = value.max(range.min).min(range.max);
+                device.declarations.set_word(address, value);
+            }
+            at => {
+                Self::place(device, moment, at, info, track, Some(write))?.write(value, write);
+                self.refresh.ask();
+            }
+        }
         Ok(())
     }
 
-    /// The one way to a value in the firmware, for a read and for a `write`: find the declaration, judge, ask the owner for the row. The store's call is over before the
+    /// The one way to a value in the firmware, for a read and for a `write`: judge, ask the owner for the row. The store's call is over before the
     /// caller reaches the firmware's setter, which may call back into the service.
     #[inline(never)]
     fn place<'f, F: ParameterFirmware>(
         device: &Device<'f, impl Declarations, F>,
         moment: &Moment<impl Fn() -> bool>,
-        id: TargetId,
+        at: Located,
+        mut info: ParameterInfo,
         track: Track,
         write: Option<Write>,
     ) -> Result<StoredValue<'f, F>, Status> {
-        WriteGate::caller(moment)?;
-        let mut info = ParameterInfo::EMPTY;
-        let at = Located::find(device.declarations, id, &mut info)?;
         let admitted = WriteGate::judge(moment, &info, track, write)?;
         let code = at.row(device.stores, Some(admitted.track()), &mut info)?;
         StoredValue::at(device.firmware, code, admitted)

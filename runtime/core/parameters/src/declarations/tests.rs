@@ -1,5 +1,7 @@
 use super::fake::{Module, Tables, EFFECT, MACHINE, SETTING};
 use super::*;
+use dkrt_abi::parameter::SCOPE_MODULE;
+use dkrt_sdk::E_CONTRACT;
 
 /// One module with the units mixed in its table, and another behind a record without a table.
 const TABLES: Tables = Tables(&[
@@ -13,6 +15,8 @@ const TABLES: Tables = Tables(&[
             (MACHINE, 1, 13),
             (EFFECT, 0, 14),
             (MACHINE, 0, 15),
+            // a setting that names its word
+            (SETTING, 1, 16),
         ],
     },
     Module {
@@ -24,8 +28,10 @@ const TABLES: Tables = Tables(&[
 
 fn place(module: u32, item: u32) -> Result<(u8, u16, u16, u16), Status> {
     let mut info = ParameterInfo::EMPTY;
-    let at = locate(&TABLES, TargetId::new(module, item), &mut info)?;
-    Ok((at.owner, at.unit, at.in_unit, at.in_kind))
+    match locate(&TABLES, TargetId::new(module, item), &mut info)? {
+        Found::Place(at) => Ok((at.owner, at.unit, at.in_unit, at.in_kind)),
+        Found::Word(_) => Err(E_CONTRACT),
+    }
 }
 
 #[test]
@@ -40,7 +46,7 @@ fn a_parameter_stands_by_unit_and_then_by_table_order() {
 }
 
 #[test]
-fn a_setting_and_an_id_of_no_module_are_not_found() {
+fn a_setting_with_no_word_and_an_id_of_no_module_are_not_found() {
     assert_eq!(place(7, 11), Err(E_NOT_FOUND));
     assert_eq!(place(7, 99), Err(E_NOT_FOUND));
     assert_eq!(place(9, 10), Err(E_NOT_FOUND));
@@ -51,4 +57,12 @@ fn an_effect_knob_is_one_of_the_kit() {
     let mut info = ParameterInfo::EMPTY;
     let _ = locate(&TABLES, TargetId::new(8, 10), &mut info);
     assert_eq!((info.scope, info.range.max), (SCOPE_KIT, 0x7f00));
+}
+
+#[test]
+fn a_setting_with_a_word_is_a_parameter_of_its_module_on_no_track() {
+    let mut info = ParameterInfo::EMPTY;
+    let at = locate(&TABLES, TargetId::new(7, 16), &mut info);
+    assert_eq!(at, Ok(Found::Word(1)));
+    assert_eq!((info.scope, info.range.max), (SCOPE_MODULE, 0x7f00));
 }

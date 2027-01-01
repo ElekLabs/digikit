@@ -28,6 +28,8 @@ pub struct PackedDeclaration {
     /// (the unit's id, `-` for a setting of the module; the parameter's id), in table order
     parameters: Vec<(String, String)>,
     pages: u32,
+    /// Whether a setting names its word.
+    setting_words: bool,
     exports: Vec<(u32, u32)>,
 }
 
@@ -125,6 +127,7 @@ impl PackedDeclaration {
         }
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
+            out.setting_words |= parameter.unit().is_none() && parameter.has_word();
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
             out.parameters.push((unit, text(parameter.id())));
         }
@@ -156,6 +159,10 @@ impl PackedDeclaration {
 
     pub fn declares_machines(&self) -> bool {
         !self.machines.is_empty()
+    }
+
+    pub fn names_setting_words(&self) -> bool {
+        self.setting_words
     }
 
     pub fn declares_effects(&self) -> bool {

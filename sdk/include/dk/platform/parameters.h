@@ -31,6 +31,8 @@ struct dk_param_id {
 
 #define DK_PARAM_SCOPE_TRACK 1 /**< `scope`: one value for each track */
 #define DK_PARAM_SCOPE_KIT 2   /**< `scope`: one value for the kit (an effect knob) */
+#define DK_PARAM_SCOPE_MODULE                                                                      \
+    3 /**< `scope`: one value of a module, on no track (a setting with a word) */
 #define DK_PARAM_INFO_NO_LFO 2 /**< `flags`: an LFO may not move it */
 #define DK_PARAM_INFO_CHOICE 4 /**< `flags`: a choice (a list or a picker), not a number */
 
@@ -41,7 +43,7 @@ struct dk_param_info_t {
     int32_t min;          /**< the smallest value */
     int32_t max;          /**< the largest value */
     int32_t def;          /**< the default */
-    uint8_t scope;        /**< `DK_PARAM_SCOPE_TRACK` or `DK_PARAM_SCOPE_KIT` */
+    uint8_t scope;        /**< a `DK_PARAM_SCOPE_*` */
     uint8_t flags;        /**< `DK_PARAM_INFO_NO_LFO` and `DK_PARAM_INFO_CHOICE`, or 0 */
     uint8_t reserved[2];  /**< 0 */
 };
