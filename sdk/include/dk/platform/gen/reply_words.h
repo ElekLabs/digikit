@@ -8,21 +8,31 @@
 #define DK_REPLY_STATS 0u
 /** The first word of the `diag` words of the rows. */
 #define DK_REPLY_DIAG 4u
-/** The header word `beat`. */
-#define DK_REPLY_HDR_BEAT 1u
-/** The header word `crumb`. */
-#define DK_REPLY_HDR_CRUMB 3u
-/** The header word `state`. */
-#define DK_REPLY_HDR_STATE 4u
-/** The header word `ack`. */
-#define DK_REPLY_HDR_ACK 6u
+/** The first word of the `ack` words of the rows. */
+#define DK_REPLY_ACK 36u
 /** The word of the frame tail that asks the DSP for the fault table. */
 #define DK_REPLY_ASK 0xa5c0d1a6u
-/** The low half of the state word when no transfer is acknowledged. */
-#define DK_REPLY_STATE_MAGIC 0xd1a7u
+/** A diagnostic word the ColdFire does not have: nobody asked for the table. */
+#define DK_REPLY_UNKNOWN 0xffffffffu
+/** The halfword of the record copy (`const u16 *`) with `who` in its low byte, beat and faults in its high byte. */
+#define DK_REPLY_STATUS_HALF 13u
+/** The halfword of the record copy where the playhead word starts (low half first). */
+#define DK_REPLY_PLAYHEAD_HALF 4u
+/** The block count in the high byte of the status halfword. */
+#define DK_REPLY_BEAT_MASK 0xfu
+/** Where the fault count starts in that byte. */
+#define DK_REPLY_FAULT_SHIFT 4u
 /** The record byte that holds byte `i` (0 is the lowest) of row word `w`. */
 #define DK_REPLY_BYTE(w, i) (90u + 84u * ((w) / 2u) + 3u * (4u * ((w) % 2u) + (i)))
 /** The record byte of diagnostic word `j` on a core of before this layout. */
 #define DK_REPLY_BEFORE_DIAG_BYTE(j) (28u + 84u * (1u + (j) / 2u) + (((j) & 1u) ? 72u : 68u))
+
+/** Word `w` of the rows of the record at `rec` (four least significant bytes of samples, the lowest first). */
+static inline unsigned int dk_reply_word(const volatile void *rec, unsigned int w)
+{
+    const volatile unsigned char *b = (const volatile unsigned char *)rec;
+    return (unsigned int)b[DK_REPLY_BYTE(w, 0u)] | ((unsigned int)b[DK_REPLY_BYTE(w, 1u)] << 8) |
+           ((unsigned int)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((unsigned int)b[DK_REPLY_BYTE(w, 3u)] << 24);
+}
 
 #endif

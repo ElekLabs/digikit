@@ -370,11 +370,28 @@ _fx_mark:
     DM(0, I1) = R0;
     I1 = _fx_rec;
 _fx_mk0:
-    R0 = DM(_dl_slots + DK_REPLY_SLOT);
+    R0 = DM(_dl_slots + DK_REPLY_WHO_SLOT);
     R0 = PASS R0;
     IF EQ JUMP _fx_mkw;                   // a core from before [dsp.reply]: whole words of the records
-    R3 = BSET R3 BY 31;                   // an effect's mark, not a machine's
-    DK_CRUMB_PUT(R3, I1, R0);
+    // Who runs now: the effect row and its route while the module runs (stage 4), else 0.
+    R3 = 0;
+    R0 = 4;
+    COMP(R5, R0);
+    IF NE JUMP _fx_mkwho;
+    R3 = I4;
+    R0 = _fx_table;
+    R3 = R3 - R0;
+    DK_ROW_OF(R3, R0);
+    R3 = LSHIFT R3 BY 1;                  // 2 numbers a row
+    R0 = DM(FX_ROUTE, I4);
+    R3 = R3 + R0;
+    R0 = DK_REPLY_WHO_EFFECT;
+    R3 = R3 + R0;
+_fx_mkwho:
+    DK_WHO_AT(I1, R0, 0);
+    DM(0, I1) = R3 (BW);
+    DK_WHO_AT(I1, R0, 1);
+    DM(0, I1) = R3 (BW);
     RTS;
 _fx_mkw:
     R0 = DM(0, I1);

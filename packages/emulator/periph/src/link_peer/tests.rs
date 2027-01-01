@@ -39,10 +39,10 @@ fn frame(idx: u32, xid: u32, last: bool, payload: &[u32]) -> Vec<u8> {
     tx
 }
 
-/// (cum, status) of the acknowledgement in the header, `None` when the DSP wrote none.
+/// (cum, status) of the acknowledgement in the rows, `None` when the DSP wrote none.
 fn ack(rx: &[u8]) -> Option<(u32, u32)> {
-    let a0 = word_at(rx, 4 * reply::HDR_STATE);
-    (a0 & 0xffff == ACK_MAGIC).then(|| (a0 >> 16, word_at(rx, 4 * reply::HDR_ACK) >> 8 & 0xff))
+    let a0 = reply::get(rx, reply::ACK);
+    (a0 & 0xffff == ACK_MAGIC).then(|| (a0 >> 16, reply::get(rx, reply::ACK + 1) >> 8 & 0xff))
 }
 
 fn idle() -> Vec<u8> {
@@ -59,7 +59,7 @@ fn a_restored_peer_continues_the_heartbeat_and_the_transfer() {
     // the chunk taken before the snapshot is acknowledged after it, and the transfer goes on with the next idx
     let mut next = frame(1, 5, true, &[5, 6, 7, 8]);
     for rx in [a.exchange(&next), b.exchange(&next)] {
-        assert_eq!(word_at(&rx, 4 * reply::HDR_BEAT), 3);
+        assert_eq!(rx[reply::STATUS_BYTE], 3);
     }
     next = idle();
     let seen = |p: &mut LinkPeer| {

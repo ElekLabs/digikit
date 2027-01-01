@@ -14,21 +14,25 @@ pub const SAMPLE_BYTES: usize = 3;
 /// Words in a row.
 pub const WORDS_PER_ROW: usize = 2;
 /// The word of the slot block that a core with this layout fills.
-pub const CRUMB_SLOT: usize = 15;
+pub const WHO_SLOT: usize = 15;
 /// The word of the frame tail that asks for the fault table.
 pub const ASK: u32 = 2780877222;
-/// The low half of the state word outside a transfer.
-pub const STATE_MAGIC: u32 = 53671;
+/// The record byte of the 16 bits that go out in every block: `who` low, beat and faults high.
+pub const STATUS_BYTE: usize = 26;
+/// The record byte of the stock word that carries the playhead while a track is selected.
+pub const PLAYHEAD_BYTE: usize = 8;
+/// The block count in the high byte of `status`.
+pub const BEAT_MASK: usize = 15;
+/// Where the fault count starts in that byte.
+pub const FAULT_SHIFT: usize = 4;
+/// The largest fault count the byte holds; it stays there.
+pub const FAULT_MAX: usize = 15;
+/// The first `who` number of the effects; machines are 1 + the registry row.
+pub const WHO_EFFECT: usize = 17;
+/// `who` numbers of one effect row: the route (0 master, 1 send).
+pub const WHO_ROUTES: usize = 2;
 /// Bytes of the area a service file from before this layout writes into.
 pub const SCRATCH_BYTES: usize = 1456;
-/// The header word `beat`.
-pub const HDR_BEAT: usize = 1;
-/// The header word `crumb`.
-pub const HDR_CRUMB: usize = 3;
-/// The header word `state`.
-pub const HDR_STATE: usize = 4;
-/// The header word `ack`.
-pub const HDR_ACK: usize = 6;
 /// The first row word of `stats`.
 pub const STATS: usize = 0;
 /// The number of `stats` words.
@@ -37,3 +41,7 @@ pub const STATS_WORDS: usize = 4;
 pub const DIAG: usize = 4;
 /// The number of `diag` words.
 pub const DIAG_WORDS: usize = 32;
+/// The first row word of `ack`.
+pub const ACK: usize = 36;
+/// The number of `ack` words.
+pub const ACK_WORDS: usize = 2;

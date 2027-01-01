@@ -1660,10 +1660,27 @@ _dv_crumb:
     R3 = R3 OR R5;
     I4 = _dv_diag;
     DM(12, I4) = R3;
-    R5 = DM(_dl_slots + DK_REPLY_SLOT);
+    R5 = DM(_dl_slots + DK_REPLY_WHO_SLOT);
     R5 = PASS R5;
     IF EQ JUMP _dv_cwhole;                // a core from before [dsp.reply]: whole words of the records
-    DK_CRUMB_PUT(R3, I4, R5);
+    // Who runs now: 1 + the registry row while the routine runs (stage 4 to stage 5), else 0.
+    R5 = FEXT R3 BY 0:8;                  // the stage
+    R3 = 5;
+    COMP(R5, R3);
+    R3 = 0;
+    IF EQ JUMP _dv_cwho;
+    R3 = 4;
+    COMP(R5, R3);
+    IF NE JUMP _dv_cc;
+    R3 = DM(_dv_g + 0);                   // the matching row's end
+    R5 = _dv_table;
+    R3 = R3 - R5;
+    DK_ROW_OF(R3, R5);                    // rows before the end: the row + 1
+_dv_cwho:
+    DK_WHO_AT(I4, R5, 0);
+    DM(0, I4) = R3 (BW);
+    DK_WHO_AT(I4, R5, 1);
+    DM(0, I4) = R3 (BW);
     JUMP _dv_cc;
 _dv_cwhole:
     I4 = _dv_rec;

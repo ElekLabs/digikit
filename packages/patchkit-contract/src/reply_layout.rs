@@ -1,5 +1,5 @@
-//! `[dsp.reply]` of `sdk/decl`: our words in the DSP's reply record, and their generated forms. The words are the least significant bytes of the
-//! 24-bit samples of a few channels of the record's rows.
+//! `[dsp.reply]` of `sdk/decl`: our bytes in the DSP's reply record, and their generated forms. Two header bytes go out in every block; words go in
+//! the least significant bytes of the 24-bit samples of a few channels of the rows, only while somebody asks.
 
 use std::fmt::Write as _;
 
@@ -17,28 +17,22 @@ pub struct ReplyLayout {
     sample_bytes: u32,
     first_channel: u32,
     channels: u32,
-    crumb_slot: u32,
+    who_slot: u32,
     ask: u32,
-    state_magic: u32,
-    header: Header,
+    status: u32,
+    beat_bits: u32,
+    playhead: u32,
+    who: Who,
     areas: Vec<Area>,
     before: Before,
 }
 
-/// The header words that are ours.
+/// The numbering of the byte that says who runs now: machines from 1, effects from `effect_first`, `routes` numbers to a row.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Header {
-    beat: u32,
-    crumb: u32,
-    state: u32,
-    ack: u32,
-}
-
-impl Header {
-    fn words(&self) -> [(&'static str, u32); 4] {
-        [("BEAT", self.beat), ("CRUMB", self.crumb), ("STATE", self.state), ("ACK", self.ack)]
-    }
+struct Who {
+    effect_first: u32,
+    routes: u32,
 }
 
 /// One owner's run of words.
@@ -106,16 +100,17 @@ impl ReplyLayout {
         if out.iter().any(|a| !a.at.is_multiple_of(n) || !a.words.is_multiple_of(n)) || at > self.rows * n {
             return Err(err!("[dsp.reply]: an owner does not fill whole rows of the record"));
         }
-        if self.header.words().iter().any(|(_, w)| 4 * w >= self.header_bytes) {
-            return Err(err!("[dsp.reply]: a header word lies outside the header"));
+        let in_header = |at: u32, bytes: u32| at.is_multiple_of(bytes) && at + bytes <= self.header_bytes;
+        if !in_header(self.status, 2) || !in_header(self.playhead, 4) || !(1..8).contains(&self.beat_bits) {
+            return Err(err!("[dsp.reply]: `status` or `playhead` is not a place of the header, or `beat_bits` leaves no fault bits"));
         }
         Ok(out)
     }
 
-    /// The word of the slot block that the breadcrumb targets go into, checked against the slots `taken` of `[dsp.slots]` and its size `words`.
+    /// The word of the slot block that the targets of the `who` byte go into, checked against the slots `taken` of `[dsp.slots]` and its size `words`.
     pub fn check_slot(&self, taken: usize, words: u32) -> Result<()> {
-        if (self.crumb_slot as usize) < taken || self.crumb_slot >= words {
-            return Err(err!("[dsp.reply] crumb_slot: not a free word of [dsp.slots]"));
+        if (self.who_slot as usize) < taken || self.who_slot >= words {
+            return Err(err!("[dsp.reply] who_slot: not a free word of [dsp.slots]"));
         }
         Ok(())
     }
@@ -137,7 +132,7 @@ impl ReplyLayout {
         let areas = self.areas()?;
         let total: u32 = areas.iter().map(|a| a.words).sum();
         let mut s = format!(
-            "// {header}\n// [dsp.reply]: our words in the reply record (dk_reply.inc). <AREA>_BYTE: an owner's first byte in an array of all the words; <AREA>_OFF:\n// the byte offset in the record of the first DSP word of its first word; <AREA>_ROWS: its rows. HDR_<WORD>: a record word (byte offset / 4) of\n// the header. SLOT: the byte in the slot block that a core with this layout fills.\n#ifndef DK_REPLY_WORDS_INC\n#define DK_REPLY_WORDS_INC\n"
+            "// {header}\n// [dsp.reply]: our words in the reply record (dk_reply.inc). <AREA>_BYTE: an owner's first byte in an array of all the words; <AREA>_OFF:\n// the byte offset in the record of the first DSP word of its first word; <AREA>_ROWS: its rows. WHO_SLOT: the byte in the slot block that a core\n// with this layout fills. WHO_BYTE, STATUS_BYTE: record bytes; PLAYHEAD_WORD: a record word.\n#ifndef DK_REPLY_WORDS_INC\n#define DK_REPLY_WORDS_INC\n"
         );
         let mut c = |name: &str, v: u32| {
             let _ = writeln!(s, "#define DK_REPLY_{name} {v}");
@@ -145,14 +140,17 @@ impl ReplyLayout {
         c("BYTES", 4 * total);
         c("WORD_STEP", 3);
         c("ROW_STEP", self.row_bytes / 4 - 3 * (self.words_per_row() - 1));
-        c("SLOT", 4 * self.crumb_slot);
+        c("WHO_SLOT", 4 * self.who_slot);
         c("ASK", self.ask);
-        c("STATE_MAGIC", self.state_magic);
         c("SCRATCH_BYTES", self.scratch_bytes()?);
-        for (name, w) in self.header.words() {
-            c(&format!("HDR_{name}"), w);
-        }
-        c("HDR_CRUMB_BYTE", 4 * self.header.crumb);
+        c("WHO_BYTE", self.status);
+        c("STATUS_BYTE", self.status + 1);
+        c("PLAYHEAD_WORD", self.playhead / 4);
+        c("BEAT_MASK", (1 << self.beat_bits) - 1);
+        c("FAULT_SHIFT", self.beat_bits);
+        c("FAULT_MAX", (1 << (8 - self.beat_bits)) - 1);
+        c("WHO_EFFECT", self.who.effect_first);
+        c("WHO_ROUTES", self.who.routes);
         for a in &areas {
             c(&format!("{}_BYTE", a.name), 4 * a.at);
             c(&format!("{}_OFF", a.name), self.dsp_offset(a.at));
@@ -179,11 +177,12 @@ impl ReplyLayout {
         for a in self.areas()? {
             c(format!("The first word of the `{}` words of the rows.", a.name.to_lowercase()), &a.name, format!("{}u", a.at));
         }
-        for (name, w) in self.header.words() {
-            c(format!("The header word `{}`.", name.to_lowercase()), &format!("HDR_{name}"), format!("{w}u"));
-        }
         c("The word of the frame tail that asks the DSP for the fault table.".into(), "ASK", format!("{:#010x}u", self.ask));
-        c("The low half of the state word when no transfer is acknowledged.".into(), "STATE_MAGIC", format!("{:#06x}u", self.state_magic));
+        c("A diagnostic word the ColdFire does not have: nobody asked for the table.".into(), "UNKNOWN", "0xffffffffu".into());
+        c("The halfword of the record copy (`const u16 *`) with `who` in its low byte, beat and faults in its high byte.".into(), "STATUS_HALF", format!("{}u", self.status / 2));
+        c("The halfword of the record copy where the playhead word starts (low half first).".into(), "PLAYHEAD_HALF", format!("{}u", self.playhead / 2));
+        c("The block count in the high byte of the status halfword.".into(), "BEAT_MASK", format!("{:#x}u", (1 << self.beat_bits) - 1));
+        c("Where the fault count starts in that byte.".into(), "FAULT_SHIFT", format!("{}u", self.beat_bits));
         c(
             "The record byte that holds byte `i` (0 is the lowest) of row word `w`.".into(),
             "BYTE(w, i)",
@@ -204,11 +203,17 @@ impl ReplyLayout {
                 self.header_bytes, self.row_bytes, self.before.first_row,
             ),
         );
-        s.push_str("\n#endif\n");
+        s.push_str(
+            "\n/** Word `w` of the rows of the record at `rec` (four least significant bytes of samples, the lowest first). */\n\
+static inline unsigned int dk_reply_word(const volatile void *rec, unsigned int w)\n\
+{\n    const volatile unsigned char *b = (const volatile unsigned char *)rec;\n    \
+return (unsigned int)b[DK_REPLY_BYTE(w, 0u)] | ((unsigned int)b[DK_REPLY_BYTE(w, 1u)] << 8) |\n           \
+((unsigned int)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((unsigned int)b[DK_REPLY_BYTE(w, 3u)] << 24);\n}\n\n#endif\n",
+        );
         Ok(s)
     }
 
-    /// The names and values that the Rust and TypeScript forms share.
+    /// The constants that every form has: name, value, what it is.
     fn values(&self) -> Result<Vec<(String, u32, String)>> {
         let mut out: Vec<(String, u32, String)> = [
             ("HEADER_BYTES", self.header_bytes, "Bytes of the header."),
@@ -217,9 +222,15 @@ impl ReplyLayout {
             ("ROW_BYTES", self.row_bytes, "Bytes of a row."),
             ("SAMPLE_BYTES", self.sample_bytes, "Bytes of a sample."),
             ("WORDS_PER_ROW", self.words_per_row(), "Words in a row."),
-            ("CRUMB_SLOT", self.crumb_slot, "The word of the slot block that a core with this layout fills."),
+            ("WHO_SLOT", self.who_slot, "The word of the slot block that a core with this layout fills."),
             ("ASK", self.ask, "The word of the frame tail that asks for the fault table."),
-            ("STATE_MAGIC", self.state_magic, "The low half of the state word outside a transfer."),
+            ("STATUS_BYTE", self.status, "The record byte of the 16 bits that go out in every block: `who` low, beat and faults high."),
+            ("PLAYHEAD_BYTE", self.playhead, "The record byte of the stock word that carries the playhead while a track is selected."),
+            ("BEAT_MASK", (1 << self.beat_bits) - 1, "The block count in the high byte of `status`."),
+            ("FAULT_SHIFT", self.beat_bits, "Where the fault count starts in that byte."),
+            ("FAULT_MAX", (1 << (8 - self.beat_bits)) - 1, "The largest fault count the byte holds; it stays there."),
+            ("WHO_EFFECT", self.who.effect_first, "The first `who` number of the effects; machines are 1 + the registry row."),
+            ("WHO_ROUTES", self.who.routes, "`who` numbers of one effect row: the route (0 master, 1 send)."),
         ]
         .map(|(n, v, d)| (n.to_string(), v, d.to_string()))
         .into();
@@ -228,9 +239,6 @@ impl ReplyLayout {
             self.scratch_bytes()?,
             "Bytes of the area a service file from before this layout writes into.".into(),
         ));
-        for (name, w) in self.header.words() {
-            out.push((format!("HDR_{name}"), w, format!("The header word `{}`.", name.to_lowercase())));
-        }
         for a in self.areas()? {
             out.push((a.name.clone(), a.at, format!("The first row word of `{}`.", a.name.to_lowercase())));
             out.push((format!("{}_WORDS", a.name), a.words, format!("The number of `{}` words.", a.name.to_lowercase())));
@@ -241,7 +249,7 @@ impl ReplyLayout {
     pub fn rust(&self, header: &str) -> Result<String> {
         let mut s = format!("// {header}\n// [dsp.reply]: our words in the reply record (`crate::reply`).\n\n");
         for (name, v, doc) in self.values()? {
-            let ty = if name == "ASK" || name == "STATE_MAGIC" { "u32" } else { "usize" };
+            let ty = if name == "ASK" { "u32" } else { "usize" };
             let _ = writeln!(s, "/// {doc}\npub const {name}: {ty} = {v};");
         }
         Ok(s)
@@ -267,16 +275,10 @@ impl ReplyLayout {
                 .collect();
             areas.insert(a.name.to_lowercase(), serde_json::json!(bytes));
         }
-        let header: serde_json::Map<String, serde_json::Value> = self
-            .header
-            .words()
-            .iter()
-            .map(|(n, w)| (n.to_lowercase(), serde_json::json!(w)))
-            .collect();
         let all = serde_json::json!({
             "ask": self.ask,
-            "state_magic": self.state_magic,
-            "header": header,
+            "status": self.status,
+            "playhead": self.playhead,
             "rows": areas,
         });
         Ok(format!("{}\n", serde_json::to_string_pretty(&all).map_err(|e| err!("[dsp.reply]: {e}"))?))

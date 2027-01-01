@@ -1,0 +1,118 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/dsp-link-reply-record-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "dkports",
+    "dkfw",
+    "core/dsp-link",
+    "core/dsp-voice",
+    "core/dyndsp",
+    "core/runtime",
+    "core/services/machines",
+    "core/services/fx",
+    "core/services/samples",
+    "core/services/project",
+    "digikit/shot",
+    "digikit/debug",
+    "test/dyn-fx-gain",
+    "test/track-select",
+    "test/stock-pool",
+    "dkrt-svc-machines",
+    "dkrt-svc-fx",
+    "dkrt-svc-samples",
+    "dkrt-svc-project"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "reply-record.device.test.ts"
+        ],
+        "patchSets": [
+          "device"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "ddr"
+        },
+        "dsp": "sharc",
+        "firmwareOnly": "which bytes of the reply record the firmware reads or sends to USB, and what its recorder screen shows, as the real DSP and every hook of ours leave them (docs/findings/257)",
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/dyn-fx-gain",
+          "core/services/machines",
+          "core/services/samples",
+          "core/services/fx",
+          "core/services/project"
+        ],
+        "sources": [
+          "runtime/platform/dsp-link/module.toml",
+          "sdk/decl/dsp.toml",
+          "modules/machine/digikit/shot/tests/shot-support.ts",
+          "modules/machine/digikit/shot/tests/store-sample-card.ts",
+          "modules/machine/digikit/shot/tests/wave-playhead.ts"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      },
+      {
+        "files": [
+          "reply-record.device.test.ts"
+        ],
+        "patchSets": [
+          "device"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "stock"
+        },
+        "dsp": "sharc",
+        "firmwareOnly": "which bytes of the reply record the firmware reads or sends to USB, and what its recorder screen shows, as the real DSP and every hook of ours leave them (docs/findings/257)",
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/dyn-fx-gain",
+          "core/services/machines",
+          "core/services/samples",
+          "core/services/fx",
+          "core/services/project",
+          "test/track-select",
+          "test/stock-pool"
+        ],
+        "sources": [
+          "runtime/platform/dsp-link/module.toml",
+          "sdk/decl/dsp.toml",
+          "modules/machine/digikit/shot/tests/shot-support.ts",
+          "modules/machine/digikit/shot/tests/store-sample-card.ts",
+          "modules/machine/digikit/shot/tests/wave-playhead.ts"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          },
+          {
+            "module": "test/track-select",
+            "reason": "adds the pool entry by path; no behaviour of it is asserted"
+          },
+          {
+            "module": "test/stock-pool",
+            "reason": "the borrowed stock pool that entry lives in; no behaviour of it is asserted"
+          }
+        ]
+      }
+    ]
+  }
+}

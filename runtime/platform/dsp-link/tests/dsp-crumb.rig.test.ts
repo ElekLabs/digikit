@@ -1,17 +1,18 @@
 /**
- * The breadcrumb a service writes around a module call, every writer of it: the machines service and the fx service, DT2 and DN2, on the SHARC-only
- * rig. On a core with [dsp.reply] it goes into the header of both reply records and into the word the block tail copies. On a core from before it
- * goes into whole words of the records; a service file from before writes those on any core, and a core with [dsp.reply] gives it a scratch area for
- * records (dsp-stats.rig.test.ts). The records are filled first: a write that also changes a word it should not is seen.
+ * What a service writes around a module call, every writer of it: the machines service and the fx service, DT2 and DN2, on the SHARC-only rig. On a
+ * core with [dsp.reply] that is one byte, who runs now, in both reply records: the module's number while it runs, 0 after. On a core from before it
+ * is a breadcrumb in whole words of the records; a service file from before writes those on any core, and a core with [dsp.reply] gives it a scratch
+ * area for records (dsp-stats.rig.test.ts). The records are filled first: a write that also changes a byte it should not is seen.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   CODE_BASE,
   DATA_BASE,
-  REPLY_CRUMB_SLOT,
-  REPLY_HDR_CRUMB,
   REPLY_SCRATCH_BYTES,
+  REPLY_STATUS_BYTE,
+  REPLY_WHO_EFFECT,
+  REPLY_WHO_SLOT,
   ROOT,
   STOCK_BP,
   SW_ALIAS_BASE,
@@ -27,8 +28,8 @@ import {
 import { describe, expect, it } from 'vitest';
 
 /** Stand-ins: the two records, the tables of their addresses, the slot block, the targets, and one area for every other symbol of a service. */
-const [REC_A, REC_B, RECS, SLOTS, TARGETS, KEEP, OTHER] = [
-  0x20090000, 0x20092000, 0x20094000, 0x20094100, 0x20094200, 0x20094300, 0x20095000,
+const [REC_A, REC_B, RECS, SLOTS, TARGETS, OTHER] = [
+  0x20090000, 0x20092000, 0x20094000, 0x20094100, 0x20094200, 0x20095000,
 ];
 const REC_WORDS = 0x2af;
 const HEADER_MAGIC = 0x20d1a6;
@@ -44,14 +45,17 @@ interface Writer {
   /** Registers of the call, and the words it reads. */
   regs: Record<string, number>;
   pokes: [string, number, number][];
-  /** The breadcrumb it writes, and the record words an old core reads it from. */
-  crumb: number;
+  /** The registers of the return, the `who` number while the module runs, and the record words an old core reads the breadcrumb from. */
+  back: Record<string, number>;
+  who: number;
   whole: Record<number, number>;
 }
 
 const MACHINES = 'services/machines/dks';
 const FX = 'services/fx/dks';
 const ROW = 0x20096000;
+/** The byte offset in an effect row of its route, in words (fx-rows.inc). */
+const FX_ROUTE = Number(/#define FX_ROUTE (\d+)/.exec(readFileSync(path.join(ROOT, 'services/fx/dks/dsp/fx-rows.inc'), 'utf8'))![1]);
 // stage 4, voice 3, type 9
 const DT2_CRUMB = u32(4 | (3 << 8) | (9 << 16));
 const WRITERS: Writer[] = [
@@ -61,12 +65,15 @@ const WRITERS: Writer[] = [
     routine: '_dv_crumb',
     table: '_dv_rec',
     regs: { R3: 4 },
+    back: { R3: 5 },
+    // the third row of the voices registry
+    who: 3,
     pokes: [
+      ['_dv_g', 0, ROW + 3 * 96],
       ['_dv_bcw', 0, DT2_CRUMB & ~0xff],
       ['_dv_diag', 13, 21],
       ['_dv_diag', 14, 20],
     ],
-    crumb: DT2_CRUMB,
     whole: { 192: DT2_CRUMB, 45: HEADER_MAGIC, 193: 21, 213: 20 },
   },
   {
@@ -75,24 +82,28 @@ const WRITERS: Writer[] = [
     routine: '_dv_mark',
     table: '_dv_rec',
     regs: { R6: 4, R7: 0xffffffff },
+    back: { R6: 5, R7: 0xffffffff },
+    who: 3,
     pokes: [
+      ['_dv_row', 0, ROW + 3 * 96],
       ['_dv_t', 0, 3],
       ['_dv_typ', 0, 9],
     ],
-    crumb: DT2_CRUMB,
     whole: { 192: DT2_CRUMB, 45: HEADER_MAGIC },
   },
   ...(['dt2', 'dn2'] as const).map((device): Writer => {
-    // the first row of the table, route 0: stage 4 | site 2 << 8
-    const mark = u32(4 | (2 << 8));
+    // row byte offset 96, route 1: stage 4 | site 3 << 8
+    const mark = u32(4 | (3 << 8) | (96 << 16));
     return {
       name: `fx ${device.toUpperCase()}`,
       source: `${FX}/dsp/fx-${device}.s`,
       routine: '_fx_mark',
       table: '_fx_rec',
-      regs: { I4: ROW, R5: 4, R6: 0xffffffff },
-      pokes: [],
-      crumb: mark,
+      // the second row of the effect table, on the send route
+      regs: { I4: ROW + 96, R5: 4, R6: 0xffffffff },
+      back: { I4: ROW + 96, R5: 5, R6: 0xffffffff },
+      pokes: [['_fx_table', (96 + 4 * FX_ROUTE) / 4, 1]],
+      who: REPLY_WHO_EFFECT + 2 * 1 + 1,
       whole: { 297: mark, 45: HEADER_MAGIC },
     };
   }),
@@ -116,12 +127,12 @@ function standIns(file: string): Record<string, number> {
   return Object.fromEntries(names.map((name, k) => [name, isCode(name) || name.startsWith('_fw_') ? STOCK_BP : OTHER + 0x100 * k]));
 }
 
-async function run(w: Writer, core: { slot: number; records: [number, number] }) {
+async function run(w: Writer, core: { slot: number; records: [number, number] }, regs: Record<string, number>) {
   const file = path.join(ROOT, w.source);
   const object = assembleSource(file, sharcIncludeDirs(path.join(file, '../..')));
   const layout = placeData([object], DATA_BASE);
   const externs = standIns(file);
-  Object.assign(externs, { _dl_slots: SLOTS, [w.table]: RECS, _fx_table: ROW, ...layout.data });
+  Object.assign(externs, { _dl_slots: SLOTS, [w.table]: RECS, _fx_table: ROW, _dv_table: ROW, ...layout.data });
   const linked = link(object, CODE_BASE, externs);
   const { port } = await openRig({
     return_sw: STOCK_BP,
@@ -136,22 +147,21 @@ async function run(w: Writer, core: { slot: number; records: [number, number] })
       [REC_B, REC_WORDS],
     ] as const)
       for (let k = 0; k < words; k++) poke.push([nw(address) + k, stock(k)]);
-    for (let k = 0; k < 16; k++) poke.push([nw(SLOTS) + k, k === REPLY_CRUMB_SLOT ? core.slot : 0]);
+    for (let k = 0; k < 16; k++) poke.push([nw(SLOTS) + k, k === REPLY_WHO_SLOT ? core.slot : 0]);
     for (const [k, v] of [core.records[0], core.records[1], 0].entries()) poke.push([nw(RECS) + k, v]);
-    for (const [k, v] of [REC_A + 4 * REPLY_HDR_CRUMB, REC_B + 4 * REPLY_HDR_CRUMB, KEEP].entries()) poke.push([nw(TARGETS) + k, v]);
-    for (let k = 0; k < 24; k++) poke.push([nw(ROW) + k, 0]);
+    for (const [k, v] of [REC_A + REPLY_STATUS_BYTE, REC_B + REPLY_STATUS_BYTE].entries()) poke.push([nw(TARGETS) + k, v]);
+    for (let k = 0; k < 4 * 24; k++) poke.push([nw(ROW) + k, 0]);
     for (const [name, word, value] of w.pokes) poke.push([nw(externs[name]!) + word, u32(value)]);
     const ops: Op[] = [
       { poke },
       {
         call: {
           pc: linked.symbols[w.routine]!,
-          regs: { ...w.regs, M5: 0, M6: 1, L1: 0, L4: 0 },
+          regs: { ...regs, M5: 0, M6: 1, L1: 0, L4: 0 },
           max_steps: 2000,
           reads: [
             [nw(REC_A), REC_WORDS],
             [nw(REC_B), REC_WORDS],
-            [nw(KEEP), 1],
           ],
           read_regs: [],
         },
@@ -162,22 +172,28 @@ async function run(w: Writer, core: { slot: number; records: [number, number] })
     /** The words of a record that changed, by index. */
     const changed = (words: (number | null)[]) =>
       Object.fromEntries(words.flatMap((v, k) => (u32(v ?? 0) === stock(k) ? [] : [[k, u32(v ?? 0)]])));
-    return { a: changed(res.reads[0]!), b: changed(res.reads[1]!), keep: res.reads[2]![0] };
+    return { a: changed(res.reads[0]!), b: changed(res.reads[1]!) };
   } finally {
     await port.close();
   }
 }
 
 for (const w of WRITERS) {
-  describe(`the breadcrumb of the ${w.name} writer`, () => {
-    it('on a core with [dsp.reply] it is in the header word of both records, and nowhere in their rows', async () => {
-      const got = await run(w, { slot: TARGETS, records: [REC_A, REC_B] });
-      const crumb = w.table === '_fx_rec' ? u32(w.crumb | 0x80000000) : w.crumb;
-      expect(got).toEqual({ a: { [REPLY_HDR_CRUMB]: crumb }, b: { [REPLY_HDR_CRUMB]: crumb }, keep: crumb });
+  describe(`what the ${w.name} writer puts into the records`, () => {
+    // the who byte is the low byte of the top half of its DSP word: every other byte of both records stays
+    const WORD = REPLY_STATUS_BYTE >> 2;
+    const byte = (value: number) => ({ [WORD]: u32((stock(WORD) & 0xff00ffff) | (value << 16)) });
+
+    it('on a core with [dsp.reply] it is the who byte of both records while the module runs, and 0 after', async () => {
+      const core = { slot: TARGETS, records: [REC_A, REC_B] as [number, number] };
+      const running = await run(w, core, w.regs);
+      expect([running.a, running.b]).toEqual([byte(w.who), byte(w.who)]);
+      const back = await run(w, core, w.back);
+      expect([back.a, back.b]).toEqual([byte(0), byte(0)]);
     });
 
     it('on a core from before it is in the whole words that core reads, and it fits the scratch area', async () => {
-      const got = await run(w, { slot: 0, records: [REC_A, REC_B] });
+      const got = await run(w, { slot: 0, records: [REC_A, REC_B] }, w.regs);
       expect([got.a, got.b]).toEqual([w.whole, w.whole]);
       expect(4 * Math.max(...Object.keys(w.whole).map(Number)) + 4).toBeLessThanOrEqual(REPLY_SCRATCH_BYTES);
     });

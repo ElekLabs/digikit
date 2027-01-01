@@ -42,7 +42,6 @@ static void setw(u16 *rec, u32 j, u32 v)
         rec[h + 1] = (u16)(v >> 16);
         return;
     }
-    rec[2u * DK_REPLY_HDR_STATE] = DK_REPLY_STATE_MAGIC;
     for (i = 0; i < 4u; i++)
         ((u8 *)rec)[DK_REPLY_BYTE(DK_REPLY_DIAG + j, i)] = (u8)(v >> (8u * i));
 }

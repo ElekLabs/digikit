@@ -15,3 +15,19 @@ fn a_word_is_the_low_bytes_of_four_samples() {
 fn words_go_on_in_the_next_row() {
     assert_eq!(byte_of(WORDS_PER_ROW, 0), byte_of(0, 0) + ROW_BYTES);
 }
+
+#[test]
+fn a_who_byte_names_a_machine_row_or_an_effect_row_and_route() {
+    assert_eq!(Who::of(0), Who::Unknown);
+    assert_eq!(Who::of(0x0026_6220), Who::Unknown);
+    assert_eq!(Who::of(1), Who::Machine { row: 0 });
+    assert_eq!(Who::of(16), Who::Machine { row: 15 });
+    assert_eq!(Who::of(17), Who::Effect { row: 0, route: 0 });
+    assert_eq!(Who::of(20), Who::Effect { row: 1, route: 1 });
+}
+
+#[test]
+fn the_fault_count_stays_at_its_maximum() {
+    assert_eq!(status(0x13, 2), 0x23);
+    assert_eq!(status(0, 400), 0xf0);
+}

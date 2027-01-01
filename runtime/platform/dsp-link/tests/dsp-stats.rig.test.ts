@@ -1,7 +1,7 @@
 /**
  * The DSP stats window in the block tail of core/dsp-link (docs/plans/profiling.md 13.1, P8d) on the SHARC-only rig, DT2 and DN2: window 3 (the control
  * words), the window pointer the services test, the fold of a block (blocks, the largest stock block delta, overruns, the largest block of each row) and the
- * pages of the window streamed through the acknowledgement slot.
+ * pages of the window streamed through our bytes of the rows.
  *
  * The rig calls `_dl_hook` the way the stock block handler reaches it: I4 the reply record, R2 the record's first word (the stock block delta rotated by 16
  * bits), I6 the handler's frame whose word -3 points to the receive ring. The ring holds the chunk the ColdFire would have written into the frame tail.
@@ -16,18 +16,18 @@ import {
   SW_ALIAS_BASE,
   STOCK_BP,
   assembleSource,
+  REPLY_ACK,
+  REPLY_ACK_WORDS,
   REPLY_ASK,
-  REPLY_CRUMB_SLOT,
+  REPLY_BEAT_MASK,
   REPLY_DIAG,
   REPLY_DIAG_WORDS,
-  REPLY_HDR_ACK,
-  REPLY_HDR_BEAT,
-  REPLY_HDR_CRUMB,
-  REPLY_HDR_STATE,
-  REPLY_HEADER_BYTES,
-  REPLY_STATE_MAGIC,
+  REPLY_FAULT_SHIFT,
+  REPLY_PLAYHEAD_BYTE,
   REPLY_STATS,
   REPLY_STATS_WORDS,
+  REPLY_STATUS_BYTE,
+  REPLY_WHO_SLOT,
   diagWord,
   link,
   nw,
@@ -194,32 +194,42 @@ for (const device of ['dt2', 'dn2'] as const) {
       return rig;
     }
 
-    // Finding 257: the ColdFire sends every byte of the slot rows to the USB host as audio, so a block may change a row only when asked. The header is
-    // never sent: four of its words are ours in every block.
+    // Finding 257: the firmware reads or sends to USB every byte of the record but the two of `status`. The tail writes one of them in every block
+    // (the services the other); anything else is written only while asked, or while a track is selected (the playhead).
     describe('what a block changes in the record', () => {
       // audio-like words, different in every byte
       const stock = (k: number): number => u32(Math.imul(k + 1, 0x9e3779b1));
       const before = Array.from({ length: REC_WORDS }, (_, k) => stock(k));
-      const HEADER_OURS = [REPLY_HDR_BEAT, 2, REPLY_HDR_CRUMB, REPLY_HDR_STATE, REPLY_HDR_ACK]; // 2: the playhead
-      /** The record words that differ, and the row bytes among them that hold none of the words 0 to `words`. */
-      const changed = (after: readonly (number | null)[], words: number) => ({
-        header: before.flatMap((w, k) => (k < REPLY_HEADER_BYTES / 4 && u32(after[k] ?? 0) !== w ? [k] : [])),
-        stray: strayBytes(before, after, words).filter((at) => at >= REPLY_HEADER_BYTES),
-      });
+      const PLAY_WORD = REPLY_PLAYHEAD_BYTE / 4;
+      const STATUS_WORD = REPLY_STATUS_BYTE >> 2;
+      /** The status byte: the top byte of its DSP word. */
+      const status = (after: readonly (number | null)[]) => u32(after[STATUS_WORD] ?? 0) >>> 24;
+      /** The record bytes (as the ColdFire counts them) that differ from stock's and are neither the status byte nor one of the words 0 to `words` of the rows. */
+      const stray = (after: readonly (number | null)[], words: number) => strayBytes(before, after, words).filter((at) => at !== REPLY_STATUS_BYTE);
       const ask = (rig: TailRig, word: number) => rig.poke(nw(RING + rig.b.tailOff), word);
       const record = async (rig: TailRig) => (await rig.block(0, [[nw(REC), REC_WORDS]], stock)).words[0]!;
 
-      it('no transfer, no reader: the rows are the engine\'s, byte for byte', async () => {
+      it('no transfer, no reader, no track selected: the record is the engine\'s but for the status byte', async () => {
         const rig = await TailRig.open(on);
         try {
           const first = await record(rig);
           const second = await record(rig);
-          for (const after of [first, second]) {
-            expect(changed(after, 0).stray, 'no row byte changes').toEqual([]);
-            expect(changed(after, 0).header.filter((k) => !HEADER_OURS.includes(k))).toEqual([]);
-          }
-          expect(second[REPLY_HDR_BEAT], 'the block count').toBe(first[REPLY_HDR_BEAT]! + 1);
-          expect(second[REPLY_HDR_STATE]! & 0xffff, 'no transfer').toBe(REPLY_STATE_MAGIC);
+          expect([stray(first, 0), stray(second, 0)]).toEqual([[], []]);
+          expect(status(second) & REPLY_BEAT_MASK, 'the block count').toBe((status(first) + 1) & REPLY_BEAT_MASK);
+          expect(status(second) >> REPLY_FAULT_SHIFT, 'no fault').toBe(0);
+        } finally {
+          await rig.close();
+        }
+      });
+
+      it('the fault count is the sum of both guards and stays at its maximum', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          rig.poke(nw(DVDIAG) + 15, 2);
+          rig.poke(nw(FXDIAG) + 1, 3);
+          expect(status(await record(rig)) >> REPLY_FAULT_SHIFT).toBe(5);
+          rig.poke(nw(DVDIAG) + 15, 400);
+          expect(status(await record(rig)) >> REPLY_FAULT_SHIFT).toBe(15);
         } finally {
           await rig.close();
         }
@@ -230,41 +240,65 @@ for (const device of ['dt2', 'dn2'] as const) {
         try {
           ask(rig, REPLY_ASK);
           const asked = await record(rig);
-          expect(changed(asked, REPLY_DIAG + REPLY_DIAG_WORDS).stray).toEqual([]);
+          expect(stray(asked, REPLY_DIAG + REPLY_DIAG_WORDS)).toEqual([]);
           expect(diagWord(asked, 0), 'the table header').toBe(0x20d1a6);
           expect(diagWord(asked, 29), 'the address of this record').toBe(REC);
           ask(rig, 0);
-          expect(changed(await record(rig), 0).stray, 'the request ended').toEqual([]);
+          expect(stray(await record(rig), 0), 'the request ended').toEqual([]);
         } finally {
           await rig.close();
         }
       });
 
-      it('a transfer is acknowledged in the header: the rows are the engine\'s', async () => {
+      it('a transfer is acknowledged in our bytes of the rows, and only while it is active', async () => {
         const rig = await TailRig.open(on);
         try {
           rig.chunk({ win: 3, off: 0, payload: [0, 7, 1000], xid: 5 });
           const after = await record(rig);
-          expect(changed(after, 0).stray).toEqual([]);
-          expect(after[REPLY_HDR_STATE], 'the magic and one chunk taken').toBe(u32(0xa5d1 | (1 << 16)));
-          expect(after[REPLY_HDR_ACK]! & 0xff, 'the transfer id').toBe(5);
+          expect(stray(after, REPLY_ACK + REPLY_ACK_WORDS)).toEqual([]);
+          expect(replyWord(after, REPLY_ACK), 'the magic and one chunk taken').toBe(u32(0xa5d1 | (1 << 16)));
+          expect(replyWord(after, REPLY_ACK + 1) & 0xff, 'the transfer id').toBe(5);
+          rig.chunk({ win: 3, off: 0, payload: [], xid: 5, end: true });
+          await record(rig);
+          expect(stray(await record(rig), 0), 'the transfer ended').toEqual([]);
         } finally {
           await rig.close();
         }
       });
 
-      it('with stats on a page is in our bytes, and no other row byte changes', async () => {
+      it('with stats on a page is in our bytes, and no other byte changes', async () => {
         const rig = await started(on);
         try {
           const after = await record(rig);
-          expect(changed(after, REPLY_STATS_WORDS).stray).toEqual([]);
+          expect(stray(after, REPLY_STATS_WORDS)).toEqual([]);
           expect(replyWord(after, REPLY_STATS) & 0xffff).toBe(STATS_MAGIC);
         } finally {
           await rig.close();
         }
       });
 
-      it('a service file from before [dsp.reply] gets a scratch area for its records, and a new one the header words', async () => {
+      it('the playhead word is stock\'s until a track is selected, ours from that block, and clean in two blocks after', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          const wire = (track: number, gen: number) => u32(track | (gen << 29));
+          expect((await record(rig))[PLAY_WORD]).toBe(before[PLAY_WORD]);
+          // a voice of the old selection published in the block that takes the new one: its word is not the new track's
+          rig.poke(nw(rig.sym('_dk_playhead')), 0x80001234);
+          rig.chunk({ win: 3, off: 0, payload: [0, 7, 1000, wire(3, 1)], xid: 1 });
+          expect((await record(rig))[PLAY_WORD], 'silent, of the new generation').toBe(wire(0, 1));
+          rig.chunk({ win: 3, off: 0, payload: [], xid: 1, end: true });
+          rig.poke(nw(rig.sym('_dk_playhead')), 0x80001234);
+          expect((await record(rig))[PLAY_WORD]).toBe(0xa0001234);
+          rig.chunk({ win: 3, off: 0, payload: [0, 7, 1000, wire(0, 1)], xid: 2 });
+          expect((await record(rig))[PLAY_WORD], 'the first ring is cleaned').toBe(0);
+          expect((await record(rig))[PLAY_WORD], 'the second ring is cleaned').toBe(0);
+          expect((await record(rig))[PLAY_WORD], 'stock\'s again').toBe(before[PLAY_WORD]);
+        } finally {
+          await rig.close();
+        }
+      });
+
+      it('a service file from before [dsp.reply] gets a scratch area for its records, and a new one the two who bytes', async () => {
         const rig = await TailRig.open(on);
         try {
           await rig.block(0);
@@ -272,10 +306,11 @@ for (const device of ['dt2', 'dn2'] as const) {
           for (const table of [DVREC, FXREC]) {
             expect(await rig.peek(table, 2)).toEqual([scratch, scratch]);
           }
-          const targets = rig.sym('_dk_crumb_at');
-          expect(await rig.peek(rig.sym('_dl_slots') + 4 * REPLY_CRUMB_SLOT)).toEqual([targets]);
-          const header = REC + 4 * REPLY_HDR_CRUMB;
-          expect(await rig.peek(targets, 3)).toEqual([header, header, rig.sym('_dk_crumb')]);
+          const targets = rig.sym('_dk_who_at');
+          expect(await rig.peek(rig.sym('_dl_slots') + 4 * REPLY_WHO_SLOT)).toEqual([targets]);
+          // the DSP's byte of `who` is the ColdFire's second byte of the status halfword: the DSP address is the halfword's own
+          const who = REC + REPLY_STATUS_BYTE;
+          expect(await rig.peek(targets, 2)).toEqual([who, who]);
         } finally {
           await rig.close();
         }
@@ -338,7 +373,7 @@ for (const device of ['dt2', 'dn2'] as const) {
       }
     });
 
-    it('one page of the window goes into the acknowledgement slot per block, pages 0 to 49 in turn, with the generation', async () => {
+    it('one page of the window goes into our bytes per block, pages 0 to 49 in turn, with the generation', async () => {
       const rig = await started(on);
       try {
         const win = rig.sym('_dk_stats');
@@ -355,12 +390,12 @@ for (const device of ['dt2', 'dn2'] as const) {
       }
     });
 
-    it('a block that acknowledges a transfer keeps the slot: no page, the page counter moves on', async () => {
+    it('a block that acknowledges a transfer has no page, the page counter moves on', async () => {
       const rig = await started(on);
       try {
         rig.chunk({ win: 3, off: 0, payload: [1, 7, 1000], xid: 2 });
         const a = await rig.block(0, [[nw(REC), REC_WORDS]]);
-        expect(a.words[0]![REPLY_HDR_STATE]! & 0xffff, 'the acknowledgement').toBe(0xa5d1);
+        expect(replyWord(a.words[0]!, REPLY_ACK) & 0xffff, 'the acknowledgement').toBe(0xa5d1);
         expect(replyWord(a.words[0]!, REPLY_STATS), 'no page').toBe(0);
       } finally {
         await rig.close();

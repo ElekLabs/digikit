@@ -30,7 +30,7 @@ path = "build/gen/dl-limits.h"
 # ColdFire: the hook on the frame sender and the sender's state (both devices; the anchors differ per device).
 [[object]]
 path = "build/dsp-link-cf.dko.json"
-sources = ["src/cf/dsp-link.c", "src/cf/tramp.s"]
+sources = ["src/cf/dsp-link.c", "src/cf/beat.c", "src/cf/table.c", "src/cf/ask.c", "src/cf/tramp.s"]
 place = "cf.expansion"
 
 [object.externs]

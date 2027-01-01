@@ -4,14 +4,14 @@
 // stock code reads, finding 23 S4b). This routine runs once per block at the very end of the block handler, reads the chunk
 // from the receive ring that handler worked on, checks it and copies the payload into a reserved area of free L2 (_dl_area).
 // After the last chunk it invalidates the instruction caches, so that code written to the area can run. It reports progress
-// in an acknowledgement in the header of the record the DSP sends back to the ColdFire.
+// in an acknowledgement in the record the DSP sends back to the ColdFire.
 //
-// What we write into that record (dk_reply.inc, [dsp.reply] of sdk/decl): every byte of a slot row is audio that goes to USB (docs/findings/257), so
-// a block nobody asked anything of leaves the rows as the engine made them. In every block the tail writes four header words, which are never sent:
-// the block count, the last breadcrumb, `state` (the first acknowledgement word during a transfer, else the fault counts) and `ack` (the second
-// one, else the module step).
-// A row takes our words only while asked: a page of the stats window while stats are on, and the fault table in the reply of a block whose frame
-// tail starts with DK_REPLY_ASK.
+// What we write into that record (dk_reply.inc, [dsp.reply] of sdk/decl, docs/findings/257): the firmware reads or sends to USB every byte of it but
+// two. In every block the tail writes only the second of the two, the block count and the guards' fault count (the first, who runs now, is the
+// services'). Everything else is written only while asked: a byte of a slot row is audio that goes to USB, so a row takes our words, in the least
+// significant byte of some samples, for a page of the stats window while stats are on, for the fault table in the reply of a block whose frame tail
+// starts with DK_REPLY_ASK, and for the acknowledgement while a transfer is active. Header word 2, the playhead, is touched only while a track is
+// selected; otherwise it is stock's.
 //
 // Where it runs. The hook replaces `DM(<ring toggle>) = R1`, the second last instruction of the block handler's common tail
 // (every command path ends there). At that point the handler has built the whole record (the engine clears and refills the
@@ -42,40 +42,42 @@
 // A bad check is counted (nerr) and the chunk is dropped; the ColdFire resends from cum. A destination or size outside
 // the area stops the transfer for good (status 3) until a new xid starts.
 //
-// Acknowledgement (two header words the ColdFire reads from the record copy):
+// Acknowledgement (the two `ack` words of the rows):
 //   a0  bits 0-15 DL_ACK_MAGIC, bits 16-31 cum;   a1  bits 0-7 xid, bits 8-15 status, bits 16-31 nerr
 // status: 0 running, 1 done (every chunk taken, last one flagged, caches invalidated), 3 destination out of range.
-// It is written in every block while a transfer is active (xid != 0): the engine clears the record each block.
+// It is written in every block while a transfer is active (xid != 0): the engine clears the rows each block.
 //
-// Playhead: header word 2 of the record (byte +0x08, no stock code writes it) carries the position of the voice of the selected track, packed as in sdk/dsp/contract/dk_playhead.inc
-// (bit 31 active, bits 25 to 28 the slot, bits 0 to 24 the frame) plus, in bits 29 and 30, the generation of the selection, which this tail adds in every block. Window 3 word 3 selects the track
-// (bits 0 to 4: track + 1, 0 none) and carries the generation (bits 29 and 30). The voices store into `_dk_playhead` during the block; this tail copies it into the record and clears it, so a value
-// reaches the ColdFire in the block it was made and never in a later one.
+// Playhead: header word 2 of the record (byte +0x08) is the stock sampler's play position on the Digitakt II, so the tail touches it only while a
+// track is selected. It then carries the position of the voice of that track, packed as in sdk/dsp/contract/dk_playhead.inc (bit 31 active, bits 25
+// to 28 the slot, bits 0 to 24 the frame) plus, in bits 29 and 30, the generation of the selection, also when no voice published. Window 3 word 3
+// selects the track (bits 0 to 4: track + 1, 0 none) and carries the generation. From the record of the block that takes a new word on, the
+// position is of the new selection. The engine does not clear the word, so the two blocks after a selection ends write 0, one into each ring. The
+// voices store into `_dk_playhead` during the block; the tail copies it and clears it, so a value reaches the ColdFire in the block it was made.
 // Diagnostics (dl_diag, findings 45, 48 and 77): the fault table, 32 words gathered in every block and put into the rows of the record, as the
 // `diag` words of [dsp.reply], only in a block that asks for them.
 //   0 DL_DG_MAGIC (low half 0xD1A6) and the word count 32 (high half)     1 blocks that ran this hook (the heartbeat)
 //   2 blocks that reached core/dsp-voice's hook (its heartbeat)            3 M5     4 M6     5 M7     6 M13     7 M14     8 M15
 //   9 I6     10 I7     11 B7     12 L7     13 MODE1  (registers as the firmware left them at the first voice of the block)
-//   14 the voice site's `last`, the breadcrumb: stage | voice << 8 | machine type << 16 (stages: dsp-voice.s, _dv_crumb; the Digitakt II wrapper also writes it, with the
-//      header and words 15 and 16, straight into both reply records, so that it is there when the core stops inside a routine; the Digitone II wrapper writes
-//      only stage 4 (the routine is about to be called) and 5 (it returned), with the slot as the voice)
+//   14 the voice site's `last`, the breadcrumb: stage | voice << 8 | machine type << 16 (stages: dsp-voice.s, _dv_crumb; the Digitone II wrapper writes only stage 4
+//      (the routine is about to be called) and 5 (it returned), with the slot as the voice)
 //   15 dispatches to registered machine types since the start (counted before the routine is called)
 //   16 routines that returned (15 - 16 is 1 while a routine runs; a core stopped inside one leaves it at 1)
 //   17 the guard's fault count (low 16 bits) | kind of the last fault << 16 (1 Inf or NaN, 2 over the level bound) | types it disabled << 24
 //   18 type | voice << 16 of the last fault   19 to 22 the 8 parameter words of that call, in pairs (knob 2k | knob 2k + 1 << 16)
 //   23 the machine type the guard disabled last (docs/findings/51)
 //   24 the effect site's `last` (core/fx, fx.s _fx_mark): stage (4 the core is about to call the module, 5 it returned) | site << 8 (2 master route, 3 send route) |
-//      the row's byte offset in the effect table << 16 (96 bytes a row); written straight into both reply records at the call and the return
+//      the row's byte offset in the effect table << 16 (96 bytes a row)
 //   25 the module step: the number the module stores into `_dk_step` (the import core/dyndsp exports). The sites (core/fx, core/dsp-voice) clear `_dk_step` right
 //      before each call into a module; the block tail copies it into this block's record, after all module calls of the block, and clears it; a block in which the
 //      last module stored nothing carries 0
 //   26 module calls of the master route   27 module calls of the send route (core/fx)
 //   28 effect faults (low 16 bits) | the row of the last fault (byte offset + 1) << 16   31 the row switched off last (byte offset + 1)
 //   29 the address of this block's reply record   30 the address of the one before (the two rings)
-// The words 2 to 23 are filled when core/dsp-voice is in the image, 24 and 26 to 28 and 31 when core/fx is; 0, 1, 29 and 30 always. `last` is written by
-// the sites themselves into both records (a core that stopped never reaches this hook); the block tail copies what the sites keep in
-// DM (`_dv_diag`, `_fx_diag`) and the static `_dk_step`.
-// The block tail also stores this block's record address into the sites' tables (_dv_rec, _fx_rec; [0] this block's, [1] the one before) and, as [2], the address of `_dk_step`.
+// The words 2 to 23 are filled when core/dsp-voice is in the image, 24 and 26 to 28 and 31 when core/fx is; 0, 1, 29 and 30 always. The block tail copies what the
+// sites keep in DM (`_dv_diag`, `_fx_diag`) and the static `_dk_step`.
+// The block tail also stores the address of `_dk_step` into the sites' tables (_dv_rec, _fx_rec, word [2]) and, as [0] and [1], a scratch area: what a service file
+// from before [dsp.reply] writes there never reaches a record. It stores the addresses of the two `who` bytes (this record's, the one before's) for the service files
+// of this layout.
 // The ColdFire side is dl_diag(out, n) in dsp-link.c.
 //
 // The stats window (P8d, docs/plans/profiling.md 13.1). Window 3 holds four control words (the fourth is the playhead's track + 1: the header of this file), the first three written only by the runtime for the module that owns the
@@ -331,12 +333,20 @@ _dl_range:
 // copied into the words the services test. R10 and R14 (the chunk's words) stay.
 _dl_stw:
     R0 = DM(_dl_stctl + 12);              // word 3: bits 0 to 4 the track whose playhead the voices publish, plus 1 (0: none); bits 29 and 30 the generation of that selection
+    R3 = DM(_dk_playhead_wire);
+    COMP(R0, R3);
+    IF EQ JUMP _dl_stw0;                  // the same selection: the voices' word of this block stays
+    DM(_dk_playhead_wire) = R0;
     R4 = 0x1f;
     R5 = R0 AND R4;
     DM(_dk_playhead_sel) = R5;            // the voices read the copy (sdk/dsp/contract/dk_playhead.inc), from the next block on
     R4 = 0x60000000;
     R5 = R0 AND R4;
-    DM(_dl_gen_next) = R5;                // the generation goes with the selection: the tail of this block still stamps the words of the voices that ran under the old one
+    DM(_dk_playhead_gen) = R5;
+    R5 = 0;
+    DM(_dk_playhead) = R5;                // the voices of this block ran under the old selection: this record says "the new one, silent"
+    DM(_dk_playhead_age) = R5;
+_dl_stw0:
     R3 = DM(_dl_stctl + 4);
     R0 = DM(_dl_stgen);
     COMP(R3, R0);
@@ -450,7 +460,7 @@ _dl_nost:
 _dl_vdl: DM(I2, M6) = R0;
     I2 = _dk_reply + DK_REPLY_DIAG_BYTE;
     // A service file from before [dsp.reply] takes the two reply records from these tables and writes whole words into them: it gets a scratch area
-    // of the size it writes, so that nothing of it reaches the rows.
+    // of the size it writes, so that nothing of it reaches a record.
     R3 = _dv_rec;
     I3 = R3;
     R0 = _dk_scratch;
@@ -490,67 +500,86 @@ _dl_nofx:
     DM(25, I2) = R0;                      // word 25
     R3 = 0;
     DM(_dk_step) = R3;                    // a block without a module call carries 0
-    R0 = DM(_dk_playhead);                // the playhead of the selected track: header word 2 of the record (byte +0x08), the voices' word with the generation of their selection
-    R4 = DM(_dk_playhead_gen);            // added in every block, also when no voice published: a word that shows the generation tells the ColdFire the DSP has taken the selection
+    // ---- the playhead: stock's word, ours only while a track is selected ----
+    R5 = DM(_dk_playhead_sel);
+    R5 = PASS R5;
+    IF EQ JUMP _dl_phoff;
+    R0 = DM(_dk_playhead);
+    R4 = DM(_dk_playhead_gen);            // added in every block, also when no voice published
     R0 = R0 OR R4;
-    DM(2, I4) = R0;
-    R4 = DM(_dl_gen_next);
-    DM(_dk_playhead_gen) = R4;            // the selection of the next block's voices
-    DM(_dk_playhead) = R3;                // the engine rebuilds the record each block, so a value that is not renewed never reaches the ColdFire twice
+    DM(DK_REPLY_PLAYHEAD_WORD, I4) = R0;
+    R5 = 2;
+    DM(_dk_playhead_dirty) = R5;
+    JUMP _dl_phdone;
+_dl_phoff:
+    R5 = DM(_dk_playhead_dirty);          // the two blocks after a selection: our word leaves both rings
+    R5 = PASS R5;
+    IF EQ JUMP _dl_phdone;
+    DM(DK_REPLY_PLAYHEAD_WORD, I4) = R3;
+    R0 = 1;
+    R5 = R5 - R0;
+    DM(_dk_playhead_dirty) = R5;
+_dl_phdone:
+    DM(_dk_playhead) = R3;                // a value that is not renewed never reaches the ColdFire twice
     DM(_dk_playhead_age) = R3;
     R0 = DM(_dk_rec);
     DM(30, I2) = R0;                      // word 30: the record of the block before
     R0 = I4;
     DM(29, I2) = R0;                      // word 29: this block's record
     DM(_dk_rec) = R0;
-    // ---- the header: never sent, written in every block ----
+    // ---- the status byte: the only byte of the record that every block writes ----
     R0 = DM(_dl_beat);
-    DM(DK_REPLY_HDR_BEAT, I4) = R0;
-    R0 = DM(_dk_crumb);
-    DM(DK_REPLY_HDR_CRUMB, I4) = R0;
+    R4 = DK_REPLY_BEAT_MASK;
+    R0 = R0 AND R4;
+    R4 = DM(17, I2);                      // word 17: the machines' guard
+    R4 = FEXT R4 BY 0:16;
+    R5 = DM(28, I2);                      // word 28: the effects' guard
+    R5 = FEXT R5 BY 0:16;
+    R4 = R4 + R5;
+    R5 = DK_REPLY_FAULT_MAX;
+    R4 = MIN(R4, R5);
+    R4 = LSHIFT R4 BY DK_REPLY_FAULT_SHIFT;
+    R0 = R0 OR R4;
+    R3 = I4;
+    R4 = DK_REPLY_STATUS_BYTE;
+    R3 = R3 + R4;
+    I2 = R3;
+    DM(0, I2) = R0 (BW);
+    // ---- the targets of the services' `who` byte (DK_WHO_PUT): this record's and the one before's ----
+    R0 = DM(_dk_who_at);
+    R3 = I4;
+    R4 = DK_REPLY_WHO_BYTE;
+    R3 = R3 + R4;
+    DM(_dk_who_at) = R3;
+    R0 = PASS R0;
+    IF EQ R0 = PASS R3;
+    DM(_dk_who_at + 4) = R0;
+    R0 = _dk_who_at;
+    DM(_dl_slots + DK_REPLY_WHO_SLOT) = R0;
+    // ---- the acknowledgement, only while a transfer is active ----
     R3 = DM(_dl_xid);
     R3 = PASS R3;
-    IF EQ JUMP _dl_idle;
+    IF EQ JUMP _dl_noack;
+    I3 = _dk_reply + DK_REPLY_ACK_BYTE;
     R4 = DM(_dl_cum);                     // a0: the magic and the chunks taken
     R4 = LSHIFT R4 BY 16;
     R5 = DL_ACK_MAGIC;
     R4 = R5 OR R4;
-    DM(DK_REPLY_HDR_STATE, I4) = R4;
+    DM(0, I3) = R4;
     R4 = DM(_dl_status);                  // a1: xid, status, bad checks
     R4 = LSHIFT R4 BY 8;
     R4 = R3 OR R4;
     R5 = DM(_dl_nerr);
     R5 = LSHIFT R5 BY 16;
     R4 = R5 OR R4;
-    DM(DK_REPLY_HDR_ACK, I4) = R4;
-    JUMP _dl_hdr;
-_dl_idle:                                 // no transfer: the guards' fault counts, so that the ColdFire asks for the table when one rises
-    I2 = _dk_reply + DK_REPLY_DIAG_BYTE;  // diagnostic word j is DM(j, I2)
-    R4 = DM(17, I2);                      // word 17: the machines' guard
-    R4 = FEXT R4 BY 0:8;
-    R4 = LSHIFT R4 BY 16;
-    R5 = DM(28, I2);                      // word 28: the effects' guard
-    R5 = LSHIFT R5 BY 24;
-    R4 = R4 OR R5;
-    R5 = DK_REPLY_STATE_MAGIC;
-    R4 = R5 OR R4;
-    DM(DK_REPLY_HDR_STATE, I4) = R4;
-    R4 = DM(25, I2);                      // word 25: the module step of the block, which a hang must not lose
-    DM(DK_REPLY_HDR_ACK, I4) = R4;
-_dl_hdr:
-    // the targets of a service's breadcrumb (DK_CRUMB_PUT): this record's header word, the one before, and the word the tail copies
-    R0 = DM(_dk_crumb_at);
+    DM(1, I3) = R4;
     R3 = I4;
-    R4 = DK_REPLY_HDR_CRUMB_BYTE;
+    R4 = DK_REPLY_ACK_OFF;
     R3 = R3 + R4;
-    DM(_dk_crumb_at) = R3;
-    R0 = PASS R0;
-    IF EQ R0 = PASS R3;
-    DM(_dk_crumb_at + 4) = R0;
-    R0 = _dk_crumb;
-    DM(_dk_crumb_at + 8) = R0;
-    R0 = _dk_crumb_at;
-    DM(_dl_slots + DK_REPLY_SLOT) = R0;
+    I2 = R3;
+    R5 = DK_REPLY_ACK_ROWS;
+    CALL _dl_rows;
+_dl_noack:
     // ---- what was asked for goes into the rows ----
     R3 = DM(_dl_paged);
     R3 = PASS R3;
@@ -632,16 +661,15 @@ _dl_pack: MODIFY(I2, DK_REPLY_ROW_STEP) (NW);   // the next row
 .VAR _dl_beat = 0;
 .VAR _dl_asked = 0;                        // 1: this block's frame asks for the fault table
 .VAR _dl_paged = 0;                        // 1: this block has a page of the stats window
-.VAR _dk_crumb = 0;                        // the last breadcrumb a service wrote
 .VAR _dl_stptr = 0;                        // the stats window's byte address while stats are on, else 0
 .VAR _dl_stgen = -1;                       // the last clear generation seen (-1: none, the first window 3 write clears the window)
 .VAR _dl_stpage = 0;                       // the page the next block sends
 // Window 3: the control words (stats on, clear generation, block period, the playhead's track + 1).
 .PKDATA _dl_stctl, 16;
-// Our row words of the record ([dsp.reply]), zero at boot: the stats page and the fault table.
+// Our row words of the record ([dsp.reply]), zero at boot: the stats page, the fault table and the acknowledgement.
 .PKDATA _dk_reply, DK_REPLY_BYTES;
-// The addresses DK_CRUMB_PUT writes: this record's header word, the one before, `_dk_crumb`.
-.PKDATA _dk_crumb_at, 12;
+// The addresses DK_WHO_PUT writes: the `who` byte of this record and of the one before.
+.PKDATA _dk_who_at, 8;
 // What service files from before [dsp.reply] write into in place of a record. Never read.
 .PKBSS _dk_scratch, DK_REPLY_SCRATCH_BYTES;
 // The slot block (window 0 words 0 to 15): the hook sites of the image read their dispatch entry here (sdk/dsp/contract/dk_stub.inc). Zero at boot: every site takes the stock path.
@@ -656,8 +684,9 @@ _dl_pack: MODIFY(I2, DK_REPLY_ROW_STEP) (NW);   // the next row
 .VAR _dk_playhead_age = 0;
 .VAR _dk_playhead_sel = 0;
 .VAR _dk_playhead_serial = 0;
-.VAR _dk_playhead_gen = 0;                 // the generation of the selection the voices of this block ran under, in bits 29 and 30
-.VAR _dl_gen_next = 0;                     // the generation of the last window 3 write: the next block's
+.VAR _dk_playhead_gen = 0;                 // the generation of the selection, in bits 29 and 30
+.VAR _dk_playhead_wire = 0;                // the last window 3 word 3
+.VAR _dk_playhead_dirty = 0;               // blocks that still write 0 over our word after a selection ended
 // The module step (fault table word 25): the static word that core/dyndsp exports as `_dk_step`.
 .VAR _dk_step = 0;
 // The previous block's record address (word 30).

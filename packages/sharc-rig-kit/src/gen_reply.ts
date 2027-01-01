@@ -14,21 +14,25 @@ export const REPLY_SAMPLE_BYTES = 3;
 /** Words in a row. */
 export const REPLY_WORDS_PER_ROW = 2;
 /** The word of the slot block that a core with this layout fills. */
-export const REPLY_CRUMB_SLOT = 15;
+export const REPLY_WHO_SLOT = 15;
 /** The word of the frame tail that asks for the fault table. */
 export const REPLY_ASK = 2780877222;
-/** The low half of the state word outside a transfer. */
-export const REPLY_STATE_MAGIC = 53671;
+/** The record byte of the 16 bits that go out in every block: `who` low, beat and faults high. */
+export const REPLY_STATUS_BYTE = 26;
+/** The record byte of the stock word that carries the playhead while a track is selected. */
+export const REPLY_PLAYHEAD_BYTE = 8;
+/** The block count in the high byte of `status`. */
+export const REPLY_BEAT_MASK = 15;
+/** Where the fault count starts in that byte. */
+export const REPLY_FAULT_SHIFT = 4;
+/** The largest fault count the byte holds; it stays there. */
+export const REPLY_FAULT_MAX = 15;
+/** The first `who` number of the effects; machines are 1 + the registry row. */
+export const REPLY_WHO_EFFECT = 17;
+/** `who` numbers of one effect row: the route (0 master, 1 send). */
+export const REPLY_WHO_ROUTES = 2;
 /** Bytes of the area a service file from before this layout writes into. */
 export const REPLY_SCRATCH_BYTES = 1456;
-/** The header word `beat`. */
-export const REPLY_HDR_BEAT = 1;
-/** The header word `crumb`. */
-export const REPLY_HDR_CRUMB = 3;
-/** The header word `state`. */
-export const REPLY_HDR_STATE = 4;
-/** The header word `ack`. */
-export const REPLY_HDR_ACK = 6;
 /** The first row word of `stats`. */
 export const REPLY_STATS = 0;
 /** The number of `stats` words. */
@@ -37,3 +41,7 @@ export const REPLY_STATS_WORDS = 4;
 export const REPLY_DIAG = 4;
 /** The number of `diag` words. */
 export const REPLY_DIAG_WORDS = 32;
+/** The first row word of `ack`. */
+export const REPLY_ACK = 36;
+/** The number of `ack` words. */
+export const REPLY_ACK_WORDS = 2;
