@@ -318,7 +318,8 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
         if (!halved)
             for (uint32_t i = 0; i < DK_BLOCK; ++i)
                 v[0][i] >>= 1;
-        shot_read(pcm, frames, &s->tail, v[1], v[2], &tail_halved);
+        /* the output buffer holds the second read of this fade until the output is written */
+        shot_read(pcm, frames, &s->tail, v[1], (int32_t *)out, &tail_halved);
         if (!tail_halved)
             for (uint32_t i = 0; i < DK_BLOCK; ++i)
                 v[1][i] >>= 1;

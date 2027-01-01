@@ -94,7 +94,7 @@ typedef struct shot_state {
     uint32_t ending;           /* the blocks left of a note that a marker ended */
     dk_sample_pool_entry pool[SHOT_POOL_ENTRIES];
     int32_t block
-        [3]
+        [2]
         [DK_BLOCK]; /* the reads of one block: nothing is kept in them; here, not on the stack of the peer's audio interrupt */
 } shot_state;
 
