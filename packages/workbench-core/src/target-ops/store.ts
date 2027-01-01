@@ -1,11 +1,12 @@
 // Pure helpers for the card store of a target: the categories, the usage by category, the folder tree, the .dkm header and a hex dump.
 // No I/O: the entries come from `StoreOps` (ops.ts).
 import { HEADER_BYTES, fmtVersion, isFolderEntry, readRuntimeWord, type DkEntry } from '@digi/dk-session';
-import { PORT_EXT, SERVICE_EXT } from '../modules/card-store.ts';
+import { PORT_EXT, SERVICE_EXT, isProvider } from '../card/paths.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Group } from '../modules/module-path.ts';
 import { headerInfo } from '../modules/library-module.ts';
-import { cardHeader, matchCard } from '../modules/match-card.ts';
+import { cardHeader, matchCard } from '../card/match.ts';
+import { cardFile, type CardRead } from '../card/contents.ts';
 
 export type CategoryKey = 'modules' | 'services' | 'data' | 'samples' | 'other';
 
@@ -127,7 +128,7 @@ export function buildTree(entries: DkEntry[]): TreeNode {
 }
 
 /** How a module, service or port file on the store compares with the library. */
-export type LibraryMark = 'other version' | 'not in library' | 'second copy';
+export type LibraryMark = 'other version' | 'not in library' | 'second copy' | 'damaged';
 
 /** A module or service of the library; a module of unknown type (`group` null) has no store path. */
 type MarkModule = { id: string; hash: string } & ({ group?: Group; path: string } | { group: null; path?: never });
@@ -143,19 +144,19 @@ export interface MarkLibrary {
 
 /**
  * The mark of each module, service and port file of `card`. Modules and services are matched by the id in their header (match-card.ts), port files
- * by path. A file that matches gets no entry, and nor does a module or service whose header is not read.
+ * by path. A file that matches gets no entry, and nor does a module or service whose header is not read. A damaged file is marked so.
  */
 export function libraryMarks(
   reader: HeaderReader,
   card: readonly DkEntry[],
-  headers: Record<string, Uint8Array | null>,
+  headers: Record<string, CardRead>,
   library: MarkLibrary,
 ): Map<string, LibraryMark> {
   const marks = new Map<string, LibraryMark>();
   const byHeader = (ext: string, known: readonly MarkModule[]) => {
     const files = card.filter((c) => c.path.endsWith(ext));
     const matches = matchCard(
-      files.map((c) => ({ path: c.path, header: cardHeader(reader, headers[c.path]) })),
+      files.map((c) => ({ path: c.path, header: cardHeader(cardFile(reader, c, headers[c.path])) })),
       known,
     );
     for (const c of files) {
@@ -186,6 +187,10 @@ export function libraryMarks(
     const hash = ports.get(c.path);
     if (hash === undefined) marks.set(c.path, 'not in library');
     else if (hash !== c.hash) marks.set(c.path, 'other version');
+  }
+  for (const c of card) {
+    const known = c.path.endsWith('.dkm') || isProvider(c.path);
+    if (known && cardFile(reader, c, headers[c.path]).state === 'damaged') marks.set(c.path, 'damaged');
   }
   return marks;
 }

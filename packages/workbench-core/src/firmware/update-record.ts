@@ -2,8 +2,9 @@
 // this reads the card, writes the record and does the moves. Everything is on the card, so any Workbench can go on with an update or take the way
 // back. It needs only what the flashed core does without a system package: LIST, READ, writes, DELETE and RENAME.
 import { fileHashHex, hasCap, isFolderEntry, storeSpace, type DkInfoFull, type DkSession } from '@digi/dk-session';
-import { isDamagedRead, listModules, listPorts, listServices, readStoreFile } from '../modules/card-store.ts';
-import { freeText } from '../transfer/transfer-core.ts';
+import { isDamagedRead, readStoreFile } from '../card/read.ts';
+import { listModules, listPorts, listServices } from '../card/paths.ts';
+import { freeText } from '../modules/backend.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
 import {
   beginRecord,

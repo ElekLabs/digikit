@@ -60,8 +60,10 @@ export function portLine(view: TransferView): PortLine | undefined {
   if (view.facts_pending) return undefined;
   const files = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only].filter(isPortRow);
   const stale = files.filter((r) => r.for_firmware !== undefined).map((r) => r.card_path!);
-  const good = files.find((r) => r.for_firmware === undefined);
+  const fitting = files.filter((r) => r.for_firmware === undefined);
+  const good = fitting.find((r) => !r.damaged);
   if (good) return { state: 'ok', text: `port ${portStem(good.card_path!)} ✓`, stale };
+  if (fitting.length) return { state: 'missing', text: 'port file damaged', stale };
   if (files.length)
     return {
       state: 'other',

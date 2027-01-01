@@ -14,20 +14,13 @@ import {
   type ServiceFile,
   type ServiceRefusal,
 } from './services.ts';
-import type { DkInfoFull, DkService } from '@digi/dk-session';
+import type { DkEntry, DkInfoFull, DkService } from '@digi/dk-session';
 import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
-import {
-  requireRuntime,
-  listModules,
-  SERVICE_EXT,
-  servicePath,
-  listServices,
-  listPorts,
-  readStoreFile,
-  headerWithKeys,
-  putCardFile,
-} from './card-store.ts';
-import { cardHeader, matchCard, type CardFile } from './match-card.ts';
+import { requireRuntime, keepsBytes, putCardFile, uploadProgress, verifyStored } from '../card/apply.ts';
+import { listModules, SERVICE_EXT, servicePath, listServices, listPorts } from '../card/paths.ts';
+import { readStoreFile, readCardFile } from '../card/read.ts';
+import { cardFile, onCardFile } from '../card/contents.ts';
+import { cardHeader, matchCard, type MatchFile } from '../card/match.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
 import { isBuilt } from './library-module.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
@@ -35,26 +28,7 @@ import { cardFacts } from './card-facts.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { loadsName } from './loads-name.ts';
 import { deviceRuntime } from './device-runtime.ts';
-
-/** The most `progress` events one file's upload emits, plus the one at 100 %. */
-export const PROGRESS_EVENTS = 10;
-
-/** The progress callback of one file's upload: emits `progress` when a tenth of the file went since the last event, and at 100 %. */
-export function uploadProgress(
-  emit: Emit,
-  id: string,
-  total: number,
-  kind?: 'service',
-): (sent: number, size: number) => void {
-  let last = 0;
-  const step = Math.max(1, Math.floor(total / PROGRESS_EVENTS));
-  return (sent, size) => {
-    if (sent >= size || sent - last >= step) {
-      last = sent;
-      emit({ event: 'progress', id, sent, bytes: size, ...(kind ? { kind } : {}) });
-    }
-  };
-}
+import { isCancelled } from './backend.ts';
 
 /**
  * Before the upload, one `{ event: 'keys', id, text }` for each key rule a module of `ids` breaks (`keyWarnings`, fit.ts: the Rust rules of `pk_keys_check`): a key twice, a key that a module
@@ -67,16 +41,16 @@ async function warnAboutKeys(
   reader: HeaderReader,
   modules: (InstallableModule & BuiltModule)[],
   library: LibraryModule[],
-  have: Map<string, { path: string; size: number; hash: string }>,
+  have: Map<string, DkEntry>,
   selected: Set<string>,
   emit: Emit,
 ): Promise<void> {
   // the selected files of the card, matched by the id in their header
-  const files: CardFile[] = [];
-  for (const { path } of have.values()) {
-    if (!selected.has(loadsName(path))) continue;
-    const bytes = await headerWithKeys(s, path).catch(() => null);
-    files.push({ path, header: cardHeader(reader, bytes) });
+  const files: MatchFile[] = [];
+  for (const entry of have.values()) {
+    if (!selected.has(loadsName(entry.path))) continue;
+    const file = await readCardFile(s, reader, entry).catch(() => cardFile(reader, entry, undefined));
+    files.push({ path: entry.path, header: cardHeader(file) });
   }
   const loaded = [...matchCard(files, library)].flatMap(([path, match]) =>
     (match.kind === 'module' || match.kind === 'secondCopy') &&
@@ -102,25 +76,6 @@ async function warnAboutKeys(
   }
 }
 
-/** VERIFY the file at `path` when the runtime can: the device hashes it from a fresh read of the card; a mismatch is an error. */
-export async function verifyStored(
-  s: DkSession,
-  info: DkInfoFull,
-  file: { id: string; path: string; hash: string; kind?: 'service' },
-  emit: Emit,
-): Promise<void> {
-  if (!hasCap(info, 'VERIFY')) return;
-  const { id, path, hash, kind } = file;
-  const got = await s.verify(path);
-  const ok = got === hash;
-  emit({ event: 'verify', id, path, ok, ...(kind ? { kind } : {}) });
-  if (!ok)
-    throw new DkError({
-      error: `${path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
-      kind: 'verify',
-    });
-}
-
 /**
  * The services that run now, by the hash of their name: the runtime's own list (MODULES with the services flag), needed by a loaded module or not. Empty when the runtime does
  * not list services (a host then cannot tell, and treats none as running), or runs without its system package (nothing is loaded then).
@@ -131,8 +86,8 @@ async function runningServices(s: DkSession, info: DkInfoFull): Promise<Map<numb
 }
 
 /**
- * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: the same bytes on the card are skipped, and each
- * file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
+ * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: a file the card keeps (the same hash in LIST, and
+ * the same bytes when it is read back) is skipped, one that reads back otherwise is written again, and each written file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
  * workbench's file differs from the one it was loaded from a `held` event says it takes effect at the next reload of that service.
  */
 async function uploadProviders(
@@ -152,13 +107,14 @@ async function uploadProviders(
   for (const f of files) {
     const hash = fileHashHex(f.bytes);
     const there = onCard.get(f.path);
-    if (there && there.size === f.bytes.length && there.hash === hash) {
-      // the card's LIST holds the hash of the file it keeps: nothing to send and nothing to verify
+    const listed = !!there && there.size === f.bytes.length && there.hash === hash;
+    if (listed && (await keepsBytes(s, info, f))) {
       emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
       emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
       continue;
     }
-    if (f.path.endsWith(SERVICE_EXT)) {
+    // a damaged file is written again also under a running service: the bytes are the ones LIST names
+    if (!listed && f.path.endsWith(SERVICE_EXT)) {
       running ??= await runningServices(s, info);
       const live = running.get(nameHash(f.id));
       if (live) {
@@ -187,9 +143,21 @@ export async function ensureNeededServices(
 ): Promise<ServiceRefusal[]> {
   const info = await s.info();
   const mods = [];
+  const onCard = new Map((await listModules(s, info)).map((c) => [c.path, c]));
   for (const path of paths.filter((p) => p.endsWith('.dkm'))) {
-    const bytes = await readStoreFile(s, path);
-    mods.push(moduleFacts(reader, path, bytes));
+    const entry = onCard.get(path);
+    // the device says that a path with no file is not there
+    if (!entry) await s.header(path);
+    if (!entry) continue;
+    const file = await readCardFile(s, reader, entry);
+    const head = onCardFile(file, {
+      whole: (f) => f.head,
+      damaged: () => undefined,
+      foreign: () => undefined,
+      unread: () => undefined,
+    });
+    // a file with no whole header says no needs: the runtime refuses it on its own, and the others load
+    if (head) mods.push(moduleFacts(reader, path, head));
   }
   const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
   for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
@@ -197,7 +165,7 @@ export async function ensureNeededServices(
   return plan.refused;
 }
 
-/** Put one module at its path (not when the card has the same file hash: a `skip` event) and VERIFY it. Answers whether bytes were sent. */
+/** Put one module at its path (not when the card keeps the same file: a `skip` event) and VERIFY it. Answers whether bytes were sent. */
 async function putModule(
   s: DkSession,
   reader: HeaderReader,
@@ -209,16 +177,21 @@ async function putModule(
   const { id } = m;
   emit({ event: 'upload', id, path: m.path, bytes: m.file_size });
   const there = have.get(m.path);
-  const same = !!there && there.size === m.file_size && there.hash === m.hash;
-  if (same) emit({ event: 'skip', id, reason: 'same hash on the card' });
-  else await putCardFile(s, reader, m.path, m.bytes, uploadProgress(emit, id, m.file_size));
-  await verifyStored(s, info, { id, path: m.path, hash: m.hash }, emit);
+  const same = !!there && there.size === m.file_size && there.hash === m.hash && (await keepsBytes(s, info, m));
+  if (same) {
+    emit({ event: 'skip', id, reason: 'same hash on the card' });
+    // read back above: the event says so, with no second request
+    if (hasCap(info, 'VERIFY')) emit({ event: 'verify', id, path: m.path, ok: true });
+  } else {
+    await putCardFile(s, reader, m.path, m.bytes, uploadProgress(emit, id, m.file_size));
+    await verifyStored(s, info, { id, path: m.path, hash: m.hash }, emit);
+  }
   return !same;
 }
 
 /**
- * For each of `ids`, in order: upload unless the card has the same file hash (a `skip` event), then VERIFY (the device hashes the file from a
- * fresh read of the card; a mismatch is an error). Nothing else: the device's selection is not touched.
+ * For each of `ids`, in order: upload unless the card keeps the same file (the same hash in LIST and, read back, the same bytes: a `skip`
+ * event), then VERIFY (the device hashes the file from a fresh read of the card; a mismatch after an upload is an error). Nothing else: the device's selection is not touched.
  *
  * With `deps` the install is service-aware: (1) each module's NEEDS are checked against the workbench's services, the port file of the device's firmware and
  * the runtime; a module that fails is named in a `refuse` event and left out, the others go on (when none is left, only the refusals are emitted); (2) the port
@@ -370,7 +343,11 @@ export async function refreshServices(
   return replaced;
 }
 
-/** A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. Nothing is deleted while the needs of a file are unknown. */
+/**
+ * A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. It comes
+ * after the writes that the caller asked for, so it never fails them: nothing is deleted while the needs of a file are unknown, or when the card
+ * does not give all that is needed to know them (busy, no reply).
+ */
 async function removeUnusedServices(
   s: DkSession,
   reader: HeaderReader,
@@ -378,14 +355,31 @@ async function removeUnusedServices(
   library: LibraryModule[],
   emit: Emit,
 ): Promise<void> {
-  const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
-  const facts = await cardFacts(s, reader, card, library);
-  const wanted = neededHashes(facts.needs, facts.provides);
-  for (const c of facts.unknown.length ? [] : card) {
-    const hash = facts.provides[c.path];
-    if (hash === undefined || wanted.has(hash)) continue;
-    emit({ event: 'delete', path: c.path, why: 'unused-service' });
-    await s.delete(c.path);
+  for (const path of await unusedProviders(s, reader, info, library)) {
+    emit({ event: 'delete', path, why: 'unused-service' });
+    await s.delete(path);
+  }
+}
+
+/** The `.dks` and `.dkport` files of the card that no `.dkm` there needs; none when that can't be known. */
+async function unusedProviders(
+  s: DkSession,
+  reader: HeaderReader,
+  info: DkInfoFull,
+  library: LibraryModule[],
+): Promise<string[]> {
+  try {
+    const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
+    const facts = await cardFacts(s, reader, card, library);
+    if (facts.unknown.length) return [];
+    const wanted = neededHashes(facts.needs, facts.provides);
+    return card.flatMap(({ path }) => {
+      const hash = facts.provides[path];
+      return hash === undefined || wanted.has(hash) ? [] : [path];
+    });
+  } catch (e) {
+    if (isCancelled(e)) throw e;
+    return [];
   }
 }
 
