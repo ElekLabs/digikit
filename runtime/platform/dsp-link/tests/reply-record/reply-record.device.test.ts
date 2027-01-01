@@ -167,6 +167,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
   // a run-time machine on a track and a run-time effect in the chain, from a test fixture: their DSP code is called in every block
   const ID = 'test/commit-demo';
   const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
+  // Where the sample pool is ours, SHOT brings the samples service: its DSP receiver is then loaded and armed with no load to send, and asks for no byte.
+  const pool = deviceProfile(device).capabilities!.sample_pool === 'ddr' ? ['digikit/shot'] : [];
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -181,8 +183,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
       async cardImage() {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reply-record-'));
         // the rig reads the log through the debug module
-        const services = neededServices([moduleArtifact(device, ID), moduleArtifact(device, 'digikit/debug')]).map(({ service, moduleId }) => ({ name: servicePath(service), file: moduleArtifact(device, moduleId) }));
-        const chosen = [pack(ID), pack('digikit/debug')];
+        const services = neededServices([ID, ...pool, 'digikit/debug'].map((id) => moduleArtifact(device, id))).map(({ service, moduleId }) => ({ name: servicePath(service), file: moduleArtifact(device, moduleId) }));
+        const chosen = [pack(ID), ...pool.map(pack), pack('digikit/debug')];
         return buildCard(device, { dir, modules: [cardPortFile(device), ...services, ...chosen], selection: chosen.map((m) => m.name) });
       },
     },
@@ -192,6 +194,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     const rt = handle.runtime;
     const { dk, session } = rt;
     await expectRuntimeBoot(rt);
+    const services = (await dk.loaded()).services!.map((s) => s.name);
+    expect(services.includes('core/services/samples'), `the samples service is loaded where the pool is ours: ${services}`).toBe(pool.length > 0);
     const events: RuntimeEvents = await rt.listen({ fromBoot: true });
     const assigned = await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(ID, 'cmach'), { withinMs: 1000 });
     const setup = trackSetup(dk, events, { ready: { clock: rt.clock, withinMs: 30_000 }, runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() } });
