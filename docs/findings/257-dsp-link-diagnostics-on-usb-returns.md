@@ -10,6 +10,10 @@ buzz at the block rate (1.5 kHz) near full scale, with no note playing. Stock fi
 the rule that nothing of ours changes the firmware's sound. Fixed on 2027-01-01 (section "The fix"); a core flashed before that keeps
 the buzz until it is flashed again.
 
+**Blocker [C] 2027-01-01.** The header words of "The fix" below are not free on the Digitakt II: the stock sampler reads them.
+An image with this fix breaks SAMPLING (section "The header words on the Digitakt II"). Do not flash or merge it. On the
+Digitone II the main OS does not call those readers.
+
 ## The path on the ColdFire **[V]**
 
 | step | DN2 1.12 | DT2 1.17 |
@@ -134,6 +138,33 @@ the probe it is the developer's choice.
   through a computed address is not excluded **[O]**.
 - USB: the packet builder gets the rows' address, so no header byte is sent in any mode. The updater and the bootstrap hold no
   reference to the record. Test mode is part of the main OS and was scanned with it; none of these was run **[O]**.
+
+## The header words on the Digitakt II **[D]**
+
+This corrects the two "header words" points above that say no stock code reads them: they hold for DN2 1.12 only. **[C]**
+
+Static, both images: every 16-bit position of the main OS was scanned for a branch, a PC-relative operand or an absolute
+long that names an accessor of the DMA staging copy (DN2 `0x80001a20`, DT2 `0x80001000`). A computed call is not excluded.
+
+| header bytes | DN2 accessor | DT2 accessor | DT2 callers |
+| --- | --- | --- | --- |
+| +0x04 | `0x400cfba4`, none | `0x400cd832` | 18 sites, `SamplerView` and its helpers (`0x400202ca` clamps to it) |
+| +0x08 | `0x400cfbe0`, none | `0x400cd86e` | `0x40022c26`, `0x40022f88` |
+| +0x0C to +0x12 | `0x400cfbb8` to `0x400cfbd0`, none | `0x400cd846` to `0x400cd85e` | `SamplerView::vfunc_4`, `0x40021e66` to `0x40021e90` |
+| +0x14 | `0x400cfbd8`, none | `0x400cd866` | four sites |
+| +0x16 | `0x400cfbf4`, one (`0x40070414`) | `0x400cd882` | `0x40075d28` |
+| +0x18 | `0x400cfc58`, none | `0x400cd8e6` | `0x40030b3c` (`SampleManager`) |
+
+Emulator, DT2, `dsp: 'sharc'`, SAMPLING then YES (record) and YES (stop), stock against the image of this fix:
+
+- Stock: +0x04 counts the recorded samples (`0x37a0`, `0x6fe0`, then `0x7080` after the stop). The screen shows 00:28, 00:58.
+- Fix: +0x04 holds the block count (the halves swapped, `0x1cb80000` and up), +0x10 holds `state` (`0xd1a70000`). The screen
+  shows 9966:93 and 10581:33, and the recording is drawn wrong after the stop.
+
+Not examined: whether the playhead at +0x08, which `main` already writes while a track is selected, disturbs the recorder's
+use of that word. **[O]**
+
+The Digitakt II needs another place for the words of every block. Not decided.
 
 ### The breadcrumb after a hang
 
