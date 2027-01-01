@@ -22,3 +22,37 @@ entry       = { entry = "I12", return = "I13" }
 words = 16
 names = ["voice_render", "voice_unpack", "fx_entry", "fx_send"]
 
+
+# Our bytes in the DSP's reply record, and who may write them when (docs/findings/257). The record is a header of 7 words, 32 rows (the 32 samples
+# of a block, 28 channels of 24 bits each, most significant byte first as the ColdFire reads them) and a trailer. The firmware reads or sends to USB
+# every byte of it but the two at `status`. Offsets here are the DSP's; the ColdFire reads the two `status` bytes as one halfword at the same offset.
+# - `status`: 16 bits that no stock code reads, on both devices. The low byte says who runs now: 0 none of ours (or a service file that does not
+#   say), 1 + the row of the machine registry, `who.effect_first` + `who.routes` * the row of the effect table + the route (0 master, 1 send). The
+#   services write it when they call a module and set it to 0 on return, so after a hang it names the module. The high byte is written by
+#   core/dsp-link in every block: the block count in its low `beat_bits` bits, the fault count of the guards above them (it wraps: a reader
+#   takes any change as a new fault).
+# - `playhead`: the byte offset of the stock word that carries the playhead while a track is selected. Otherwise it is stock's.
+# - `areas`, in the least significant byte of channels `first_channel` to `first_channel + channels - 1` of the rows (a word is four such bytes, its
+#   lowest byte in the lowest channel; each byte is at most -90 dBFS), only while asked: `stats` a page of the stats window while stats are on,
+#   `diag` core/dsp-link's fault table while the ColdFire asks for it, `ack` the acknowledgement while a transfer is active.
+# `ask` is the word the ColdFire puts at the start of the frame tail to get the table in the reply of that block.
+# `who_slot`: the word of the slot block that a core with this layout fills with the address of the two `who` bytes, so that a service file knows
+# which layout its core reads.
+# `before`: where a core from before this layout reads diagnostic word j (row `first_row + j / 2`, at `row_offsets[j % 2]`). Service files from
+# before write there; a core with this layout gives them no record, so they write nothing.
+# `patchkit gen` writes the layout for every reader and writer; no other file states an offset.
+[dsp.reply]
+header_bytes  = 28
+rows          = 32
+row_bytes     = 84
+sample_bytes  = 3
+first_channel = 20
+channels      = 8
+who_slot      = 15
+ask           = 0xA5C0D1A6
+status        = 26
+beat_bits     = 4
+playhead      = 8
+who    = { effect_first = 17, routes = 2 }
+areas  = [{ name = "stats", words = 4 }, { name = "diag", words = 32 }, { name = "ack", words = 2 }]
+before = { first_row = 1, row_offsets = [68, 72] }

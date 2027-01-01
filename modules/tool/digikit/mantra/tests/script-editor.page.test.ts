@@ -91,7 +91,8 @@ describe('the script editor', () => {
     expect(problem()).toBe(first);
     expect(first?.textContent).toContain('column 42');
 
-    await type(script('ctx.none()'));
+    // the fake picks by the file's size and the first param: enough for another trig step
+    await type(`param extra 0..15 = 8;\n${script('ctx.none()')}`);
     expect(problem()).toBeNull();
     expect(host.textContent).not.toContain('Old preview');
     expect(steps()).not.toEqual(before);

@@ -28,8 +28,8 @@ const WIDE = [1440, 900];
 const NARROW = [700, 800];
 const PORT = 'Elektron Digitakt II';
 
-/** The fake card: the pluck module is on it. */
-function device(delay) {
+/** The fake card: the pluck module is on it; `damaged`: the end of its file is cut off. */
+function device(delay, damaged) {
   const dev = new FakeDevice();
   dev.os = '1.17';
   dev.pageSize = 8;
@@ -37,7 +37,8 @@ function device(delay) {
   dev.dspLimit = 512 * 1024;
   dev.arenaLargest = dev.arenaLimit;
   dev.dspLargest = dev.dspLimit;
-  dev.files.set('modules/pluck.dkm', new Uint8Array(fs.readFileSync(path.join(site, 'dt2/pluck.dkm'))));
+  const pluck = new Uint8Array(fs.readFileSync(path.join(site, 'dt2/pluck.dkm')));
+  dev.files.set('modules/pluck.dkm', damaged ? pluck.subarray(0, pluck.length - 64) : pluck);
   dev.delay = delay;
   return dev;
 }
@@ -99,6 +100,7 @@ const SCENES = [
     steps: ['window.__unplug()'],
     after: 600,
   },
+  { name: 'damaged', size: WIDE, cfg: { api: 'ok', ports: true }, damaged: true, wait: 'damaged' },
   { name: 'no-webmidi', size: WIDE, cfg: { api: 'none' }, wait: 'no Web MIDI' },
   { name: 'denied', size: WIDE, cfg: { api: 'denied' }, wait: 'not allowed' },
 ];
@@ -115,7 +117,7 @@ try {
   for (const scene of SCENES.filter((s) => !names.length || names.includes(s.name))) {
     const tab = await connect(port);
     const { cdp } = tab;
-    const dev = device(scene.delay ?? 0);
+    const dev = device(scene.delay ?? 0, scene.damaged);
     let draining = false;
     cdp.ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);

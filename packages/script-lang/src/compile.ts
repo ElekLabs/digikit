@@ -1,5 +1,6 @@
 /** Source in, a bytecode file or diagnostics out. */
 import { check } from './checker/checker.ts';
+import { descriptionOf } from './description.ts';
 import { diagnosticAt, ScriptError, type Diagnostic } from './diagnostic.ts';
 import { emit } from './emitter/emitter.ts';
 import { writeFile } from './file-writer.ts';
@@ -17,13 +18,21 @@ export interface Reads {
 }
 
 export type CompileResult =
-  | { ok: true; bytes: Uint8Array; params: readonly ParamDecl[]; reads: Reads; cost: number; diagnostics: Diagnostic[] }
+  | {
+      ok: true;
+      bytes: Uint8Array;
+      description: string;
+      params: readonly ParamDecl[];
+      reads: Reads;
+      cost: number;
+      diagnostics: Diagnostic[];
+    }
   | { ok: false; diagnostics: Diagnostic[] };
 
 /** Compiles `tree` for tracks of at most `length` steps, with its worst case on them. */
-function compileAt(tree: Program, length: number) {
+function compileAt(tree: Program, length: number, description = '') {
   const checked = check(tree, length);
-  const program = emit(checked);
+  const program = emit(checked, description);
   return { checked, program, worst: worstCase(program, length) };
 }
 
@@ -39,7 +48,8 @@ function errorDiagnostic(source: string, error: unknown): Diagnostic {
 export function compile(source: string): CompileResult {
   try {
     const tree = parse(source);
-    const { checked, program, worst } = compileAt(tree, MAX_LIST);
+    const description = descriptionOf(source);
+    const { checked, program, worst } = compileAt(tree, MAX_LIST, description);
     const at = checked.entry.decl.nameSpan;
     const warnings = runLimits((length) => compileAt(tree, length).worst, at);
     const bytes = writeFile(program);
@@ -51,7 +61,7 @@ export function compile(source: string): CompileResult {
     const diagnostics = warnings.map((w) => diagnosticAt(source, 'warning', w.kind, w.message, at));
     const uses = (op: OpName) => program.fns.some((f) => f.code.some((word) => word >>> 24 === OP_CODE[op]));
     const reads = { trigs: uses('TRIGS'), previous: uses('PREV') };
-    return { ok: true, bytes, params: tree.params, reads, cost, diagnostics };
+    return { ok: true, bytes, description, params: tree.params, reads, cost, diagnostics };
   } catch (error) {
     return { ok: false, diagnostics: [errorDiagnostic(source, error)] };
   }

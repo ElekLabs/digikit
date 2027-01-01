@@ -2,7 +2,6 @@
 #include "track_value.h"
 #include <dk/core/bytes.h>
 
-#include "../generator/generators.h"
 #include "../generator/name_hash.h"
 
 #define HEADER 6u
@@ -111,10 +110,10 @@ int track_value_param(const uint8_t *v, uint32_t len, uint32_t generator, uint32
     return 0;
 }
 
-static int declares(const dk_generator_info *g, uint32_t name)
+static int declares(const mantra_script *g, uint32_t name)
 {
-    for (uint32_t i = 0; i < g->param_count; ++i) {
-        if (generators_param_hash(g, i) == name)
+    for (uint32_t i = 0; i < g->declared.param_count; ++i) {
+        if (mantra_script_param_hash(g, i) == name)
             return 1;
     }
     return 0;
@@ -122,7 +121,7 @@ static int declares(const dk_generator_info *g, uint32_t name)
 
 /* The params in `stored`, then old params that `g` does not declare.
  * An empty group is written too, to keep the order of selection. */
-static uint32_t build_group(const uint8_t *old, uint32_t len, const dk_generator_info *g,
+static uint32_t build_group(const uint8_t *old, uint32_t len, const mantra_script *g,
                             const int32_t *values, uint32_t stored, uint8_t out[TRACK_VALUE_MAX],
                             uint32_t n)
 {
@@ -130,10 +129,10 @@ static uint32_t build_group(const uint8_t *old, uint32_t len, const dk_generator
     const uint32_t hash = name_hash(g->name);
     uint32_t count = 0;
     n += GROUP_HEAD;
-    for (uint32_t i = 0; i < g->param_count; ++i) {
+    for (uint32_t i = 0; i < g->declared.param_count; ++i) {
         if (!(stored >> i & 1u))
             continue;
-        dk_bytes_put32(out + n, generators_param_hash(g, i));
+        dk_bytes_put32(out + n, mantra_script_param_hash(g, i));
         n += NAME;
         n += put_varint(out + n, values[i]);
         ++count;
@@ -193,9 +192,8 @@ uint32_t track_value_with_on(const uint8_t *v, uint32_t len, uint32_t on,
     return len;
 }
 
-uint32_t track_value_build(const uint8_t *old, uint32_t len, uint32_t on,
-                           const dk_generator_info *g, const int32_t *values, uint32_t stored,
-                           uint8_t out[TRACK_VALUE_MAX])
+uint32_t track_value_build(const uint8_t *old, uint32_t len, uint32_t on, const mantra_script *g,
+                           const int32_t *values, uint32_t stored, uint8_t out[TRACK_VALUE_MAX])
 {
     if (!track_value_valid(old, len))
         len = 0;

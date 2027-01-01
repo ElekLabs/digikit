@@ -5,7 +5,8 @@ use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_res
 use crate::package::boot_idx;
 use crate::package::core_api::REAL_CORE;
 use crate::package::handlers::test_seams::{
-    CaptureResult, CheckResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
+    CaptureResult, CheckResult, Entry, KeyMode, KeyRoutine, OnTop, Shared, Shortcuts, TopPage,
+    MARK_CHANGED,
 };
 use crate::package::lifecycle::Rt;
 use crate::package::reload::Change;
@@ -137,8 +138,17 @@ impl KeyRoutine for NoPage {
         0
     }
 
-    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        None
+    fn on_top<C: CoreApi>(_core: &C) -> OnTop {
+        OnTop::Other
+    }
+
+    fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {
+        false
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        static MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
+        &MODE
     }
 }
 
@@ -299,8 +309,19 @@ impl KeyRoutine for ItsPage {
         0
     }
 
-    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        Some(TopPage::new(ModuleOwner::of_record(0)?, 1, 0, 0, false))
+    fn on_top<C: CoreApi>(_core: &C) -> OnTop {
+        ModuleOwner::of_record(0).map_or(OnTop::Other, |owner| {
+            OnTop::Page(TopPage::new(owner, 1, 0, 0, false))
+        })
+    }
+
+    fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {
+        false
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        static MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
+        &MODE
     }
 }
 

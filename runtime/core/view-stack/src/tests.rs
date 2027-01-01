@@ -189,3 +189,11 @@ fn a_list_that_runs_in_a_circle_ends() {
     m.0.insert(0x2200 + PREV, 0x2100);
     assert_eq!(view_under(BRAIN, &m, COVER, PAGE), 0);
 }
+
+#[test]
+fn a_question_over_the_cover_is_the_view_on_top_below_the_overlays_of_modules() {
+    let views = [(0, OUR_NAME, false)];
+    let question = view_over_overlays(BRAIN, &named(&[OTHER, OTHER, COVER], &views));
+    assert_eq!(question, 0x8100);
+    assert_eq!(view_over_overlays(0, &named(&[COVER], &[])), 0);
+}

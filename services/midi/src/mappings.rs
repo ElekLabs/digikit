@@ -9,10 +9,12 @@ use core::sync::atomic::{AtomicU16, Ordering};
 mod presses;
 mod record;
 mod store;
+mod values;
 
 pub use crate::source::{CC, EMPTY, NOTE, NRPN};
 pub use presses::Presses;
 pub use record::{Mapping, ACTION, MODULE, STOCK};
+pub use values::Values;
 
 /// The most mappings.
 pub const SLOTS: usize = 64;
@@ -30,6 +32,8 @@ pub struct Mappings {
     live: [AtomicU16; SLOTS],
     /// What the sources of the actions do now. Not saved.
     presses: Presses,
+    /// What waits for the settings of modules. Not saved.
+    values: Values,
 }
 
 // SAFETY: one writer (the UI task), and the reader that can preempt it reads a record only while its slot is live, which no write leaves it
@@ -41,6 +45,7 @@ impl Mappings {
             records: UnsafeCell::new([Mapping::NONE; SLOTS]),
             live: [const { AtomicU16::new(0) }; SLOTS],
             presses: Presses::new(),
+            values: Values::new(),
         }
     }
 
@@ -90,7 +95,12 @@ impl Mappings {
         // after the store: the MIDI task presses no dead slot
         if word == 0 {
             self.presses.end(slot);
+            self.values.end(slot);
         }
+    }
+
+    pub fn values(&self) -> &Values {
+        &self.values
     }
 
     pub fn presses(&self) -> &Presses {

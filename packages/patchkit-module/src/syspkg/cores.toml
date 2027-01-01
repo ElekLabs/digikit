@@ -5,16 +5,16 @@
 # the command line give the id of a device (`wb info`, field image_id).
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "6d022cbc5ce528fc"]
-hash = "7c5ce7ad61a2aeef"
+cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "1897d93e1a9ee32a", "481a84c9c524af4f"]
+hash = "30a571d8379f2bfc"
 reason = "only the order of text constants differs from main's listed core: the code is byte identical"
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "1319e5136bb5d598"]
-hash = "c111b1005c971317"
+cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "5174b91a630144b7", "8727aadc554c0c22"]
+hash = "2cc270e9aada06b4"
 reason = "only the order of text constants differs from main's listed core: the code is byte identical"
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0b48bab3e1277d1d", "66f0fa190b0426c2"]
-hash = "c487e0a4a4ab393b"
+cores = ["0b48bab3e1277d1d", "adc0b5b1795c5ad7", "bb6f4fe8cbbcb389"]
+hash = "4b4644c6a8420c69"
 reason = "only the order of text constants differs from main's listed core: the code is byte identical"

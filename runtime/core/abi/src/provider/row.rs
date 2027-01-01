@@ -40,6 +40,8 @@ pub const PART_PARAMETERS: u32 = 11;
 pub const PART_LEAVE: u32 = 12;
 /// What a service holds of a module's rows for another task (`Provider::let_go`, `LetGoV1`).
 pub const PART_LET_GO: u32 = 13;
+/// The knobs of the device that a service owns (`DeviceKnobStore`, `DeviceKnobStoreV1`).
+pub const PART_DEVICE_KNOBS: u32 = 14;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///

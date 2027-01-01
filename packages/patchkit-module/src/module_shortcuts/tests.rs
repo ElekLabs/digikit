@@ -400,14 +400,8 @@ fn a_callback_must_be_a_relocated_function_of_the_module() {
 #[test]
 fn an_action_is_a_trigger_with_no_reserved_field_set() {
     type Case = (u32, (i32, i32), (u32, u32, u32), &'static str);
-    let cases: [Case; 6] = [
+    let cases: [Case; 5] = [
         (1, (0, 0), (u32::MAX, u32::MAX, u32::MAX), "needs `on`"),
-        (
-            1,
-            (3, 0),
-            (ON_FN, u32::MAX, u32::MAX),
-            "reserved_a is reserved",
-        ),
         (
             1,
             (0, 5),
@@ -441,6 +435,15 @@ fn an_action_is_a_trigger_with_no_reserved_field_set() {
         f.count("dk_module_actions_count", 1);
         assert!(f.refused().contains(expect), "{expect}: {}", f.refused());
     }
+}
+
+#[test]
+fn the_count_of_a_numbered_action_is_read() {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.action("a", "A", 1, (16, 0), (ON_FN, u32::MAX, u32::MAX));
+    f.count("dk_module_actions_count", 1);
+    assert_eq!(f.extract().unwrap().actions()[0].count(), 16);
 }
 
 #[test]

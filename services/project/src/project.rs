@@ -19,6 +19,7 @@
 mod carry;
 mod host;
 mod manager;
+mod module_setting;
 mod part;
 mod pass;
 mod provider;

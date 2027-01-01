@@ -11,11 +11,12 @@ use core::ops::Range;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{
-    Command, CommandV1, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, ParameterStore,
-    ParameterStoreV1, PartRef, Payloads, PayloadsV1, Provider, ProviderHandle, ProviderRow, Query,
-    QueryV1, Records, RecordsV2, State, StateV1, Status, TickV1, Ticker, COMMAND_NEWEST,
-    DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST, PARAMETERS_NEWEST, PART_COMMAND, PART_DESCRIBE,
-    PART_DSP, PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE,
+    Command, CommandV1, Describe, DescribeV1, DeviceKnobStore, DeviceKnobStoreV1, DspPart, DspV1,
+    LifecycleV1, ParameterStore, ParameterStoreV1, PartRef, Payloads, PayloadsV1, Provider,
+    ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State, StateV1, Status,
+    TickV1, Ticker, COMMAND_NEWEST, DESCRIBE_NEWEST, DEVICE_KNOBS_NEWEST, DSP_NEWEST,
+    LIFECYCLE_NEWEST, PARAMETERS_NEWEST, PART_COMMAND, PART_DESCRIBE, PART_DEVICE_KNOBS, PART_DSP,
+    PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE,
     PART_TICK, PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
 };
 use dkrt_abi::record_mask::RecordMask;
@@ -165,6 +166,19 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
             PART_PARAMETERS,
             PARAMETERS_NEWEST,
             leak(ParameterStoreV1::of::<P, FakeCore>()),
+        ));
+        self
+    }
+
+    /// Adopt the knob store part.
+    pub fn device_knobs(mut self) -> Self
+    where
+        P: DeviceKnobStore<FakeCore>,
+    {
+        self.parts.push(PartRef::new(
+            PART_DEVICE_KNOBS,
+            DEVICE_KNOBS_NEWEST,
+            leak(DeviceKnobStoreV1::of::<P, FakeCore>()),
         ));
         self
     }

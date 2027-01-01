@@ -1097,7 +1097,7 @@ int32_t dk_param_receive(dk_param_id p, uint32_t track, int32_t value);
  * @param frame the frame of the loop start marker
  * @return 0, or a negative error that changes nothing: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT
  * (-2) or E_VERSION (-3)
- * @since runtime 0.21.8
+ * @since runtime 0.21.12
  * @note Context: any.
  */
 int32_t dk_sample_viewport_loop(void *vp, uint32_t frame);

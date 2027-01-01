@@ -9,7 +9,6 @@ mod descriptor;
 pub(crate) mod fixture;
 mod gen_file;
 mod generated;
-mod generators;
 mod header;
 mod ident;
 mod kind;

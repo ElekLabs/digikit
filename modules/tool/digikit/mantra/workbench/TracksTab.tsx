@@ -3,6 +3,7 @@ import type { ModulePageProps } from '@digi/module-ui';
 import { Button, ErrorLine } from '@digi/module-ui/ui';
 import { realClock } from './clock';
 import { Mantra } from './gen/mantra_pb.js';
+import { loadInterpreter } from './script-editor/interpreter';
 import { MantraStore } from './mantra-store';
 import TrackDetails from './TrackDetails';
 import TrackList from './TrackList';
@@ -10,7 +11,7 @@ import TrackList from './TrackList';
 /** The tracks of the device and the settings of the selected one. */
 export default function TracksTab(props: ModulePageProps) {
   // oxlint-disable-next-line solid/reactivity -- the client belongs to the page and does not change while it is open
-  const store = new MantraStore({ service: props.client.service(Mantra), clock: realClock, live: props.client.live });
+  const store = new MantraStore({ service: props.client.service(Mantra), clock: realClock, live: props.client.live, interpreter: loadInterpreter });
   onMount(() => void store.open());
   onCleanup(() => store.close());
 

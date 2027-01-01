@@ -18,6 +18,7 @@
 #include <dk/core/bytes.h>
 #include <dk/core/log.h>
 #include <dk/platform/dsp_link.h>
+#include <dk/platform/reply_words.h>
 #include <dk/platform/host.h>
 
 typedef uint32_t u32;
@@ -38,8 +39,7 @@ typedef uint8_t u8;
 #define MAGIC 0xB0u
 #define MAX_PAYLOAD 64u
 
-/* byte offset of diagnostic word j in the reply record (core/dsp-link, dl_diag) */
-#define DIAG_OFF(j) (0x1cu + 0x54u * (1u + (j) / 2u) + (((j) & 1u) ? 0x48u : 0x44u))
+#define DG_MAGIC 0xD1A6u /* low half of diagnostic word 0 */
 #define W_BEAT 1u
 #define W_STEP 25u
 #define W_CALLS_MASTER 26u
@@ -74,17 +74,36 @@ typedef struct Probe {
 static Probe pr;
 static dk_dsp_link *dsp; /* core/dsp-link, opened in init */
 
+/* Diagnostic word 0 where this core has it: in the rows ([dsp.reply]), else whole words of the record, as a core of before writes them. */
+static u32 diag_before(const volatile u16 *rec, u32 j)
+{
+    u32 h = DK_REPLY_BEFORE_DIAG_BYTE(j) / 2u;
+    return (u32)rec[h] | ((u32)rec[h + 1u] << 16);
+}
+
+static int in_rows(const volatile u16 *rec)
+{
+    return (dk_reply_word(rec, DK_REPLY_DIAG) & 0xffffu) == DG_MAGIC;
+}
+
+/* Diagnostic word j. */
 static u32 diag(const volatile u16 *rec, u32 j)
 {
-    u32 h = DIAG_OFF(j) / 2u;
-    return (u32)rec[h] | ((u32)rec[h + 1u] << 16);
+    return in_rows(rec) ? dk_reply_word(rec, DK_REPLY_DIAG + j) : diag_before(rec, j);
+}
+
+/* Whether the record carries the table. A core with [dsp.reply] sends it only while asked, which this module's callback does: the first
+ * blocks after it is set, and blocks of a transfer, have none. */
+static int has_table(const volatile u16 *rec)
+{
+    return (diag(rec, 0u) & 0xffffu) == DG_MAGIC;
 }
 
 /* The per-block callback: interrupt context, no allocation, no logging. */
 static void tick(const volatile u16 *rec)
 {
     u32 beat, calls, gap, n;
-    if (!rec)
+    if (!rec || !has_table(rec))
         return;
     pr.blocks++;
     beat = diag(rec, W_BEAT);

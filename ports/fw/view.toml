@@ -11,7 +11,7 @@ rule.dt2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset 
 rule.dn2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x46, len = 4 }
 rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x62, len = 4 }
 mark = "D"
-users = ["core/digikit-menu", "core/services/midi"]
+users = ["core/digikit-menu", "core/services/midi", "core/services/shortcuts"]
 doc = "The Brain singleton."
 
 [[value]]
@@ -222,7 +222,7 @@ name = "cf.view.site.parameter_page_view.vptr"
 cpu = "cf"
 rule = { kind = "cf_vtable_word", class = "ParameterPageView", slot = 0 }
 mark = "D"
-users = ["core/services/fx", "core/services/midi"]
+users = ["core/services/fx", "core/services/midi", "core/services/shortcuts"]
 codegen = false
 doc = "Slot 0 of the `ParameterPageView` vtable: the vptr of the track FX key's page view. The typeinfo before it is the base class of every parameter page (LEARN of the midi service knows a page by it; finding 250)."
 
@@ -300,6 +300,6 @@ name = "cf.view.site.help_bubble_view.vptr"
 cpu = "cf"
 rule = { kind = "cf_vtable_word", class = "HelpBubbleView", slot = 0 }
 mark = "D"
-users = ["core/services/midi"]
+users = ["core/services/midi", "core/services/shortcuts"]
 codegen = false
 doc = "Slot 0 of the `HelpBubbleView` vtable. The view is the top of the view stack while no menu, popup, list, prompt or module view is over the screen (finding 250)."

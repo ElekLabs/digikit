@@ -51,6 +51,17 @@ mark = "D"
 rule = "fw/sequencer:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.fn.panel_note"
+cpu = "cf"
+kind = "code"
+addr = 0x401200f2
+src = 0x4005c660
+len = 4
+sha256 = "68b3f41561bca8fd495aaae7f7c1094257f67dc0d60db675b6a1dc93529903d4"
+mark = "D"
+rule = "fw/sequencer:cf_call"
+
+[[anchor]]
 name = "cf.sequencer.fn.pass_wrap"
 cpu = "cf"
 kind = "code"

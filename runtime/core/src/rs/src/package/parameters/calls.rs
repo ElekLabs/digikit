@@ -8,7 +8,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::{ParameterInfo, Track, TrackLimits};
 use dkrt_abi::provider::Status;
 use dkrt_abi::ui_task::UiTask;
-use dkrt_parameters::{Device, Moment, Parameters, Stores, Write};
+use dkrt_parameters::{Device, Located, Moment, Parameters, Stores, Write};
 use dkrt_sdk::{E_CONTRACT, OK};
 
 /// The one parameter store of the device: the UI task's (a call from another task is refused before it changes anything).
@@ -54,8 +54,9 @@ fn code(result: Result<(), Status>) -> i32 {
 /// `CoreApi::parameter_code`: the declared parameter, and the question to the store that owns it.
 pub(crate) fn code_of(target: TargetId, track: u32) -> i32 {
     let mut info = ParameterInfo::EMPTY;
-    let at = dkrt_parameters::locate(&REAL_CORE, target, &mut info);
-    match at.and_then(|at| stores().row_code(&at, Some(Track(track)), &mut info.range)) {
+    let stores = stores();
+    let at = Located::find(&REAL_CORE, target, &mut info);
+    match at.and_then(|at| at.row(&stores, Some(Track(track)), &mut info)) {
         Ok(code) => code.0 as i32,
         Err(status) => status,
     }
@@ -91,7 +92,10 @@ pub unsafe extern "C" fn dk_param_next(p: *mut TargetId) -> i32 {
     if p.is_null() {
         return E_CONTRACT;
     }
-    answer(p, PARAMETERS.get().next(&REAL_CORE, &moment(), *p))
+    answer(
+        p,
+        PARAMETERS.get().next(&REAL_CORE, &stores(), &moment(), *p),
+    )
 }
 
 /// # Safety

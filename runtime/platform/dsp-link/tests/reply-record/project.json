@@ -1,0 +1,74 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/dsp-link-reply-record-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "dkports",
+    "dkfw",
+    "core/dsp-link",
+    "core/dsp-voice",
+    "core/dyndsp",
+    "core/runtime",
+    "test/commit-demo",
+    "digikit/debug"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "reply-record.device.test.ts"
+        ],
+        "patchSets": [
+          "emulator",
+          "device"
+        ],
+        "dsp": "sharc",
+        "firmwareOnly": "which bytes of the reply record the firmware reads or sends to USB, and what its recorder screen shows, as the real DSP and every hook of ours leave them (docs/findings/257)",
+        "modules": [
+          "test/commit-demo",
+          "digikit/debug",
+          "core/services/machines",
+          "core/services/fx",
+          "core/services/project"
+        ],
+        "sources": [
+          "runtime/platform/dsp-link/module.toml",
+          "sdk/decl/dsp.toml"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "the fixture needs it to load; no behaviour of it is asserted"
+          },
+          {
+            "module": "core/services/fx",
+            "reason": "the fixture needs it to load; no behaviour of it is asserted"
+          },
+          {
+            "module": "core/services/project",
+            "reason": "the fixture needs it to load; no behaviour of it is asserted"
+          },
+          {
+            "module": "dkrt-svc-machines",
+            "reason": "the fixture needs it to load; no behaviour of it is asserted"
+          },
+          {
+            "module": "dkrt-svc-fx",
+            "reason": "the fixture needs it to load; no behaviour of it is asserted"
+          },
+          {
+            "module": "dkrt-svc-project",
+            "reason": "the fixture needs it to load; no behaviour of it is asserted"
+          },
+          {
+            "module": "digikit/debug",
+            "reason": "the rig reads the log through it"
+          }
+        ]
+      }
+    ]
+  }
+}

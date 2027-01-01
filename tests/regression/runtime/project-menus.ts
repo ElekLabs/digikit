@@ -185,7 +185,10 @@ async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<R
   // The current project's slot decides the dialog: a project with a slot gets the confirmation (YES saves into its slot), a project without one gets the slot list (YES opens the
   // name editor, YES saves). The firmware's slot byte says which, so the key waits for that view and no other.
   const confirm = (await currentSlot(rt)) >= 0;
-  await rt.ui.tap('SETTINGS', { held: 'FUNC', until: { view: confirm ? 'confirm' : 'project_list' } });
+  await rt.ui.tap('SETTINGS', {
+    held: 'FUNC',
+    until: { view: confirm ? 'confirm' : 'project_list' },
+  });
   if (!confirm) await rt.ui.tap('YES', { until: { view: 'name_editor' } });
   if (!events) {
     // No event without the project service; no state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
@@ -300,6 +303,17 @@ export async function loadProject(
 }
 
 /**
+ * CREATE NEW, the last row of LOAD PROJECT: an empty project is the open one. Unsaved changes of the open project are discarded. `saved`: the slots that LOAD PROJECT lists.
+ */
+export async function createProject(rt: Rt, saved: readonly number[] = [0]): Promise<void> {
+  await projectsListed(rt, saved);
+  await openProjectItem(rt, 0);
+  await slotCursor(rt, saved.length);
+  await chooseAndAnswer(rt, undefined, -1, 0, 'discard');
+  await leaveMenus(rt);
+}
+
+/**
  * RENAME of the project in slot `slot`: MANAGE PROJECTS, the slot, RIGHT, RENAME, the PROJECT NAME editor, SETTINGS for a random name, YES. The test reads the new name from the
  * firmware or the store after the next save (the store follows the save, not the rename).
  */
@@ -319,7 +333,10 @@ export async function copyPasteProject(rt: Rt, source: number, to: number): Prom
   await rt.ui.tap('RECORD', { until: { view: 'popup' }, held: 'FUNC' }); // "COPY PROJECT": a popup that closes by itself
   await listOnTop(rt);
   await slotCursor(rt, to);
-  await rt.ui.tap('STOP', { until: { stack: topChanged, what: 'the paste asks to replace' }, held: 'FUNC' });
+  await rt.ui.tap('STOP', {
+    until: { stack: topChanged, what: 'the paste asks to replace' },
+    held: 'FUNC',
+  });
   await rt.ui.tap('YES', { until: { ms: DIALOG_MS, why: SETTLE } }); // Replace ... CONFIRM Y/N: the paste runs with a progress dialog that takes the keys
   await leaveMenus(rt);
 }

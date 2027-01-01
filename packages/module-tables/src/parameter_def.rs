@@ -136,4 +136,9 @@ impl<'m, M: Memory> ParameterDef<'m, M> {
             self.0.number(layout::PARAMETER_DEF_RETIRED),
         ]
     }
+
+    /// Whether `arg` is set, the word of a setting.
+    pub fn has_word(&self) -> bool {
+        self.arg().is_some()
+    }
 }

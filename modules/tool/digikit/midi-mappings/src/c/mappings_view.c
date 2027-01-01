@@ -6,14 +6,14 @@
 
 #include "learn_view.h"
 #include "mapping_fill.h"
-#include "menu_exit.h"
+#include <dk/platform/menu_exit.h>
 
 #define VIEW_ID "mappings"
 #define TICK_MS 20
 
 static struct {
     dk_ui *ui;
-    menu_exit exit;
+    dk_menu_exit exit;
     dk_ui_view *view; /* the open view, or 0 */
     uint8_t leaving;  /* the view is asked to close for LEARN */
     mapping_page page;
@@ -48,13 +48,13 @@ static void leave_for_learn(void)
         return;
     g.leaving = 1;
     dk_ui_view_close(g.view);
-    menu_exit_run(&g.exit);
+    dk_menu_exit_run(&g.exit);
 }
 
 static int32_t input(void *arg, const dk_input_event *e)
 {
     (void)arg;
-    const int takes = menu_exit_see(&g.exit, e);
+    const int takes = dk_menu_exit_see(&g.exit, e);
     const mapping_page_answer answer = mapping_page_key(&g.page, e);
     if (answer == MAPPING_PAGE_CLOSE)
         dk_ui_view_close(g.view);
@@ -73,7 +73,7 @@ static void closed(void *arg)
 void mappings_view_init(dk_ui *ui, dk_input *input_handle, uint32_t device)
 {
     g.ui = ui;
-    menu_exit_init(&g.exit, input_handle, device);
+    dk_menu_exit_init(&g.exit, input_handle, device);
     g.view = 0;
     g.leaving = 0;
 }
@@ -84,7 +84,7 @@ void mappings_view_open(void *arg)
     if (!g.ui || g.view)
         return;
     g.scroll = dk_scroll_text_make();
-    menu_exit_reset(&g.exit);
+    dk_menu_exit_reset(&g.exit);
     const dk_ui_view_desc desc = {.size = sizeof desc,
                                   .id = VIEW_ID,
                                   .draw = draw,

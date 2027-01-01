@@ -6,12 +6,13 @@ use dkrt_svc_midi::mappings::Mappings;
 use dkrt_svc_midi::source::Sources;
 use dkrt_svc_midi::stock_call::{Firmware, Set, StockCall};
 use dkrt_svc_midi::{Host, StockRow};
-use dkrt_svc_rows::rows_info;
-use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
+#[cfg(target_arch = "m68k")]
+use dkrt_svc_rt::dkrt_abi::parameter::{ParameterInfo, SCOPE_MODULE};
 use dkrt_svc_rt::dkrt_abi::provider::Status;
+use dkrt_svc_rt::dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 use dkrt_svc_rt::ImportCore;
 
 pub static MAPPINGS: Mappings = Mappings::new();
@@ -28,6 +29,7 @@ pub type Owner = dkrt_svc_midi::Midi<Fw>;
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn dk_param_next(p: *mut TargetId) -> i32;
+    fn dk_param_info(p: TargetId, out: *mut ParameterInfo) -> i32;
     fn midi_project() -> u32;
     fn midi_object_of(project: u32, code: u32, track: u32) -> u32;
     fn midi_receive_sound(set: u32, code: u32, raw: i32, track: u32, lock: u32);
@@ -107,6 +109,30 @@ impl Host for Fw {
         DevAddr::of_code(dk_midi_key as *const ()).get()
     }
 
+    fn setting(&self, p: TargetId, label: &mut [u8; ACTION_LABEL_BYTES]) -> bool {
+        #[cfg(target_arch = "m68k")]
+        {
+            let mut info = ParameterInfo::EMPTY;
+            // SAFETY: the UI task
+            if unsafe { dk_param_info(p, &mut info) } != 0 || info.scope != SCOPE_MODULE {
+                return false;
+            }
+            let mut i = 0;
+            // the two labels have their own sizes: the shorter one counts, with its NUL
+            while i < label.len() - 1 && i < info.label.len() {
+                label[i] = info.label[i];
+                i += 1;
+            }
+            label[i] = 0;
+            true
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = (p, label);
+            false
+        }
+    }
+
     fn next_parameter(&self, p: &mut TargetId) -> bool {
         #[cfg(target_arch = "m68k")]
         // SAFETY: the UI task
@@ -121,18 +147,7 @@ impl Host for Fw {
     }
 
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
-        // SAFETY: the UI task; `core` is the bound core API. The table's copy holds the stock rows first.
-        unsafe {
-            let info = rows_info(core);
-            if info.is_null() {
-                return None;
-            }
-            let word = |at: usize| info.add(at).read();
-            if code == 0 || code >= word(w::P_FIRST) || word(w::P_TABLE) == 0 {
-                return None;
-            }
-            let row = word(w::P_TABLE) + code * word(w::PF_SIZE);
-            Some(&*dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr::new(row).ptr::<StockRow>())
-        }
+        // SAFETY: the UI task; `core` is the bound core API
+        unsafe { dkrt_svc_device_knob_rows::row_of(core, code) }
     }
 }

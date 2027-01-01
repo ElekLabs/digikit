@@ -4,6 +4,33 @@
 #include <dk/shared/imports.h>
 #include <dk/runtime/query.h>
 
+/* LoadScriptsRequest */
+#define mantra_LoadScriptsRequest_MAX_SIZE 0u
+typedef struct {
+} mantra_LoadScriptsRequest;
+
+/* LoadScriptsReply */
+#define mantra_LoadScriptsReply_MAX_SIZE 0u
+typedef struct {
+} mantra_LoadScriptsReply;
+
+/* GetScriptRequest */
+#define mantra_GetScriptRequest_MAX_SIZE 12u
+typedef struct {
+    uint32_t index;
+    uint32_t offset;
+} mantra_GetScriptRequest;
+
+/* GetScriptReply */
+#define mantra_GetScriptReply_MAX_SIZE 785u
+typedef struct {
+    uint8_t found;
+    uint32_t script_hash;
+    uint32_t size;
+    uint8_t data[768];
+    uint32_t data_len;
+} mantra_GetScriptReply;
+
 /* GetGeneratorRequest */
 #define mantra_GetGeneratorRequest_MAX_SIZE 6u
 typedef struct {
@@ -42,7 +69,7 @@ typedef struct {
 } mantra_GetParamReply;
 
 /* Generator */
-#define mantra_Generator_MAX_SIZE 156u
+#define mantra_Generator_MAX_SIZE 162u
 typedef struct {
     char name[25];
     uint32_t name_len;
@@ -51,10 +78,11 @@ typedef struct {
     char description[97];
     uint32_t description_len;
     uint32_t param_count;
+    uint32_t script_hash;
 } mantra_Generator;
 
 /* GetGeneratorReply */
-#define mantra_GetGeneratorReply_MAX_SIZE 167u
+#define mantra_GetGeneratorReply_MAX_SIZE 173u
 typedef struct {
     uint8_t found;
     uint32_t total;
@@ -91,16 +119,24 @@ typedef struct {
     uint32_t next;
 } mantra_GetTracksReply;
 
+/* ParamValue */
+#define mantra_ParamValue_MAX_SIZE 26u
+typedef struct {
+    char name[19];
+    uint32_t name_len;
+    uint32_t value;
+} mantra_ParamValue;
+
 /* SetTrackRequest */
-#define mantra_SetTrackRequest_MAX_SIZE 82u
+#define mantra_SetTrackRequest_MAX_SIZE 148u
 typedef struct {
     uint32_t track;
     uint8_t on;
-    char generator[25];
+    char generator[21];
     uint32_t generator_len;
-    int32_t values[4];
-    uint32_t values_count;
     uint32_t revision;
+    mantra_ParamValue values[4];
+    uint32_t values_count;
 } mantra_SetTrackRequest;
 
 /* SetTrackReply */
@@ -121,20 +157,21 @@ typedef struct {
 #define mantra_Driven_MAX_SIZE 38u
 typedef struct {
     uint32_t track;
-    uint8_t heard;
+    uint8_t steps_known;
     uint32_t pass;
     uint8_t mask[16];
     uint32_t mask_len;
-    uint32_t length;
+    uint32_t script_hash;
 } mantra_Driven;
 
 /* GetStateReply */
-#define mantra_GetStateReply_MAX_SIZE 652u
+#define mantra_GetStateReply_MAX_SIZE 658u
 typedef struct {
     uint32_t revision;
     mantra_Driven driven[16];
     uint32_t driven_count;
-    uint32_t blocked;
+    uint32_t taken;
+    uint32_t scripts_revision;
 } mantra_GetStateReply;
 
 /* GetTrigsRequest */
@@ -142,36 +179,30 @@ typedef struct {
 typedef struct {
 } mantra_GetTrigsRequest;
 
-/* Mask */
-#define mantra_Mask_MAX_SIZE 18u
-typedef struct {
-    uint8_t steps[16];
-    uint32_t steps_len;
-} mantra_Mask;
-
-/* GetTrigsReply */
-#define mantra_GetTrigsReply_MAX_SIZE 320u
-typedef struct {
-    mantra_Mask tracks[16];
-    uint32_t tracks_count;
-} mantra_GetTrigsReply;
-
 /* PreviewRequest */
-#define mantra_PreviewRequest_MAX_SIZE 12u
+#define mantra_PreviewRequest_MAX_SIZE 0u
 typedef struct {
-    uint32_t track;
-    uint32_t passes;
 } mantra_PreviewRequest;
 
 /* PreviewReply */
-#define mantra_PreviewReply_MAX_SIZE 654u
+#define mantra_PreviewReply_MAX_SIZE 0u
 typedef struct {
-    uint8_t available;
-    uint32_t first_pass;
-    uint32_t length;
-    mantra_Mask masks[32];
-    uint32_t masks_count;
 } mantra_PreviewReply;
+
+/* TrackTrigs */
+#define mantra_TrackTrigs_MAX_SIZE 24u
+typedef struct {
+    uint8_t steps[16];
+    uint32_t steps_len;
+    uint32_t length;
+} mantra_TrackTrigs;
+
+/* GetTrigsReply */
+#define mantra_GetTrigsReply_MAX_SIZE 416u
+typedef struct {
+    mantra_TrackTrigs tracks[16];
+    uint32_t tracks_count;
+} mantra_GetTrigsReply;
 
 /* Service Mantra: the handlers the module implements, one per method. A handler fills the reply (zeroed before the call) and returns
  * 0, or a negative DK_E_* code that the caller sees as a refusal. The strings of a request are not checked for UTF-8. */
@@ -182,7 +213,9 @@ int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *reque
 int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *request, mantra_GetStateReply *reply);
 int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request, mantra_PreviewReply *reply);
 int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request, mantra_GetTrigsReply *reply);
+int32_t mantra_load_scripts(dk_module_ctx *ctx, const mantra_LoadScriptsRequest *request, mantra_LoadScriptsReply *reply);
+int32_t mantra_get_script(dk_module_ctx *ctx, const mantra_GetScriptRequest *request, mantra_GetScriptReply *reply);
 
 /* The query table for dk_workbench_register_queries: method numbers are positions in the service, from 1. */
-#define DK_WORKBENCH_QUERY_COUNT 7u
+#define DK_WORKBENCH_QUERY_COUNT 9u
 extern const dk_workbench_query dk_workbench_queries[DK_WORKBENCH_QUERY_COUNT];

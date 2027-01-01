@@ -9,8 +9,10 @@ const _: api::DkShortcutsCaptureFn = crate::exports::dk_shortcuts_capture;
 const _: api::DkShortcutsCaptureResultFn = crate::exports::dk_shortcuts_capture_result;
 const _: api::DkShortcutsCaptureCancelFn = crate::exports::dk_shortcuts_capture_cancel;
 const _: api::DkShortcutsCheckFn = crate::exports::dk_shortcuts_check;
+const _: api::DkShortcutsModeBeginFn = crate::exports::dk_shortcuts_mode_begin;
+const _: api::DkShortcutsModeEndFn = crate::exports::dk_shortcuts_mode_end;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 6] {
+pub fn exports() -> [(u32, *const u8); 8] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_shortcuts_list") },
@@ -35,6 +37,14 @@ pub fn exports() -> [(u32, *const u8); 6] {
         (
             const { dkrt_svc_rt::name_hash("dk_shortcuts_check") },
             crate::exports::dk_shortcuts_check as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_mode_begin") },
+            crate::exports::dk_shortcuts_mode_begin as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_mode_end") },
+            crate::exports::dk_shortcuts_mode_end as *const u8,
         ),
     ]
 }

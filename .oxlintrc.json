@@ -173,6 +173,26 @@
       }
     },
     {
+      "files": ["packages/workbench-core/src/card/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/apps/**", "@digi/web", "@digi/desktop"],
+                "message": "Code below the apps imports no app (apps/ is the top layer)."
+              },
+              {
+                "group": ["**/transfer/**", "**/firmware/**"],
+                "message": "card/ is below transfer/ and firmware/: take what you need as an input."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/script-lang/src/**/*.ts"],
       "rules": {
         "eslint/no-restricted-imports": [
@@ -345,6 +365,7 @@
                   "!@digi/module-ui",
                   "!@digi/module-ui/ui",
                   "!@digi/script-lang",
+                  "!@digi/script-lang/script-vm",
                   "!@digi/script-lang/vm-wasm",
                   "!@codemirror/**",
                   "!@lezer/highlight",
@@ -354,7 +375,7 @@
                   "!../*",
                   "./**/../**",
                   "../../**",
-                  "!../../generators/*/generate.gen?raw"
+                  "!../../scripts/*.gen?raw"
                 ],
                 "message": "A script editor imports only what a module page can, the generator language, CodeMirror 6 and its module's scripts."
               }

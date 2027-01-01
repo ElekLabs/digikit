@@ -142,6 +142,28 @@ const MOST_VIEWS: usize = 32;
 /// The most base classes [`view_under`] follows from a class.
 const BASES: usize = 6;
 
+/// The first view from the top that is no module's overlay ([`is_module_overlay`]); 0 for none. A popup or a question of the firmware that is open is this
+/// view: it is pushed above the cover of a page.
+pub fn view_over_overlays(brain: u32, words: &impl Words) -> u32 {
+    let sentinel = brain
+        .wrapping_add(offset_of!(ViewStackBrain, controller) as u32)
+        .wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
+    let prev = offset_of!(ViewStackNode, prev) as u32;
+    let held = offset_of!(ViewStackNode, view) as u32;
+    let mut node = words.word_or_zero(sentinel.wrapping_add(prev));
+    for _ in 1..MOST_VIEWS {
+        let view = words.word_or_zero(node.wrapping_add(held));
+        if brain == 0 || node == sentinel {
+            break;
+        }
+        if !is_module_overlay(view, words) {
+            return view;
+        }
+        node = words.word_or_zero(node.wrapping_add(prev));
+    }
+    0
+}
+
 /// The first view below the top that is, or derives from, the class of `base`, when the view on top has the class `cover`; 0 for none. The overlays of modules
 /// ([`is_module_overlay`]) at the top of the stack do not count: the top is the first view below them. That is every view of a module that is not opaque, also one
 /// that takes input, such as a side panel.

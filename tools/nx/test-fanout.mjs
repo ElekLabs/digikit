@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEVICE_AFFECTED_TARGETS, readExplain, reasonsOf } from './explain.mjs';
-import { diffArgs } from './lock-touched.mjs';
 import { loadProjects } from './gate-selection.mjs';
 import {
   byArea,
@@ -37,7 +36,8 @@ const explainAll = (base) => {
       [
         'tools/nx/nx.mjs',
         'affected',
-        ...diffArgs(base, undefined, here),
+        '--base',
+        base, // a tree, not a commit: every file counts as changed
         '-t',
         DEVICE_AFFECTED_TARGETS,
         `--explain=${file}`,

@@ -11,6 +11,26 @@ mark = "D"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.fn.grid_rec"
+cpu = "cf"
+kind = "code"
+addr = 0x40055cca
+len = 4
+sha256 = "1f6b50a3616f922607a92f5ea30e249ecfae4035c48517445d22acbd059dd2ec"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.fn.live_rec"
+cpu = "cf"
+kind = "code"
+addr = 0x40055dec
+len = 4
+sha256 = "0ce861cf7d41177ab3e5174f15c0820feb6446fc595836a60f80fdd186ed1a43"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.fn.mmcfs"
 cpu = "cf"
 kind = "code"
@@ -91,6 +111,36 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.site.kit_assign.copy"
+cpu = "cf"
+kind = "code"
+addr = 0x40031d12
+len = 8
+sha256 = "c14d916adad3a015967975dd0820ceea3e4d42ac798a83d2208c6edc283b02ce"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.kit_clear.init"
+cpu = "cf"
+kind = "code"
+addr = 0x40032b68
+len = 10
+sha256 = "8211bea5d871fa947dfae3b178a23f5b902e92466869545cd5aef375d585650b"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.kit_load_empty.copy"
+cpu = "cf"
+kind = "code"
+addr = 0x4008482a
+len = 6
+sha256 = "1ec64efa0ee256a8cf3654ac3e6fbe4f7a214511a3c9cba57910c18021863804"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.site.paste_exit"
 cpu = "cf"
 kind = "code"
@@ -100,6 +150,26 @@ len = 8
 sha256 = "b872a1ae435424ac46bee530d895c4f25114a943a90937d9fb3c7a4fc6437c41"
 mark = "V"
 rule = "fw/project:cf_call"
+
+[[anchor]]
+name = "cf.project.site.pattern_paste.kit_copy"
+cpu = "cf"
+kind = "code"
+addr = 0x4004687c
+len = 6
+sha256 = "d2a1b562f002556daee4ad8a997b525e5830b0037ac206ba1ea5292d8add3a09"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.pattern_undo.kit_copy"
+cpu = "cf"
+kind = "code"
+addr = 0x400407de
+len = 6
+sha256 = "746244c6809bf0f3f9c1e8dc2dc79d602b3e4ad375c226fdc40ac49bc4ea5ae9"
+mark = "D"
+rule = "fw/project:cf_func"
 
 [[anchor]]
 name = "cf.project.site.save_entry"
@@ -132,6 +202,46 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.site.sound_clear.notify"
+cpu = "cf"
+kind = "code"
+addr = 0x4004d6e2
+len = 6
+sha256 = "983f4255cd19bd619c7b0bb38e41092f2d73f2e79d7d91f8b45c588e814a8e64"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.sound_load.notify"
+cpu = "cf"
+kind = "code"
+addr = 0x40031cac
+len = 6
+sha256 = "983f4255cd19bd619c7b0bb38e41092f2d73f2e79d7d91f8b45c588e814a8e64"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.sound_paste.notify"
+cpu = "cf"
+kind = "code"
+addr = 0x4004d860
+len = 6
+sha256 = "9658af6184d4d493907578ae946c615c4b72a34e84654eefd1ccd90ec34df28b"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.sound_undo.notify"
+cpu = "cf"
+kind = "code"
+addr = 0x4004d0ea
+len = 6
+sha256 = "983f4255cd19bd619c7b0bb38e41092f2d73f2e79d7d91f8b45c588e814a8e64"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.value.kit_base"
 cpu = "cf"
 kind = "value"
@@ -150,6 +260,17 @@ addr = 0x5d71
 src = 0x40044806
 len = 4
 sha256 = "ee4d7b6dc0fe0e9da76887c2e21100700691d95c13351ee7583a2714d7d4b526"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
+name = "cf.project.value.live_stamp_off"
+cpu = "cf"
+kind = "value"
+addr = 8
+src = 0x4003e3bc
+len = 2
+sha256 = "b4c43b50bf245bd727623e3c775a8fcfb8d823d00b57dd65f7f79dd33f126315"
 mark = "D"
 rule = "fw/project:cf_imm"
 
@@ -225,6 +346,46 @@ kind = "tail"
 check = "a17b5d1cfb8ae40a"
 
 [[hook]]
+name = "cf.project.hook.kit_assigned"
+site = "cf.project.site.kit_assign.copy"
+mode = "replace"
+len = 8
+kind = "tail"
+check = "c14d916adad3a015"
+
+[[hook]]
+name = "cf.project.hook.kit_cleared"
+site = "cf.project.site.kit_clear.init"
+mode = "replace"
+len = 10
+kind = "tail"
+check = "8211bea5d871fa94"
+
+[[hook]]
+name = "cf.project.hook.kit_filled"
+site = "cf.project.site.kit_load_empty.copy"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "1ec64efa0ee256a8"
+
+[[hook]]
+name = "cf.project.hook.kit_pasted"
+site = "cf.project.site.pattern_paste.kit_copy"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "d2a1b562f002556d"
+
+[[hook]]
+name = "cf.project.hook.kit_restored"
+site = "cf.project.site.pattern_undo.kit_copy"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "746244c6809bf0f3"
+
+[[hook]]
 name = "cf.project.hook.paste_exit"
 site = "cf.project.site.paste_exit"
 mode = "replace"
@@ -255,3 +416,35 @@ mode = "replace"
 len = 6
 kind = "tail"
 check = "bcea9c1df31a1038"
+
+[[hook]]
+name = "cf.project.hook.sound_clear"
+site = "cf.project.site.sound_clear.notify"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "983f4255cd19bd61"
+
+[[hook]]
+name = "cf.project.hook.sound_load"
+site = "cf.project.site.sound_load.notify"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "983f4255cd19bd61"
+
+[[hook]]
+name = "cf.project.hook.sound_paste"
+site = "cf.project.site.sound_paste.notify"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "9658af6184d4d493"
+
+[[hook]]
+name = "cf.project.hook.sound_undo"
+site = "cf.project.site.sound_undo.notify"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "983f4255cd19bd61"

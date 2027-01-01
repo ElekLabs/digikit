@@ -17,6 +17,8 @@ export * from './rig.ts';
 export * from './samplepool.ts';
 export * from './spec.ts';
 export * from './stereo.ts';
+export * from './gen_reply.ts';
+export * from './reply.ts';
 export * from './stock.ts';
 export * from './toolchain.ts';
 export * from './voice.ts';

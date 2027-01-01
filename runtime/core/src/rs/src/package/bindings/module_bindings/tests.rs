@@ -142,7 +142,7 @@ fn an_action_that_is_not_a_trigger_or_has_a_reserved_field_set_is_refused() {
         refused(&image),
         Refusal::of(Table::Actions, Some(1), Reason::NotTrigger)
     );
-    for field in [16, 20, 32] {
+    for field in [20, 32] {
         let mut image = good();
         image.put32(image.action_field(0, field), 1);
         assert_eq!(

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DEVICE_RUN_LIMIT } from './device-ready.mjs';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
-import { LEVELS } from './gate.mjs';
+import { helpExit, LEVELS } from './gate.mjs';
 import { BY_FOLDER } from './local-tests.mjs';
 import { readExplain } from './explain.mjs';
 import { diffArgs } from './lock-touched.mjs';
@@ -184,6 +184,7 @@ export const commitReport = (ahead, status, output) => {
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  helpExit(import.meta.url, process.argv.slice(2));
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const base = (process.env.DIGI_GATE_BASE ||= 'origin/main');
   // The integration query starts first and runs beside the gate's tasks; it is awaited only where its line prints.

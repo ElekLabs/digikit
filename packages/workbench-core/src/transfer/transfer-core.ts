@@ -5,11 +5,11 @@
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
 import { PROVIDER_MAX, fmtVersion, type PoolEntry } from '@digi/dk-session';
-import { formatBytes, isCancelled } from '../modules/backend.ts';
+import { formatBytes, freeText, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
-import { conflictText, type Migration } from '../modules/migration.ts';
+import { conflictText, type Migration } from '../card/placement.ts';
 import { isOutOfDate } from '../modules/stale-modules.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import {
@@ -35,11 +35,6 @@ export const MODES: { id: Mode; label: string }[] = [
 ];
 /** The saved mode, or Modules when nothing (or something else) was saved. */
 export const parseMode = (v: unknown): Mode => MODES.find((m) => m.id === v)?.id ?? 'modules';
-
-/** The free space of a store: in GiB from 1 GiB up, else bytes, KiB or MiB. */
-export function freeText(bytes: number): string {
-  return bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(2)} GiB` : formatBytes(bytes);
-}
 
 /** The free space of the device, for the On device column in Samples mode (the target, device and runtime are in the connection badge); '' when unknown. */
 export function freeLine(free: number | undefined): string {
@@ -252,7 +247,7 @@ export function eventText(e: TransferEvent): string {
     case 'skip':
       return `${e.kind === 'service' ? (e.path ?? e.id) : e.id}: already on the card, not uploaded`;
     case 'held':
-      return `${e.path ?? e.id} is running and differs from the workbench's copy: it updates on its next reload`;
+      return `${e.path ?? e.id} is running. The new file loads at the next restart.`;
     case 'progress':
       return `Uploading ${e.kind === 'service' ? (e.path ?? e.id) : e.id}`;
     case 'refuse':
@@ -268,9 +263,7 @@ export function eventText(e: TransferEvent): string {
     case 'select':
       return `Writing the selection again with the new paths`;
     case 'conflict':
-      return e.files
-        ? conflictText([e as unknown as Migration['conflicts'][number]])
-        : `${s(e.id)}: ${e.path} should be ${s(e.to)}, which holds another file; not uploaded (delete one of the two)`;
+      return conflictText([e as unknown as Migration['conflicts'][number]]);
     case 'stale-selection':
       return e.reason === 'ambiguous'
         ? `The selection was not written again: ${s(e.names)} fits more than one file (${s(e.files)})`
@@ -394,12 +387,20 @@ export interface RowTag {
   wrap?: boolean;
 }
 
+/** The tag of a damaged card file, in both lists. */
+const DAMAGED_TAG: RowTag = {
+  text: 'damaged',
+  title: 'The file on the device is cut short or cannot be read.',
+  tone: 'warn',
+};
+
 /** The tags of a library module in the "On your computer" list: a test module and what the device holds of it. Installing is limited by the
  * card's storage only (the storage bar, `spaceError`); the runtime's capacity is a question of loading, shown on the device rows (`capacityTag`). */
 export function localTags(r: TransferRow): RowTag[] {
   const out: RowTag[] = [];
   if (r.test) out.push({ text: 'test', tone: 'dim' });
-  if (isOutOfDate(r))
+  if (r.damaged) out.push(DAMAGED_TAG);
+  else if (isOutOfDate(r))
     out.push({
       text: 'out of date',
       title: r.library_old
@@ -490,7 +491,8 @@ export function dependencyItems(
 /** The tags of a file of the "On device" list: a loaded module says so first, a selected one that failed to load says why (`not_loaded`); a file the library does not have, and one that differs from
  * the library's build. A file that matches the library has no tag (that is the usual state), and one that is only going there has none yet. */
 export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): RowTag[] {
-  const out: RowTag[] = [];
+  // first: a narrow row cuts its last tags
+  const out: RowTag[] = r.damaged ? [DAMAGED_TAG] : [];
   if (r.loaded) out.push({ text: 'loaded', title: 'Loaded by the device until the next restart', tone: 'ok' });
   // only a module held until a restart is loaded and has a note
   if (r.not_loaded)
@@ -508,10 +510,13 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       tone: 'warn',
     });
   for (const sv of r.card_services ?? [])
-    if (sv.state === 'not on device')
+    if (sv.state !== 'on device')
       out.push({
         text: `needs ${sv.label.replace(/ service$/, '')}`,
-        title: `${sv.label} is not on the card, so this module cannot load; install a module that carries it`,
+        title:
+          sv.state === 'damaged'
+            ? `${sv.label} is damaged on the card, so this module cannot load; install this module again`
+            : `${sv.label} is not on the card, so this module cannot load; install a module that carries it`,
         tone: 'warn',
       });
   if (r.for_firmware)
@@ -522,14 +527,14 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       tone: 'dim',
     });
   // a file the library lacks sits in the "Not in library" group, whose heading says so: no tag of its own
-  else if (isOutOfDate(r)) {
+  else if (!r.damaged && isOutOfDate(r)) {
     if (!out.some((t) => t.text === 'out of date'))
       out.push({
         text: 'out of date',
         title: r.other_runtime ?? 'Differs from the build in your library',
         tone: 'warn',
       });
-  } else if (r.id && r.on_card === 'other version')
+  } else if (!r.damaged && r.id && r.on_card === 'other version')
     out.push({ text: 'differs', title: 'Differs from the build in your library', tone: 'warn' });
   if (r.second_copy)
     out.push({

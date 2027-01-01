@@ -5,6 +5,7 @@
 //! - `device`: [`Device`], what a request is carried out on.
 //! - `declarations`: [`Declarations`], which parameters the loaded modules have.
 //! - `stores`: [`Stores`], the running services that own values.
+//! - `located`: [`Located`], who answers for an id: a module's declaration, or the store of the device's knobs.
 //! - `write_gate`: [`WriteGate`], may this call run, and on which track.
 //! - `stored_value`: [`StoredValue`], one value in the firmware.
 //! - `page_refresh`: [`PageRefresh`], one redraw per pass.
@@ -12,14 +13,16 @@
 
 mod declarations;
 mod device;
+mod located;
 mod page_refresh;
 mod parameters;
 mod stored_value;
 mod stores;
 mod write_gate;
 
-pub use declarations::{locate, Declarations};
+pub use declarations::{locate, Declarations, Found};
 pub use device::Device;
+pub use located::Located;
 pub use page_refresh::{PageRefresh, Screen};
 pub use parameters::Parameters;
 pub use stored_value::{ParameterFirmware, StoredValue, Write};

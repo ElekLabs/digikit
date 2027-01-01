@@ -397,7 +397,6 @@
   "packages/workbench-core/src/dsp-worker.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/firmware/default-modules-core.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/firmware/firmware-flow.ts: typescript/no-unnecessary-condition": 5,
-  "packages/workbench-core/src/firmware/firmware-state.ts: eslint/no-shadow": 1,
   "packages/workbench-core/src/firmware/firmware-state.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/firmware/module-installer.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/jobs/jobs.ts: typescript/no-unnecessary-condition": 4,

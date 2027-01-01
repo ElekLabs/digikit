@@ -8,6 +8,8 @@ export interface Declared {
   label: string;
   description: string;
   params: Param[];
+  /** `Generator.script_hash` */
+  scriptHash: number;
 }
 
 type Read = <T>(run: () => Promise<QueryOutcome<T>>) => Promise<QueryOutcome<T>>;
@@ -31,7 +33,26 @@ export async function readDeclared(service: MantraService, read: Read): Promise<
       if (!answer.ok) return answer;
       if (answer.value.found && answer.value.param) params.push(answer.value.param);
     }
-    generators.push({ name: g.name, label: g.label, description: g.description, params });
+    generators.push({ name: g.name, label: g.label, description: g.description, params, scriptHash: g.scriptHash });
   }
   return { ok: true, value: generators };
+}
+
+/** The compiled script of the generator at `index`, read in pieces. None when it is gone or changed during the read. */
+export async function readScript(
+  service: MantraService,
+  read: Read,
+  index: number,
+): Promise<{ ok: true; value: { scriptHash: number; bytes: Uint8Array } | undefined } | { ok: false; error: QueryError }> {
+  const bytes: number[] = [];
+  let scriptHash: number | undefined;
+  for (;;) {
+    const out = await read(() => service.getScript({ index, offset: bytes.length }));
+    if (!out.ok) return out;
+    const piece = out.value;
+    if (!piece.found || piece.data.length === 0 || (scriptHash !== undefined && piece.scriptHash !== scriptHash)) return { ok: true, value: undefined };
+    scriptHash = piece.scriptHash;
+    bytes.push(...piece.data);
+    if (bytes.length >= piece.size) return { ok: true, value: { scriptHash, bytes: Uint8Array.from(bytes) } };
+  }
 }

@@ -53,11 +53,13 @@
 #include "adapter-dn2.inc"
 #include "dk_machine.inc"
 #include "dk_stub.inc"
+#include "dk_reply.inc"
 #include "dk_trace.inc"
 #include "dk_dispatch.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dv_run;
+.EXTERN _dl_slots;
 .EXTERN _dv_sv_m13;
 .EXTERN _dv_sv_i12;
 .EXTERN _dv_idle;
@@ -320,6 +322,25 @@ _dv_mark:
     DM(0, I1) = R3;
     I1 = _dv_rec;
 _dv_mk0:
+    R3 = DM(_dl_slots + DK_REPLY_WHO_SLOT);
+    R3 = PASS R3;
+    IF EQ JUMP _dv_mkw;                   // a core from before [dsp.reply]: whole words of the records
+    // Who runs now: 1 + the registry row while the module runs, else 0.
+    R1 = 0;
+    R3 = 4;
+    COMP(R6, R3);
+    IF NE JUMP _dv_mkwho;
+    R1 = DM(_dv_row);                     // the row's end
+    R3 = _dv_table;
+    R1 = R1 - R3;
+    DK_ROW_OF_96(R1, R3);                    // rows before the end: the row + 1
+_dv_mkwho:
+    DK_WHO_AT(I1, R3, 0);
+    DM(0, I1) = R1 (BW);
+    DK_WHO_AT(I1, R3, 1);
+    DM(0, I1) = R1 (BW);
+    RTS;
+_dv_mkw:
     R3 = DM(0, I1);
     R3 = PASS R3;
     IF EQ JUMP _dv_mk1;

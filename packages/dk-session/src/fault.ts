@@ -64,13 +64,16 @@ export interface Fault {
   /** The core step: 1 ENTER, 4 CALL, 5 RET. */
   stage: number;
   id: number;
-  /** The module's own step (0: none). */
-  step: number;
+  /** The module's own step (0: none), undefined when it is not known: nobody asked the DSP for it before it stopped. */
+  step: number | undefined;
   /** The PC of a CPU crash, or the DSP site's last word. */
   at: number;
   runtime: number;
   module: string;
 }
+
+/** The word of a fault that the runtime could not know (`UNKNOWN` of its `reply`). */
+const NOT_KNOWN = 0xffffffff;
 
 /** The 40 bytes of `dk/fault`: `FLT1`, kind | site << 8 | stage << 16, id, module step, PC or last word, runtime, name. */
 export function decodeFault(value: Uint8Array): Fault | null {
@@ -86,7 +89,7 @@ export function decodeFault(value: Uint8Array): Fault | null {
     site: (k >> 8) & 0xff,
     stage: (k >> 16) & 0xff,
     id: view.getUint32(8),
-    step: view.getUint32(12),
+    step: view.getUint32(12) === NOT_KNOWN ? undefined : view.getUint32(12),
     at: view.getUint32(16),
     runtime: view.getUint32(20),
     module: name,

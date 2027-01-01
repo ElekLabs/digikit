@@ -141,9 +141,7 @@ export async function activateSystemPackage(
       message,
       retry: (error) => {
         checkTarget();
-        // Native MIDI IPC can reject with a string while the selected port reopens.
         return (
-          typeof error === 'string' ||
           (retryLegacyModules && error instanceof LegacyModulesReplyError) ||
           // a boot that loads its modules keeps the store busy for longer than the session asks again
           (error instanceof DkError &&

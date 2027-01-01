@@ -38,7 +38,14 @@ function fakeCard(
   const sent = new Map<string, Uint8Array>();
   const s = {
     info: async () => ({ runtime: 0x205, caps: (1 << CAP.VERIFY) | (1 << CAP.MODULES), port: 'dev' }),
-    list: async () => listed,
+    // the module files of `files` are listed too, as whole files
+    list: async () => [
+      ...listed,
+      ...Object.entries(files)
+        .filter(([path]) => path.startsWith('modules/') && !listed.some((e) => e.path === path))
+        .map(([path, b]) => ({ path, size: b.length, hash: fileHashHex(b) })),
+    ],
+    header: async (path: string) => files[path]!.subarray(0, HEADER_BYTES),
     loaded: async () => ({
       modules: [],
       services: running?.map((r, index) => ({ kind: 'service', index, version: 0, cf_base: 0, cf_size: 0, ...r })),
@@ -81,7 +88,7 @@ test('a module whose service is not on the card gets it uploaded before the load
   expect(puts).toEqual([]);
 });
 
-test('a service file the card already has with the same hash is neither uploaded nor verified', async () => {
+test('a service file the card already has with the same hash is read back and not uploaded', async () => {
   const bytes = file(1, { provides: 'machines' });
   const machines = serviceFileOf(headers, 'machines', bytes, 'h')!;
   const deps = {
@@ -92,10 +99,11 @@ test('a service file the card already has with the same hash is neither uploaded
     needsOf: () => null,
   } as unknown as Deps;
   const there = { path: 'services/machines.dks', size: bytes.length, hash: fileHashHex(bytes) };
-  const { s, puts, verifies } = fakeCard({ 'modules/a.dkm': file(0, { needs: ['machines'] }) }, [there]);
+  const card = { 'modules/a.dkm': file(0, { needs: ['machines'] }), 'services/machines.dks': bytes };
+  const { s, puts, verifies } = fakeCard(card, [there]);
   await ensureNeededServices(s, headers, ['modules/a.dkm'], deps);
   expect(puts).toEqual([]);
-  expect(verifies).toEqual([]);
+  expect(verifies).toEqual(['services/machines.dks']);
   // another hash under the same path is sent and verified
   const stale = fakeCard({ 'modules/a.dkm': file(0, { needs: ['machines'] }), 'services/machines.dks': bytes }, [
     { ...there, hash: 'deadbeef' },
@@ -151,7 +159,7 @@ test('the library files of a device list the services and port files by their st
   expect(listed.every((f) => f.hash.length > 0)).toBe(true);
 });
 
-test('a service that runs is never uploaded: a different file is told as held, the same file as running; one that does not run is replaced; a runtime that lists none leaves it to the card', async () => {
+test('a service file that differs is replaced, also while it runs: then it is told as held', async () => {
   const oldBytes = file(1, { provides: 'machines' });
   const newBytes = file(1, { provides: 'machines' });
   const machines = serviceFileOf(headers, 'machines', newBytes, fileHashHex(newBytes))!;
@@ -163,29 +171,31 @@ test('a service that runs is never uploaded: a different file is told as held, t
     needsOf: () => null,
   } as unknown as Deps;
   const there = { path: 'services/machines.dks', size: oldBytes.length, hash: fileHashHex(oldBytes) };
-  const module = { path: 'modules/a.dkm', size: 1, hash: 'm' };
   const files = { 'modules/a.dkm': file(0, { needs: ['machines'] }), 'services/machines.dks': oldBytes };
   const run = async (running: { name: string; hash: string }[] | null) => {
-    const card = fakeCard(files, [there, module], running);
+    const card = fakeCard(files, [there], running);
     const events: { event: string }[] = [];
     await ensureNeededServices(card.s, headers, ['modules/a.dkm'], deps, (e) => events.push(e));
     return { puts: card.puts, events };
   };
   // it runs and no module on the card or loaded needs it: the list says so, not a guess from the modules
   const differs = await run([{ name: 'machines', hash: fileHashHex(oldBytes).slice(0, 8) }]);
-  expect(differs.puts).toEqual([]);
+  expect(differs.puts).toEqual(['services/machines.dks']);
   expect(differs.events).toContainEqual({
     event: 'held',
     id: 'machines',
     kind: 'service',
     path: 'services/machines.dks',
   });
-  const same = await run([{ name: 'machines', hash: fileHashHex(newBytes).slice(0, 8) }]);
-  expect(same.puts).toEqual([]);
-  expect(same.events.map((e) => e.event)).not.toContain('held');
-  // nothing runs under that name: the stale card file is replaced
-  expect((await run([{ name: 'lfo', hash: '00000000' }])).puts).toEqual(['services/machines.dks']);
-  expect((await run([])).puts).toEqual(['services/machines.dks']);
-  // a runtime that does not list services: nothing is known to run
-  expect((await run(null)).puts).toEqual(['services/machines.dks']);
+  // what runs is the file that is written, nothing runs under that name, or the runtime lists no services: nothing to say
+  for (const running of [
+    [{ name: 'machines', hash: fileHashHex(newBytes).slice(0, 8) }],
+    [{ name: 'lfo', hash: '00000000' }],
+    [],
+    null,
+  ]) {
+    const out = await run(running);
+    expect(out.puts).toEqual(['services/machines.dks']);
+    expect(out.events.map((e) => e.event)).not.toContain('held');
+  }
 });

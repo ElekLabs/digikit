@@ -5,7 +5,7 @@
 // them from its own store (`cardRequest` names where) and the card build (`build_card`) encodes them into the module store.
 import type { CardRequest, StoreSource } from '../host/workspace.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
-import { servicePath } from '../modules/card-store.ts';
+import { servicePath } from '../card/paths.ts';
 import { isBuilt } from '../modules/library-module.ts';
 import { longPathOf, refusedText, resolveModules } from '../modules/install-plan.ts';
 import type { RuntimeIdentity } from '../modules/services.ts';

@@ -19,6 +19,7 @@ fn declared() -> PackedDeclaration {
             ("ascend".into(), "rate".into(), false),
         ],
         pages: 0,
+        setting_words: false,
         exports: vec![],
         gliding: vec![],
     }

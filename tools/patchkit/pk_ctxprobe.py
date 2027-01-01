@@ -66,19 +66,16 @@ def read_words(emu: Any, addr: int, n: int) -> list[int]:
     return list(struct.unpack(f"<{n}I", raw))
 
 
-def diag_off(j: int) -> int:
-    return 0x1C + 0x54 * (1 + j // 2) + (0x48 if j & 1 else 0x44)
+def record_byte(emu: Any, at: int) -> int:
+    return (int(emu.peek32(at & ~3) or 0) >> (8 * (3 - (at & 3)))) & 0xFF
 
 
 def record_words(emu: Any, rec: int) -> list[int]:
-    """The 32 diagnostic words as dl_diag reads them from the ColdFire's copy of the DSP's reply record."""
-    out = []
-    for j in range(32):
-        v = int(
-            emu.peek32(rec + diag_off(j)) or 0
-        )  # big-endian: the low half of the DSP word comes first
-        out.append(((v >> 16) & 0xFFFF) | ((v & 0xFFFF) << 16))
-    return out
+    """The fault table in the rows of the ColdFire's copy of the DSP's reply record (there only in a reply that was asked for it)."""
+    return [
+        sum(record_byte(emu, rec + at) << (8 * i) for i, at in enumerate(word))
+        for word in D.reply_layout()["rows"]["diag"]
+    ]
 
 
 def block_cycles(emu: Any, rec: int) -> int:

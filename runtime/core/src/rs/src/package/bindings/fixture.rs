@@ -24,6 +24,7 @@ pub(crate) struct Act {
     pub label: &'static str,
     pub scope: Option<&'static str>,
     pub off: bool,
+    pub count: u32,
 }
 
 pub(crate) fn action(id: &'static str, label: &'static str) -> Act {
@@ -32,6 +33,7 @@ pub(crate) fn action(id: &'static str, label: &'static str) -> Act {
         label,
         scope: None,
         off: true,
+        count: 0,
     }
 }
 
@@ -136,6 +138,7 @@ pub(crate) fn lay_out(base: u32, actions: &[Act], bindings: &[Bind]) -> Image {
         words.push((at + 4, string(a.id)));
         words.push((at + 8, string(a.label)));
         words.push((at + 12, 1));
+        words.push((at + 16, a.count));
         words.push((at + 24, base + ON));
         words.push((at + 28, if a.off { base + OFF } else { 0 }));
         words.push((at + 36, 0x55));

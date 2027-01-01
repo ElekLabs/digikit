@@ -150,6 +150,15 @@ impl DeclaredParameter {
         self.unit_kind == kind && self.unit == unit
     }
 
+    /// The offered options of a machine's list (`DK_OFFERED`), 0 for none. Only a knob of a machine has them: in an effect's knob these bits are `dsp_min`.
+    pub fn offered(&self) -> u32 {
+        if self.unit_kind == unit_kind::MACHINE {
+            self.dsp[0]
+        } else {
+            0
+        }
+    }
+
     /// A value to read an entry into.
     pub const EMPTY: DeclaredParameter = DeclaredParameter {
         id: 0,

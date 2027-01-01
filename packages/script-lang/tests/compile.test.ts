@@ -63,4 +63,20 @@ describe('compile: the result', () => {
       ],
     });
   });
+
+  it('gives a choice the place of its default, from 0 to the last place', () => {
+    const result = compile(inGenerate('', 'param map choice("Four on the floor", "Broken") = "Broken";\n'));
+    expect(result).toMatchObject({
+      ok: true,
+      params: [{ name: 'map', min: 0, max: 1, def: 1, choices: ['Four on the floor', 'Broken'] }],
+    });
+  });
+
+  it.each([
+    ['its first line', '// Weighs the beat.\n// More.\n', 'Weighs the beat.'],
+    ['nothing without a comment at the start', '\n', ''],
+    ['cut at a word to 96 bytes', `// ${'word '.repeat(30)}\n`, 'word '.repeat(19).trimEnd()],
+  ])('describes a script by %s', (_, top, description) => {
+    expect(compile(inGenerate('', top))).toMatchObject({ ok: true, description });
+  });
 });

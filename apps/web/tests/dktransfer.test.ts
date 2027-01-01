@@ -32,7 +32,6 @@ import {
   install,
   libraryModule as anyModule,
   migrateModuleFolders,
-  refreshServices,
   restartDevice,
   uploadProgress,
 } from '@digi/workbench-core/modules/dktransfer.ts';
@@ -56,7 +55,6 @@ import { NOT_IN_LIBRARY, portLine, unusedServices } from '@digi/workbench-core/t
 import { liveActions } from '@digi/workbench-core/transfer/live-ops.ts';
 import { cardRows, updateStaleModules, type StaleBackend } from '@digi/workbench-core/transfer/stale-update.ts';
 import { staleModules } from '@digi/workbench-core/modules/stale-modules.ts';
-import { conflictText } from '@digi/workbench-core/modules/migration.ts';
 import { mergeView } from '@digi/workbench-core/modules/transfer-view.ts';
 import { libraryMarks } from '@digi/workbench-core/target-ops/store.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';
@@ -735,27 +733,6 @@ test('buildView with services: no port file for the firmware refuses the modules
   assert.equal(v.modules[0].services?.[0]?.state, 'not on device');
 });
 
-test('refreshServices (Flash): a .dks or .dkport on the card with other bytes is replaced, an equal one and one the workbench lacks stay', async () => {
-  const fx = service('fx');
-  const lfo = service('lfo', PORT_NEED);
-  const port = portFile('dt-1');
-  const dev = new FakeDevice();
-  dev.files.set('modules/m.dkm', needing('x/m', ['fx', 'lfo']));
-  dev.files.set('services/fx.dks', Buffer.from('old build'));
-  dev.files.set('services/lfo.dks', lfo.bytes);
-  dev.files.set('services/other.dks', Buffer.from('not ours'));
-  dev.files.set('ports/dt-1.dkport', Buffer.from('old port'));
-  const events: TransferEvent[] = [];
-  const replaced = await refreshServices(session(dev), headers, depsOf([fx, lfo], { ports: [port] }), [], (e) =>
-    events.push(e),
-  );
-  assert.deepEqual(replaced.toSorted(), ['ports/dt-1.dkport', 'services/fx.dks']);
-  assert.deepEqual(dev.files.get('services/fx.dks'), fx.bytes);
-  assert.deepEqual(dev.files.get('ports/dt-1.dkport'), port.bytes);
-  assert.deepEqual(dev.files.get('services/other.dks'), Buffer.from('not ours'));
-  assert.ok(events.some((e) => e.event === 'verify' && e.kind === 'service' && e.ok));
-});
-
 test('install with services: a .dks that no module on the card needs any more is deleted', async () => {
   const fx = service('fx');
   const old = service('old');
@@ -846,8 +823,8 @@ test('migration: the new path holds the same file: the flat copy is deleted; ano
   const pluck = dkm('someone/pluck', { machine: 1, size: 900 });
   dev.files.set('modules/pluck.dkm', pluck);
   dev.files.set('modules/machine/someone-pluck.dkm', pluck);
-  const probeA = dkm('digikit/probe', { size: 600 });
-  const probeB = dkm('digikit/probe', { size: 700 });
+  const probeA = dkm('digikit/probe', { size: 600, salt: 1 });
+  const probeB = dkm('digikit/probe', { size: 700, salt: 2 });
   dev.files.set('modules/probe.dkm', probeA);
   dev.files.set('modules/tool/digikit-probe.dkm', probeB);
   const events: TransferEvent[] = [];
@@ -895,6 +872,7 @@ test('install: a selected file name that fits two files is a conflict before any
       path: 'modules/tool/someone-pluck.dkm',
       to: 'modules/machine/someone-pluck.dkm',
       files: ['modules/machine/x.dkm', 'modules/tool/x.dkm'],
+      blocks: true,
     },
   ]);
   assert.deepEqual(
@@ -979,7 +957,7 @@ const misfiledModuleFiles = () => {
   const files = [...misfiledDevice().files].filter(([path]) => path.endsWith('.dkm'));
   return {
     card: files.map(([path, b]) => ({ path, size: b.length, hash: fileHashHex(b) })),
-    read: Object.fromEntries(files),
+    read: Object.fromEntries(files.map(([path, head]) => [path, { head }])),
   };
 };
 
@@ -1007,7 +985,7 @@ test('Transfer on the misfiled card: every module matches its file in modules/to
 test('Transfer: card headers that give no id claim nothing about any library module or card file', async () => {
   const lib = await misfiledLibrary();
   const { card } = misfiledModuleFiles();
-  const failed = Object.fromEntries(card.map((c) => [c.path, null]));
+  const failed = Object.fromEntries(card.map((c) => [c.path, { head: new Uint8Array(0), failed: true as const }]));
   const view = mergeView(headers, lib, card, [], null, failed);
   assert.ok(view.modules.every((r) => localTags(r).length === 0));
   assert.ok(view.card_only.every((r) => !r.not_in_library));
@@ -1095,7 +1073,7 @@ test('stale update: a refused machine lying in modules/tool/ is updated and ends
   assert.ok(!dev.files.has(misfiledPath(MACHINE_B)));
 });
 
-test('stale update: a differing second copy gives that module the conflict text, the others update', async () => {
+test('stale update: a differing second copy is left and named; the module at its own path is written like any other', async () => {
   const dev = misfiledDevice();
   const lib = await misfiledLibrary();
   const target = machinePath(MACHINE_B);
@@ -1105,9 +1083,7 @@ test('stale update: a differing second copy gives that module the conflict text,
     list: () => buildView(session(dev), headers, lib),
     install: async (ids: string[], emit: (e: TransferEvent) => void) => {
       const out = await install(session(dev), headers, ids, lib, emit, depsOf([]));
-      assert.deepEqual(installOutcome({ ...out, refused: [] }, DONE_ON_CARD), {
-        message: `${DONE_ON_CARD} Not installed: ${MACHINE_B}.`,
-      });
+      assert.deepEqual(installOutcome({ ...out, refused: [] }, DONE_ON_CARD), { message: DONE_ON_CARD });
       return { ...out, refused: out.refused ?? [], failed: [], conflicts: out.conflicts ?? [] };
     },
     addToBootSelection: async (paths: string[]) => {
@@ -1117,16 +1093,15 @@ test('stale update: a differing second copy gives that module the conflict text,
   } as unknown as StaleBackend;
   const booted: string[][] = [];
   const out = await updateStaleModules(backend, [MACHINE_B, MACHINE_A]);
-  assert.deepEqual(booted, [[machinePath(MACHINE_A)]], 'the other file at the target is not loaded');
-  assert.deepEqual(out.outcomes, [
-    {
-      id: MACHINE_B,
-      ok: false,
-      reason: conflictText([{ id: MACHINE_B, path: misfiledPath(MACHINE_B), to: target }]),
-    },
-    { id: MACHINE_A, ok: true },
-  ]);
-  assert.deepEqual(dev.files.get(target), other);
+  assert.deepEqual(booted, [[target, machinePath(MACHINE_A)]]);
+  assert.deepEqual(
+    out.outcomes.map((o) => [o.id, o.ok]),
+    [
+      [MACHINE_B, true],
+      [MACHINE_A, true],
+    ],
+  );
+  assert.deepEqual(dev.files.get(target), lib.find((m) => m.id === MACHINE_B)!.bytes);
   assert.ok(dev.files.has(misfiledPath(MACHINE_B)));
 });
 
@@ -1294,7 +1269,9 @@ test('buildView with services: a library module lists its services with their st
   const machines = service('machines');
   const dev = new FakeDevice();
   dev.files.set('services/fx.dks', fx.bytes);
-  dev.files.set('services/machines.dks', concat(machines.bytes, [9])); // another file than the workbench's
+  const newer = machines.bytes.slice();
+  newer[0x70] ^= 1;
+  dev.files.set('services/machines.dks', newer); // another whole file than the workbench's
   const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx', 'machines', 'ghost']), needsOf))!;
   const shot = (await libraryModule(headers, needing('someone/shot', ['fx']), needsOf))!;
   dev.files.set(shot.path, shot.bytes);
@@ -1395,7 +1372,8 @@ test('an unread card header lists a service nothing known needs as possibly unus
   const s = session(dev);
   const header = s.header.bind(s);
   s.header = async (path) => {
-    if (path === 'modules/unread.dkm') throw new DkError({ error: 'Unreadable header', kind: 'device' });
+    if (path === 'modules/unread.dkm')
+      throw new DkError({ error: 'Unreadable header', kind: 'device', status: 'E_READ' });
     return header(path);
   };
   const view = await buildView(s, headers, []);

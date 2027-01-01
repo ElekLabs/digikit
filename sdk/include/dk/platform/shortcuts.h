@@ -20,6 +20,12 @@
  * The list changes when a module comes or goes and when the user changes keys. Read it again when `dk_shortcuts_revision` gives a new number.
  * Only the module that started a capture reads it or ends it. A capture also ends when its page is not on top any more.
  *
+ * A **mode** is for keys that count only for a time, such as YES and NO while your module edits something on the firmware's page. Give `dk_shortcuts_mode_begin` a
+ * constant table of keys and calls, and end it with `dk_shortcuts_mode_end`. The keys of a mode are not actions: no list shows them and nothing else operates them.
+ * While the mode is on and the firmware's main page is on top, each key of the table goes to your module only, at the press and at the release. All other keys do
+ * what they always do. A key of the mode that is the hold key of a key combination still is one: with YES in the mode, YES + TRIG still operates its action. One mode
+ * is on at a time.
+ *
  * Limits: a module that makes these calls needs the `shortcuts` service. */
 #ifndef DK_PLATFORM_SHORTCUTS_H
 #define DK_PLATFORM_SHORTCUTS_H
@@ -32,6 +38,23 @@
 #include <stdint.h>
 
 /* For maintainers: the layouts are explicit (padding is a field) and the service checks the same sizes. */
+
+/** The most keys of one mode. */
+#define DK_SHORTCUT_MODE_KEYS 8
+
+/** One key of a mode (`dk_shortcuts_mode_begin`). */
+typedef struct dk_mode_key {
+    uint32_t size; /**< `sizeof(dk_mode_key)` */
+    uint32_t key;  /**< a `DK_KEY_*` value */
+    void (*on)(
+        void *arg,
+        uint32_t
+            index); /**< runs at the press, or NULL; `index` is the place of the key in the table */
+    void (*off)(void *arg, uint32_t index); /**< runs at the release, or NULL */
+} dk_mode_key;
+#if UINTPTR_MAX == 0xffffffffu
+_Static_assert(sizeof(dk_mode_key) == 16, "dk_mode_key layout");
+#endif
 
 /** The bits of dk_shortcut_entry.marks. */
 #define DK_SHORTCUT_CLASH                                                                          \

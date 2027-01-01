@@ -52,6 +52,10 @@ impl Receiver<'_> {
                     }
                     taken |= deliver(firmware, limits, &turn);
                 }
+                Hit::Value(raw) => {
+                    self.mappings.values().put(slot, raw);
+                    taken = true;
+                }
                 Hit::Press { down, note } => {
                     taken |= self.mappings.presses().press(slot, down, note)
                 }

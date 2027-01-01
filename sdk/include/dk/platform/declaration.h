@@ -38,7 +38,10 @@
  *   machine pluck
  *   parameter pluck decay
  *
- * A setting of the module is a parameter without a unit: its line is `parameter - <id>`. */
+ * A setting of the module is a parameter without a unit: its line is `parameter - <id>`.
+ *
+ * A setting that names its word in `arg` (a `static volatile int32_t` of yours) is a parameter that every caller of <dk/platform/parameters.h> can read and set: the
+ * value is on no track, and you read the word to see a new value. It needs runtime 0.21.11. */
 #ifndef DK_PLATFORM_DECLARATION_H
 #define DK_PLATFORM_DECLARATION_H
 /* For maintainers: `patchkit pack` reads the tables from the built module and lists each table and its count as exports. `packages/module-tables` reads them by the offsets of
@@ -128,7 +131,7 @@ typedef struct dk_parameter_def {
     uint32_t min_gap; /**< the smallest distance to `above`, in raw units, 1 to 255 */
     dk_param_click_fn
         *on_click; /**< machine: runs at a click of the knob with its value, or NULL */
-    void *arg;     /**< given to `on_click` */
+    void *arg;     /**< given to `on_click`; of a setting, the word that holds its value, or NULL */
     const char *
         depends; /**< machine: the id of an earlier list parameter with retired options, or NULL. While the list holds one, the first turn of this parameter first
                        gives the list its successor and each dependent its default, in the sound, and then turns as always */
