@@ -233,8 +233,10 @@ the cores; `wb info`, the Firmware page and the update would say it).
 ## Test
 
 - `dsp-link/tests/reply-record`: on both devices the whole record is stock's but for the two bytes (and word 0, the DSP's block
-  time) with nothing of ours asked; on the Digitakt II the trim screen's preview cursor is stock's, also after a visit of the
-  SHOT wave page; with SHOT and a DSP effect loaded the playhead word is ours only while the wave page is open.
+  time) with nothing of ours asked; on the Digitakt II the trim screen's preview cursor is stock's. With a fixture machine on a
+  track and a fixture effect loaded, the header and the rows are stock's at rest. Sounding cases leave out `+0x16`, a level
+  that stock's DSP measures.
+- `digikit/shot` `wave-playhead`: the line follows the voice, and the word is stock's again after another track's page.
 - `dsp-link/tests/dsp-stats.rig.test.ts`: what a block changes, for each of the cases of the table above.
 - `dsp-link/tests/dsp-crumb.rig.test.ts`: each service's writer on a new core and on an old one.
 - `dsp-link/tests/reply-state.hostc.test.ts` and `test_dsplink.py`: the ColdFire owners and `dl_diag`.
