@@ -1,10 +1,10 @@
 //! The constant table of a chain, as Rust source for a device-side crate (std only).
 
-use crate::load::{ChainData, LoadError};
+use super::load::{ChainData, LoadError};
 use std::fmt::Write;
 
 impl ChainData {
-    /// Rust source of the table: `BUSES`, `STAGES`, `SITES`, `FRAMES`, `SLOTS` and `chain()`, which builds the [`Chain`](crate::Chain) from
+    /// Rust source of the table: `BUSES`, `STAGES`, `SITES`, `FRAMES`, `SLOTS` and `chain()`, which builds the [`Chain`](super::Chain) from
     /// them (the same checks as the loader). `from` names the file the table came from, for the header. `chain()` fails here, at
     /// generation time, when the table is not a chain.
     pub fn render(&self, from: &str) -> Result<String, LoadError> {
@@ -18,14 +18,14 @@ impl ChainData {
         let _ = writeln!(w, "#[allow(unused_imports)]");
         let _ = writeln!(
             w,
-            "use dkchain::{{BuildError, Bus, Chain, Context, Cpu, Format, Layout, Route, Site, Slots, Stage}};\n"
+            "use dkdevice_model::chain::{{BuildError, Bus, Chain, Context, Cpu, Format, Layout, Route, Site, Slots, Stage}};\n"
         );
         let _ = writeln!(w, "pub const FRAMES: u16 = {};", chain.frames());
         let _ = writeln!(
             w,
             "pub const SLOTS: Slots = Slots::new({}, {});\n",
             chain.slots().total(),
-            chain.slots().limit(crate::Route::Send)
+            chain.slots().limit(super::Route::Send)
         );
         let _ = writeln!(
             w,

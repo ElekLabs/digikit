@@ -1,4 +1,4 @@
-# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stock path of the peer and MAIN, for the buses and stages only. No site is listed: a
+# The signal chain (packages/device-model, docs/plans/signal-chain-model.md): the stock path of the peer and MAIN, for the buses and stages only. No site is listed: a
 # site is declared when its anchor is used (decision 5 of the plan), and the peer section has no voice-call anchor in ports/fw/peer.toml yet. So this
 # chain offers no route and no row: slots stay 0 / 0 until the track insert lands (plan phase P2).
 # [open] the stages and buses below come from the st-fx design notes (the voice lanes at 0x80003840 + 0x80 * v, the converter ring, the mix bus at

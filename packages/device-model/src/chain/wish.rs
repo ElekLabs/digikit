@@ -1,6 +1,6 @@
 //! `Wish`: what a module asked for.
 
-use crate::route::Route;
+use super::route::Route;
 
 /// An effect's request: the routes it may run on (a mask of [`Route::bit`]), its default, the route a setting saved and its cost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

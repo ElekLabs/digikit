@@ -1,13 +1,13 @@
 //! The loader of the `[chain]` table of a device file (std only).
 
-use crate::build_error::BuildError;
-use crate::bus::{Bus, Format, Layout};
-use crate::chain::Chain;
-use crate::part::{Part, check_parts};
-use crate::route::Route;
-use crate::site::{Context, Site};
-use crate::slots::Slots;
-use crate::stage::{Cpu, Stage};
+use super::build_error::BuildError;
+use super::bus::{Bus, Format, Layout};
+use super::chain::Chain;
+use super::part::{Part, check_parts};
+use super::route::Route;
+use super::site::{Context, Site};
+use super::slots::Slots;
+use super::stage::{Cpu, Stage};
 use serde::Deserialize;
 use std::fmt;
 

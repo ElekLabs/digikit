@@ -1,8 +1,8 @@
 //! `Slots`: the effect row pool of a device.
 
-use crate::route::Route;
+use super::route::Route;
 
-/// Most rows a pool holds (a row is one bit of [`Used`](crate::Used)).
+/// Most rows a pool holds (a row is one bit of [`Used`](super::Used)).
 pub const MAX_SLOTS: u8 = 8;
 
 /// The pool: `total` rows shared by every route, of which at most `send` run on a send bus.

@@ -1,12 +1,12 @@
 //! `Chain`: a device's stages, buses, sites and slots, checked once in `build`.
 
-use crate::build_error::BuildError;
-use crate::bus::{Bus, Layout};
-use crate::reach::Reach;
-use crate::route::Route;
-use crate::site::Site;
-use crate::slots::{MAX_SLOTS, Slots};
-use crate::stage::Stage;
+use super::build_error::BuildError;
+use super::bus::{Bus, Layout};
+use super::reach::Reach;
+use super::route::Route;
+use super::site::Site;
+use super::slots::{MAX_SLOTS, Slots};
+use super::stage::Stage;
 
 /// Most buses of a chain.
 pub const MAX_BUSES: usize = 4;

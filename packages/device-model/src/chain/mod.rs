@@ -1,15 +1,12 @@
-//! The signal chain model of a device (docs/plans/signal-chain-model.md).
+//! The signal chain of a device (docs/plans/signal-chain-model.md).
 //!
 //! A [`Chain`] is the ordered stages of a device's stock signal path, the buses between them, the [`Site`]s where digikit may take over a
 //! stage, and the effect [`Slots`]. A [`Planner`] decides, as a pure function, where an effect runs: a [`Placement`] or a [`Refusal`].
-//! The model holds no addresses (a site names a firmware anchor, `ports/` resolves it), no device names and does no I/O. It is `no_std`
-//! with no allocation; the `std` feature adds the loader of the `[chain]` table of a device file and the renderer of the constant table
-//! that a device-side crate links.
-
-#![cfg_attr(not(feature = "std"), no_std)]
+//! A site names a firmware anchor, never an address.
 
 mod build_error;
 mod bus;
+#[allow(clippy::module_inception)]
 mod chain;
 mod placement;
 mod planner;

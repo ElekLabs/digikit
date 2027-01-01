@@ -1,8 +1,8 @@
 //! `Reach`: what the route pick needs of a chain.
 
-use crate::slots::Slots;
+use super::slots::Slots;
 
-/// The routes a device can serve (a mask of [`Route::bit`](crate::Route::bit)) and its row pool. A chain gives one ([`Chain::reach`](crate::Chain::reach)); a caller that
+/// The routes a device can serve (a mask of [`Route::bit`](super::Route::bit)) and its row pool. A chain gives one ([`Chain::reach`](super::Chain::reach)); a caller that
 /// knows only these two facts makes one with [`Reach::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reach {

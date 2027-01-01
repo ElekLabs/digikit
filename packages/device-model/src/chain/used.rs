@@ -1,8 +1,8 @@
 //! `Used`: the rows and cost taken so far.
 
-use crate::chain::MAX_SITES;
-use crate::placement::Placement;
-use crate::route::Route;
+use super::chain::MAX_SITES;
+use super::placement::Placement;
+use super::route::Route;
 
 /// What the placements made so far take: pool rows, rows per route and cost per site. The caller keeps one and tells it about each
 /// placement it attaches and detaches.

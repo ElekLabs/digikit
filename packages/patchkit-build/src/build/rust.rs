@@ -404,7 +404,7 @@ fn staged_manifest(text: &str, is_dependency: bool) -> String {
 }
 
 /// The staged root manifest with `.deps` excluded from its workspace. The staged path dependencies sit under the crate, which would make
-/// each a workspace member, and cargo locks every optional dependency of a member (fx staged dkchain's `toml` and `serde`, unused). Outside
+/// each a workspace member, and cargo locks every optional dependency of a member (fx staged dkdevice-model's `toml` and `serde`, unused). Outside
 /// the workspace they lock as in the source tree, so the slice of that lock is the build's. The edit goes through the parsed manifest, so
 /// comments and layout cannot make it miss.
 fn with_deps_outside_workspace(text: &str, what: &Path) -> Result<String> {

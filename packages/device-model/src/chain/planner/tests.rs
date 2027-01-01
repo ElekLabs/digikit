@@ -1,9 +1,9 @@
 use super::*;
-use crate::bus::{Bus, Format, Layout};
-use crate::reach::Reach;
-use crate::site::{Context, Site};
-use crate::slots::Slots;
-use crate::stage::{Cpu, Stage};
+use super::super::bus::{Bus, Format, Layout};
+use super::super::reach::Reach;
+use super::super::site::{Context, Site};
+use super::super::slots::Slots;
+use super::super::stage::{Cpu, Stage};
 
 const BUSES: [Bus<'static>; 2] = [
     Bus::new("lanes", Format::Q31, Layout::Lanes, 1),

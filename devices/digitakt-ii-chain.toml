@@ -1,4 +1,4 @@
-# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stages of the stock path, the buses between them, and the sites where digikit takes
+# The signal chain (packages/device-model, docs/plans/signal-chain-model.md): the stages of the stock path, the buses between them, and the sites where digikit takes
 # over. A site names its firmware anchor (ports/fw/dsp/fx.toml), never an address; only sites that work today are listed, so a missing route means "not here"
 # (no track insert on this device). The slot counts repeat [limits] fx_slots and send_slots until they move here.
 [chain]

@@ -1,12 +1,12 @@
 //! `Planner`: the pure decision of where an effect runs.
 
-use crate::chain::Chain;
-use crate::placement::Placement;
-use crate::reach::Reach;
-use crate::refusal::Refusal;
-use crate::route::Route;
-use crate::used::Used;
-use crate::wish::Wish;
+use super::chain::Chain;
+use super::placement::Placement;
+use super::reach::Reach;
+use super::refusal::Refusal;
+use super::route::Route;
+use super::used::Used;
+use super::wish::Wish;
 
 /// Stateless: every function takes the chain and what is in use.
 pub struct Planner;

@@ -1,12 +1,12 @@
 //! The stage profile: the self counts of a SHARC series added up per part of a stage of the signal path (docs/design/stage-profile.md).
 //!
-//! The parts come from `[[chain.stage.part]]` of the device's chain file (`dkchain`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
+//! The parts come from `[[chain.stage.part]]` of the device's chain file (`dkdevice-model`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
 //! An anchor of that file covers a whole function, so a count at any address inside it belongs to its part. This is the one place that adds
 //! counts up per stage: the CLI and the workbench get the rows from `dkprof.wasm`. The callers pass the text of the chain file and of the
-//! port's `dsp/stage` file; this module reads both (`dkchain`, `dkports`), so no caller parses either format.
+//! port's `dsp/stage` file; this module reads both (`dkdevice-model`, `dkports`), so no caller parses either format.
 
 use crate::calibrate::Calibration;
-use dkchain::{ChainData, Part, check_parts};
+use dkdevice_model::chain::{ChainData, Part, check_parts};
 use dkports::Anchor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

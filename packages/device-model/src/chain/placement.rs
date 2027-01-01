@@ -1,8 +1,8 @@
 //! `Placement`: one decided attachment.
 
-use crate::route::Route;
+use super::route::Route;
 
-/// An effect attached to a route at a site, on a row. A value: only [`Planner`](crate::Planner) makes one, so it is valid for the chain
+/// An effect attached to a route at a site, on a row. A value: only [`Planner`](super::Planner) makes one, so it is valid for the chain
 /// it was planned on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
@@ -32,7 +32,7 @@ impl Placement {
         self.route
     }
 
-    /// The index of the site in [`Chain::sites`](crate::Chain::sites).
+    /// The index of the site in [`Chain::sites`](super::Chain::sites).
     pub const fn site(&self) -> usize {
         self.site as usize
     }

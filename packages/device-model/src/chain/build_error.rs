@@ -1,13 +1,13 @@
 //! `BuildError`: why a chain table is not a chain.
 
-/// The invariant that [`Chain::build`](crate::Chain::build) found broken. `kind` is `"bus"`, `"stage"` or `"site"`; ids are those of the table.
+/// The invariant that [`Chain::build`](super::Chain::build) found broken. `kind` is `"bus"`, `"stage"` or `"site"`; ids are those of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError<'a> {
     /// A frame count of 0.
     NoFrames,
     /// More buses, stages or sites than the chain holds.
     TooMany { kind: &'static str },
-    /// More rows in the pool than [`MAX_SLOTS`](crate::MAX_SLOTS).
+    /// More rows in the pool than [`MAX_SLOTS`](super::MAX_SLOTS).
     TooManySlots,
     /// Two entries of one kind share an id.
     DuplicateId { kind: &'static str, id: &'a str },

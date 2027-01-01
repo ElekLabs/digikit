@@ -1,9 +1,9 @@
-//! The signal chain tables (`packages/chain`): `patchkit gen` writes one Rust constant table for each `devices/<stem>-chain.toml`,
+//! The signal chain tables (`packages/device-model`): `patchkit gen` writes one Rust constant table for each `devices/<stem>-chain.toml`,
 //! and refuses a build where the crate's route numbers differ from the SDK's route constants. `gen --check` keeps the files current.
 
 use crate::devgen::GenFile;
 use crate::error::*;
-use dkchain::{ChainData, Route};
+use dkdevice_model::chain::{ChainData, Route};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -50,7 +50,7 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
     Ok(files)
 }
 
-/// The route constants of `sdk/decl/` (`DK_ROUTE_*`) are the mask bits of `dkchain::Route`. The SDK lists the routes it exposes: `Track` is
+/// The route constants of `sdk/decl/` (`DK_ROUTE_*`) are the mask bits of `dkdevice_model::chain::Route`. The SDK lists the routes it exposes: `Track` is
 /// not exposed yet, and when it is, its constant must equal its bit too.
 fn check_route_constants(root: &Path) -> Result<()> {
     let mut files = vec![];
@@ -67,7 +67,7 @@ fn check_route_constants(root: &Path) -> Result<()> {
         match found.iter().find(|(n, _)| *n == name) {
             Some((_, v)) if *v != i64::from(route.bit()) => {
                 return Err(err!(
-                    "{}: {name} is {v}, but dkchain::Route::{route:?} has bit {}",
+                    "{}: {name} is {v}, but dkdevice_model::chain::Route::{route:?} has bit {}",
                     crate::sdkgen::SOURCE,
                     route.bit()
                 ));

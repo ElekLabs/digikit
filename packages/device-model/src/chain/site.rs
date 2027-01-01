@@ -1,6 +1,6 @@
 //! `Site`: a point where digikit may take over a stage.
 
-use crate::route::Route;
+use super::route::Route;
 
 /// Where code at a site runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
