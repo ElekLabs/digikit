@@ -9,7 +9,7 @@ typedef enum subject_said {
     SUBJECT_OFF,
     SUBJECT_DONE, /* EDIT began, was saved or cancelled, or what broke off was put back */
     SUBJECT_REFUSED,
-    SUBJECT_STILL_ON, /* the place changed, the way back took no write: the snapshot is still on */
+    SUBJECT_STILL_ON, /* the place changed, the way back took no write: the snapshot or EDIT is still on */
 } subject_said;
 
 typedef struct subject_answer {

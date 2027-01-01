@@ -243,11 +243,13 @@ int32_t edit_save(edit *e, const snapshots_calls *calls)
         return work.plan.refused;
     if (e->taken.count)
         r = snapshot_store_keep(calls, e->slot, &e->taken);
-    if (r == 0)
-        r = snapshots_carry_out(calls, e->kit, &work.plan);
+    if (r != 0)
+        return r;
+    r = snapshots_carry_out(calls, e->kit, &work.plan);
     if (r == 0)
         edit_drop(e, calls);
-    return r;
+    /* the snapshot is saved already: to say "refused" would not be true */
+    return r != 0 && e->taken.count ? EDIT_SAVED : r;
 }
 
 int32_t edit_cancel(edit *e, const snapshots_calls *calls)

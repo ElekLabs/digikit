@@ -35,6 +35,8 @@ typedef enum edit_seen {
 int32_t edit_begin(edit *e, const snapshots_calls *calls, uint8_t slot);
 /* One pass: the selected track and the next one in turn. */
 edit_seen edit_pass(edit *e, const snapshots_calls *calls);
+/* `edit_save`: the snapshot is saved, but the way back took no write: no knob moved and EDIT goes on, so that YES again ends it. */
+#define EDIT_SAVED 2
 /* Keeps the snapshot and ends EDIT. A snapshot without knobs is not kept. 0, or why EDIT stays: DK_E_SET_FULL, DK_E_BUSY, DK_E_STATE (another pattern). */
 int32_t edit_save(edit *e, const snapshots_calls *calls);
 /* Ends EDIT, nothing saved. 0, or why EDIT stays: DK_E_BUSY, DK_E_STATE (another pattern). */

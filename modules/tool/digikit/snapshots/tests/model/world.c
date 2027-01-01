@@ -120,11 +120,12 @@ int32_t world_save(const char *key, const void *value, uint32_t len)
 
 int32_t world_remove(const char *key)
 {
-    if (second_write())
+    world_setting *s = find(key);
+    /* a removal of nothing is no write */
+    if (s && second_write())
         return DK_E_BUSY;
     if (w.busy_place && key[0] == 's')
         return DK_E_BUSY;
-    world_setting *s = find(key);
     if (!s)
         return DK_E_SET_NOKEY;
     memset(s, 0, sizeof *s);

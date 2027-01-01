@@ -105,7 +105,10 @@ int32_t snapshot_store_keep_way_back(const snapshots_calls *calls, uint32_t kit,
     char key[12];
     if (way_back_empty(back)) {
         const int32_t r = drop_key(calls, key_of('w', kit, key));
-        return r == 0 ? drop_key(calls, key_of('x', kit, key)) : r;
+        /* a second part that stays is read by no one */
+        if (r == 0)
+            drop_key(calls, key_of('x', kit, key));
+        return r;
     }
     const uint32_t n = way_back_put(back, bytes);
     if (n > PART) {

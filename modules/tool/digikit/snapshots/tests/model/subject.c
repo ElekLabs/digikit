@@ -105,7 +105,11 @@ subject_answer subject_edit(uint8_t slot)
 
 static subject_answer finished(int32_t r)
 {
-    return said(r == 0 ? SUBJECT_DONE : r == 1 ? SUBJECT_NOTHING : SUBJECT_REFUSED, r);
+    return said(r == 0            ? SUBJECT_DONE
+                : r == 1          ? SUBJECT_NOTHING
+                : r == EDIT_SAVED ? SUBJECT_STILL_ON
+                                  : SUBJECT_REFUSED,
+                r);
 }
 
 subject_answer subject_yes(void)

@@ -239,7 +239,5 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Open points
 
-- **EDIT under a store that takes one write and refuses the next** (found by the model, not seen on a device): YES saves the snapshot and then cannot write the way
-  back: it says it was refused, though the snapshot is saved; YES again saves and ends.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
   module shows such a value there.

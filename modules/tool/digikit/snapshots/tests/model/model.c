@@ -719,11 +719,17 @@ static void begin_edit(enum op op, uint8_t slot, int disturbed, const world_proj
     check_knobs(slot, "EDIT: a knob does not hold the snapshot's or the user's value");
 }
 
+static void saved_and_goes_on(enum op op, int may, const world_project *before);
+
 /* YES or NO. Nothing happens with no EDIT and in another pattern than its own. */
 static void finish_edit(enum op op, int disturbed, const world_project *before)
 {
     const int runs = edit.slot && w.kit == edit.kit;
     const subject_answer a = op == YES ? subject_yes() : subject_no();
+    if (a.said == SUBJECT_STILL_ON) {
+        saved_and_goes_on(op, runs && disturbed, before);
+        return;
+    }
     if (refused(op, a, disturbed, before))
         return;
     if (!runs) {
@@ -773,6 +779,30 @@ static void unchanged(const world_project *before, uint32_t track, uint32_t but,
                 if (!(k == w.kit && t == track && i == but) &&
                     before->value[k][t][i] != w.live.value[k][t][i])
                     fail(what);
+}
+
+static long saved_in_edit;
+
+/* YES saved the snapshot and the way back took no write: no knob moved, and EDIT goes on. */
+static void saved_and_goes_on(enum op op, int may, const world_project *before)
+{
+    done_count[op]++;
+    saved_in_edit++;
+    if (!may || op != YES)
+        fail("SAVED, YES AGAIN with nothing that could cause it");
+    unchanged(before, 0, 0, "SAVED, YES AGAIN changed a knob");
+    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
+        for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
+            int16_t value = NONE;
+            if (!subject_snapshot_value(edit.slot, item, t, &value))
+                value = NONE;
+            const int may_miss = edit.maybe[t][item] ||
+                                 edit.stored[t][item] == now.own[w.kit][t][item] ||
+                                 now.excused[w.kit][t][item];
+            if (value != edit.stored[t][item] && !(value == NONE && may_miss))
+                fail("SAVED, YES AGAIN: the snapshot is not what was turned");
+            now.snap[edit.slot][t][item] = value;
+        }
 }
 
 /* The snapshot that is on in the live kit is off now: every knob holds the user's value. */
@@ -1136,8 +1166,8 @@ static void apply(enum op op)
         printf("  > %s\n", names[op]);
     static world_project before;
     before = w.live;
-    /* the second write fails under a change of the page only: what EDIT does then is an open point of the design */
-    if (op < REMOVE1 || op > SNAP_CLEAR3)
+    /* the second write fails under a change of the page and under YES */
+    if ((op < REMOVE1 || op > SNAP_CLEAR3) && op != YES)
         w.fail_second = w.fail_second && op == FAIL_SECOND;
     switch (op) {
     case PRESS1:
@@ -1580,6 +1610,8 @@ int main(int argc, char **argv)
         never += !done_count[op];
     for (int op = SET_A1; op <= MORPH_OFF_OP; op++)
         never += !done_count[op];
+    printf("  YES saved and EDIT went on %ld\n", saved_in_edit);
+    never += !saved_in_edit;
     printf("  EDIT ended by a new sound %ld, with more than 48 knobs %ld\n", new_sound_ends,
            overflowed);
     never += !new_sound_ends + !overflowed;
