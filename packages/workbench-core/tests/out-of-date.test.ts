@@ -52,9 +52,9 @@ test('a source module whose card file this runtime refuses is out of date; a cur
   expect(isOutOfDate(current!)).toBe(false);
 });
 
-test('a built library module whose bytes differ from the card file is out of date', async () => {
-  const lib = (await libraryModule(headers, file('a/x', DEVICE, 1)))!;
-  const [row] = view([lib], { [A]: file('a/x') }).modules;
+test('a built module of digikit whose bytes differ from the card file is out of date', async () => {
+  const lib = (await libraryModule(headers, file('digikit/x', DEVICE, 1)))!;
+  const [row] = view([lib], { 'modules/tool/digikit-x.dkm': file('digikit/x') }).modules;
   expect(row!.on_card).toBe('other version');
   expect(isOutOfDate(row!)).toBe(true);
 });
@@ -116,4 +116,20 @@ test('a card-only file is marked and counted, a second copy is not', () => {
   const old = outOfDate(v);
   expect(old.notInLibrary).toBe(1);
   expect(outOfDateText(old)).toBe('1 module is out of date. 1 is not in the Library.');
+});
+
+test('what the lists tag out of date is what the line counts; a loading build of another author only differs', async () => {
+  const ids = ['digikit/x', 'a/y', 'a/z'];
+  const library = await Promise.all(ids.map(async (id) => (await libraryModule(headers, file(id, DEVICE, 1)))!));
+  const v = view(library, {
+    'modules/tool/digikit-x.dkm': file('digikit/x'),
+    'modules/tool/a-y.dkm': file('a/y'),
+    'modules/tool/a-z.dkm': file('a/z', OLD),
+  });
+  for (const tags of [localTags, deviceTags]) {
+    const tagged = v.modules.filter((r) => tags(r).some((t) => t.text === 'out of date')).map((r) => r.id);
+    expect(tagged.toSorted()).toEqual(['a/z', 'digikit/x']);
+    expect(tags(v.modules.find((r) => r.id === 'a/y')!).map((t) => t.text)).toContain('differs');
+  }
+  expect(outOfDateText(outOfDate(v))).toBe('2 modules are out of date.');
 });
