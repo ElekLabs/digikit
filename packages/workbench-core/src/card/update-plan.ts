@@ -1,11 +1,12 @@
 // What the card files must become for the system package that is brought: every service and port file of the card that the library has, digikit's own
-// modules, and a module of another author that the package's runtime would refuse. Pure. The run is card-update.ts.
+// modules, and a module of another author that the package's runtime would refuse. Pure. The run is update.ts.
 import { fileHashHex, runtimeAccepts } from '@digi/dk-session';
-import { leafName, servicePath, SERVICE_EXT } from '../modules/card-store.ts';
+import { leafName, servicePath, SERVICE_EXT } from './paths.ts';
 import { resolveModules } from '../modules/install-plan.ts';
-import { isWholeFile, type HeaderReader } from '../modules/header-reader.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
 import { headerInfo, isBuilt } from '../modules/library-module.ts';
-import { matchCard } from '../modules/match-card.ts';
+import { tableHead, type CardFile } from './contents.ts';
+import { matchCard } from './match.ts';
 import { builtRuntime, moduleFacts, resolveServices, type RuntimeIdentity } from '../modules/services.ts';
 import type { BuiltModule, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 
@@ -19,13 +20,6 @@ export interface CardEntry {
   path: string;
   size: number;
   hash: string;
-}
-
-/** A module file of the card with the header read from it. */
-export interface CardModule extends CardEntry {
-  header: Uint8Array;
-  /** The card does not give the whole header table (`readCardHeader`). */
-  unreadable?: true;
 }
 
 /** One file to write. `replaces` is the size of the file at the path now (0: none). */
@@ -55,7 +49,8 @@ export interface CardUpdatePlan {
 }
 
 export interface CardUpdateInput {
-  modules: CardModule[];
+  /** The module files of the card. */
+  modules: CardFile[];
   /** The service and port files of the card. */
   providers: CardEntry[];
   library: LibraryModule[];
@@ -71,21 +66,23 @@ const newer = (a: string, b: string): boolean => a.localeCompare(b, undefined, {
 
 export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
   const { modules, providers, library, failed, deps, reader, target } = input;
-  const info = new Map(modules.map((c) => [c.path, headerInfo(reader, c.header)]));
+  // the header of a damaged file says whose it is, when it decodes
+  const headOf = (file: CardFile): Uint8Array => tableHead(file) ?? new Uint8Array(0);
+  const info = new Map(modules.map((c) => [c.path, headerInfo(reader, headOf(c))]));
   const matches = matchCard(
     modules.map((c) => ({ path: c.path, header: info.get(c.path) ? { id: info.get(c.path)!.name } : 'unreadable' })),
     library,
   );
   /** Whether the target loads the file that is on the card. */
-  const accepted = (card: CardModule, id: string): boolean => {
-    const built = builtRuntime(reader, card.header);
+  const accepted = (card: CardFile, id: string): boolean => {
+    const built = builtRuntime(reader, headOf(card));
     if (built && !runtimeAccepts(target.version, built)) return false;
-    const facts = moduleFacts(reader, id, card.header);
+    const facts = moduleFacts(reader, id, headOf(card));
     return !resolveServices([facts], deps.services, target, deps.runtimeServices, deps.ports).refused.length;
   };
 
   const notUpdated: NotUpdated[] = [];
-  const going: { card: CardModule; module: BuiltModule }[] = [];
+  const going: { card: CardFile; module: BuiltModule }[] = [];
   for (const card of modules) {
     const header = info.get(card.path);
     if (!header) {
@@ -94,8 +91,8 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
     }
     const id = header.name;
     const own = isOwnModule(id);
-    // cut short or on a bad sector: only a file of ours is written over
-    const damaged = card.unreadable === true || !isWholeFile(header, card.size);
+    // only a damaged file of ours is written over
+    const damaged = card.state === 'damaged';
     if (damaged && !own) {
       notUpdated.push({ name: id, reason: 'unreadable' });
       continue;

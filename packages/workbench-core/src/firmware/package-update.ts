@@ -12,7 +12,7 @@ import {
   type SystemPackageAction,
 } from '../runtime/activate-system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
-import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
+import { cardUpdateLines, type CardUpdateResult } from '../card/update.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
 import { didNotStart, hasWayBack, oldFilesMayGo, type Running } from './update-state.ts';

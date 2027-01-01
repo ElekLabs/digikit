@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
-import { listModules } from '../src/modules/card-store.ts';
+import { listModules } from '../src/card/paths.ts';
 
 test('a folder entry of LIST is no module file', async () => {
   const file = { path: 'modules/tool/a.dkm', size: 4, hash: '1'.repeat(64) };

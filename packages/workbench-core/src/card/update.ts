@@ -1,24 +1,17 @@
-// The card files of an update, brought to the version of a system package: read the card, plan (card-update-plan.ts), check the room, write and verify.
+// The card files of an update, brought to the version of a system package: read the card, plan (update-plan.ts), check the room, write and verify.
 // It is the step before the package is written, so a run that stops leaves the old package and the next run does the rest: a file that already has
 // the bytes is not written. It reads no selection and deletes nothing. It does not know whether a flash came before it.
-import { fileHashHex, hasCap, storeSpace, type DkSession } from '@digi/dk-session';
-import {
-  isDamagedRead,
-  listModules,
-  listPorts,
-  listServices,
-  putCardFile,
-  readCardHeader,
-  requireCardFile,
-  requireRuntime,
-} from '../modules/card-store.ts';
+import { hasCap, storeSpace, type DkSession } from '@digi/dk-session';
+import { readCardFile } from './read.ts';
+import { tableHead, type CardFile } from './contents.ts';
+import { listModules, listPorts, listServices } from './paths.ts';
+import { keepsBytes, requireRuntime, writeCardFiles } from './apply.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
-import { uploadProgress, verifyStored } from '../modules/install.ts';
 import { headerInfo } from '../modules/library-module.ts';
 import type { Emit, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
-import { freeText } from '../transfer/transfer-core.ts';
-import { planCardUpdate, roomNeeded, type CardModule, type CardWrite, type NotUpdated } from './card-update-plan.ts';
+import { freeText } from '../modules/backend.ts';
+import { planCardUpdate, roomNeeded, type CardWrite, type NotUpdated } from './update-plan.ts';
 
 /** The package that is brought: what the card files must fit. */
 export interface BroughtPackage {
@@ -45,16 +38,6 @@ function serviceAbi(deps: InstallDeps): number | null {
   return abis[0] ?? null;
 }
 
-/** Whether a read back of the card gives the file's bytes. */
-export const storedAs = (s: DkSession, file: Pick<CardWrite, 'path' | 'bytes'>): Promise<boolean> =>
-  s.verify(file.path).then(
-    (hash) => hash === fileHashHex(file.bytes),
-    (e: unknown) => {
-      if (!isDamagedRead(e)) throw e;
-      return false;
-    },
-  );
-
 export async function updateCardFiles(input: {
   session: DkSession;
   reader: HeaderReader;
@@ -69,23 +52,21 @@ export async function updateCardFiles(input: {
   const { session: s, reader, load, brought, replacing, check = () => {}, emit = () => {} } = input;
   const info = await s.info();
   requireRuntime(info);
-  const modules: CardModule[] = [];
-  for (const entry of await listModules(s, info))
-    modules.push({ ...entry, ...(await readCardHeader(s, entry.path, entry.size)) });
+  const modules: CardFile[] = [];
+  for (const entry of await listModules(s, info)) modules.push(await readCardFile(s, reader, entry));
   const providers = [...(await listServices(s, info)), ...(await listPorts(s, info))];
-  const ids = [...new Set(modules.flatMap((m) => headerInfo(reader, m.header)?.name ?? []))];
+  const ids = [...new Set(modules.flatMap((m) => headerInfo(reader, tableHead(m) ?? new Uint8Array(0))?.name ?? []))];
   const { library, failed, deps } = await load(ids);
   check();
   const target = { version: brought.runtime, fingerprint: serviceAbi(deps), fw: info.fw_id };
   const plan = planCardUpdate({ modules, providers, library, failed, deps, reader, target });
 
-  // a write that VERIFY failed leaves a file with the right hash in LIST: each kept file is read back, and written again when it differs
+  // a file that LIST says is there is read back, and written again when it differs
   const lost: CardWrite[] = [];
-  if (hasCap(info, 'VERIFY'))
-    for (const f of plan.kept) {
-      check();
-      if (!(await storedAs(s, f))) lost.push(f);
-    }
+  for (const f of plan.kept) {
+    check();
+    if (!(await keepsBytes(s, info, f))) lost.push(f);
+  }
   const writes = [...lost, ...plan.writes];
 
   const held = (await s.list(hasCap(info, 'FOLDERS') ? SYSTEM_PACKAGE_PATH : undefined)).find(
@@ -100,28 +81,6 @@ export async function updateCardFiles(input: {
   await replacing?.(plan.writes.filter((w) => w.replaces > 0).map((w) => w.path));
   const written = await writeCardFiles({ session: s, reader, writes, check, emit });
   return { written, updated: plan.updated, notUpdated: plan.notUpdated };
-}
-
-/** Write each file in order and verify it. Every file is checked before the first one is sent. Returns the paths written. */
-export async function writeCardFiles(input: {
-  session: DkSession;
-  reader: HeaderReader;
-  writes: readonly { id: string; path: string; bytes: Uint8Array }[];
-  check?: () => void;
-  emit?: Emit;
-}): Promise<string[]> {
-  const { session: s, reader, writes, check = () => {}, emit = () => {} } = input;
-  for (const w of writes) requireCardFile(reader, w.path, w.bytes);
-  const info = await s.info();
-  const written: string[] = [];
-  for (const w of writes) {
-    check();
-    emit({ event: 'upload', id: w.id, path: w.path, bytes: w.bytes.length });
-    await putCardFile(s, reader, w.path, w.bytes, uploadProgress(emit, w.id, w.bytes.length));
-    await verifyStored(s, info, { id: w.id, path: w.path, hash: fileHashHex(w.bytes) }, emit);
-    written.push(w.path);
-  }
-  return written;
 }
 
 /** The result for a person, the same on the Firmware page, the Transfer page and `wb flash`. */
