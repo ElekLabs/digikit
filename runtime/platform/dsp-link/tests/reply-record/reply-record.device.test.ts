@@ -93,7 +93,7 @@ async function hold(session: Session, key: string, down: boolean, ms = 50) {
   await wait(session, ms);
 }
 
-async function records(session: Session, record: number, blocks: number): Promise<number[][]> {
+async function takeRecords(session: Session, record: number, blocks: number): Promise<number[][]> {
   const out: number[][] = [];
   for (let k = 0; k < blocks; k++) {
     const now = (await session.client.call<{ dsp_frames: number }>('status')).dsp_frames;
@@ -113,7 +113,7 @@ async function play(session: Session, record: number): Promise<number[][]> {
     }
   await session.client.inputButton(session.key('TRIG 1'), true);
   await wait(session, 500);
-  const out = await records(session, record, PLAY_BLOCKS);
+  const out = await takeRecords(session, record, PLAY_BLOCKS);
   await hold(session, 'TRIG 1', false);
   await tap(session, 'NO', 300);
   return out;
@@ -181,7 +181,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     try {
       const record = await peek(session, lit);
       await session.client.call('run.mode', { mode: 'paused' });
-      const idle = await records(session, record, IDLE_BLOCKS);
+      const idle = await takeRecords(session, record, IDLE_BLOCKS);
       const playing = await play(session, record);
       return { idle, playing, cursor: sampler ? await previewCursor(session) : undefined };
     } finally {
@@ -227,7 +227,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     await tap(session, 'TRIG 1', 300);
     await session.client.inputButton(session.key('TRIG 1'), true);
     await wait(session, 300);
-    const playing = await records(session, record, PLAY_BLOCKS);
+    const playing = await takeRecords(session, record, PLAY_BLOCKS);
     await hold(session, 'TRIG 1', false);
     // the fixture's voice is silent and track 1 sends nothing to the effects: every byte of the header and the rows but ours is what stock has at rest
     const atRest = stock.idle[0]!;
