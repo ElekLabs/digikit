@@ -8,7 +8,7 @@
 #include <dk/platform/trig_edit.h>
 
 #include "fake-log.h"
-#include "generator.h"
+#include "generator/step_mask.h"
 
 #define TRACKS 16u
 

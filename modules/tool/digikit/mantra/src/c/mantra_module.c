@@ -5,6 +5,7 @@
 #include <dk/platform/bindings.h>
 #include <dk/platform/ui.h>
 
+#include "generator/script_store.h"
 #include "mantra.h"
 #include "page/mantra_page.h"
 #include "workbench_descriptor.h"
@@ -46,6 +47,12 @@ static int32_t init(dk_module_ctx *ctx)
     return mantra_start(ctx);
 }
 
+static void fini(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    script_store_clear();
+}
+
 /* [TRK]+[PAGE] */
 const dk_action_def dk_module_actions[] = {
     {.size = sizeof(dk_action_def),
@@ -64,4 +71,4 @@ const dk_binding_def dk_module_bindings[] = {
 };
 const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
-const dk_module_def dk_module = {.init = init, .tick = tick};
+const dk_module_def dk_module = {.init = init, .fini = fini, .tick = tick};

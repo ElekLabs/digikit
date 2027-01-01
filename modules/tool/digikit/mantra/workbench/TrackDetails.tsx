@@ -14,12 +14,12 @@ export default function TrackDetails(props: { store: MantraStore; view: TrackVie
   const why = () => {
     if (!props.view.on) return 'Turn the track on to see what it will play.';
     if (props.view.gone) return 'This track plays as programmed, so no trig rests.';
-    if (props.view.blocked) return 'Another module has this track. It shows here when that module lets go.';
+    if (props.view.taken) return 'Another module has this track. It shows here when that module lets go.';
     return undefined;
   };
   const note = () => {
     if (props.view.gone) return 'This generator is not in this mantra. The track plays as programmed. Choose a generator to use mantra here.';
-    if (props.view.on && props.view.blocked) return 'Another module has this track, so mantra waits.';
+    if (props.view.on && props.view.taken) return 'Another module has this track, so mantra waits.';
     return undefined;
   };
   const warning = (n: ReturnType<typeof field>) =>

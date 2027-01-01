@@ -1,6 +1,7 @@
 import type { QueryOutcome } from '@digi/module-ui';
 import { cell } from './cell';
 import { queryErrorText } from './device-text';
+import type { Declared } from './declared';
 import type { SetTrackReply, Track } from './gen/mantra_pb.js';
 import { PRIORITY, type RequestQueue } from './request-queue';
 import type { MantraService } from './mantra-service';
@@ -28,9 +29,12 @@ export interface Shown {
   valuesKnown: boolean;
 }
 
-interface Draft extends Shown {
-  /** True: send all values. False: only the generator or switch changed, and the device keeps its values. */
-  given: boolean;
+interface Draft {
+  on: boolean;
+  generator: string;
+  gone: boolean;
+  /** The values to write, by param name. Without them the device keeps its values. */
+  values: Readonly<Record<string, number>> | undefined;
   field: Field;
   version: number;
 }
@@ -39,14 +43,12 @@ interface Draft extends Shown {
 export interface EditHost {
   /** The device's track, as last read. */
   device(track: number): Track | undefined;
-  /** The revision of `track` the page last saw: the next write of it names it. */
-  revision(track: number): number;
-  /** The device answered a write: its revision and the track it now holds. */
-  wrote(revision: number, track: Track | undefined): void;
+  /** The generator as the page last read it. */
+  declared(name: string): Declared | undefined;
+  /** The device answered a write with the track it now holds. */
+  wrote(track: Track | undefined): void;
   /** Reads the tracks again; resolves when the device's values are in. */
   reread(): Promise<void>;
-  /** A write finished: what the page derives from the settings (the preview) is stale. */
-  settled(): void;
 }
 
 /**
@@ -77,7 +79,15 @@ export class TrackEdits {
 
   /** What `track` shows: the draft over the device's values. */
   shown(track: Track): Shown {
-    return this.#drafts.get().get(track.track) ?? { on: track.on, generator: track.generator, gone: track.gone, values: track.values, valuesKnown: true };
+    const draft = this.#drafts.get().get(track.track);
+    if (!draft) return { on: track.on, generator: track.generator, gone: track.gone, values: track.values, valuesKnown: true };
+    const { on, generator, gone, values: edited } = draft;
+    // the device holds the values of its own generator only
+    const held = generator === track.generator;
+    const valuesKnown = held || edited !== undefined;
+    const params = valuesKnown ? (this.#host.declared(generator)?.params ?? []) : [];
+    const values = params.map((p, i) => edited?.[p.name] ?? (held ? track.values[i] : undefined) ?? p.defaultValue);
+    return { on, generator, gone, values, valuesKnown };
   }
 
   /** What went wrong with a control of `track`, or what the device changed under it. */
@@ -101,7 +111,7 @@ export class TrackEdits {
 
   /** Selects a generator. No values are sent, and they are unknown until the device answers. */
   setGenerator(track: number, name: string) {
-    this.#edit(track, 'generator', { generator: name, gone: false, values: [], given: false, valuesKnown: false });
+    this.#edit(track, 'generator', { generator: name, gone: false, values: undefined });
   }
 
   /** Sets one param. Sends nothing while the values are unknown, as the user never saw them. */
@@ -109,10 +119,11 @@ export class TrackEdits {
     const device = this.#host.device(track);
     if (!device) return;
     const shown = this.shown(device);
-    if (!shown.valuesKnown) return;
-    const values = [...shown.values];
-    values[index] = value;
-    this.#edit(track, index, { values, given: true });
+    const params = this.#host.declared(shown.generator)?.params ?? [];
+    if (!shown.valuesKnown || !params[index]) return;
+    // all shown values are written, the others as they are
+    const values = Object.fromEntries(params.map((p, i) => [p.name, i === index ? value : shown.values[i]!]));
+    this.#edit(track, index, { values });
   }
 
   /** The user holds a control of `track`. Device values do not replace the edit until `release`. */
@@ -127,21 +138,12 @@ export class TrackEdits {
     if (n <= 0 && !this.#queued.has(track) && !this.#inflight.has(track)) this.#dropDraft(track);
   }
 
-  #edit(track: number, field: Field, patch: Partial<Pick<Draft, 'on' | 'generator' | 'gone' | 'values' | 'given' | 'valuesKnown'>>) {
+  #edit(track: number, field: Field, patch: Partial<Pick<Draft, 'on' | 'generator' | 'gone' | 'values'>>) {
     const device = this.#host.device(track);
     if (!device) return;
-    const view = this.shown(device);
     const previous = this.#drafts.get().get(track);
-    const draft: Draft = {
-      on: patch.on ?? view.on,
-      generator: patch.generator ?? view.generator,
-      gone: patch.gone ?? view.gone,
-      values: patch.values ?? [...view.values],
-      given: patch.given ?? previous?.given ?? false,
-      valuesKnown: patch.valuesKnown ?? previous?.valuesKnown ?? true,
-      field,
-      version: ++this.#versions,
-    };
+    const { on, generator, gone } = previous ?? device;
+    const draft: Draft = { on, generator, gone, values: previous?.values, ...patch, field, version: ++this.#versions };
     // Queue the write before the draft shows: a control that then goes away releases its hold,
     // and it must find the write queued.
     const waiting = this.#queued.has(track); // the queued write sends the newest draft
@@ -181,14 +183,9 @@ export class TrackEdits {
       this.#setNotice(track, { field: sent.field, kind: 'changed', text: 'This track was changed on the device. Its settings are shown.' });
     } else {
       if (!newer && !this.#held.has(track)) this.#dropDraft(track);
-      // the answer has the stored values that the waiting draft needs
-      if (newer && !current.valuesKnown && reply.track?.generator === current.generator) {
-        this.#setDraft(track, { ...current, values: reply.track.values, valuesKnown: true });
-      }
       // another writer may have changed the track: read again
       void this.#host.reread();
     }
-    this.#host.settled();
   }
 
   /** Writes the draft. It takes the reply's revision before the next request, which needs it. */
@@ -197,10 +194,10 @@ export class TrackEdits {
       track,
       on: draft.on,
       generator: draft.generator,
-      values: draft.given ? [...draft.values] : [],
-      revision: this.#host.revision(track),
+      values: Object.entries(draft.values ?? {}).map(([name, value]) => ({ name, value })),
+      revision: this.#host.device(track)?.revision ?? 0,
     });
-    if (out.ok && !this.#isClosed()) this.#host.wrote(out.value.revision, out.value.track);
+    if (out.ok && !this.#isClosed()) this.#host.wrote(out.value.track);
     return out;
   }
 

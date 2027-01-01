@@ -5,11 +5,20 @@ use crate::error::Error;
 use crate::isa::*;
 
 impl Program<'_> {
-    /// Checks that each range holds its default and the names fill their section.
-    pub(super) fn verify_params(&self, mut names: &[u8]) -> Result<(), Error> {
+    /// Checks that each range holds its default and the text fills its section.
+    pub(super) fn verify_text(&self) -> Result<(), Error> {
+        let mut text = self.text();
+        text.string(MAX_DESCRIPTION_BYTES)?;
         for i in 0..self.layout.nparams {
             let (min, max, def) = self.param(i);
-            let (&len, rest) = names.split_first().ok_or(Error::BadFile)?;
+            text.string(MAX_PARAM_NAME_BYTES)?;
+            let count = text.byte()?;
+            text.choices(count)?;
+            // a choice is the place of a name in the list
+            let is_list = count >= 2 && usize::from(count) <= MAX_CHOICES;
+            if count != 0 && !(is_list && min == 0 && max == i32::from(count) - 1) {
+                return Err(Error::BadFile);
+            }
             // a param that ends at the track's length: its minimum must fit a track of one step
             let top = if max == LENGTH_BOUND {
                 if min > 1 {
@@ -19,12 +28,11 @@ impl Program<'_> {
             } else {
                 max
             };
-            if min > def || def > top || usize::from(len) > MAX_PARAM_NAME_BYTES {
+            if min > def || def > top {
                 return Err(Error::BadFile);
             }
-            names = rest.get(usize::from(len)..).ok_or(Error::BadFile)?;
         }
-        if names.is_empty() {
+        if text.is_empty() {
             Ok(())
         } else {
             Err(Error::BadFile)

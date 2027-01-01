@@ -30,8 +30,7 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
                                          the store header and files, the selection record, the settings record (both copies, the one in use,
                                          every entry decoded); `store dump --record FILE` reads one settings record file (docs/design/digikit-store.md)
   workbench-ts MODDIR [--write|--check]  the files MODDIR/workbench/gen/ holds: settings.ts and workbench_descriptor.h from MODDIR/workbench.toml,
-                                         generators.ts and the C of the generators (<name>_params.h, <name>_generator.c, generators_table.c) from
-                                         MODDIR/generators/*/generator.toml, and from MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js
+                                         and from MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js
                                          and .d.ts and <name>.methods (needs node): their paths printed, written (--write; refuses a removed or
                                          reordered method), or checked (--check: exit 1 and the paths when missing or different). A module with
                                          none of them has nothing to do.

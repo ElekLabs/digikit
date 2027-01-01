@@ -35,6 +35,16 @@ No mask was late: a pass is 2 s here. Posting the next job from the `done` of th
 
 **Stack [D].** The deepest path from the job's `step`, summed from the prologues and argument pushes of the built DT2, DN2 and Syntakt objects (they are the same code): `step` 40, `script_vm_start` 32, `Interpreter::start` 292 (the loader and verifier are inlined into it), `ScriptVm::start` 316, then a leaf of at most 96 (`memcpy`): **about 800 bytes**. `ScriptVm::step` and `execute` are shallower (712 from `step`). The stock loader worker is created with a 0x4000-byte stack on DT2 (constructor `0x400f0e94`, stack `0x43176e8c`) and DN2 (`0x400f2870`, `0x42c6e278`), and the Syntakt's I/O task has 0x4000 (`runtime/core/src/rs/src/io.rs`), so the margin is about 15 KB of 16 KB, above which the runtime's flight and interrupt frames take some hundreds of bytes. A high-water read in the emulator (`DIGI_STACK_WATCH` on the DT2 worker over a run of the wander device test, so the stock's use and the script's) reached 680 bytes (stores only: a reserved but unwritten part of a frame is not seen).
 
+**[C] The load moved to the UI task.** Mantra now loads the script at each start of a run (`script_vm_start`, a copy and a check), before it posts the job; the job only steps. So the job's `step` path above no longer holds the loader. ColdFire instructions, counted on the host: the built `script_vm` object linked alone and stepped on the emulator's CPU core **[D]**:
+
+| Script | Copy and check | Copy, check and start (16 steps) |
+| --- | --- | --- |
+| 335 bytes (wander) | 5,485 | 9,299 |
+| 1005 bytes | 15,913 | 19,502 |
+
+The stack of a start is 704 bytes. A UI pass is about 3 M instructions, and the UI task has 160 KiB of stack ([finding 34](34-digikit-robustness.md)).
+
+
 ## 3. The first pass after a pattern change [D]
 
 At a pattern change on the panel while playing (DT2), the pass counter starts over, and at that first pass event (pass 0) `dk_sequencer_trigs` already gives the trigs of the **new** pattern. But the mask in force then is the pass 0 mask, made while the old pattern was live: **the start of the first pass of the new pattern is shaped from the old pattern's trigs.** Mantra sees the trigs differ, makes the pass 0 mask again (the running pass goes first), and the service applies it to the steps still to come. With the script in the UI task the new first mask was published 3.9 ms after the pass event; as a job it takes the times of section 2 [O]. So step 1, and at a very fast tempo step 2, can follow the old choice. With several scripted tracks each waits for its turn (16 tracks: up to 0.5 s, section 2).
@@ -44,6 +54,22 @@ Making the first mask right from step 1 needs the trigs of the queued pattern be
 ## 4. Size [D]
 
 mantra's DT2 `.dkm` without the script and with it: image 19,420 to 33,488 bytes, bss 2,548 to 11,498 (+9.0 KB), file 24,876 to 40,384. The first build with the script was 6.8 KB larger in the image (file 49,740): `core`'s panic formatting, pulled in by slice indexing in the interpreter (finding 248 had 0.6 KB of `core`). Taking every panic of an index out (registers by remainder, the rest by checked reads) removed it: the interpreter's `execute` alone went from 7,262 to 4,210 bytes. What is left of `core` is under 100 bytes (the two division checks). An `Option` in the interpreter's static state once moved it all from bss into the image (+9 KB): its idle state must be zeros.
+
+## 5. spiral, gravity and wander as scripts [D]
+
+All three shipped generators are scripts. DT2 1.17 emulator, thousand ColdFire instructions a pass:
+
+| Script | 16 steps | 64 steps | 128 steps |
+| --- | --- | --- | --- |
+| spiral, density 4 | 16 | 18 | 22 |
+| gravity, density 4 | 21 | 45 | 76 |
+| wander, hits 8 | 29 | 86 | 162 |
+
+The C versions of spiral and gravity took 2 to 5. spiral's worst case is about 103, after its early exits (a density just below the length).
+
+16 tracks at 300 BPM and 16 steps, from the pass event to the steps: spiral 194 ms median and 454 ms at most, gravity 180 ms and 394 ms. No mask was late.
+
+Open: hardware, DN2 and Syntakt [O].
 
 ## Reproduce
 

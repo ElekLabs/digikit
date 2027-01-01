@@ -3,7 +3,10 @@ Script {
   Program = Item*
   Item = Param | Fn
 
-  Param = k_param ident ParamRange "=" Number ";"
+  Param = k_param ident ParamRange "=" Number ";" -- number
+        | k_param ident ParamChoices "=" string ";" -- choice
+  // the value of a choice is its place in the list
+  ParamChoices = "choice" "(" ListOf<string, ","> ")"
   ParamRange = Number ".." ParamMax
   // the word `length` is the length of the track the script plays on
   ParamMax = k_length | Number
@@ -68,6 +71,7 @@ Script {
   identPart = alnum | "_"
   Number = number
   number = digit+
+  string = "\"" (~("\"" | "\n") any)* "\""
   space += comment
   comment = "//" (~"\n" any)*
 }

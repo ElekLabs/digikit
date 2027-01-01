@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js';
+import { ErrorLine } from '@digi/module-ui/ui';
 import StepCells from './StepCells';
 import type { MantraStore } from './mantra-store';
 import { NO_TRIGS, passName, passText, rowsOf, stepsIn } from './steps';
@@ -29,6 +30,7 @@ export default function NextPasses(props: { store: MantraStore; why: string | un
             }
           >
             <p class="mt-hint">Each row is one run through the track. Filled steps play, outlined steps rest, dark steps have no trig or a muted one.</p>
+            <Show when={passes().failure}>{(failure) => <ErrorLine message={failure()} />}</Show>
             <ol class="mt-pass-list">
               <For each={passes().masks}>
                 {(mask, index) => (

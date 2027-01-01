@@ -56,14 +56,14 @@ test.each([
     [file(MODULE, 'g'), OLD_MODULE, file('modules/mine.dkm', 'm')],
     'Added or replaced since the update: modules/mine.dkm. It stays, and it may not load on the old version.',
   ],
-  ['a deleted module', KEPT, [OLD_MODULE], `Deleted since the update: ${MODULE}. It is not put back.`],
+  ['a deleted module', KEPT, [OLD_MODULE], `No longer at its place since the update: ${MODULE}. It is not put back.`],
   [
     'a deleted module in a way back that has begun',
     { ...KEPT, back: true as const },
     [OLD_MODULE],
-    `Deleted since the update: ${MODULE}. The old file is put back.`,
+    `No longer at its place since the update: ${MODULE}. The old file is put back.`,
   ],
-  ['a deleted file with no old one', KEPT, [], `Deleted since the update: ${MODULE}.`],
+  ['a deleted file with no old one', KEPT, [], `No longer at its place since the update: ${MODULE}.`],
 ])('names %s', (_, begun, entries, line) => {
   expect(wayBackWarnings(begun, entries, runs)).toEqual([line]);
 });
@@ -86,4 +86,18 @@ test.each([
   const said = offerNotice(offer);
   expect(said ?? {}).toMatchObject(notice ?? {});
   expect(!said).toBe(!notice);
+});
+
+const MOVED = 'modules/tool/a.dkm';
+const ONCE = { ...KEPT, moves: [{ from: MODULE, to: MOVED }] };
+
+test.each([
+  [
+    'with an old file',
+    [OLD_MODULE],
+    `Moved since the update: ${MODULE} to ${MOVED}. The old file is put back at the new path.`,
+  ],
+  ['with no old file', [], `Moved since the update: ${MODULE} to ${MOVED}.`],
+])('names a module that digikit moved, %s', (_, kept, line) => {
+  expect(wayBackWarnings(ONCE, [file(MOVED, 'g'), ...kept], runs)).toEqual([line]);
 });

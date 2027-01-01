@@ -37,7 +37,7 @@ static void read_frame(frame *f)
 {
     const int32_t track = dk_selected_track();
     f->in = (track_input){
-        .generators = dk_generators, .generator_count = dk_generators_count, .track = -1};
+        .generator_at = script_store_at, .generator_count = script_store_count(), .track = -1};
     if (track < 0 || (uint32_t)track >= mantra_voice_track_count())
         return;
     f->revision = track_settings_track_revision((uint32_t)track);
@@ -141,12 +141,12 @@ static void write(const frame *f, const page_edit *edit)
     track_set_result result = TRACK_SET_STALE;
     int32_t status;
     const uint32_t track = (uint32_t)f->in.track;
-    if (edit->generator && edit->has_value)
-        status = track_settings_set_param(track, edit->on, edit->generator, edit->param,
-                                          edit->value, f->revision, &result);
-    else if (edit->generator)
-        status = track_settings_set(track, edit->on, edit->generator, 0, 0, f->revision, &result);
-    else
+    if (edit->generator) {
+        int32_t values[SCRIPT_PARAMS_MAX] = {0};
+        values[edit->param] = edit->value;
+        status = track_settings_set(track, edit->on, edit->generator, values,
+                                    edit->has_value << edit->param, f->revision, &result);
+    } else
         status = track_settings_set_on(track, edit->on, f->revision, &result);
     if (edit->freeze && status == DK_OK && result == TRACK_SET_WRITTEN)
         (void)mantra_freeze(track);

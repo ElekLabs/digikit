@@ -53,7 +53,7 @@ export default function TrackList(props: { store: MantraStore }) {
               >
                 <span class="mt-num">{view().track + 1}</span>
                 <span class="mt-gen">{label(view())}</span>
-                <Show when={view().on && !view().blocked && !view().gone && view().trigs} fallback={<span class="mt-strip-gap" />}>
+                <Show when={view().on && !view().taken && !view().gone && view().trigs} fallback={<span class="mt-strip-gap" />}>
                   <StepCells
                     steps={stripSteps(view().length)}
                     mask={view().mask}
@@ -65,7 +65,7 @@ export default function TrackList(props: { store: MantraStore }) {
                 <Show when={!view().on}>
                   <StatusChip tone="muted">Off</StatusChip>
                 </Show>
-                <Show when={view().on && view().blocked}>
+                <Show when={view().on && view().taken}>
                   <StatusChip tone="warn">Taken by another module</StatusChip>
                 </Show>
                 <Show when={view().on && view().gone}>

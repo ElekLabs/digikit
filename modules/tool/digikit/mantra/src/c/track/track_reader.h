@@ -3,7 +3,7 @@
 #define TRACK_READER_H
 #include <dk/core/module.h>
 
-#include "generator.h"
+#include "../generator/step_mask.h"
 
 void track_reader_init(dk_sequencer *seq);
 

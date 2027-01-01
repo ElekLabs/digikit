@@ -1,9 +1,8 @@
 //! What the build makes from a module's Workbench declaration: the C headers (`workbench_descriptor.h` from `workbench.toml`, `workbench_queries.h` and
-//! `.c` from `workbench/*.proto`, the parameters, wrappers and table of `generators/*/generator.toml`), the least runtime they need and the digest that keys the module build on them. The native build writes the files to a
+//! `.c` from `workbench/*.proto`), the least runtime they need and the digest that keys the module build on them. The native build writes the files to a
 //! temporary include folder (`Header`); the browser and the desktop app, which compile a `.dkmod` in memory, ask for them through `patchkit.wasm`.
 
 use super::c_header::CHeader;
-use super::generators::Generators;
 use super::schema::{Schema, declares_queries};
 use crate::build::module_files::ModuleFiles;
 use crate::build::wire::{self, Queries};
@@ -17,14 +16,13 @@ pub struct Generated {
     pub runtime_floor: u32,
     /// The binary descriptor of `workbench.toml`, which the protected-window check leaves out of its scan (`None` without a declaration).
     pub descriptor: Option<Vec<u8>>,
-    /// The names of the generated C sources, which are compiled with the module's first ColdFire C object: the query source and the generators' wrappers
-    /// and table (empty without them).
+    /// The names of the generated C sources, which are compiled with the module's first ColdFire C object: the query source (empty without queries).
     pub sources: Vec<String>,
     /// Hashes the declaration and the generated text (not where they are written): the part of the build key the declaration adds.
     pub digest: [u8; 32],
 }
 
-/// The generated files of the module whose files are `files`; `None` when it has none of `workbench.toml`, `workbench/*.proto` and `generators/*/`. `options` gives the text of
+/// The generated files of the module whose files are `files`; `None` when it has none of `workbench.toml`, `workbench/*.proto`. `options` gives the text of
 /// `dk/options.proto` (asked only for a module with queries); `name` is `[module] name`.
 pub fn generate(
     files: &dyn ModuleFiles,
@@ -38,8 +36,7 @@ pub fn generate(
     } else {
         None
     };
-    let generators = Generators::read(files)?;
-    if schema.is_none() && queries.is_none() && generators.is_none() {
+    if schema.is_none() && queries.is_none() {
         return Ok(None);
     }
     let mut out = vec![];
@@ -64,17 +61,6 @@ pub fn generate(
         digest.update(b"\0queries");
         digest.update(queries.digest());
         runtime_floor = runtime_floor.max(crate::sdkgen::workbench_queries_runtime());
-    }
-    if let Some(generators) = &generators {
-        digest.update(b"\0generators");
-        for (name, text) in generators.c_files() {
-            digest.update(name.as_bytes());
-            digest.update(b"\0");
-            digest.update(text.as_bytes());
-            digest.update(b"\0");
-            out.push((name, text));
-        }
-        sources.extend(generators.sources());
     }
     Ok(Some(Generated {
         files: out,

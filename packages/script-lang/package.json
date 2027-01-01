@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./script-vm": "./src/script-vm.ts",
     "./vm-wasm": "./src/vm-wasm.ts"
   },
   "scripts": {

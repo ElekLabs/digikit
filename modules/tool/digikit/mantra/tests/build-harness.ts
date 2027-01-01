@@ -5,8 +5,9 @@ import { buildCHarness, type CHarness, type CHarnessOptions } from '../../../../
 
 export const MODULE = 'modules/tool/digikit/mantra';
 
-/** The package's text helpers (`dk_text_*`): the same C as on the device. */
+/** The package's text and path helpers (`dk_text_*`, `dk_path_*`): the same C as on the device. */
 export const TEXT_SOURCE = 'runtime/apps/ui-components/src/text.c';
+const PATH_SOURCE = 'runtime/apps/ui-components/src/path.c';
 
 const root = path.join(import.meta.dirname, '../../../../..');
 
@@ -27,23 +28,29 @@ export interface MantraHarness {
   folders: string[];
   /** Files of those folders (relative to src/c) that the driver cannot link. */
   except?: string[];
-  /** False when the driver has its own generator table. */
-  generators?: boolean;
+  /** True when the driver has its own fake scripts. */
+  ownScripts?: boolean;
   sources?: string[];
+  /** The host library of script_vm/, for a driver with the real shipped scripts. Else the scripts are fakes. */
+  scriptVm?: string;
   options?: Omit<CHarnessOptions, 'sources'>;
 }
 
-/** Builds a driver with the module's C, the generators that patchkit writes, and the include folders of the build. */
-export function buildMantra({ driver, folders, except = [], generators = true, sources = [], options = {} }: MantraHarness): CHarness {
-  const left = new Set(except.map((file) => `${MODULE}/src/c/${file}`));
+/** Builds a driver with the module's C and the include folders of the build. */
+export function buildMantra({ driver, folders, except = [], ownScripts = false, sources = [], scriptVm, options = {} }: MantraHarness): CHarness {
+  const fakes = `${MODULE}/tests/fakes`;
+  const real = scriptVm ? [scriptVm] : [`${fakes}/fake-describe.c`, ...(ownScripts ? [] : [`${fakes}/fake-scripts.c`])];
+  const left = new Set([...except, ...(scriptVm ? [] : ['generator/shipped_scripts.c'])].map((file) => `${MODULE}/src/c/${file}`));
   return buildCHarness({
     ...options,
     sources: [
       `${MODULE}/tests/${driver}`,
       ...folders.flatMap((folder) => cFiles(path.posix.join(MODULE, 'src/c', folder))).filter((file) => !left.has(file)),
-      ...(generators ? cFiles(`${MODULE}/workbench/gen`) : []),
-      ...sources,
+      // The script store reads saved scripts: a fake card. Real or fake scripts.
+      ...(folders.includes('generator') ? [`${fakes}/fake-card.c`, ...real, PATH_SOURCE, TEXT_SOURCE] : []),
+      // The generator folder brings the text helpers already.
+      ...sources.filter((file) => !(folders.includes('generator') && file === TEXT_SOURCE)),
     ],
-    includes: [`${MODULE}/generators`, `${MODULE}/workbench/gen`, `${MODULE}/src/c`, `${MODULE}/tests`, `${MODULE}/tests/fakes`, 'sdk/include', ...(options.includes ?? [])],
+    includes: [`${MODULE}/workbench/gen`, `${MODULE}/src/c`, `${MODULE}/tests`, `${MODULE}/tests/fakes`, 'sdk/include', ...(options.includes ?? [])],
   });
 }

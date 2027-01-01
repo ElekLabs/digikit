@@ -125,7 +125,7 @@ static void the_playhead_is_a_bar_under_its_box_when_it_is_on_the_page(void)
 {
     begin();
     set_on(0, 1, "quad");
-    mantra_sync();
+    sync_now();
     track_steps = 32;
     position_result = 0;
     position_step = 5;
@@ -142,9 +142,9 @@ static void a_playing_step_and_a_resting_one_stay_apart_under_the_playhead(void)
     begin();
     every_step_has_a_trig();
     set_on(0, 1, "quad");
-    mantra_sync();
-    pass_fn(pass_arg, 0u << 4 | 0u);
-    pass_fn(pass_arg, 1u << 4 | 0u);
+    sync_now();
+    pass_now(0u, 0u);
+    pass_now(1u, 0u);
     uint32_t pass;
     uint8_t mask[GENERATOR_MASK_BYTES];
     assert(mantra_current_steps(0, &pass, mask) == 1);
@@ -164,8 +164,8 @@ static void after_a_pass_starts_the_page_shows_its_steps_and_after_a_stop_pass_0
     begin();
     every_step_has_a_trig();
     set_on(0, 1, "quad");
-    mantra_sync();
-    pass_fn(pass_arg, 0u << 4 | 0u);
+    sync_now();
+    pass_now(0u, 0u);
     uint32_t pass;
     uint8_t mask[GENERATOR_MASK_BYTES];
     assert(mantra_current_steps(0, &pass, mask) == 1 && pass == 0);
@@ -174,14 +174,16 @@ static void after_a_pass_starts_the_page_shows_its_steps_and_after_a_stop_pass_0
         played += (mask[s >> 3] >> (s & 7)) & 1u;
     frame();
     assert(filled_boxes() == played);
-    pass_fn(pass_arg, 1u << 4 | 0u);
-    pass_fn(pass_arg, 2u << 4 | 0u);
+    pass_now(1u, 0u);
+    pass_now(2u, 0u);
     assert(mantra_current_steps(0, &pass, mask) == 1 && pass == 2);
     position_result = DK_E_STATE;
     uint8_t first[GENERATOR_MASK_BYTES];
     assert(mantra_current_steps(0, &pass, first) == 1 && pass == 0 &&
            "stopped: the first pass again");
-    generators_make_steps(&dk_generators[1], stored(0).values, 0, 16, 0, mask);
+    memset(mask, 0, sizeof mask);
+    mask[0] = mask[1] = 0x55; /* quad, pass 0 */
+    step_mask_play_past_length(16, mask);
     assert(memcmp(first, mask, GENERATOR_MASK_BYTES) == 0);
 }
 
@@ -190,7 +192,7 @@ static void a_step_with_no_trig_is_a_dot_also_on_the_last_page(void)
     begin();
     set_on(0, 1, "duo"); /* picks every fourth step */
     track_steps = 20;
-    mantra_sync();
+    sync_now();
     position_result = DK_E_STATE;
     /* trigs on steps 0, 1, 16 and 17; the trig on step 4 is muted */
     trigs_state.trig[0] = 0x13;
@@ -204,7 +206,7 @@ static void a_step_with_no_trig_is_a_dot_also_on_the_last_page(void)
     assert(boxes_drawn() == 4 && box_kind(0) == FILLED && box_kind(1) == OUTLINE &&
            box_kind(2) == DOT && box_kind(3) == DOT && "the last page: steps 16 to 19");
     position_result = 0;
-    pass_fn(pass_arg, 0u << 4 | 0u);
+    pass_now(0u, 0u);
     position_step = 18;
     frame();
     assert(bar_under(2) && box_kind(2) == DOT && bars() == BOX_W &&
