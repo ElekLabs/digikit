@@ -178,7 +178,7 @@ const OLD_SERVICE = dkm('svc/fx', { size: 640 });
 const openUpdate = () => {
   const kept = new Uint8Array(3000).fill(3);
   const live = card({ [ONE]: old('digikit/one', 3) }, [ONE]);
-  const service = live.files.get('services/fx.dks')!;
+  const written = live.files.get('services/fx.dks')!;
   live.files.set('digikit/update-old/system.dksp', kept);
   live.files.set('digikit/update-old/services/fx.dks', OLD_SERVICE.slice().fill(1, 0x200));
   const entry = (was: string, is: Uint8Array) => ({ old: was, ours: [fileHashHex(is)] });
@@ -186,7 +186,7 @@ const openUpdate = () => {
     to: fileHashHex(OLD_PACKAGE),
     files: {
       [SYSTEM_PACKAGE_PATH]: entry(fileHashHex(kept), OLD_PACKAGE),
-      'services/fx.dks': entry(fileHashHex(live.files.get('digikit/update-old/services/fx.dks')!), service),
+      'services/fx.dks': entry(fileHashHex(live.files.get('digikit/update-old/services/fx.dks')!), written),
     },
   };
   live.files.set('digikit/update', new TextEncoder().encode(JSON.stringify(record)));
