@@ -11,7 +11,7 @@ use core::ops::Range;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{
-    Command, CommandV1, Describe, DescribeV1, DeviceKnobStore, DeviceKnobStoreV1, DspPart, DspV1,
+    Command, CommandV1, Describe, DescribeV1, DeviceKnobStore, DeviceKnobStoreV2, DspPart, DspV1,
     LifecycleV1, ParameterStore, ParameterStoreV1, PartRef, Payloads, PayloadsV1, Provider,
     ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State, StateV1, Status,
     TickV1, Ticker, COMMAND_NEWEST, DESCRIBE_NEWEST, DEVICE_KNOBS_NEWEST, DSP_NEWEST,
@@ -178,7 +178,7 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
         self.parts.push(PartRef::new(
             PART_DEVICE_KNOBS,
             DEVICE_KNOBS_NEWEST,
-            leak(DeviceKnobStoreV1::of::<P, FakeCore>()),
+            leak(DeviceKnobStoreV2::of::<P, FakeCore>()),
         ));
         self
     }

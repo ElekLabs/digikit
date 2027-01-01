@@ -18,7 +18,9 @@ mod tick;
 
 pub use command::{CommandV1, COMMAND_NEWEST};
 pub use describe::{DescribeV1, DESCRIBE_NEWEST};
-pub use device_knob_store::{DeviceKnobStoreV1, DEVICE_KNOBS_NEWEST};
+pub use device_knob_store::{
+    DeviceKnobCode, DeviceKnobStoreV1, DeviceKnobStoreV2, DEVICE_KNOBS_NEWEST,
+};
 pub use dsp::{DspV1, DSP_NEWEST};
 pub use leave::{LeaveV1, LEAVE_NEWEST};
 pub use let_go::{LetGoV1, LET_GO_NEWEST};

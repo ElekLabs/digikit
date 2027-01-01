@@ -3,7 +3,7 @@ use crate::declarations::fake::{Module, Tables, EFFECT, MACHINE};
 use crate::device::Device;
 use crate::stored_value::fake::{Call, FakeFirmware};
 use crate::stored_value::Write;
-use crate::stores::fixture::{stores, with, Made, OTHER_MACHINE, ROW_DEF};
+use crate::stores::fixture::{stores, with, Made, DESCRIBED, OTHER_MACHINE, ROW_DEF};
 use dkrt_abi::parameter::{ParameterRange, TrackLimits};
 use dkrt_abi::profiles;
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE};
@@ -342,6 +342,8 @@ fn a_device_knob_is_read_and_set_by_the_row_that_its_store_names() {
         parameters.get(&device, &here(), TargetId::device(4), Track(0)),
         Err(E_NOT_FOUND)
     );
+    // a value is read and written by the row's number: no facts are asked for
+    assert_eq!(DESCRIBED.get(), 0);
 }
 
 #[test]

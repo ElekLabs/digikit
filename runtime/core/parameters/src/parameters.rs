@@ -151,7 +151,7 @@ impl Parameters {
         if let Located::Word(address) = at {
             return Ok(Reached::Word(address, info.range));
         }
-        let code = at.row(device.stores, Some(admitted.track()), &mut info)?;
+        let code = at.value_row(device.stores, admitted.track(), &mut info)?;
         StoredValue::at(device.firmware, code, admitted).map(Reached::Stored)
     }
 

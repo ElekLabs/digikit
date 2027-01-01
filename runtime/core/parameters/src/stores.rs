@@ -55,6 +55,16 @@ impl Stores {
         }
     }
 
+    /// `DeviceKnobStore::code` of that service.
+    #[inline(never)]
+    pub fn device_knob_code(&self, item: u32, track: Option<Track>) -> Result<RowCode, Status> {
+        // SAFETY: as in `row_code`
+        unsafe {
+            self.device_knob_store()?
+                .device_knob_code(self.table.core, item, track)
+        }
+    }
+
     /// `DeviceKnobStore::knob` of that service.
     #[inline(never)]
     pub fn device_knob(

@@ -62,6 +62,11 @@ impl<C: CoreApi> ParameterStore<C> for Store {
 pub(crate) const KNOB_ITEMS: [u32; 2] = [3, 8];
 pub(crate) const KNOB_CODE: u32 = 300;
 
+thread_local! {
+    /// The facts that the made-up store of knobs has given.
+    pub(crate) static DESCRIBED: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
 struct DeviceKnobs;
 
 impl<C: CoreApi> Provider<C> for DeviceKnobs {
@@ -93,6 +98,14 @@ impl<C: CoreApi> DeviceKnobStore<C> for DeviceKnobs {
         }
         info.scope = SCOPE_TRACK;
         info.range.def = ROW_DEF;
+        DESCRIBED.set(DESCRIBED.get() + 1);
+        Ok(RowCode(KNOB_CODE + item))
+    }
+
+    fn code(&mut self, _: &C, item: u32, track: Option<Track>) -> Result<RowCode, Status> {
+        if !KNOB_ITEMS.contains(&item) || track.is_some_and(|t| t.0 == OTHER_MACHINE) {
+            return Err(E_NOT_FOUND);
+        }
         Ok(RowCode(KNOB_CODE + item))
     }
 }

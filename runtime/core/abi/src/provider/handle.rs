@@ -36,7 +36,10 @@ pub struct ProviderHandle {
     state: *const StateV1,
     payloads: *const PayloadsV1,
     parameters: *const ParameterStoreV1,
+    /// The knob store part: the table of version 1, or the first part of one of version 2.
     device_knobs: *const DeviceKnobStoreV1,
+    /// `DeviceKnobStore::code`, which a part of version 2 has.
+    device_knob_code: Option<DeviceKnobCode>,
     leave: *const LeaveV1,
     let_go: *const LetGoV1,
 }
@@ -76,6 +79,7 @@ impl ProviderHandle {
         payloads: core::ptr::null(),
         parameters: core::ptr::null(),
         device_knobs: core::ptr::null(),
+        device_knob_code: None,
         leave: core::ptr::null(),
         let_go: core::ptr::null(),
     };
@@ -103,6 +107,16 @@ impl ProviderHandle {
             ),
             found => (core::ptr::null(), table_of::<RecordsV2>(found, &extent)?),
         };
+        let (device_knobs, device_knob_code) =
+            match row.part(PART_DEVICE_KNOBS, DEVICE_KNOBS_NEWEST) {
+                found @ PartLookup::Found { version: 2, .. } => {
+                    let table = table_of::<DeviceKnobStoreV2>(found, &extent)?;
+                    // SAFETY: `table_of` checked that the table lies inside `extent`
+                    let code = unsafe { table.as_ref() }.map(|t| t.code);
+                    (table.cast::<DeviceKnobStoreV1>(), code)
+                }
+                found => (table_of(found, &extent)?, None),
+            };
         // SAFETY: `table_of` checked that the table lies inside `extent`, which the caller guarantees readable.
         let (kinds, n) = unsafe {
             match (records.as_ref(), records2.as_ref()) {
@@ -138,7 +152,8 @@ impl ProviderHandle {
             state: table_of(row.part(PART_STATE, STATE_NEWEST), &extent)?,
             payloads: table_of(row.part(PART_PAYLOADS, PAYLOADS_NEWEST), &extent)?,
             parameters: table_of(row.part(PART_PARAMETERS, PARAMETERS_NEWEST), &extent)?,
-            device_knobs: table_of(row.part(PART_DEVICE_KNOBS, DEVICE_KNOBS_NEWEST), &extent)?,
+            device_knobs,
+            device_knob_code,
             leave: table_of(row.part(PART_LEAVE, LEAVE_NEWEST), &extent)?,
             let_go: table_of(row.part(PART_LET_GO, LET_GO_NEWEST), &extent)?,
         })
@@ -616,6 +631,28 @@ impl ProviderHandle {
         let track = track.map_or(u32::MAX, |t| t.0);
         let mut code = 0;
         match (t.knob)(self.instance, core, item, track, info, &mut code) {
+            OK => Ok(RowCode(code)),
+            status => Err(status),
+        }
+    }
+
+    /// `DeviceKnobStore::code`. A service with a part of version 1 has no such call: its `knob` is asked, and the facts it gives are dropped.
+    ///
+    /// # Safety
+    /// As `parameter_row_code`.
+    pub unsafe fn device_knob_code(
+        &self,
+        core: *const c_void,
+        item: u32,
+        track: Option<Track>,
+    ) -> Result<RowCode, Status> {
+        let Some(call) = self.device_knob_code else {
+            let mut unused = ParameterInfo::EMPTY;
+            return self.device_knob(core, item, track, &mut unused);
+        };
+        let track = track.map_or(u32::MAX, |t| t.0);
+        let mut code = 0;
+        match call(self.instance, core, item, track, &mut code) {
             OK => Ok(RowCode(code)),
             status => Err(status),
         }
