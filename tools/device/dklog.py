@@ -703,7 +703,7 @@ def hang_record(
         "site": SITES.get((a[0] >> 8) & 0xFF, "?"),
         "core_step": core_step_text((a[0] >> 16) & 0xFF),
         "id": a[1],
-        "module_step": a[2],
+        "module_step": asked(a[2]),
         "last": a[3],
         "module": None,
         "diag": {},

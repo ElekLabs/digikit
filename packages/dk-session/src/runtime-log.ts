@@ -640,7 +640,9 @@ export function recordLines(
           ? `effect table row ${Math.floor(a[1]! / FX_ROW_BYTES)}`
           : 'no site';
     lines.push(`site ${site}, ${what}`);
-    lines.push(`core step ${coreStep((a[0]! >>> 16) & 0xff)}, module step ${a[2]}, last word ${hex8(a[3]!)}`);
+    lines.push(
+      `core step ${coreStep((a[0]! >>> 16) & 0xff)}, module step ${a[2] === NONE ? NOT_KNOWN : a[2]}, last word ${hex8(a[3]!)}`,
+    );
   }
   const mod = rest.find((e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] !== 0x100);
   // the crashed module is named by its CRASH_MOD event: use it for the lines below, but keep the names of the current boot's list

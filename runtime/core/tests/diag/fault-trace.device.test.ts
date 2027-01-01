@@ -34,7 +34,7 @@ const STAGE_CALL = 4;
 const SAFE_DSP = 4;
 const SAFE_PANIC = 5;
 
-/** An effect on the send route stops the DSP: the next boot is safe mode, and ABOUT, dk/fault and the log name the module, the site and the step. */
+/** An effect on the send route stops the DSP: the next boot is safe mode, and ABOUT, dk/fault and the log name the module and the site. */
 async function expectFxHang(runtime: TestRuntime): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
@@ -54,7 +54,7 @@ async function expectFxHang(runtime: TestRuntime): Promise<void> {
     kind: 'dsp',
     site: SITE_FX_SEND,
     stage: STAGE_CALL,
-    step: 2, // the step of the last block that ended: the step 3 of the call that stopped the DSP is lost with the core
+    step: undefined, // nobody asked for the table before the stop, so the step is not known (finding 257)
     module: 'dyn-fx-hang',
   });
 
@@ -66,7 +66,7 @@ async function expectFxHang(runtime: TestRuntime): Promise<void> {
     found.map((e) => e.args[0]! & 0xff),
     'FAULT_FOUND of kind DSP stopped',
   ).toEqual([2]);
-  expect(found[0]!.args[2], 'the module step in the event').toBe(2);
+  expect(found[0]!.args[2], 'the module step in the event is not known').toBe(0xffffffff);
   expect(log.filter((e) => e.kind === LOG_KIND.SAFE).map((e) => e.args[0])).toEqual([SAFE_DSP]);
   expect((await readCrashSeen(session, plan)).tail, 'the last events of the boot before').toBeGreaterThan(0);
   expect(
@@ -179,7 +179,7 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   await waitForSafeUi(runtime, plan);
 
   const fault = decodeFault(settingsValue(await readSettingsRecord(dk), 'dk/fault') ?? new Uint8Array());
-  expect(fault).toMatchObject({ kind: 'dsp', site: SITE_VOICE, stage: STAGE_CALL, step: 0, module: 'dyn-dsp-hang' });
+  expect(fault).toMatchObject({ kind: 'dsp', site: SITE_VOICE, stage: STAGE_CALL, step: undefined, module: 'dyn-dsp-hang' });
   expect(fault!.id, 'a run-time machine type').toBeGreaterThanOrEqual(7);
   await session.expectNoFault('voice hang');
 }
@@ -285,7 +285,7 @@ async function expectVoiceFreezeRecovers(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('freeze and recover');
 }
 
-runtimeTests('an effect that stops the DSP gives safe mode and names the module, site and step', expectFxHang, { dsp: 'sharc',
+runtimeTests('an effect that stops the DSP gives safe mode and names the module and the site', expectFxHang, { dsp: 'sharc',
 });
 // no audio or DSP path
 runtimeTests('a crash outside module code names the module as running', expectCrashOutsideCode, { devices: ['dt2'], faults: true });
