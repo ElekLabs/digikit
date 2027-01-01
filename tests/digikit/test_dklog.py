@@ -415,3 +415,17 @@ def test_a_hang_record_is_read_from_its_events():
     # FX_FAULT and FAULT_FOUND decode to readable fields
     d = L.event_dict(ev(5, "FX_FAULT", (1, 8, 0, 0, 0), flags=1))
     assert d["fields"] == {"row": 1, "faults": 8}
+
+
+def test_a_word_nobody_asked_the_dsp_for_is_not_known_never_a_number() -> None:
+    no = 0xFFFFFFFF
+    stopped = L.event_dict(ev(1, "DSP_STOPPED", (30000, no, no, no, 0), flags=1))[
+        "fields"
+    ]
+    assert (stopped["voice_beat"], stopped["crumb"], stopped["dispatches"]) == (
+        "not known",
+    ) * 3
+    # words 28 to 31: fx faults, this record, who runs now (0), the row switched off
+    diag = L.event_dict(ev(2, "DSP_DIAG", (32 << 8 | 7, no, 0x266220, 0, no)))["fields"]
+    assert (diag["fx_faults"], diag["who"]) == ("not known", "not known")
+    assert diag["record_this"] == "00266220"

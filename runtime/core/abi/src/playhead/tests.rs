@@ -451,3 +451,17 @@ fn a_down_link_does_not_reset_the_lag_of_generation_zero() {
     s.observe(Some(0));
     assert!(s.can_advance(), "a real answer of generation 0 does");
 }
+
+#[test]
+fn a_cleared_selection_needs_no_word_of_ours_before_the_next_one() {
+    let mut p = Playhead::new(Fake::default());
+    // three selections with no word read back: the fourth would wait
+    for track in 0..3 {
+        p.select(track).unwrap();
+    }
+    p.clear().unwrap();
+    // the link has taken the clear: the record holds the stock firmware's word, of no generation of ours
+    p.host.word = 0x0000_1234;
+    p.select(3).unwrap();
+    assert_eq!(p.selected(), Some(3));
+}

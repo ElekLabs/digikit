@@ -12,13 +12,14 @@
 //! effect buses stay zero, the stats pages of window 3 are never produced, and the diagnostic registers (words 3 to 28
 //! of the block) are zero. The cycle word is a fixed figure, so a load measurement means nothing in this mode.
 
-use crate::dsp_frame::{DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS, Record};
+use crate::dsp_frame::{DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS, Record, word_at};
 use crate::dsp_shadow::{DspShadow, WindowBases};
 use crate::dspi::Peer;
 use crate::link_chunk::{Chunk, Tail};
 use crate::link_receiver::{Ack, Receiver, Windows};
 use crate::sample_pool_ack::{self, PoolAck};
 use crate::snap::{Reader, Writer};
+use dkrt_sdk::reply;
 use std::collections::VecDeque;
 
 /// Frames between the DSP taking a chunk and the ColdFire seeing the acknowledgement: the chunk of frame k is acknowledged in the
@@ -86,8 +87,11 @@ impl LinkPeer {
         let mut record = Record::new();
         record.set_cycle_delta(IDLE_CYCLES[(self.frames % IDLE_CYCLES.len() as u64) as usize]);
         // a healthy DSP: the block counter runs, no fault in any other word
-        record.set_diag(0, DIAG_MAGIC | (DIAG_WORDS as u32) << 16);
-        record.set_diag(DIAG_HEARTBEAT, self.frames as u32);
+        record.set_block(self.frames as u32);
+        if word_at(tx, self.tail.off) == reply::ASK {
+            record.set_diag(0, DIAG_MAGIC | (DIAG_WORDS as u32) << 16);
+            record.set_diag(DIAG_HEARTBEAT, self.frames as u32);
+        }
         if let Some(a) = ack {
             record.set_ack(a.cum, a.xid, a.status, a.nerr);
         }

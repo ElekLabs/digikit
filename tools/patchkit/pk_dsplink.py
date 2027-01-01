@@ -198,6 +198,12 @@ def poke_bytes(emu: Any, addr: int, data: bytes) -> None:
         emu.poke32(addr + i, struct.unpack(">I", data[i : i + 4])[0])
 
 
+def reply_layout() -> dict:
+    """Our words in the DSP's reply record ([dsp.reply] of sdk/decl), as `patchkit gen` wrote them: `rows[area]` is the four record bytes
+    of each word, `header[name]` a record word (byte offset / 4), `ask` and `state_magic` the words of the protocol."""
+    return json.loads((ROOT / "tools/patchkit/gen_reply_words.json").read_text())
+
+
 def peek_link(emu: Any, link: int) -> dict[str, int]:
     names = [
         "state",

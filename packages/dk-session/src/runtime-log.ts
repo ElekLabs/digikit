@@ -82,7 +82,7 @@ const CRUMB_STAGES = [
 const DIAG_NAMES = (
   'magic_count link_beat voice_beat M5 M6 M7 M13 M14 M15 I6 I7 B7 L7 MODE1 crumb dispatches returns guard_faults guard_last ' +
   'guard_p01 guard_p23 guard_p45 guard_p67 guard_disabled_type fx_last module_step fx_master_calls fx_send_calls fx_faults ' +
-  'record_this record_before fx_disabled_row'
+  'record_this who fx_disabled_row'
 ).split(' ');
 const DIAG_DECIMAL = new Set([
   'link_beat',
@@ -96,6 +96,8 @@ const DIAG_DECIMAL = new Set([
 ]);
 const FX_ROW_BYTES = 96;
 const NONE = 0xffffffff;
+/** A DSP diagnostic word nobody asked the DSP for (`dl_diag`), or a `who` byte of 0: never shown as a number. */
+const NOT_KNOWN = 'not known';
 
 /** The `index` of a MOD_LOAD event for a provider file (a service, `.dks`): the words are [PROVIDER_IDX, result, name4, hash, base] (runtime boot.rs `report_provider`). */
 export const PROVIDER_IDX = 0xfffffffe;
@@ -145,6 +147,13 @@ const fxLast = (w: number) =>
   w === 0
     ? 'NONE'
     : `${coreStep(w & 0xff)} ${SITES[(w >>> 8) & 0xff] ?? '?'} row=${Math.floor((w >>> 16) / FX_ROW_BYTES)}`;
+/** One word of `dl_diag` by its name. `who`: 0 is not known (nothing of ours runs, or a service file that does not say). */
+const diagValue = (n: string, w: number) => {
+  if (w === NONE || (n === 'who' && w === 0)) return NOT_KNOWN;
+  if (n === 'crumb') return crumbText(w);
+  if (n === 'fx_last') return fxLast(w);
+  return n === 'who' || DIAG_DECIMAL.has(n) ? w : hex8(w);
+};
 
 /** The argument words of an event by name, with the readable forms (names, signed results) the kind has. */
 export function fieldsOf(kindId: number, a: number[]): Record<string, FieldValue> {
@@ -259,16 +268,16 @@ export function fieldsOf(kindId: number, a: number[]): Record<string, FieldValue
         const n = DIAG_NAMES[j];
         if (j >= count || n === undefined) break;
         const w = a[1 + k]!;
-        f[n] = n === 'crumb' ? crumbText(w) : n === 'fx_last' ? fxLast(w) : DIAG_DECIMAL.has(n) ? w : hex8(w);
+        f[n] = diagValue(n, w);
       }
       break;
     }
     case 'DSP_STOPPED':
       f = {
         heartbeat: a[0]!,
-        voice_beat: a[1]!,
-        crumb: a[2] ? crumbText(a[2]) : 'NONE',
-        dispatches: a[3]!,
+        voice_beat: a[1] === NONE ? NOT_KNOWN : a[1]!,
+        crumb: a[2] === NONE ? NOT_KNOWN : a[2] ? crumbText(a[2]) : 'NONE',
+        dispatches: a[3] === NONE ? NOT_KNOWN : a[3]!,
         resumed: !!a[4],
       };
       break;
@@ -308,8 +317,8 @@ export function fieldsOf(kindId: number, a: number[]): Record<string, FieldValue
         kind: FAULT_KINDS[a[0]! & 0xff] ?? a[0]! & 0xff,
         site: SITES[(a[0]! >>> 8) & 0xff] ?? (a[0]! >>> 8) & 0xff,
         core_step: coreStep((a[0]! >>> 16) & 0xff),
-        id: a[1]!,
-        module_step: a[2]!,
+        id: a[1] === NONE ? NOT_KNOWN : a[1]!,
+        module_step: a[2] === NONE ? NOT_KNOWN : a[2]!,
         at: hex8(a[3]!),
         module: a[4] === NONE ? null : a[4]!,
       };
@@ -589,7 +598,11 @@ function dspWords(events: DkLogEvent[]): string[] {
   const words = new Map<number, number>();
   for (const e of events)
     if (e.kind === LOG_KIND.DSP_DIAG) e.args.slice(1).forEach((w, j) => words.set((e.args[0]! & 0xff) * 4 + j, w));
-  return [...words].flatMap(([i, w]) => (DIAG_NAMES[i] === undefined ? [] : [`${DIAG_NAMES[i]}=${hex8(w)}`]));
+  return [...words].flatMap(([i, w]) =>
+    DIAG_NAMES[i] === undefined
+      ? []
+      : [`${DIAG_NAMES[i]}=${w === NONE || (DIAG_NAMES[i] === 'who' && w === 0) ? NOT_KNOWN : hex8(w)}`],
+  );
 }
 
 /**
@@ -627,7 +640,9 @@ export function recordLines(
           ? `effect table row ${Math.floor(a[1]! / FX_ROW_BYTES)}`
           : 'no site';
     lines.push(`site ${site}, ${what}`);
-    lines.push(`core step ${coreStep((a[0]! >>> 16) & 0xff)}, module step ${a[2]}, last word ${hex8(a[3]!)}`);
+    lines.push(
+      `core step ${coreStep((a[0]! >>> 16) & 0xff)}, module step ${a[2] === NONE ? NOT_KNOWN : a[2]}, last word ${hex8(a[3]!)}`,
+    );
   }
   const mod = rest.find((e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] !== 0x100);
   // the crashed module is named by its CRASH_MOD event: use it for the lines below, but keep the names of the current boot's list

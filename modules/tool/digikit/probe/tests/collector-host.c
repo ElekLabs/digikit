@@ -31,11 +31,19 @@ int32_t dk_host_register(u32 first, u32 count, dk_host_cmd_fn *h)
     return 0;
 }
 
+/* The layout of the fake records: 0 as a core with [dsp.reply] writes them, 1 as a core of before. */
+static int before;
+
 static void setw(u16 *rec, u32 j, u32 v)
 {
-    u32 h = DIAG_OFF(j) / 2u;
-    rec[h] = (u16)v;
-    rec[h + 1] = (u16)(v >> 16);
+    u32 i, h = DK_REPLY_BEFORE_DIAG_BYTE(j) / 2u;
+    if (before) {
+        rec[h] = (u16)v;
+        rec[h + 1] = (u16)(v >> 16);
+        return;
+    }
+    for (i = 0; i < 4u; i++)
+        ((u8 *)rec)[DK_REPLY_BYTE(DK_REPLY_DIAG + j, i)] = (u8)(v >> (8u * i));
 }
 
 int main(void)
@@ -49,6 +57,7 @@ int main(void)
         char hex[2048];
         if (sscanf(line, "rec %u %u %u %u %u", &a, &b, &c, &d, &e) == 5) {
             /* beat, master calls, send calls, step, record address */
+            setw(rec, 0, DG_MAGIC);
             setw(rec, 1, a);
             setw(rec, 26, b);
             setw(rec, 27, c);
@@ -70,6 +79,8 @@ int main(void)
             for (i = 0; r > 0 && i < (u32)r; i++)
                 printf("%02x", out[i]);
             printf("\n");
+        } else if (!strncmp(line, "before", 6)) {
+            before = 1;
         } else if (!strncmp(line, "fini", 4)) {
             dk_module.fini(ctx);
             printf("fini %d\n", the_cb == NULL);

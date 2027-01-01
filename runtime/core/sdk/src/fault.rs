@@ -16,14 +16,14 @@ pub const KIND_CPU: u32 = 1;
 pub const KIND_DSP: u32 = 2;
 pub const KIND_PANIC: u32 = 3;
 
-/// Words asked of `dl_diag`, and the word of its output that the DSP counts up while it runs (the heartbeat). The layout is `core/dsp-link`'s
+/// Words asked of `dl_diag` (a word the DSP was not asked for is `crate::reply::UNKNOWN`; word 30 is who runs now, `crate::reply::Who`), and the word of its output that the DSP counts up while it runs (the heartbeat). The layout is `core/dsp-link`'s
 /// (its README): word 0 is `0xD1A6` with the count in the high half, word 1 the link hook's block beat, word 2 the voice hook's, words 3 to 13 the
 /// context registers, word 14 the last breadcrumb (stage | voice << 8 | machine type << 16), word 15 the dispatches to registered machine types, word 16 the routines that returned,
 /// words 17 to 23 the guard of `core/dsp-voice` (finding 51; the machines service logs them, `DspPart::diag`): 17 faults (16 bits) | kind << 16 | machine types disabled << 24, 18 type | voice << 16 of the last fault, 19 to 22 the
 /// eight parameter words of that call in pairs, 23 the type disabled last. The fault table (always, even without `core/dsp-voice`): 24 `last` of `core/fx`
 /// (stage | site << 8 | row byte offset << 16: stage 4 the core is about to call the module, 5 it returned; site 2 master, 3 send), 25 the module step (`DK_STEP`: the block tail copies the module's static word `_dk_step` into every record),
-/// 26 and 27 the module calls of the master and the send route, 28 effect faults (16 bits) | row of the last fault (byte offset + 1) << 16, 29 and 30 the
-/// addresses of this and of the previous reply record, 31 the effect row switched off last (byte offset + 1; words 28 and 31 are the fx service's). The core keeps the heartbeat,
+/// 26 and 27 the module calls of the master and the send route, 28 effect faults (16 bits) | row of the last fault (byte offset + 1) << 16, 29 the
+/// address of this reply record, 30 who runs now (`core/dsp-link` puts the record's byte here in place of the DSP's own word), 31 the effect row switched off last (byte offset + 1; words 28 and 31 are the fx service's). The core keeps the heartbeat,
 /// the breadcrumb words 14, 24 and 25 and the raw log of the block; each service reads the words it owns in `DspPart::diag`.
 /// If it moves the heartbeat, change `DIAG_HEARTBEAT` here and nothing else.
 pub const DIAG_WORDS: usize = 32;
@@ -51,6 +51,9 @@ pub const SITE_FX_MASTER: u32 = 2;
 pub const SITE_FX_SEND: u32 = 3;
 /// A CPU crash only: the named module was running and does not hold the PC.
 pub const SITE_RUNNING: u32 = 4;
+/// Asked of `attribute` only, never recorded: the machine of a registry row (`id` = row << 16, so that no reader of an effect table offset takes it
+/// for a row of its own).
+pub const SITE_VOICE_ROW: u32 = 5;
 
 pub const STAGE_CALL: u32 = 4;
 pub const STAGE_RET: u32 = 5;
@@ -264,7 +267,7 @@ pub fn rows(f: &Fault, out: &mut [Row; ROWS]) -> usize {
         }
         if f.site != SITE_NONE {
             r2.s(" ");
-            if f.step != 0 {
+            if f.step != 0 && f.step != crate::reply::UNKNOWN {
                 r2.s("STEP ");
                 r2.num(f.step);
             } else {

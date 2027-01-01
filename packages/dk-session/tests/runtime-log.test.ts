@@ -272,3 +272,18 @@ test('a peer entry is an address of the peer program, other events have none', (
   ]);
   expect(eventAddresses(runtimeEvent(ev(2, 'MENU', [0x80])))).toEqual([]);
 });
+
+test('a word nobody asked the DSP for is not known, never a number', () => {
+  const no = 0xffffffff;
+  expect(runtimeEvent(ev(1, 'DSP_STOPPED', [30000, no, no, no, 0], 1)).fields).toMatchObject({
+    voice_beat: 'not known',
+    crumb: 'not known',
+    dispatches: 'not known',
+  });
+  // words 28 to 31: fx faults, this record, who runs now (0), the row switched off
+  expect(runtimeEvent(ev(2, 'DSP_DIAG', [(32 << 8) | 7, no, 0x266220, 0, no])).fields).toMatchObject({
+    fx_faults: 'not known',
+    record_this: '00266220',
+    who: 'not known',
+  });
+});
