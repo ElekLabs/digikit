@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   DATA_BASE,
   CODE_BASE,
@@ -173,6 +173,24 @@ for (const device of ['dt2', 'dn2'] as const) {
       rig.poke(nw(rig.sym('_dl_stpage')), 0);
       return rig;
     }
+
+    // Finding 257: the ColdFire sends every byte of the 32 slot rows to the USB host as audio, so the tail must leave them as the engine made them. It writes
+    // its diagnostic words into rows 1 to 16 today: `fails` records that, and the run turns red when the words move.
+    describe('no transfer and stats off', () => {
+      let rows: number[];
+      beforeAll(async () => {
+        const rig = await TailRig.open(on);
+        try {
+          const { words } = await rig.block(0, [[nw(REC) + 7, 8 * 21 * 4]]);
+          rows = words[0]!.map((x) => x ?? 0);
+        } finally {
+          await rig.close();
+        }
+      });
+      it.fails('the tail writes nothing into the slot rows of the reply record', () => {
+        expect(rows.flatMap((w, k) => (w === 0 ? [] : [k]))).toEqual([]);
+      });
+    });
 
     it('window 3 sets the window pointer and the words the services test, clears the window and stops it again', async () => {
       const rig = await TailRig.open(on);
