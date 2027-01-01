@@ -181,16 +181,6 @@ static int full_project(void)
     return w.full || w.packed;
 }
 
-/* Whether the way back of `kit` has its 48 places taken: by what we wrote and what EDIT holds. */
-static int way_back_full(int kit)
-{
-    int n = 0;
-    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
-        for (uint32_t i = 1; i < WORLD_ITEMS; i++)
-            n += now.wrote[kit][t][i] || edit.held[t][i];
-    return n >= HOLDS;
-}
-
 /* EDIT takes the new knobs of one operation while there is room. Of more than that, which ones it takes is not the oracle's to say. */
 static void count_new_knobs(void)
 {
@@ -228,14 +218,7 @@ static void hand(int kit, uint32_t track, uint32_t item, int16_t value)
         mine(kit, track, item, value);
         return;
     }
-    int refused_by_project = full_project() && !edit.held[track][item] && !two_parts(kit);
-    /* with the 48 places taken, a knob that is not there gives its place to a new one, also in a full project: then either end is right */
-    for (uint32_t t = 0; refused_by_project && way_back_full(kit) && t < WORLD_TRACKS; t++)
-        for (uint32_t i = 1; i < WORLD_ITEMS; i++)
-            if (!world_has(kit, i, t) && now.wrote[kit][t][i]) {
-                now.excused[kit][track][item] = 1;
-                refused_by_project = 0;
-            }
+    const int refused_by_project = full_project() && !edit.held[track][item] && !two_parts(kit);
     if (world_step() || refused_by_project) {
         /* a knob that the project takes no way back for stays the hand's */
         edit.held[track][item] = 0;
@@ -563,7 +546,8 @@ static void replace(int k, uint32_t tracks, int16_t values[WORLD_TRACKS][WORLD_I
         w.live.name[k][t] = name[t];
         now.gone[k][t] = 1;
         for (uint32_t i = 1; i < WORLD_ITEMS; i++) {
-            if (now.on[k] == MORPH && now.morphed[k][t][i] != NONE)
+            /* MORPH leaves the track, also the knobs that it never held */
+            if (now.on[k] == MORPH)
                 now.left[k][t][i] = 1;
             w.live.value[k][t][i] = now.own[k][t][i] = values[t][i];
             now.wrote[k][t][i] = now.excused[k][t][i] = 0;
@@ -771,24 +755,6 @@ static int refused(enum op op, subject_answer a, int disturbed, const world_proj
     return 1;
 }
 
-/* A way back holds 48 knobs. When a key needs room, the knobs that are not there give their place up: those are excused. */
-static void give_way(uint8_t slot)
-{
-    int missing = 0, wanted_knobs = 0;
-    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
-        for (uint32_t item = 1; item < WORLD_ITEMS; item++) {
-            /* the way back holds a knob that is not there, whatever value it has meanwhile */
-            missing += !world_has(w.kit, item, t) && now.wrote[w.kit][t][item];
-            wanted_knobs += now.snap[slot][t][item] != NONE;
-        }
-    if (missing + wanted_knobs <= HOLDS)
-        return;
-    for (uint32_t t = 0; t < WORLD_TRACKS; t++)
-        for (uint32_t item = 1; item < WORLD_ITEMS; item++)
-            if (!world_has(w.kit, item, t) && now.wrote[w.kit][t][item])
-                now.excused[w.kit][t][item] = 1;
-}
-
 /* Set or off. Nothing happens during EDIT, and for an empty snapshot that is not on. A full project disturbs only the set (G). */
 static void press(enum op op, uint8_t slot, int disturbed, const world_project *before)
 {
@@ -796,8 +762,6 @@ static void press(enum op op, uint8_t slot, int disturbed, const world_project *
     const int off = now.on[k] == slot;
     disturbed |= !off && full_project();
     requested = edit.slot || off ? 0 : slot;
-    if (requested)
-        give_way(slot);
     const subject_answer a = subject_press(slot);
     requested = 0;
     if (refused(op, a, disturbed, before)) {
@@ -832,7 +796,6 @@ static void begin_edit(enum op op, uint8_t slot, int disturbed, const world_proj
     if (edit.slot)
         return;
     requested = slot;
-    give_way(slot);
     memset(&edit, 0, sizeof edit);
     edit.slot = slot;
     edit.kit = k;

@@ -7,12 +7,12 @@
 #include "work.h"
 
 /* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it does not grow, and the store has the room for it (G). One
-   with no place among the 48 is let go. */
+   with no place left is let go. */
 static void hold_put_backs(recall *plan)
 {
     for (int i = 0; i < plan->count; i++)
         if (plan->writes[i].puts_back)
-            knob_list_put(&plan->next.knobs, &plan->writes[i].entry, way_back_room(&plan->next));
+            knob_list_put(&plan->next.knobs, &plan->writes[i].entry, KNOB_LIST_MAX);
 }
 
 /* After the writes: a knob that is put back leaves the way back, and one that did not take a value stays with what it holds. */
@@ -25,7 +25,7 @@ static void settle_writes(const snapshots_calls *calls, uint32_t kit, recall *pl
             changed |= way_back_forget(&plan->next, w->entry.id, w->entry.track);
         } else if (!w->done && !w->puts_back) {
             w->entry.target = w->was;
-            knob_list_put(&plan->next.knobs, &w->entry, way_back_room(&plan->next));
+            knob_list_put(&plan->next.knobs, &w->entry, KNOB_LIST_MAX);
             changed = 1;
         }
     }

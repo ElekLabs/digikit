@@ -1,6 +1,7 @@
 /* morph_plan: what a position of MORPH writes, and the way back that is left. A decision only, as recall.h. A knob of A or B moves between the two; one that only one
    of them holds moves between that value and the user's own. A knob that the hand turned under MORPH stays in the way back, marked as left, and is written no
-   more until MORPH is put off. */
+   more until MORPH is put off. On a track that
+   MORPH has left nothing is written (H). */
 #ifndef DK_SNAPSHOTS_MORPH_PLAN_H
 #define DK_SNAPSHOTS_MORPH_PLAN_H
 #include "../way_back/recall.h"

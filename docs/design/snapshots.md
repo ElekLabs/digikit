@@ -39,16 +39,21 @@ the power.
 MORPH, EDIT, and CLEAR, PASTE and REMOVE of a place. The marked tracks leave the way back, the way back is saved, and only then are the marks taken. A refusal
 writes no knob and keeps the marks; so does a power cut before the take. The timer comes there every 100 ms for the live kit. A look of the page writes nothing.
 
-- A snapshot's way back loses the knobs of such a track. With no knob left, the snapshot is not on.
-- MORPH keeps them as left, like knobs that the hand turned: it writes none of them until it is off. No new saved data.
+- The way back loses the knobs of such a track. With no knob left, a snapshot is not on.
+- MORPH also keeps the track as left (`let_go`, 2 bytes of its way back): it writes no knob of that track until it is off, also not a knob of A or B that the old
+  sound did not have. MORPH stays on, also when it has left all its tracks.
 
 Nothing else is a sign of new content. A way back ends when it is empty, by CLEAR, or with a new project, never by a guess, and a project that is loaded again
 while a snapshot is on gives the user's own values back with the same key.
 
 **Known limits, accepted.**
-- The user saves a knob at a value, changes it, then sets a snapshot that holds exactly the saved value, and reloads: the knob holds what we wrote, so off writes
-  the value from before the snapshot over the reloaded one.
-- The undo of a cleared sequence writes the kit from before the clear back. It counts only when that kit differs from the kit of now (a knob was turned in between).
+- A knob is reloaded to a saved value that equals what the snapshot set. It looks like the snapshot's, so off writes the value from before the snapshot over it.
+  Example: save a knob at 100, turn it, set a snapshot that holds 100, reload.
+- A pattern is pasted onto one that has a snapshot on, and that pattern is not selected again before power off: its marks are gone, and after the next start off
+  can write the older values into the pasted kit.
+- A kit received over SysEx is not noticed.
+- The undo of a cleared sequence writes the kit from before the clear back. It counts for each track whose sound differs from the sound of now (a knob of it was
+  turned in between).
 
 ### The sound of a track, for EDIT
 
@@ -60,12 +65,11 @@ kit of the same names and types. Either one ends EDIT.
 
 ### States in which a rule is not kept
 
-- **A knob that goes back refuses its write and the way back has no place for it** (another snapshot's knobs fill the 48, also when that snapshot replaces
-  MORPH): it keeps what it has and has no way back.
+- **A knob that goes back refuses its write and the way back has no place for it** (the 96 are full, for example a snapshot of 48 other knobs takes the place of
+  MORPH with more than 48): it keeps what it has and has no way back.
 - **A replaced sound that the timer has not seen yet, saved and loaded, or followed by a power cut**: the marks are gone and the way back still names the track.
   Off can then write the older value over a knob that holds exactly what we wrote. This needs a kit that is written while it is not the live one, or a save within
   100 ms.
-- **MORPH and a knob that the old sound did not have** (another machine): when A or B holds it for that track, MORPH moves it on the new sound too.
 - **A kit that is written while it is not live** (a pattern pasted onto another one) is marked; the module sees it when that pattern is selected.
 
 ## The frame: one interface below, none above
@@ -131,8 +135,8 @@ other one is pure.
   belong to the pattern's kit, and the page shows what is on in the pattern one is in. So a press in another pattern leaves this one as it is. Example: cutoff 40
   in pattern A, set snapshot 1; cutoff 70 in B, set snapshot 2; snapshot 1 again in A gives 40, snapshot 2 again in B gives 70, also after a save and a load.
 - A knob that is not there (another machine, a module not loaded) is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A
-  way back holds 48 knobs while a snapshot is on, and 96 while MORPH is or nothing is, so that what off could not give back stays whole; when a key needs room,
-  the knobs that are not there give their places up.
+  way back holds 96 knobs, whatever is on, so that what off could not give back stays whole, also after a snapshot takes the place of MORPH; when a key needs
+  room, the knobs that are not there give their places up.
 - A way back or a snapshot that cannot be read (busy, bytes of another version) refuses every key that would write, and the page and the line say why.
 - The way back is saved before a knob is written, and a knob that goes back stays in it until it has taken its value: after the writes it only gets smaller. A
   project that takes no write refuses the press (PROJECT FULL) and no knob moves; so does a full one a press that puts one snapshot off and another on, when
@@ -266,23 +270,22 @@ Big-endian. One coder for a snapshot and for the way back; it does not ask what 
 | way back knob | item number, the value from before 2, the value we wrote 2 |
 | `s1` to `s16` | version 1, groups |
 | `ab` | version 1, A, B, position 2 |
-| `w<kit>` | version 1, slot 1 (17: MORPH), for MORPH 12 bytes of left marks, groups; removed when no knob is left in it |
+| `w<kit>` | version 1, slot 1 (17: MORPH), for MORPH 12 bytes of left marks and 2 of left tracks, groups; removed when no knob and no left track is in it |
 
 ### Two parts
 
-A setting holds 1,024 bytes; the longest way back has 1,454 (96 knobs, each in a group of its own, with the longest item numbers; a compile-time check holds the
+A setting holds 1,024 bytes; the longest way back has 1,456 (96 knobs, each in a group of its own, with the longest item numbers; a compile-time check holds the
 two settings to it). Then `w<kit>` holds the first 1,024 and `x<kit>` or `y<kit>` the rest. A new rest goes under the key that `w<kit>` does not name, so one
 write, of `w<kit>`, takes the old pair to the new one.
 
-Both keys hold a setting of 432 bytes (the length of the rest, the rest, zeros), asked for before the first knob moves: every later write is over a setting of its
-own size, which a full project takes. A project gives up 914 bytes for it (two of 432 bytes with their keys) [I, computed] for each kit whose way back is in two
+Both keys hold a setting of 434 bytes (the length of the rest, the rest, zeros), asked for before the first knob moves: every later write is over a setting of its
+own size, which a full project takes. A project gives up 918 bytes for it (two of 434 bytes with their keys) [I, computed] for each kit whose way back is in two
 parts. Both go as soon as the way back fits one part or is empty; one whose removal was refused is read by no one, and the next such write of the kit removes it.
 
-Only a way back of MORPH, and what its off could not give back, reaches two parts. What off keeps is never longer than the saved one. The model test builds the store
+Only a way back of MORPH, what its off could not give back, and what a snapshot that took its place could not give back reach two parts. What off keeps is never longer than the saved one. The model test builds the store
 with small parts (`SNAPSHOT_STORE_PART`), so that the rules are checked over two parts too.
 
-A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has its way back; that of MORPH, and one
-with nothing on, has at most 96.
+A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs; a way back has at most 96.
 
 ### Sizes [I, computed]
 

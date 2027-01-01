@@ -89,9 +89,13 @@ void morph_plan(const way_back *now, const knob_list *a, const knob_list *b, int
     const knob *k;
     recall_clear(out);
     out->next.slot = WAY_BACK_MORPH;
+    out->next.let_go = now->let_go;
     while ((k = first(first(head(a, in_a), head(b, in_b)), head(&now->knobs, in_now))) != 0) {
         const knob *of_a = take(a, &in_a, k), *of_b = take(b, &in_b, k);
         const knob *held = take(&now->knobs, &in_now, k);
+        /* H: MORPH has left that track, with all its knobs */
+        if ((now->let_go >> k->track) & 1u)
+            continue;
         if (of_a || of_b)
             move(&m, of_a, of_b, held, out);
         else

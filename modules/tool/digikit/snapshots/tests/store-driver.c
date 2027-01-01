@@ -11,7 +11,7 @@
 #include "../src/c/way_back/way_back_code.h"
 
 #define PART 1024u
-#define SPARE 432u
+#define SPARE 434u
 #define KIT 100u
 
 /* A way back of MORPH of `count` knobs, told apart by `from`, each knob in a group of its own with the longest item number. 60 take one setting, 80 and 96 two;

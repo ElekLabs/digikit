@@ -120,6 +120,30 @@ static void morph_writes_a_replaced_track_no_more(void)
     assert(morph_off(&fake_calls) == 0 && V(3, 0) == 100);
 }
 
+/* The new sound has a knob that the old one did not have: MORPH leaves the track, not only the knobs that it held. */
+static void morph_leaves_the_whole_of_a_replaced_track(void)
+{
+    start();
+    keep(2, 3, 1, 51);
+    keep(2, 5, 0, 60);
+    V(5, 0) = 5;
+    fake.gone[5] = 1;
+    assert(morph_set_end(&fake_calls, 0, 1) == 0 && morph_set_end(&fake_calls, 1, 2) == 0);
+    assert(morph_move(&fake_calls, 0) == 0);
+    fake.replaced[0] = TRACK(0);
+    fake.gone[5] = 0;
+    assert(morph_move(&fake_calls, MORPH_END) == 0 && V(5, 0) == 5 && V(3, 1) == 51);
+    assert(on() == WAY_BACK_MORPH);
+    /* every track left: MORPH stays on and writes nothing, also after more moves */
+    fake.replaced[0] = 0xffffu;
+    const int sets = fake.sets;
+    assert(morph_move(&fake_calls, 0) == 0 && morph_move(&fake_calls, MORPH_END) == 0);
+    assert(fake.sets == sets && on() == WAY_BACK_MORPH);
+    /* the next on applies to the new sounds */
+    assert(morph_off(&fake_calls) == 0 && fake.sets == sets && on() == 0);
+    assert(morph_move(&fake_calls, MORPH_END / 2) == 0 && fake.sets > sets);
+}
+
 static void a_snapshot_after_morph_applies_to_the_new_sound(void)
 {
     start();
@@ -152,6 +176,27 @@ static void an_off_of_morph_keeps_all_that_it_could_not_give_back(void)
         assert(V(item, 0) == (int16_t)item && V(item, 1) == (int16_t)item);
 }
 
+/* The same when a snapshot takes the place of MORPH: what it could not give back is not cut to the knobs of a snapshot. */
+static void a_snapshot_over_morph_keeps_all_that_could_not_go_back(void)
+{
+    fake_reset();
+    fake.knobs = 44;
+    for (uint32_t item = 1; item <= 44; item++)
+        for (uint8_t track = 0; track < 2; track++) {
+            V(item, track) = (int16_t)item;
+            keep((uint8_t)(track + 1), item, track, 100);
+        }
+    keep(3, 1, 0, 70);
+    assert(morph_set_end(&fake_calls, 0, 1) == 0 && morph_set_end(&fake_calls, 1, 2) == 0);
+    assert(morph_move(&fake_calls, MORPH_END / 2) == 0);
+    fake.stuck = 1;
+    assert(press(3) == SNAPSHOTS_ON);
+    fake.stuck = 0;
+    assert(press(3) == SNAPSHOTS_OFF);
+    for (uint32_t item = 1; item <= 44; item++)
+        assert(V(item, 0) == (int16_t)item && V(item, 1) == (int16_t)item);
+}
+
 int main(void)
 {
     off_leaves_a_replaced_track_and_the_next_on_takes_it();
@@ -160,7 +205,9 @@ int main(void)
     each_kit_has_its_own_marks();
     a_kit_with_only_replaced_sounds_has_nothing_on();
     morph_writes_a_replaced_track_no_more();
+    morph_leaves_the_whole_of_a_replaced_track();
     a_snapshot_after_morph_applies_to_the_new_sound();
     an_off_of_morph_keeps_all_that_it_could_not_give_back();
+    a_snapshot_over_morph_keeps_all_that_could_not_go_back();
     return 0;
 }
