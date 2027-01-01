@@ -1487,7 +1487,12 @@ impl Emulator {
     /// How many of `remaining` MAIN instructions may run in one batch. A peer, with a CPU or as the responder with frames, ends it at
     /// its next frame or reply deadline: a frame starts at its own tick, and a busy MAIN skips none.
     fn peer_batch_limit(&self, remaining: u32) -> u32 {
-        let (Ok(now), Some(peer)) = (self.oracle_ticks(), self.bus.board.peer()) else {
+        // Asked first: a board without a peer pays this one test. A peer CPU exists only with a board peer, as `new` enables the one for the
+        // same `[emulator] peer` that makes the other.
+        let Some(peer) = self.bus.board.peer() else {
+            return remaining;
+        };
+        let Ok(now) = self.oracle_ticks() else {
             return remaining;
         };
         peer_batch(
