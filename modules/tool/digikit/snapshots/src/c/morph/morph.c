@@ -7,7 +7,7 @@
 #include "morph_plan.h"
 
 /* The ends with their knobs in `work.a` and `work.b`, and the way back of the live kit in `work.now`. */
-static int32_t read(const snapshots_calls *calls, snapshot_ends *ends, uint32_t *kit)
+static int32_t read_ends_of(const snapshots_calls *calls, snapshot_ends *ends, uint32_t *kit)
 {
     int32_t r = snapshot_store_ends(calls, ends);
     if (r != 0)
@@ -29,7 +29,7 @@ int32_t morph_move(const snapshots_calls *calls, int32_t position)
 {
     snapshot_ends ends;
     uint32_t kit;
-    int32_t r = read(calls, &ends, &kit);
+    int32_t r = read_ends_of(calls, &ends, &kit);
     if (r != 0)
         return r;
     morph_plan(&work.now, &work.a, &work.b, position, calls, &work.plan);

@@ -1,9 +1,8 @@
 # Snapshots
 
-A snapshot keeps the knobs the user chose; a project has 16. **[D]** measured once, **[I]** inferred, **[O]** open.
+A snapshot keeps the knobs the user chose; a project has 16. MORPH moves between two of them, A and B. **[D]** measured once, **[I]** inferred, **[O]** open.
 
-EDIT, turn knobs, YES: the changed knobs are kept and go back. YES + TRIG 1 to 16 sets a snapshot, the same again puts it off. MORPH moves between two and is not
-built yet. The page is the grid of 16. YES on a saved place opens it: its knobs by track, where RIGHT removes one. YES on an empty place starts EDIT. The menu of
+EDIT, turn knobs, YES: the changed knobs are kept and go back. YES + TRIG 1 to 16 sets a snapshot, the same again puts it off. The page is the grid of 16. YES on a saved place opens it: its knobs by track, where RIGHT removes one. YES on an empty place starts EDIT. The menu of
 the page has EDIT, COPY, PASTE and CLEAR; FUNC + REC, STOP and PLAY copy, paste and clear. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
 
 ## Rules
@@ -71,8 +70,7 @@ there are, what a knob is called, its range, and the firmware's row for it on a 
   the parameter calls read: where it lies in the project's data, the same after a restart. The kit, and the Sound of a track, come from the firmware's accessors
   (ports), not from an address in the device file.
 - A module gets the service by calling one of these two. A saved id alone does not load it.
-- MORPH later needs a parameter that belongs to no track: the directory knows none, a CC maps only to a knob with a firmware row, and the Workbench sets no
-  parameter. The ids and the store have room for it.
+- MORPH is the first parameter on no track (see "MORPH"). The Workbench sets no parameter yet.
 
 ## Code: `modules/tool/digikit/snapshots`
 
@@ -88,6 +86,7 @@ The runtime calls sit behind one table (`device/calls.h`) that a host test repla
 | `edit` | the EDIT, the values of knobs as it saw them, its session (keys and passes) and the device view | |
 | `keys` | the key of a snapshot, and the timer between keys (it puts back what waits); `clip_keys`: FUNC + REC, STOP and PLAY never reach the firmware from a screen of the module, press and release | |
 | `opened` | an opened snapshot: its keys, its rows by track, the name and value of a knob | |
+| `morph` | MORPH | see "MORPH" |
 | `menu`, `copy` | the rows of a side panel; what COPY keeps | |
 | `page`, `line` | the page of the 16 (with the rows of its menu), `snapshot_screens` (which screen a key goes to and what follows it) and the line over the firmware's page | |
 
@@ -155,6 +154,38 @@ and `off`. One binding, YES + the key group TRIG, serves all of them.
   list can show one line for each number; the number in the track bits of the mapping's target byte, which are 0 for an action today (5 bits: 32 numbers); and
   the midi service firing the action with that number as `index`. A mapping saved today reads as number 0, the first one.
 
+## MORPH
+
+SET A and SET B in the menu of the page make a saved place an end; the grid shows `A` and `B`. MORPH in the menu opens its page: a turn of any knob moves the
+position (0 is A, 127 is B), YES puts MORPH off and the user's own values come back, NO goes back. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
+
+- A knob of A and B moves from A's value to B's. A knob of one of them moves between that value and the user's own.
+- **A turned knob wins** (rule A): at the next move it is marked as left, stays in the way back, and is written no more until MORPH is put off.
+- **A choice** (a list or a picker) is at A or at B and switches at the middle, with a dead zone of two steps to either side, so that a controller that
+  trembles there switches it once (`morph/morph_blend.c`). What is a choice is the directory's word, `DK_PARAM_INFO_CHOICE`.
+- **One thing is on in a kit**: a snapshot or MORPH. Setting one replaces the other in one pass, and a knob of both is written once. The way back of a kit
+  with MORPH on holds up to 96 knobs (A and B together) and a mark for each knob that was left; past 1,024 bytes it takes two settings, `w<kit>` and `x<kit>`.
+- SET A or B, and CLEAR, PASTE, REMOVE or EDIT of an end, put MORPH off first in the live kit. Another pattern with MORPH on keeps its way back, and its next
+  move brings it to the ends as they are then.
+- A, B and the position belong to the project (setting `ab`). The position of MORPH is written to the knobs once in a UI pass, only when it moved, and only
+  the values that changed. While EDIT runs, a move is dropped.
+- Owners: `morph/morph` (on, move, off, the ends), `morph_plan` (what a position writes, pure), `morph_blend`, `morph_choice`, `morph_knob` (the parameter),
+  `morph_page` (keys and words, pure), `morph_screen` (draws), `morph_view` (the pass of the UI).
+
+### MORPH is a parameter on no track
+
+The module declares a setting, `morph`, that names its word (`.arg`). The parameter directory reads and sets the word, limited to the declared range, with the
+scope `DK_PARAM_SCOPE_MODULE` and no firmware call, and lists it like any parameter. So a script and the Workbench can move it as a knob, and the module
+acts on it in its next pass. A module with such a setting needs runtime 0.21.11. The midi service lists these settings after the actions: LEARN ACTION offers
+MORPH, and the control change that it takes moves it (the MIDI task keeps the latest value, the UI task sets it). The system package grew by 464 bytes.
+
+### Choices
+
+- A module's knob: the row template on/off, play or sample slot, or a glyph with one picture for each state (`runtime/core/parameters/src/choice.rs`). PR
+  #1668 brings this rule to `dkrt_sdk::choice`, which also knows offered options: then `choice.rs` only calls it.
+- **A knob of the device is not told apart yet**: MORPH moves every one of them as a number, also lists such as PLAY, the filter type or an LFO's wave. The
+  stock row has no field that says it for certain, and no rule by its range is used. Open: a classification by the painter of the row.
+
 ## EDIT takes YES and NO: a key mode
 
 The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, has a
@@ -201,9 +232,10 @@ Big-endian. One coder for a snapshot and for the way back; it does not ask what 
 | knob | item number as a variable length (a device knob 4, a module's knob 5), value 2 |
 | way back knob | item number, the value from before 2, the value we wrote 2 |
 | `s1` to `s16` | version 1, groups |
-| `w<kit>` | version 1, slot 1, groups; removed when no knob is left in it |
+| `ab` | version 1, A, B, position 2 |
+| `w<kit>` | version 1, slot 1 (17: MORPH), for MORPH 12 bytes of left marks, groups; removed when no knob is left in it |
 
-A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has a way back.
+A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has a way back, or 96 while MORPH is on.
 
 ### Sizes [I, computed]
 
@@ -230,7 +262,7 @@ A project that is full refuses the save of a snapshot and the press that needs a
 ## Order of work
 
 1. The device's knobs and the directory's forwarding. 2. Slots, EDIT, on and off, way back, grid page. 3. Opened snapshot, REMOVE, COPY, PASTE, CLEAR (done).
-4. MORPH. 5. FX knobs, Syntakt analog tracks: only once the firmware's setter is proven and agreed; never its FX track, FPGA or timers.
+4. MORPH (done). 5. FX knobs, Syntakt analog tracks: only once the firmware's setter is proven and agreed; never its FX track, FPGA or timers.
 
 ## Follow-ups
 

@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
@@ -23,6 +26,9 @@ import { expect, test } from 'vitest';
  */
 const MODULE = 'digikit/snapshots';
 const DEBUG = 'digikit/debug';
+const MAPPINGS = 'digikit/midi-mappings';
+/** A CC number that the firmware gives no meaning: LEARN ACTION maps it to MORPH. */
+const MORPH_CC = 20;
 const ROW = 'Snapshots';
 /** The stock CC of each device's filter frequency (its parameter row, finding 239), on channel 1 for track 1. */
 const CC = { dt2: 74, dn2: 16, st: 74 } as const;
@@ -42,7 +48,8 @@ async function frequency(rt: TestRuntime, device: keyof typeof PLACE): Promise<n
 const until = <T>(state: () => Promise<T>, what: string, done: (now: T) => boolean) => ({ state, done, what, withinMs: WITHIN.withinMs });
 
 /** The steps of a run: the filter frequency of track 1 and the module's keys. */
-function steps(run: CardRig, rt: TestRuntime) {
+/** `rows`: the rows that the loaded modules add to the DIGIKIT menu, as it lists them. */
+function steps(run: CardRig, rt: TestRuntime, rows: readonly string[] = [ROW]) {
   const knob = () => frequency(rt, run.device);
   const reads = (value: number, what: string) => until(knob, what, (w) => w === value << 8);
   /** The knob as a controller sets it: in EDIT the module takes it as turned. */
@@ -72,7 +79,7 @@ function steps(run: CardRig, rt: TestRuntime) {
     await rt.ui.tap(key, { until: until(() => rt.session.frameHash(), what, (now) => now !== before) });
   };
   const openPage = async () => {
-    await openDigikitRow(rt, ROW, { moduleRows: [ROW] });
+    await openDigikitRow(rt, ROW, { moduleRows: rows });
     await viewKey('YES', 'the page');
   };
   /** EDIT of snapshot `slot` (empty) from the page, the knob turned to `value`, YES: the kit's own `own` comes back. */
@@ -214,6 +221,82 @@ cardRigs(
       await pageKey('YES', 'the knobs of 1');
       await pageKey('RIGHT', 'the menu');
       await rt.ui.tap('YES', { until: reads(40, 'REMOVE gives the knob back') });
+      await rt.session.expectNoFault('snapshots');
+    });
+
+    test('MORPH moves the knob from A to B by its page and by a control change, and its off gives the user’s value back', async () => {
+      const modules = [DEBUG, MODULE, MAPPINGS];
+      const rt: TestRuntime = await run.load('snapshots-morph', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
+      const rows = ['MIDI Mappings', ROW];
+      const { knob, reads, turn, viewKey, pageKey, make, openPage } = steps(run, rt, rows);
+      /* DIGI_SNAPSHOTS_SHOTS=<dir> keeps the screens that the test stands on */
+      const shot = async (name: string) => {
+        const dir = process.env.DIGI_SNAPSHOTS_SHOTS;
+        if (dir) fs.writeFileSync(path.join(dir, `${run.device}-${name}.png`), await rt.session.framePng());
+      };
+      /* a row of a menu: down to it, then YES */
+      const row = async (down: number, what: string) => {
+        await pageKey('RIGHT', 'the menu');
+        for (let i = 0; i < down; i++) await pageKey('DOWN', `row ${i + 1}`);
+        if (what === 'MORPH') await shot('menu');
+        await pageKey('YES', what);
+      };
+      /* one event of an encoder carries at most 30 detents */
+      const turns = async (detents: number, what: string) => {
+        const before = await knob();
+        await rt.ui.turn('ENC A', detents, { until: until(knob, what, (w) => w !== before) });
+      };
+      /* A is 100 and B is 20: the raw value at a position of 0 to 127 */
+      const at = (position: number) => (100 << 8) - Math.round(((80 << 8) * position) / 127);
+      await savePanelProject(rt);
+      await viewKey('FLTR', 'the FILTER page');
+      await turn(40);
+      await make(1, 100, 40);
+      await make(2, 20, 40);
+
+      await openPage();
+      await row(1, 'SET A');
+      await pageKey('TRIG 2', 'the cursor on 2');
+      await row(2, 'SET B');
+      await shot('a-and-b');
+      await row(3, 'MORPH');
+      await shot('morph-off');
+      expect(await knob(), 'nothing is written before a turn').toBe(40 << 8);
+      await turns(30, 'towards B');
+      await turns(30, 'further');
+      await turns(4, 'the middle');
+      expect(await knob(), 'the middle').toBe(at(64));
+      await shot('morph-mid');
+      await turns(30, 'near B');
+      await turns(30, 'nearer B');
+      await turns(30, 'all of B');
+      expect(await knob(), 'all of B').toBe(20 << 8);
+      await shot('morph-b');
+      for (let i = 0; i < 5; i++) await turns(-30, 'back towards A');
+      expect(await knob(), 'all of A').toBe(100 << 8);
+      await shot('morph-a');
+      await rt.ui.tap('YES', { until: reads(40, 'MORPH off gives the user’s value back') });
+
+      /* LEARN ACTION offers MORPH after the action of the module, and a control change then moves it */
+      /* the page of MORPH and that of the 16 are one view */
+      await pageKey('NO', 'the page of the 16');
+      await viewKey('NO', 'the menu');
+      await viewKey('SETTINGS', 'the FILTER page');
+      await openDigikitRow(rt, 'MIDI Mappings', { moduleRows: rows });
+      await viewKey('YES', 'the list');
+      await pageKey('RIGHT', 'the menu');
+      await pageKey('DOWN', 'LEARN ACTION');
+      await pageKey('YES', 'the actions');
+      await pageKey('DOWN', 'MORPH');
+      await shot('learn-action');
+      await pageKey('YES', 'LEARN waits for a control');
+      await sendCc(rt, 1, MORPH_CC, 0);
+      await pageKey('NO', 'LEARN is off');
+      await shot('mapping');
+      await sendCc(rt, 1, MORPH_CC, 127);
+      await rt.ui.wait(reads(20, 'the CC moves MORPH to B'));
+      await sendCc(rt, 1, MORPH_CC, 0);
+      await rt.ui.wait(reads(100, 'and back to A'));
       await rt.session.expectNoFault('snapshots');
     });
 
