@@ -450,9 +450,9 @@ export function createTransferBackend({
       if (brought) return attempt(deviceReader.write);
       let last: unknown;
       /** The device that is read was held: it is listed again once, at the end. */
-      let held = false;
+      const read = { held: false };
       const hold = <T>(run: () => Promise<T>): Promise<T> => {
-        held = true;
+        read.held = true;
         return deviceReader.hold(run);
       };
       try {
@@ -470,7 +470,7 @@ export function createTransferBackend({
         }
         throw last;
       } finally {
-        if (held) deviceReader.changed();
+        if (read.held) deviceReader.changed();
       }
     },
     /** The reader of module, service and port headers, for a caller that writes card files. */

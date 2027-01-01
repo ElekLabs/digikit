@@ -356,3 +356,18 @@ test('after the way back nothing writes a service or a port file that the old pa
   expect(dev.card.get(SERVICE)).toEqual(OLD.service);
   expect(await offer(dev)).toEqual({ install: 'other', back: false, remove: false });
 });
+
+test('with the package active, a card file of ours that differs is replaced; a second run writes nothing', async () => {
+  const dev = fakeDevice();
+  await update(dev);
+  dev.card.set(SERVICE, OLD.service);
+  dev.stopAfter(0);
+  expect(await update(dev)).toEqual({
+    changed: true,
+    lines: ['The system package is already active.', 'Card files updated: 1.', 'Restart the device to load them.'],
+  });
+  expect(dev.card.get(SERVICE)).toEqual(NEW.service);
+  dev.stopAfter(0);
+  expect(await update(dev)).toEqual({ changed: false, lines: ['The system package is already active.'] });
+  expect(dev.steps).toEqual([]);
+});

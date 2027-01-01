@@ -64,7 +64,7 @@ export async function updateCardFiles(input: {
   const providers = [...(await listServices(s, info)), ...(await listPorts(s, info))];
   const targetOf = (deps: InstallDeps): RuntimeIdentity =>
     brought ? { version: brought.runtime, fingerprint: serviceAbi(deps), fw: info.fw_id } : deps.runtimeIdentity(info);
-  const { library, failed, deps } = await load((deps) => buildsWanted(modules, reader, deps, targetOf(deps)));
+  const { library, failed, deps } = await load((all) => buildsWanted(modules, reader, all, targetOf(all)));
   check();
   const target = targetOf(deps);
   // no package to ask: nothing says what would fit, so nothing is written

@@ -71,7 +71,7 @@ async function afterBoot(inputs: CardInputs, ids: string[]) {
     build: async () => inputs.failures,
     pathOf: (id) => inputs.library.find((m) => m.id === id)?.path,
     waitForRuntime: async () => {},
-    install: async (ids) => (await install(s, headers, ids, inputs.library, undefined, inputs.deps)).uploaded,
+    install: async (wanted) => (await install(s, headers, wanted, inputs.library, undefined, inputs.deps)).uploaded,
     loaded: async () => [],
     addToSelection: async (paths) => {
       await addToSelection(s, paths);
