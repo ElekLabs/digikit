@@ -78,6 +78,10 @@ it('takes the loop and the fade in force as each case of the table says', () => 
   runHostC('sdk/tests/sample/loop_in_force.c');
 }, 40_000);
 
+it('takes the markers of a moved loop at the next pass as each case of the table says', () => {
+  runHostC('sdk/tests/sample/loop_markers_in_force.c');
+}, 40_000);
+
 it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () => {
   const dir = 'runtime/apps/ui-components/src';
   runHostC('sdk/tests/sample/info_lines.c', `${dir}/sample_text.c`, `${dir}/text.c`, `${dir}/path.c`);

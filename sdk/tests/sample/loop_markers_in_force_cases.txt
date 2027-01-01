@@ -1,0 +1,35 @@
+# Which markers of a loop are in force in a block. Every implementation of the rule is tested against this table:
+# <dk/peer/loop_markers_in_force.h> and sdk/dsp/sample/loop_markers.inc. The answers are worked out by hand.
+# The far marker (forwards the end, backwards the first frame) holds until the cursor has gone round. The near marker and the fade are
+# taken until the reads reach the seam. A loop that moved wholly out of the pass begins at the round: jump 1.
+# The reads of a block at rate 1 reach 33 + 8 + 8 = 49 frames ahead of the cursor; every case is at least 8 frames clear of that.
+#
+# name | in force: first end cursor-at-last-block | asked: first end fade | sounding-fade frames reverse(0/1) cursor rate(frames a value) | first end fade jump
+a_note_starts                          0    0    0 |  200  900   0 |   0 1000 0 200 1 |  200  900   0 0
+nothing_changes                      200  900  400 |  200  900 100 | 100 1000 0 432 1 |  200  900 100 0
+# forwards: the end waits for the round, the start of the next pass does not
+the_end_moved_down                   200  900  400 |  200  600   0 |   0 1000 0 432 1 |  200  900   0 0
+the_end_moved_up                     200  900  400 |  200  950   0 |   0 1000 0 432 1 |  200  900   0 0
+the_end_moved_behind_the_cursor      200  900  400 |  200  300   0 |   0 1000 0 432 1 |  200  900   0 0
+the_start_moved                      200  900  400 |  300  900   0 |   0 1000 0 432 1 |  300  900   0 0
+the_start_moved_past_the_cursor      200  900  400 |  600  900   0 |   0 1000 0 432 1 |  600  900   0 0
+the_start_moved_near_the_seam        200  900  840 |  300  900   0 |   0 1000 0 872 1 |  200  900   0 0
+the_start_moved_in_the_fade          200  900  640 |  300  900 200 | 200 1000 0 672 1 |  200  900 200 0
+a_longer_fade_is_cut_to_the_loop     200  900  400 |  700  900 100 |   0 1000 0 432 1 |  700  900 100 0
+the_fade_is_cut_to_what_lies_before  200  900  400 |   50  900 300 |   0 1000 0 432 1 |   50  900  50 0
+gone_round_the_end_is_taken          200  900  880 |  200  600   0 |   0 1000 0 210 1 |  200  600   0 0
+gone_round_both_are_taken            200  900  880 |  300  600   0 |   0 1000 0 210 1 |  300  600   0 0
+the_start_passes_the_old_end         200  500  300 |  600  900   0 |   0 1000 0 332 1 |  200  500   0 0
+gone_round_to_a_loop_after_it        200  500  480 |  600  900   0 |   0 1000 0 210 1 |  600  900   0 1
+gone_round_to_a_loop_before_it       500  900  880 |  100  400   0 |   0 1000 0 510 1 |  100  400   0 1
+the_end_passes_the_start             500  900  600 |  100  400   0 |   0 1000 0 632 1 |  100  900   0 0
+# backwards the start waits for the round
+reverse_the_start_moved_up           200  900  700 |  500  900   0 |   0 1000 1 668 1 |  200  900   0 0
+reverse_the_end_moved                200  900  700 |  200  600   0 |   0 1000 1 668 1 |  200  600   0 0
+reverse_the_end_moved_near_the_seam  200  900  270 |  200  600   0 |   0 1000 1 238 1 |  200  900   0 0
+reverse_gone_round                   200  900  210 |  500  900   0 |   0 1000 1 880 1 |  500  900   0 0
+reverse_gone_round_to_a_loop_before  500  900  510 |  100  400   0 |   0 1000 1 880 1 |  100  400   0 1
+# a block that covers the whole loop takes all at once
+a_loop_shorter_than_a_block          100  120  110 |  300  330   0 |   0 1000 0 105 1 |  300  330   0 0
+a_fast_block                         200  900  400 |  200  600   0 |   0 1000 0 500 22 |  200  600   0 0
+a_very_long_loop                       0 2000000 500000 | 0 1000000 0 | 0 2000000 0 500032 1 | 0 2000000 0 0
