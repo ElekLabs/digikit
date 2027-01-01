@@ -73,6 +73,15 @@ const cardFilesOf = (dev: Device) =>
     [...dev.card.keys()].filter((p) => /^(modules|services|ports)\//.test(p)).map((p) => [p, hashAt(dev, p)!] as const),
   );
 
+interface Earlier {
+  old: string;
+  to?: string;
+  at: string;
+  held: ReadonlySet<string>;
+  left?: Map<string, string>;
+  deleted: ReadonlySet<string>;
+}
+
 interface World {
   dev: Device;
   /** The package that the way back has to bring: the one that ran when the open update began. */
@@ -98,12 +107,14 @@ interface World {
   deleted: Set<string>;
   /** A way back was accepted and cut: what differs now is its own doing. */
   backBegun: boolean;
-  /** The complete update that the last one took the place of, while its old package is where it was. */
-  prev?: { old: string; to?: string; at: string };
+  /** The complete update that the last one took the place of, while its old package is where it was. `held`: what it keeps as old. */
+  prev?: Earlier;
   /** `prev` as the running way back found it: set while the newer update is open and the one before is still kept. */
-  prevWas?: { old: string; to?: string; at: string };
+  prevWas?: Earlier;
   /** The old files of a complete update that a later one took the place of: they may go once the new files are on the card. */
   stale: Set<string>;
+  /** `stale` may go at any time: their package is gone, or a removal began while the new files were there and was cut. */
+  dropping: boolean;
   /** What the old one needs: the files that were on the card as its update began, and those of the user that it replaced. */
   needed: Set<string>;
   /** As the run began there was no old package to go back to, or the update brought it again: old files are not needed. */
@@ -144,6 +155,7 @@ function world(hashlessA: boolean): World {
     deleted: new Set(),
     backBegun: false,
     stale: new Set(),
+    dropping: false,
     needed: new Set(),
     noWayBack: false,
     mine: new Set(),
@@ -170,6 +182,8 @@ function world(hashlessA: boolean): World {
         !w.mine.has(hash) || hash === w.stranger,
         'A: a file that the update did not bring is deleted',
       );
+    const earlier = w.confirming && givesWay(w);
+    if (earlier) restore(w, earlier);
     if (!w.held.has(hash)) return;
     if (isOld(path))
       must(
@@ -182,7 +196,9 @@ function world(hashlessA: boolean): World {
     must(
       w,
       'an old file goes only when it may',
-      w.confirming ? keptRuns(w) : (w.stale.has(hash) && newThere(w)) || (w.noWayBack && newRuns(w) && w.dev.loads()),
+      w.confirming
+        ? keptRuns(w)
+        : (w.stale.has(hash) && (w.dropping ||= newThere(w))) || (w.noWayBack && newRuns(w) && w.dev.loads()),
       'C: an old file is deleted although the way back still needs it',
     );
   });
@@ -252,6 +268,7 @@ const cardFiles = ({ dev }: World) =>
 
 /** A new update, which has nothing of an earlier one to keep. */
 function fresh(w: World) {
+  w.dropping = false;
   w.brought = new Set();
   w.old = runs(w.dev);
   w.stranger = undefined;
@@ -317,14 +334,16 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   };
   const kept_ = { left, prev, deleted: new Set(deleted) };
   const at = OLD_PACKAGES.find((p) => !!old && hashAt(w.dev, p) === old);
-  const files = () => JSON.stringify([SYSTEM_PACKAGE_PATH, SERVICE, ...MODULES].map((p) => hashAt(w.dev, p)));
+  const files = () => JSON.stringify([hashAt(w.dev, SYSTEM_PACKAGE_PATH), [...cardFilesOf(w.dev)].toSorted()]);
   const was = files();
   w.stale = new Set([...w.dev.card.keys()].filter(isOld).map((p) => hashAt(w.dev, p)!));
   const stale = w.stale;
   fresh(w);
+  // with its package gone there is nothing to go back to
+  w.dropping = !at;
   w.held = new Set([...w.held, ...stale]);
   w.complete = false;
-  w.prev = old && at ? { old, to, at } : undefined;
+  w.prev = old && at ? { old, to, at, held: before.held, left, deleted: kept_.deleted } : undefined;
   return () => {
     if (files() !== was) {
       w.backBegun = false;
@@ -362,6 +381,30 @@ function theirs(w: World, path: string, bytes: Uint8Array | undefined) {
   }
   // a second copy of an old file is that file
   if (bytes && !!record(w) && !w.held.has(hashOf(bytes))) w.mine.add(hashOf(bytes));
+}
+
+/**
+ * The complete update that a newer one was to take the place of is the state again: its old files are the old ones, the files that it brought
+ * are not, and what the user changed since it ended stays a change.
+ */
+function restore(w: World, prev: Earlier) {
+  w.old = prev.old;
+  w.to = prev.to;
+  w.brought = new Set([prev.to!]);
+  w.held = new Set(prev.held);
+  w.stale = new Set();
+  w.complete = true;
+  w.left = prev.left && new Map(prev.left);
+  w.deleted = new Set(prev.deleted);
+  w.prev = undefined;
+}
+
+/** A newer update whose kept files went back has changed nothing, and the next step takes it away: the complete one is the state again. */
+function givesWay(w: World): Earlier | undefined {
+  const held = record(w);
+  const prev = w.prev;
+  const stands = prev && held?.complete && held.to === prev.to && hashAt(w.dev, prev.at) === prev.old;
+  return stands ? prev : undefined;
 }
 
 /** A run of the Workbench under test. */
@@ -513,24 +556,18 @@ const backJob: Job = {
     // the complete update that the one taken back had taken the place of is the state again
     if (!held || hashAt(w.dev, prev.at) !== prev.old) return 'a way back lost the complete update before it';
     count('a way back to a complete update');
-    w.old = prev.old;
-    w.stale = new Set();
-    w.complete = true;
-    w.left = cardFilesOf(w.dev);
-    w.prev = undefined;
-    w.deleted = new Set();
-    w.to = prev.to;
-    w.brought = new Set([prev.to!]);
-    w.held = new Set(
-      [...w.dev.card.keys()].filter((p) => isOld(p) || !p.startsWith('digikit/')).map((p) => hashAt(w.dev, p)!),
-    );
+    restore(w, prev);
     return undefined;
   },
 };
 
 /** Another package than the old one runs from the card and says so: the user can keep it. */
 const canKeep = (w: World) =>
-  !!record(w) && !!reports(w.dev) && reports(w.dev) !== w.old && reports(w.dev) === hashAt(w.dev, SYSTEM_PACKAGE_PATH);
+  !!record(w) &&
+  !!reports(w.dev) &&
+  reports(w.dev) !== w.old &&
+  reports(w.dev) !== w.stranger &&
+  reports(w.dev) === hashAt(w.dev, SYSTEM_PACKAGE_PATH);
 
 const removeJob: Job = {
   name: 'remove old files',
@@ -605,6 +642,11 @@ async function run(w: World, job: Job, cut?: Step['cut']) {
   }
   const changes = dev.changes();
   settle?.();
+  const earlier = job.brings && givesWay(w);
+  if (earlier) {
+    count('an update that gives way to the complete one');
+    restore(w, earlier);
+  }
   const record_ = record(w);
   if (
     job.name === moveJob.name &&
@@ -908,6 +950,11 @@ test('every short sequence and many long ones end as they should and keep the in
           await go(false, [toBStep, { ...moveStep, cut: { how, n } }, moveStep, c, d]);
         }
   for (const c of ALL) for (const d of RUNS) await everyCut(false, [toBStep, moveStep, c, d], 3, ['stopped']);
+  // an update after a complete one is answered busy at each change, the card is then full, and a run follows: twice the way back ends on the first build
+  const fullCard = EVENTS.find((e) => e.name === 'the card is full')!;
+  const toC = RUNS.find((r) => r.name === 'update to C')!;
+  for (const hashlessA of [true, false])
+    for (const d of RUNS) await everyCut(hashlessA, [toBStep, toC, fullCard, d], 1, ['busy']);
   // after a complete update: two things happen, then a run
   for (const a of RUNS.filter((r) => r.name === 'update to B' || r.name === 'update that changes no card file'))
     for (const b of ALL) for (const c of ALL) for (const d of RUNS) await go(false, [a, b, c, d]);
@@ -921,13 +968,16 @@ test('every short sequence and many long ones end as they should and keep the in
           await go(false, [RUNS.find((r) => r.name === toB.name)!, backCut, c, d]);
         }
   const pick = random(1);
-  // digikit's move has its own sequences above; drawn here, it would only take the place of the other steps
-  const drawn = ALL.filter((s) => s.job !== moveJob);
   for (let i = 0; i < RANDOM; i++) {
-    const steps = Array.from({ length: 4 + pick(4) }, () => {
-      const step = drawn[pick(drawn.length)]!;
+    const steps = Array.from({ length: 4 + pick(4) }, (): Step => {
+      const step = ALL[pick(ALL.length)]!;
       return step.job && !pick(3) ? { ...step, cut: { how: HOWS[pick(2)]!, n: 1 + pick(18) } } : step;
     });
+    // a full card right after a busy answer is rare by chance: every fourth sequence has the two together
+    if (!pick(4)) {
+      const busy: Step = { ...RUNS[pick(RUNS.length)]!, cut: { how: 'busy', n: 1 + pick(18) } };
+      steps.splice(pick(steps.length), 0, busy, fullCard);
+    }
     await go(i % 2 === 0, steps, true);
   }
   const happened = [
@@ -937,6 +987,7 @@ test('every short sequence and many long ones end as they should and keep the in
     ...EVENTS.map((e) => e.name),
     'an update after a complete one',
     'a way back to a complete update',
+    'an update that gives way to the complete one',
     ...[
       'no record',
       'a complete update',
