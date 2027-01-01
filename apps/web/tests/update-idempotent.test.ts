@@ -7,6 +7,7 @@ import { BootedDevice } from './support/booted-device.ts';
 import { expect, test } from 'vitest';
 import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
 import { provision } from '@digi/workbench-core/firmware/provisioner.ts';
+import type { Begun } from '@digi/workbench-core/card/kept-update.ts';
 import { restorePackage } from '@digi/workbench-core/firmware/package-restore.ts';
 import { updateCardFiles } from '@digi/workbench-core/card/update.ts';
 import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
@@ -239,7 +240,7 @@ const KEPT_SERVICE = service('old').bytes;
 /** A complete update, before the device was flashed: the old package, module and service are kept. */
 const completeUpdate = () => {
   const dev = openUpdate();
-  const record = JSON.parse(new TextDecoder().decode(dev.files.get('digikit/update')));
+  const record = JSON.parse(new TextDecoder().decode(dev.files.get('digikit/update'))) as Begun;
   const oldModule = needing('digikit/one', ['old']);
   dev.files.set('services/old.dks', KEPT_SERVICE);
   dev.files.set(`digikit/update-old/${ONE}`, oldModule);
