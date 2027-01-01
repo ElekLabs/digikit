@@ -56,6 +56,12 @@ test('dk/fault decodes to the site, the steps and the module', () => {
   expect(decodeFault(faultValue(7, 0, 0, 0, 0, 0, 'x'))).toBeNull();
 });
 
+test('a step that nobody asked the DSP for is not known, and no number of it is shown', () => {
+  const f = decodeFault(faultValue(2, 3, 4, 96, 0xffffffff, 0, 'test/dyn-fx-hang'))!;
+  expect(f.step).toBeUndefined();
+  expect(faultRows(f)).toEqual(['FAULT: DSP STOP', 'IN DYN-FX-HANG', 'FX SEND CALL']);
+});
+
 const rowsOf = (kind: number, site: number, stage: number, step: number, at: number, name: string) =>
   faultRows(decodeFault(faultValue(kind, site, stage, 96, step, at, name))!);
 

@@ -2,17 +2,19 @@
 use super::beat::Beat;
 use super::diag_link::DiagLink;
 use dkrt_sdk::fault::{DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS};
+use dkrt_sdk::reply::UNKNOWN;
 
 /// Words of the fault table.
 pub(super) const D_FXLAST: usize = 24;
 pub(super) const D_STEP: usize = 25;
 const D_REC0: usize = 29;
-const D_REC1: usize = 30;
+/// Who runs now: the byte of the reply record (0: nothing of ours, or a service file that does not say).
+pub(super) const D_WHO: usize = 30;
 /// The breadcrumb: the last site the voice hook entered.
 const D_CRUMB: usize = 14;
 /// Words that count up while the DSP runs and so say nothing when they move: the two beats and the dispatch and return counts. The log writes the
 /// diagnostics again only when another word changes.
-const DIAG_COUNTERS: [usize; 8] = [1, 2, 15, 16, 26, 27, D_REC0, D_REC1];
+const DIAG_COUNTERS: [usize; 8] = [1, 2, 15, 16, 26, 27, D_REC0, D_WHO];
 
 /// The words of one reply, and how many of them the DSP side wrote.
 #[derive(Clone, Copy)]
@@ -61,6 +63,16 @@ impl Reply {
         } else {
             None
         }
+    }
+
+    /// Whether the DSP's table is there: it sends one only while asked.
+    pub(crate) fn has_table(&self) -> bool {
+        self.words[D_CRUMB] != UNKNOWN
+    }
+
+    /// Who runs now.
+    pub(crate) fn who(&self) -> u32 {
+        self.words[D_WHO]
     }
 
     /// The voice hook's beat.

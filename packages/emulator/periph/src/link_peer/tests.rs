@@ -1,6 +1,7 @@
 use super::*;
-use crate::dsp_frame::{ACK_MAGIC, ACK_OFF, diag_off, put_word, word_at};
+use crate::dsp_frame::{ACK_MAGIC, DIAG_MAGIC, put_word, word_at};
 use crate::dspi::FRAME_BYTES;
+use dkrt_sdk::reply;
 
 const GEOMETRY: LinkGeometry = LinkGeometry {
     tail: Tail {
@@ -38,14 +39,10 @@ fn frame(idx: u32, xid: u32, last: bool, payload: &[u32]) -> Vec<u8> {
     tx
 }
 
-/// (cum, status) of the acknowledgement slot, `None` when the DSP wrote none.
+/// (cum, status) of the acknowledgement in the rows, `None` when the DSP wrote none.
 fn ack(rx: &[u8]) -> Option<(u32, u32)> {
-    (word_at(rx, ACK_OFF) & 0xffff == ACK_MAGIC).then(|| {
-        (
-            word_at(rx, ACK_OFF) >> 16,
-            word_at(rx, ACK_OFF + 4) >> 8 & 0xff,
-        )
-    })
+    let a0 = reply::get(rx, reply::ACK);
+    (a0 & 0xffff == ACK_MAGIC).then(|| (a0 >> 16, reply::get(rx, reply::ACK + 1) >> 8 & 0xff))
 }
 
 fn idle() -> Vec<u8> {
@@ -62,7 +59,7 @@ fn a_restored_peer_continues_the_heartbeat_and_the_transfer() {
     // the chunk taken before the snapshot is acknowledged after it, and the transfer goes on with the next idx
     let mut next = frame(1, 5, true, &[5, 6, 7, 8]);
     for rx in [a.exchange(&next), b.exchange(&next)] {
-        assert_eq!(word_at(&rx, diag_off(DIAG_HEARTBEAT)), 3);
+        assert_eq!(rx[reply::BEAT_BYTE], 3);
     }
     next = idle();
     let seen = |p: &mut LinkPeer| {
@@ -290,4 +287,16 @@ fn a_restored_peer_holds_the_same_memory() {
     assert_eq!(peek(&b, 0x2000, 2), [Some(0xa0), Some(0xa1)]);
     assert_eq!(peek(&b, 0x3000, 2), [Some(0xb0), None]);
     assert_eq!(b.snap_state(), a.snap_state());
+}
+
+#[test]
+fn the_fault_table_is_in_the_rows_only_of_a_reply_that_asks_for_it() {
+    let mut p = LinkPeer::new(GEOMETRY);
+    let idle_reply = p.exchange(&idle());
+    assert_eq!(reply::get(&idle_reply, reply::DIAG), 0);
+    let mut ask = idle();
+    put_word(&mut ask, GEOMETRY.tail.off, reply::ASK);
+    let asked = p.exchange(&ask);
+    assert_eq!(reply::get(&asked, reply::DIAG) & 0xffff, DIAG_MAGIC);
+    assert_eq!(reply::get(&p.exchange(&idle()), reply::DIAG), 0);
 }

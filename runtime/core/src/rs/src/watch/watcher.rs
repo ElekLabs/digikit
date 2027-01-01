@@ -134,7 +134,8 @@ impl Watcher {
             self.act(p, rec, verdict, &Reply::empty());
             return;
         };
-        if reply.len() >= DIAG_WORDS {
+        // the services read their guards' words: only from a table that is there
+        if reply.len() >= DIAG_WORDS && reply.has_table() {
             hooks::watch_diag(reply.words());
         }
         // the words, raw: the first time, when a word other than a counter changed, and every ten seconds
