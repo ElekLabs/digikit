@@ -41,6 +41,8 @@ export interface DeviceProfile {
   storage?: { samples?: string };
   card: {
     regions?: { role: string; sector: number }[];
+    /** The firmware's own slot pools (`[card.pools.NAME]`). */
+    pools?: Record<string, { base_sector: number; stride_sectors: number; slots: number }>;
     store: {
       first_sector: number;
       end_sector: number;
@@ -170,6 +172,15 @@ export function uploadStore(device: Device) {
   if (!project) throw new Error(`${device}: no working-project card region`);
   const store = cardStore(device);
   return { ...store, limit: profile.card.store.header_b_sector - store.first, firmwareFirst: project.sector };
+}
+
+/** The sectors of the firmware's sound and kit library (`[card.pools]`), [lo, hi); the Syntakt has sounds alone. */
+export function libraryAreas(device: Device): [number, number][] {
+  const pools = deviceProfile(device).card.pools;
+  if (!pools?.sounds) throw new Error(`${device}: no sound pool on the card`);
+  return [pools.sounds, pools.kits]
+    .filter((p) => p !== undefined)
+    .map((p) => [p.base_sector, p.base_sector + p.stride_sectors * p.slots]);
 }
 
 /** The `cf.expansion` region of the port file: [lo, hi). */

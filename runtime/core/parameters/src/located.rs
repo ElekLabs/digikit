@@ -1,6 +1,6 @@
 //! [`Located`]: who answers for a parameter id. An id of the device's knobs belongs to the store of those knobs; every other id to a module's declaration and the
 //! store that holds its row.
-use crate::declarations::{locate, Declarations};
+use crate::declarations::{locate, Declarations, Found};
 use crate::stores::Stores;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::parameter::{
@@ -13,6 +13,8 @@ use dkrt_sdk::E_NOT_FOUND;
 pub enum Located {
     Declared(ParameterPlace),
     Knob(u32),
+    /// A setting in a word of its module, at this address.
+    Word(u32),
 }
 
 impl Located {
@@ -28,7 +30,10 @@ impl Located {
             info.scope = device_scope(id.item.0).ok_or(E_NOT_FOUND)?;
             return Ok(Located::Knob(id.item.0));
         }
-        locate(declarations, id, info).map(Located::Declared)
+        Ok(match locate(declarations, id, info)? {
+            Found::Place(at) => Located::Declared(at),
+            Found::Word(address) => Located::Word(address),
+        })
     }
 
     /// The firmware's number of the row on `track` (`None`: of any track).
@@ -42,6 +47,8 @@ impl Located {
         match self {
             Located::Declared(at) => stores.row_code(at, track, &mut info.range),
             Located::Knob(item) => stores.device_knob(*item, track, info),
+            // no firmware row: no knob of a page, and no CC code
+            Located::Word(_) => Err(E_NOT_FOUND),
         }
     }
 }

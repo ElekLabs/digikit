@@ -6,7 +6,11 @@
      D  After off, and after YES or NO of EDIT, each knob holds what it would hold with no snapshot, unless the hand moved it.
      E  A new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved.
      F  No key stays taken when EDIT is over.
-   D follows from A, B and C. F belongs to the owner of the keys (edit/edit_session.h). */
+     G  The saved way back is a whole one. A write that needs more room asks for it before a knob moves, one in two parts has the room of all its later
+        writes, and off needs none: in a full project off works, and what is refused changes no knob and says so.
+     H  A sound that is replaced as a whole (a load, paste, clear or undo of a sound or a kit) has left what is on: nothing writes its track for it any more,
+        and off leaves it alone. The next on applies to the new sound.
+   D follows from A, B and C. H is held where a way back is read (snapshot/current_way_back.h) and, for a knob that MORPH has not held yet, by the way back's `let_go` (morph/morph_plan.h). F belongs to the owner of the keys (edit/edit_session.h), G to the store (store/snapshot_store.h). */
 #ifndef DK_SNAPSHOTS_RULES_H
 #define DK_SNAPSHOTS_RULES_H
 #include <dk/core/status.h>

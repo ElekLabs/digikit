@@ -7,6 +7,7 @@
 typedef struct snapshots_work {
     way_back now;
     knob_list snapshot;
+    knob_list a, b; /* the two ends of MORPH */
     recall plan;
 } snapshots_work;
 

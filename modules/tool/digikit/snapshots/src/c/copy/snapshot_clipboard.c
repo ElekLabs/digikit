@@ -7,7 +7,7 @@ int snapshot_clipboard_copy(snapshot_clipboard *clipboard, const knob_list *knob
         return 0;
     knob_list_clear(&clipboard->knobs);
     for (int i = 0; i < knobs->count; i++)
-        knob_list_put(&clipboard->knobs, &knobs->knobs[i]);
+        knob_list_put(&clipboard->knobs, &knobs->knobs[i], SNAPSHOT_KNOBS);
     return 1;
 }
 

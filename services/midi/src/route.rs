@@ -19,6 +19,8 @@ pub struct Turn {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Hit {
     Turn(Turn),
+    /// A setting of a module (no firmware row): the UI task sets it.
+    Value(i32),
     /// A source of an action goes down or up (`Mappings::press`).
     Press {
         down: bool,
@@ -39,9 +41,14 @@ pub fn route(mappings: &Mappings, from: usize, control: &Control) -> Option<(usi
         next = slot + 1;
     };
     let m = mappings.record(slot);
+    // the word of a setting of a module has no code: no code is 0
+    let code = u32::from(live >> 7);
     let turn = |raw| {
+        if code == 0 {
+            return Hit::Value(raw);
+        }
         Hit::Turn(Turn {
-            code: u32::from(live >> 7),
+            code,
             track: m.track(),
             machine: live as u8 & ANY_MACHINE,
             raw,

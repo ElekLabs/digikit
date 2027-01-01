@@ -6,8 +6,10 @@
 
 #include "../../src/c/edit/edit_session.h"
 #include "../../src/c/keys/slot_key.h"
+#include "../../src/c/morph/morph.h"
 #include "../../src/c/page/page_changes.h"
 #include "../../src/c/page/snapshot_screens.h"
+#include "../../src/c/snapshot/current_way_back.h"
 #include "../../src/c/store/snapshot_store.h"
 #include "subject.h"
 #include "world.h"
@@ -24,6 +26,8 @@ static const snapshots_calls calls = {
     .device_first = world_device_first,
     .info = world_info,
     .sound_mark = world_sound_mark,
+    .replaced = world_replaced,
+    .replaced_take = world_replaced_take,
     .alloc = world_alloc,
     .free = world_free,
     .selected_track = world_selected,
@@ -34,6 +38,7 @@ static const snapshots_calls calls = {
 static edit_session session;
 static snapshot_screens screens;
 static int keys;
+static morph morphing;
 
 static int32_t keys_take(void)
 {
@@ -64,7 +69,8 @@ void subject_load(void)
 {
     memset(&session, 0, sizeof session);
     memset(&screens, 0, sizeof screens);
-    snapshot_screens_init(&screens);
+    memset(&morphing, 0, sizeof morphing);
+    snapshot_screens_init(&screens, &morphing);
     keys = 0;
     edit_session_init(&session, &calls, &session_ports);
 }
@@ -102,7 +108,11 @@ subject_answer subject_edit(uint8_t slot)
 
 static subject_answer finished(int32_t r)
 {
-    return said(r == 0 ? SUBJECT_DONE : r == 1 ? SUBJECT_NOTHING : SUBJECT_REFUSED, r);
+    return said(r == 0            ? SUBJECT_DONE
+                : r == 1          ? SUBJECT_NOTHING
+                : r == EDIT_SAVED ? SUBJECT_STILL_ON
+                                  : SUBJECT_REFUSED,
+                r);
 }
 
 subject_answer subject_yes(void)
@@ -210,6 +220,39 @@ void subject_pass(void)
     header_line line;
     slot_key_tick(&session);
     edit_session_pass(&session, &line);
+    morph_pass(&morphing, &calls, edit_session_on(&session));
+}
+
+subject_answer subject_set_end(int is_b, uint8_t slot)
+{
+    if (edit_session_on(&session))
+        return said(SUBJECT_NOTHING, 0);
+    const int32_t r = morph_set_end(&calls, is_b, slot);
+    return said(r ? SUBJECT_REFUSED : SUBJECT_DONE, r);
+}
+
+subject_answer subject_morph(int32_t position)
+{
+    if (edit_session_on(&session))
+        return said(SUBJECT_NOTHING, 0);
+    morph_pass(&morphing, &calls, 0); /* the project's position */
+    morphing.value = position;
+    if (position == morphing.applied)
+        return said(SUBJECT_NOTHING, 0);
+    morph_pass(&morphing, &calls, 0);
+    const int32_t r = morphing.status;
+    if (r == DK_E_BUSY) /* the model drops the try that a later pass would make */
+        morphing.value = morphing.applied;
+    return r == 0                                   ? said(SUBJECT_DONE, 0)
+           : r == DK_E_STATE || r == DK_E_SET_NOKEY ? said(SUBJECT_NOTHING, 0)
+                                                    : said(SUBJECT_REFUSED, r);
+}
+
+subject_answer subject_morph_off(void)
+{
+    const int on = !edit_session_on(&session) && subject_on() == WAY_BACK_MORPH;
+    const int32_t r = on ? morph_off(&calls) : 0;
+    return said(r ? SUBJECT_REFUSED : on ? SUBJECT_DONE : SUBJECT_NOTHING, r);
 }
 
 uint8_t subject_editing(void)
@@ -259,13 +302,45 @@ int subject_snapshot_value(uint8_t slot, uint32_t item, uint32_t track, int16_t 
     return 1;
 }
 
+/* The saved way back of `kit`, read past the faults of the store. */
+static const way_back *saved_way_back(uint32_t kit)
+{
+    static way_back back;
+    const int busy = w.busy_store, bad = w.bad_store;
+    w.busy_store = w.bad_store = 0;
+    snapshot_store_way_back(&calls, kit, &back);
+    w.busy_store = busy;
+    w.bad_store = bad;
+    return &back;
+}
+
+int subject_way_back_keeps(uint32_t kit, uint32_t tracks)
+{
+    const way_back *back = saved_way_back(kit);
+    for (int i = 0; i < back->knobs.count; i++)
+        if (!((tracks >> back->knobs.knobs[i].track) & 1u))
+            return 1;
+    return 0;
+}
+
+int subject_way_back_holds(uint32_t kit, uint32_t track, uint32_t item)
+{
+    return knob_list_find(&saved_way_back(kit)->knobs, world_id(item), (uint8_t)track) >= 0;
+}
+
+void subject_see_replaced(void)
+{
+    static way_back back;
+    current_way_back_read(&calls, world_kit(), &back);
+}
+
 void subject_store(uint8_t slot, const uint8_t (*knobs)[2], int count, int16_t value)
 {
     static knob_list list;
     knob_list_clear(&list);
     for (int i = 0; i < count; i++) {
-        const knob k = {world_id(knobs[i][1]), knobs[i][0], value, 0};
-        knob_list_put(&list, &k);
+        const knob k = {world_id(knobs[i][1]), knobs[i][0], value, 0, 0};
+        knob_list_put(&list, &k, KNOB_LIST_MAX);
     }
     if (count)
         snapshot_store_keep(&calls, slot, &list);

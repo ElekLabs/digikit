@@ -1357,6 +1357,8 @@ struct Runtime {
     module_exports: String,
     /// The runtime version that first reads the `count` of a numbered action.
     action_numbers: String,
+    /// The runtime version that first takes the word of a setting.
+    setting_words: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
     module_bindings: String,
     /// The runtime version that first has the 2 MiB module arena: the floor of a file that does not fit the 512 KiB one.
@@ -1424,6 +1426,11 @@ pub fn resident_query_runtime() -> u32 {
 pub fn workbench_typed_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.workbench_typed)
         .expect("sdk/decl [runtime] workbench_typed")
+}
+
+/// Minimum runtime for a content module with a setting that names its word.
+pub fn setting_words_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.setting_words).expect("sdk/decl [runtime] setting_words")
 }
 
 /// Minimum runtime for a content module with a numbered action.
@@ -1777,6 +1784,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] action_numbers must be between module_exports and version"
         ));
     }
+    let words = parse_runtime(&sdk.runtime.setting_words)?;
+    if words < numbers || words > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] setting_words must be between action_numbers and version"
+        ));
+    }
     let large = parse_runtime(&sdk.runtime.large_arena)?;
     if large < bindings || large > version {
         return Err(err!(
@@ -1804,6 +1817,7 @@ fn parse(text: &str) -> Result<Sdk> {
         ("module_exports", exports),
         ("module_bindings", bindings),
         ("action_numbers", numbers),
+        ("setting_words", words),
         ("large_arena", large),
         ("module_menu_row", menu_row),
         ("[declaration_tables] runtime", tables),

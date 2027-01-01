@@ -3,7 +3,7 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    action_numbers_runtime, command_part_runtime, declaration_tables_runtime, declaration_tables_services,
+    action_numbers_runtime, command_part_runtime, setting_words_runtime, declaration_tables_runtime, declaration_tables_services,
     device_knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
     module_menu_row_runtime, parameters_part_runtime, processor_part_runtime,
     resident_query_runtime, service_registration_runtime,
@@ -39,6 +39,8 @@ pub struct RegistrationFloor {
     pub module_identity: bool,
     /// The file is a content module with a numbered action: an older runtime refuses the word as a reserved field.
     pub action_numbers: bool,
+    /// The file is a content module with a setting that names its word: an older runtime refuses the field.
+    pub setting_words: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
     /// The file is a content module with declaration tables: an older runtime would load it and read none of them.
@@ -110,6 +112,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let words = if self.setting_words {
+            setting_words_runtime()
+        } else {
+            0
+        };
         let tables = if self.declaration_tables {
             declaration_tables_runtime()
         } else {
@@ -136,6 +143,7 @@ impl RegistrationFloor {
             .max(exports)
             .max(bindings)
             .max(numbers)
+            .max(words)
     }
 }
 

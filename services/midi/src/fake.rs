@@ -8,6 +8,7 @@ use crate::{Host, StockRow};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 use std::boxed::Box;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -39,6 +40,8 @@ pub struct FakeFirmware {
     pub codes: RefCell<[u32; 8]>,
     /// The module parameters in their order.
     pub parameters: RefCell<Vec<TargetId>>,
+    /// Those of them that are settings.
+    pub settings: RefCell<Vec<TargetId>>,
     /// The ticks of each pulse of the light.
     pub pulses: RefCell<Vec<u32>>,
 }
@@ -62,6 +65,7 @@ impl Default for FakeFirmware {
             number: Cell::new(0),
             codes: Default::default(),
             parameters: Default::default(),
+            settings: Default::default(),
             pulses: Default::default(),
         }
     }
@@ -107,6 +111,11 @@ impl Host for FakeFirmware {
 
     fn key_routine(&self) -> u32 {
         0x4000_1000
+    }
+
+    fn setting(&self, p: TargetId, label: &mut [u8; ACTION_LABEL_BYTES]) -> bool {
+        label[..5].copy_from_slice(b"Morph");
+        self.settings.borrow().contains(&p)
     }
 
     fn next_parameter(&self, p: &mut TargetId) -> bool {

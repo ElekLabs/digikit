@@ -13,7 +13,9 @@
 #define WORLD_OWN 20
 #define WORLD_ITEMS (WORLD_COMMON + 2 * WORLD_OWN + 1) /* item 0 is none */
 #define WORLD_KEYS 20
+#ifndef WORLD_BYTES
 #define WORLD_BYTES 1024
+#endif
 
 typedef struct world_setting {
     char key[12];
@@ -48,9 +50,12 @@ typedef struct world {
     int busy_place;  /* the save or removal of a snapshot answers busy */
     int fail_second; /* the second write of a setting answers busy, once */
     int writes;      /* of settings, while `fail_second` is set */
-    int full;        /* saves are refused */
+    int full;        /* saves that take more room are refused, for one operation */
+    int packed;      /* the same while other data fills the project to its last byte */
     int no_memory;
     int blocks;
+    uint32_t replaced
+        [WORLD_KITS]; /* the service's marks: a bit for each track whose sound was written as a whole */
     /* every write of a knob goes to the oracle first */
     void (*on_set)(uint32_t item, uint32_t track, int32_t value);
 } world;
@@ -58,6 +63,8 @@ typedef struct world {
 extern world w;
 
 dk_param_id world_id(uint32_t item);
+/* Whether the knob is a choice. */
+int world_choice(uint32_t item);
 int world_has(int kit, uint32_t item, uint32_t track);
 int32_t world_sound_mark(uint32_t track, uint32_t *mark);
 int32_t world_get(dk_param_id id, uint32_t track, int32_t *value);
@@ -75,5 +82,7 @@ int32_t world_step(void);
 int32_t world_pattern(void);
 uint32_t world_kit(void);
 uint32_t world_project_number(void);
+int32_t world_replaced(uint32_t kit, uint32_t *tracks);
+int32_t world_replaced_take(uint32_t kit, uint32_t tracks);
 
 #endif

@@ -40,6 +40,7 @@ sources = [
   "src/c/page/snapshot_page.c",
   "src/c/snapshot/snapshots.c",
   "src/c/snapshot/work.c",
+  "src/c/snapshot/current_way_back.c",
   "src/c/snapshots_module.c",
   "src/c/store/snapshot_store.c",
   "src/c/edit/knob_values.c",
@@ -57,5 +58,13 @@ sources = [
   "src/c/opened/knob_rows.c",
   "src/c/menu/panel_menu.c",
   "src/c/copy/snapshot_clipboard.c",
+  "src/c/morph/morph.c",
+  "src/c/morph/morph_blend.c",
+  "src/c/morph/morph_choice.c",
+  "src/c/morph/morph_knob.c",
+  "src/c/morph/morph_page.c",
+  "src/c/morph/morph_screen.c",
+  "src/c/morph/morph_view.c",
+  "src/c/morph/morph_plan.c",
 ]
 place = "cf.expansion"

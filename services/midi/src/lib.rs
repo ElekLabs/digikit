@@ -25,7 +25,7 @@ pub use mappings::Mapping;
 pub use midi::actions::{actions, Action};
 pub use midi::bind::stock_names;
 pub use midi::calls::on_ui_task;
-pub use midi::fire::run_actions;
+pub use midi::fire::{run_actions, run_values};
 pub use midi::list::{Row, ABSENT, UNKNOWN, WORKS};
 pub use midi::{Host, Midi};
 

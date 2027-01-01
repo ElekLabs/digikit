@@ -1235,6 +1235,7 @@ fn pack_inner(
             module_identity: o.identity.is_some(),
             module_bindings: !shortcuts.bindings().is_empty(),
             action_numbers: shortcuts.actions().iter().any(|a| a.count() != 0),
+            setting_words: declaration.names_setting_words(),
             large_arena,
             menu_row: menu_row.is_some(),
         }

@@ -14,7 +14,7 @@ static opened_snapshot opened;
 
 static knob at(uint32_t item, uint8_t track, int16_t target)
 {
-    return (knob){{1, item}, track, target, 0};
+    return (knob){{1, item}, track, target, 0, 0};
 }
 
 static void store(uint8_t slot, const knob *knobs, int count)
@@ -22,7 +22,7 @@ static void store(uint8_t slot, const knob *knobs, int count)
     static knob_list list;
     knob_list_clear(&list);
     for (int i = 0; i < count; i++)
-        assert(knob_list_put(&list, &knobs[i]) == 0);
+        assert(knob_list_put(&list, &knobs[i], KNOB_LIST_MAX) == 0);
     assert(snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 
@@ -126,21 +126,21 @@ static void knob_texts(void)
 {
     knob_text text;
     fake_reset();
-    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0x2400, 0}, &text);
+    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0x2400, 0, 0}, &text);
     assert(!strcmp(text.name, "KNOB 3") && !strcmp(text.value, "36") && !text.state);
-    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, -0x1800, 0}, &text);
+    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, -0x1800, 0, 0}, &text);
     assert(!strcmp(text.value, "-24"));
-    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, -1, 0}, &text);
+    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, -1, 0, 0}, &text);
     assert(!strcmp(text.value, "0"));
     fake.gone[3] = 1;
-    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0, 0}, &text);
+    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0, 0, 0}, &text);
     assert(!strcmp(text.name, "UNKNOWN KNOB") && !strcmp(text.state, "MODULE NOT LOADED"));
     fake.other[3] = 1;
-    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0, 0}, &text);
+    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0, 0, 0}, &text);
     assert(!strcmp(text.name, "KNOB 3") && !strcmp(text.state, "OTHER MACHINE"));
     fake.gone[3] = 0;
     fake.busy[3] = 1;
-    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0, 0}, &text);
+    knob_text_of(&fake_calls, &(knob){{1, 3}, 0, 0, 0, 0}, &text);
     assert(!strcmp(text.state, "CANNOT READ"));
 }
 

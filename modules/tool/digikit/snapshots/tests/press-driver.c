@@ -10,8 +10,9 @@ static void keep(uint8_t slot, uint32_t item, uint8_t track, int16_t target)
 {
     static knob_list list;
     assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
-    const knob k = {{1, item}, track, target, 0};
-    assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
+    const knob k = {{1, item}, track, target, 0, 0};
+    assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0 &&
+           snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 
 static enum snapshots_said press(uint8_t slot)
@@ -125,8 +126,8 @@ static void a_full_way_back_makes_room(void)
     start();
     fake.knobs = 60;
     for (uint32_t item = 10; item < 58; item++) {
-        const knob k = {{1, item}, 0, 7, 0};
-        assert(knob_list_put(&list, &k) == 0);
+        const knob k = {{1, item}, 0, 7, 0, 0};
+        assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0);
     }
     assert(snapshot_store_keep(&fake_calls, 3, &list) == 0);
     assert(press(3) == SNAPSHOTS_ON);

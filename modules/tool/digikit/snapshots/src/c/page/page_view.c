@@ -7,6 +7,8 @@
 #include "../keys/slot_key_view.h"
 #include "../line/header_view.h"
 #include "../line/snapshot_words.h"
+#include "../morph/morph_knob.h"
+#include "../morph/morph_screen.h"
 #include "../opened/opened_fill.h"
 #include "page_menu.h"
 #include "page_screen.h"
@@ -31,15 +33,28 @@ static void draw_page(const dk_canvas *canvas)
     const char *rows[PAGE_MENU_ROWS] = {0};
     for (uint32_t i = 0; i < page->menu.count; i++)
         rows[i] = page_menu_labels[page->menu.item[i]];
-    const page_screen screen = {page->cursor,    page->on,       page->saved, line,
-                                page->menu.open, page->menu.row, rows,        page->menu.count};
+    const page_screen screen = {
+        page->cursor, page->on,        page->a,        page->b, page->saved,
+        line,         page->menu.open, page->menu.row, rows,    page->menu.count};
     page_screen_draw(canvas, &screen);
+}
+
+static void draw_morph(const dk_canvas *canvas)
+{
+    const morph_page *page = &g.screens.morphing;
+    morph_page_words words;
+    morph_page_say(page, &words);
+    const morph_screen screen = {page->a,        page->b,     page->knobs_a, page->knobs_b,
+                                 words.position, words.value, words.hint};
+    morph_screen_draw(canvas, &screen);
 }
 
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    if (g.screens.opened.slot)
+    if (g.screens.morphing.open)
+        draw_morph(canvas);
+    else if (g.screens.opened.slot)
         opened_fill_draw(canvas, &g.screens.opened, g.calls, &g.scroll);
     else
         draw_page(canvas);
@@ -91,7 +106,7 @@ void page_view_init(dk_ui *ui, dk_input *input_handle, uint32_t device,
     g.ui = ui;
     g.calls = calls;
     g.view = 0;
-    snapshot_screens_init(&g.screens);
+    snapshot_screens_init(&g.screens, &morph_knob);
     dk_menu_exit_init(&g.exit, input_handle, device);
 }
 

@@ -19,7 +19,9 @@ void page_screen_draw(const dk_canvas *c, const page_screen *screen)
     char numbers[SNAPSHOT_CELLS][4];
     dk_track_cell cells[SNAPSHOT_CELLS];
     for (uint32_t k = 0; k < SNAPSHOT_CELLS; k++) {
-        cells[k].label = dk_track_cell_number(k, numbers[k]);
+        cells[k].label = k + 1 == screen->a   ? "A"
+                         : k + 1 == screen->b ? "B"
+                                              : dk_track_cell_number(k, numbers[k]);
         cells[k].mark = 0;
         cells[k].state = k + 1 == screen->on         ? DK_TRACK_CELL_ON
                          : (screen->saved >> k) & 1u ? DK_TRACK_CELL_OFF

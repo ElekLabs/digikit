@@ -1,4 +1,5 @@
 //! [`DeviceKnobs`]: the device's own knobs of a sound track, as the parameter directory asks for them (`DeviceKnobStore`). It reads; the directory writes.
+use crate::choice::is_choice;
 use crate::host::Host;
 use crate::knob::{tag, Knob};
 use crate::knob_index::{KnobIndex, Rows};
@@ -6,11 +7,15 @@ use crate::label::label;
 use crate::track_knobs::{KnobFacts, TrackKnobs};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::parameter::{ParameterInfo, ParameterRange, RowCode, Track, SCOPE_TRACK};
+use dkrt_abi::parameter::{
+    ParameterInfo, ParameterRange, RowCode, Track, PARAMETER_CHOICE, SCOPE_TRACK,
+};
 use dkrt_abi::provider::{ConsumerId, DeviceKnobStore, Provider, Status};
 use dkrt_sdk::proto::E_SET_NO_PROJECT;
 use dkrt_sdk::{E_MISSING, E_NOT_FOUND};
 use dkrt_svc_device_knob_rows::{StockRow, NAME_WORD, OWNER_NAME_WORD, SHORT_NAME_WORD};
+
+mod replacements;
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -29,11 +34,11 @@ pub struct DeviceKnobs<H: Host> {
 }
 
 /// The host's table as the index reads it.
-struct Table<'a, H: Host, C: CoreApi>(&'a H, &'a C);
+struct Table<'a, H: Host>(&'a H);
 
-impl<H: Host, C: CoreApi> Rows for Table<'_, H, C> {
+impl<H: Host> Rows for Table<'_, H> {
     fn row(&self, code: u32) -> Option<&StockRow> {
-        self.0.row(self.1, code)
+        self.0.row(code)
     }
 }
 
@@ -51,11 +56,11 @@ impl<H: Host> DeviceKnobs<H> {
         &self.host
     }
 
-    fn index<C: CoreApi>(&mut self, core: &C) {
+    fn index(&mut self) {
         if self.index.is_empty() {
             let facts = self.facts;
             self.index
-                .build(&Table(&self.host, core), |owner| facts.sound(owner));
+                .build(&Table(&self.host), |owner| facts.sound(owner));
         }
     }
 
@@ -76,12 +81,12 @@ impl<H: Host> DeviceKnobs<H> {
 
     /// The first knob of `track`, from which `dk_param_next` goes on through the knobs of all tracks.
     pub fn first<C: CoreApi>(&mut self, core: &C, track: Track) -> Result<TargetId, Status> {
-        self.index(core);
+        self.index();
         let now = self.on_track(core, track)?;
-        let table = Table(&self.host, core);
+        let table = Table(&self.host);
         let mut after = None;
-        while let Some(knob) = self.index.next(&table, after) {
-            let row = self.index.code(&table, knob).and_then(|c| table.row(c));
+        while let Some(knob) = self.index.next(after) {
+            let row = self.index.code(knob).and_then(|c| table.row(c));
             if row.is_some_and(|row| now.admits(&self.facts, row)) {
                 return row
                     .map(|row| TargetId::device(knob.item(row)))
@@ -114,14 +119,14 @@ impl<H: Host> DeviceKnobs<H> {
 }
 
 /// Nothing is taken and nothing is given: the service only reads.
-impl<C: CoreApi, H: Host + Default> Provider<C> for DeviceKnobs<H> {
+impl<C: CoreApi, H: Host> Provider<C> for DeviceKnobs<H> {
     fn start_in(core: &C, slot: &mut MaybeUninit<DeviceKnobs<H>>) -> Result<(), Status> {
         let facts = H::facts(core.device_id()).ok_or(E_MISSING)?;
         let at = slot.as_mut_ptr();
         // SAFETY: zero bytes are an empty index, and the other fields are written whole. A whole owner from the stack would bring `memcpy` into the file
         unsafe {
             addr_of_mut!((*at).index).write_bytes(0, 1);
-            addr_of_mut!((*at).host).write(H::default());
+            addr_of_mut!((*at).host).write(H::start(core));
             addr_of_mut!((*at).facts).write(facts);
         }
         Ok(())
@@ -133,15 +138,15 @@ impl<C: CoreApi, H: Host + Default> Provider<C> for DeviceKnobs<H> {
 }
 
 impl<C: CoreApi, H: Host> DeviceKnobStore<C> for DeviceKnobs<H> {
-    fn next(&mut self, core: &C, after: Option<u32>) -> Result<u32, Status> {
-        self.index(core);
+    fn next(&mut self, _: &C, after: Option<u32>) -> Result<u32, Status> {
+        self.index();
         let after = match after {
             None => None,
             Some(item) => Some(Knob::of_item(item).ok_or(E_NOT_FOUND)?.0),
         };
-        let table = Table(&self.host, core);
-        let next = self.index.next(&table, after).ok_or(E_NOT_FOUND)?;
-        let row = self.index.code(&table, next).and_then(|c| table.row(c));
+        let table = Table(&self.host);
+        let next = self.index.next(after).ok_or(E_NOT_FOUND)?;
+        let row = self.index.code(next).and_then(|c| table.row(c));
         Ok(next.item(row.ok_or(E_NOT_FOUND)?))
     }
 
@@ -152,11 +157,10 @@ impl<C: CoreApi, H: Host> DeviceKnobStore<C> for DeviceKnobs<H> {
         track: Option<Track>,
         info: &mut ParameterInfo,
     ) -> Result<RowCode, Status> {
-        self.index(core);
+        self.index();
         let (knob, saved) = Knob::of_item(item).ok_or(E_NOT_FOUND)?;
-        let table = Table(&self.host, core);
-        let code = self.index.code(&table, knob).ok_or(E_NOT_FOUND)?;
-        let row = table.row(code).ok_or(E_NOT_FOUND)?;
+        let code = self.index.code(knob).ok_or(E_NOT_FOUND)?;
+        let row = self.host.row(code).ok_or(E_NOT_FOUND)?;
         // another row is at the saved name now
         if tag(row) != saved {
             return Err(E_NOT_FOUND);
@@ -167,6 +171,9 @@ impl<C: CoreApi, H: Host> DeviceKnobStore<C> for DeviceKnobs<H> {
             }
         }
         self.describe(row, info);
+        if is_choice(self.host.turns_in_steps(code), &info.range) {
+            info.flags |= PARAMETER_CHOICE;
+        }
         Ok(RowCode(code))
     }
 }
