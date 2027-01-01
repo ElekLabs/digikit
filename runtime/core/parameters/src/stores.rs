@@ -55,13 +55,6 @@ impl Stores {
         }
     }
 
-    /// `DeviceKnobStore::code` of that service; `None` when no service has that call.
-    pub fn device_knob_code(&self, item: u32, track: Track) -> Option<Result<RowCode, Status>> {
-        let store = self.device_knob_store().ok()?;
-        // SAFETY: as in `row_code`
-        unsafe { store.device_knob_code(self.table.core, item, track) }
-    }
-
     /// `DeviceKnobStore::knob` of that service.
     #[inline(never)]
     pub fn device_knob(

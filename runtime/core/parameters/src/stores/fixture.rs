@@ -62,11 +62,6 @@ impl<C: CoreApi> ParameterStore<C> for Store {
 pub(crate) const KNOB_ITEMS: [u32; 2] = [3, 8];
 pub(crate) const KNOB_CODE: u32 = 300;
 
-thread_local! {
-    /// The facts that the made-up store of knobs has given.
-    pub(crate) static DESCRIBED: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
-}
-
 struct DeviceKnobs;
 
 impl<C: CoreApi> Provider<C> for DeviceKnobs {
@@ -98,14 +93,6 @@ impl<C: CoreApi> DeviceKnobStore<C> for DeviceKnobs {
         }
         info.scope = SCOPE_TRACK;
         info.range.def = ROW_DEF;
-        DESCRIBED.set(DESCRIBED.get() + 1);
-        Ok(RowCode(KNOB_CODE + item))
-    }
-
-    fn code(&mut self, _: &C, item: u32, track: Option<Track>) -> Result<RowCode, Status> {
-        if !KNOB_ITEMS.contains(&item) || track.is_some_and(|t| t.0 == OTHER_MACHINE) {
-            return Err(E_NOT_FOUND);
-        }
         Ok(RowCode(KNOB_CODE + item))
     }
 }
@@ -117,20 +104,6 @@ pub(crate) fn stores(made: &[Made]) -> Stores {
 
 /// As `stores`, with the service of the device's knobs when `knobs`.
 pub(crate) fn with(made: &[Made], knobs: bool) -> Stores {
-    of(
-        made,
-        knobs.then_some(RowBuilder::<DeviceKnobs>::device_knobs),
-    )
-}
-
-/// As `with` and `knobs`, by a service built before the store had `code`.
-pub(crate) fn with_old_knobs(made: &[Made]) -> Stores {
-    of(made, Some(RowBuilder::<DeviceKnobs>::device_knobs_v1))
-}
-
-type Adopt = fn(RowBuilder<DeviceKnobs>) -> RowBuilder<DeviceKnobs>;
-
-fn of(made: &[Made], knobs: Option<Adopt>) -> Stores {
     // the made-up store has no statics: the lock is for the start alone
     let _start = dkrt_test_support::contract::locked();
     let core: &'static FakeCore = Box::leak(Box::new(FakeCore::new()));
@@ -146,8 +119,10 @@ fn of(made: &[Made], knobs: Option<Adopt>) -> Stores {
             .expect("a row")
             .handle()
     }));
-    if let Some(adopt) = knobs {
-        let row = adopt(RowBuilder::<DeviceKnobs>::new("device-knobs")).start(core);
+    if knobs {
+        let row = RowBuilder::<DeviceKnobs>::new("device-knobs")
+            .device_knobs()
+            .start(core);
         rows.push(row.expect("a row").handle());
     }
     Stores::new(ServiceTable::new(rows.leak(), core))

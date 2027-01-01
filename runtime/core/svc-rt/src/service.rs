@@ -323,8 +323,8 @@ macro_rules! service {
             >();
     };
     (@part_table DeviceKnobStore, $svc:ty, $kinds:expr) => {
-        static DK_SVC_DEVICE_KNOBS: $crate::dkrt_abi::provider::DeviceKnobStoreV2 =
-            $crate::dkrt_abi::provider::DeviceKnobStoreV2::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_DEVICE_KNOBS: $crate::dkrt_abi::provider::DeviceKnobStoreV1 =
+            $crate::dkrt_abi::provider::DeviceKnobStoreV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
     };
     (@part_table State, $svc:ty, $kinds:expr) => {
         static DK_SVC_STATE: $crate::dkrt_abi::provider::StateV1 =

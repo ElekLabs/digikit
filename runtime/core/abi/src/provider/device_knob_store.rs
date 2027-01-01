@@ -18,8 +18,4 @@ pub trait DeviceKnobStore<C: CoreApi>: Sized {
         track: Option<Track>,
         info: &mut ParameterInfo,
     ) -> Result<RowCode, Status>;
-
-    /// The number of the row of `item` on `track`, and nothing of its facts: what a read or a write of the value needs. The refusals are those of `knob`.
-    /// The number of a knob does not change while the image runs; whether a track has the knob does.
-    fn code(&mut self, core: &C, item: u32, track: Option<Track>) -> Result<RowCode, Status>;
 }

@@ -95,29 +95,6 @@ impl<H: Host> DeviceKnobs<H> {
         Err(E_NOT_FOUND)
     }
 
-    /// The code of the knob `item`, which `track` has now (`None`: any track).
-    fn find<C: CoreApi>(
-        &mut self,
-        core: &C,
-        item: u32,
-        track: Option<Track>,
-    ) -> Result<u32, Status> {
-        self.index();
-        let (knob, saved) = Knob::of_item(item).ok_or(E_NOT_FOUND)?;
-        let code = self.index.code(knob).ok_or(E_NOT_FOUND)?;
-        let row = self.host.row(code).ok_or(E_NOT_FOUND)?;
-        // another row is at the saved name now
-        if tag(row) != saved {
-            return Err(E_NOT_FOUND);
-        }
-        if let Some(track) = track {
-            if !self.on_track(core, track)?.admits(&self.facts, row) {
-                return Err(E_NOT_FOUND);
-            }
-        }
-        Ok(code)
-    }
-
     fn text(&self, address: u32, out: &mut [u8; TEXT_MAX]) -> usize {
         self.host.text(address, out)
     }
@@ -178,17 +155,24 @@ impl<C: CoreApi, H: Host> DeviceKnobStore<C> for DeviceKnobs<H> {
         track: Option<Track>,
         info: &mut ParameterInfo,
     ) -> Result<RowCode, Status> {
-        let code = self.find(core, item, track)?;
+        self.index();
+        let (knob, saved) = Knob::of_item(item).ok_or(E_NOT_FOUND)?;
+        let code = self.index.code(knob).ok_or(E_NOT_FOUND)?;
         let row = self.host.row(code).ok_or(E_NOT_FOUND)?;
+        // another row is at the saved name now
+        if tag(row) != saved {
+            return Err(E_NOT_FOUND);
+        }
+        if let Some(track) = track {
+            if !self.on_track(core, track)?.admits(&self.facts, row) {
+                return Err(E_NOT_FOUND);
+            }
+        }
         self.describe(row, info);
         if is_choice(self.host.turns_in_steps(code), &info.range) {
             info.flags |= PARAMETER_CHOICE;
         }
         Ok(RowCode(code))
-    }
-
-    fn code(&mut self, core: &C, item: u32, track: Option<Track>) -> Result<RowCode, Status> {
-        self.find(core, item, track).map(RowCode)
     }
 }
 
