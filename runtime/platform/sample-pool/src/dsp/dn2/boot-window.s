@@ -362,10 +362,12 @@ _sp_rx_leave:
 .SECTION/DM seg_dmda;
 .VAR _sp_rx_mode = 0;
 .VAR _sp_rx_m13 = 0;
-.PKDATA _sp_boot_save, 292;
+// The two buffers take room in memory and none in the image: the boot stream does not fill them. The save area is written before it is
+// read; the receiver zeroes the driver state before it opens the port.
+.PKBSS _sp_boot_save, 292;
 // One 4352-byte aligned DMA window: descriptor [0,28), state [64,192),
 // RX [192,4292), rounded through 4352. 64 bytes allow all word placements.
-.PKDATA _sp_dma_storage, 4416;
+.PKBSS _sp_dma_storage, 4416;
 .GLOBAL _sp_dma_base; .VAR _sp_dma_base = 0;
 .GLOBAL _sp_dma_limit; .VAR _sp_dma_limit = 0;
 .GLOBAL _sp_boot_error; .VAR _sp_boot_error = 0;
