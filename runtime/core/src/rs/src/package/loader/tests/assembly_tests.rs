@@ -2720,6 +2720,8 @@ fn an_adapter_import_resolves_only_in_an_image_with_the_adapter() {
         let file = packed(*dev, TRACK_SELECT.leaf, "dkm", TRACK_SELECT.nx);
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &SERVICES);
+            // services with a DSP part (the samples service on the Digitone II) load over the DSP link
+            let _dsp = dsp_env(*dev, &l, &plan);
             let _run = boot_run(&mut l, &plan, &[&TRACK_SELECT], true);
             assert!(
                 imports_resolve(&mut l, &image, &file, "track-select"),
