@@ -503,7 +503,10 @@ jobs:
         run: |
           # the targets and the excluded projects; `mise run test:all` reads the same list and does not run them again
           args="$(mise exec node -- node tools/nx/ci-coverage.mjs)"
-          pnpm nx:pilot affected --base="$BASE" --output-style=static $args 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          diff="$(mise exec node -- node tools/nx/lock-touched.mjs "$BASE" HEAD)"
+          mapfile -t diff <<< "$diff"
+          # not `pnpm nx:pilot`: its one shell string cannot hold the `--files` list of a lock change
+          mise exec node -- node tools/nx/nx.mjs affected "${diff[@]}" --output-style=static $args 2>&1 | tee "$RUNNER_TEMP/tests.log"
       # Every Rust crate with integration tests, unless its project.json has the tag `integration-local` (and says why). Cargo is
       # called here for the `tests/*.rs` kind, because a crate's rust-tests-integration target also runs its stock_* tests. The
       # patchkit tests read the core objects and patchkit.wasm (tools/nx/cached-integration.mjs says the same for the local target).
@@ -514,8 +517,10 @@ jobs:
           # the compile is most of this part: at the release opt-level it is longer than the longest shard
           CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
         run: |
+          diff="$(node tools/nx/lock-touched.mjs "$BASE" HEAD)"
+          mapfile -t diff <<< "$diff"
           crates() {
-            pnpm --silent nx:pilot show projects --affected --base="$BASE" --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
+            node tools/nx/nx.mjs show projects --affected "${diff[@]}" --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
           }
           tests="$(crates --with-target rust-tests-integration --exclude=tag:integration-local,tag:rust-local)"
           uncached="$(crates --with-target rust-tests --exclude=tag:integration-local,tag:rust-local,tag:rust-cached)"
