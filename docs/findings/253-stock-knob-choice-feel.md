@@ -31,3 +31,31 @@ and an algorithm print digits.
 - Smooth with names as values, all of them ordered, so they move in a line: DN2 FM ratios (number tables), ST note lengths and speeds (`128T` to
   `25 S`), ST waveform morphs (`SINE`, `ASIN` with a percentage), ST chord balance (names at four places between numbers). DN2 Ratio B is an index
   into pairs of ratios (filter `p0 0, div 1`).
+
+## What a move of MORPH does to the sequencer
+
+Measured on the emulator, DSP `link`, 2027-01-02 **[D]**. Each window is 4.6 emulated seconds with a trig on every step of track 1: once without a turn, once with
+MORPH turned without a pause, once with one snapshot of 48 knobs switched on and off. A and B hold 88 knobs on the Syntakt (tracks 1 to 8, nothing analog) and 96
+on the Digitakt II and Digitone II.
+
+**[C]** The earlier result that the Syntakt's steps came 4.8 % late was a fault of the emulator, not of MORPH. A busy main CPU skipped audio frames in `link` mode
+([209](209-syntakt-link-mode.md), fixed in #1690). The same goes for the audio frame interrupt that seemed up to 1.8 frames late.
+
+No note start moves. The block counter ran at 1500 a second in every window. The largest difference of the shortest and longest time between two steps against the
+run without a turn, in instructions (one block is 88,000):
+
+| | ST 1.42 | DT2 1.17 | DN2 1.12 |
+| --- | --- | --- | --- |
+| MORPH turned | 135 | 309 | 319 |
+| a snapshot on and off | 1,236 (6.5 µs) | 64 | 64 |
+
+A pass of `morph_pass` that moves every knob, in instructions from its entry to its return, interrupts included (on the Syntakt the audio tick is more than half):
+
+| longest pass (mean) | ST 1.42 | DT2 1.17 | DN2 1.12 |
+| --- | --- | --- | --- |
+| before | 4.54 M (4.51 M) | 4.40 M (4.38 M) | 5.18 M (5.15 M) |
+| after | 3.01 M (3.01 M) | 2.89 M (2.86 M) | 3.42 M (3.38 M) |
+
+What made it cheaper: the stock rows are found once when `device-knobs` starts, and not by a search for their name at each lookup; its index holds the knob names; and
+a pass walks A, B and the way back once together. What is left is mostly the firmware's own write of each knob, and the labels that are built for each read,
+write and `dk_param_info`. A call that gives a row's number alone took the Syntakt to 2.5 M, but put 616 bytes into the system package, so it was not kept.

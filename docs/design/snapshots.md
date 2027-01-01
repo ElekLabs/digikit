@@ -272,12 +272,8 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Open points
 
-- **A move of MORPH slows the Syntakt's sequencer** [D, emulator, DSP `link`, 2 January]. With 88 knobs, a trig on every step and MORPH turned without a pause,
-  the steps come 4.8 % late on average (up to 13 ms a step). The longest pass of `morph_pass` is 4.4 million instructions (DT2 and ST; 0.06 million with no
-  move). 8 writes a pass change nothing (4.8 %); a pass that only reads and plans, with no write and no save, still gives 1.5 %. So a budget of writes does not
-  cure it: reading 88 knobs is already too long. The audio frame interrupt (vector 207) comes up to 1.8 frames late then; where it is held off is not known, nor
-  whether a real Syntakt does the same. **DT2** (96 knobs, the same run): the time between two notes is the same with and without MORPH, within 13 instructions;
-  the UI task is busy about 90 % of the time while MORPH turns. Not measured: DN2, and a set or off of one snapshot on ST.
+- **A pass of MORPH is long** [D, emulator]. With 88 knobs on the Syntakt it is about 3 million instructions, interrupts included (finding 253). No note start
+  moves. What is left is mostly the firmware's own write of each knob and the labels that are built for each read, write and `dk_param_info`.
 - A stock knob that turns in steps switches once under MORPH, also when its values are numbers (see "Choices").
 - One event of an encoder carries at most 30 detents in the emulator [D]: a fast turn on the page of MORPH moves in steps of that size.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
