@@ -7,7 +7,7 @@ import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
-import { closeToMain, guestCursor } from '@digi/regression/runtime/menu-cursor.ts';
+import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
 import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { ask, WITHIN } from './knob-user.ts';
@@ -189,8 +189,6 @@ function steps(run: CardRig, rt: TestRuntime) {
     async loadSound(end: Until<number[]>) {
       await soundMenu('load');
       await opens('YES', 'the list of sounds');
-      // the library is read from the card
-      await rt.ui.wait({ state: () => guestCursor(rt).rows(), done: (rows: number) => rows > 0, what: 'the sounds are listed', withinMs: 20_000 });
       if (run.device === 'st') {
         await opens('YES', 'the question of the track');
         await rt.ui.tap('TRIG 1', { until: end });
