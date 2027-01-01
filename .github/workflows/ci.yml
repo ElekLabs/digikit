@@ -505,10 +505,9 @@ jobs:
         run: |
           # the targets and the excluded projects; `mise run test:all` reads the same list and does not run them again
           args="$(mise exec node -- node tools/nx/ci-coverage.mjs)"
-          # the changed files, one argument a line: `--base`, or `--files` for a lock or manifest change (lock-touched.mjs)
           diff="$(mise exec node -- node tools/nx/lock-touched.mjs "$BASE" HEAD)"
           mapfile -t diff <<< "$diff"
-          # not `pnpm nx:pilot`: pnpm joins the arguments into one shell string, and a crate's files do not fit in one
+          # not `pnpm nx:pilot`: its one shell string cannot hold the `--files` list of a lock change
           mise exec node -- node tools/nx/nx.mjs affected "${diff[@]}" --output-style=static $args 2>&1 | tee "$RUNNER_TEMP/tests.log"
       # Every Rust crate with integration tests, unless its project.json has the tag `integration-local` (and says why). Cargo is
       # called here for the `tests/*.rs` kind, because a crate's rust-tests-integration target also runs its stock_* tests. The
