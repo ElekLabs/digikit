@@ -31,11 +31,10 @@ cardRigs(
       const s = steps(run, rt);
       // the Syntakt has no kit library, its sounds no filter type to choose, and its machines are on SYN
       const syntakt = run.device === 'st';
-      const device = run.device as keyof typeof CUTOFF;
-      const { item } = await ask(run, rt, 'l', 0, CUTOFF[device].item);
+      const { item } = await ask(run, rt, 'l', 0, CUTOFF[run.device].item);
       const cutoff = async () => (await ask(run, rt, 'r', 0, item)).value;
       const turn = async (value: number) => {
-        await sendCc(rt, 1, CUTOFF[device].cc, value);
+        await sendCc(rt, 1, CUTOFF[run.device].cc, value);
         await pollUntil(rt.clock, cutoff, (v) => v === value << 8, { ...WITHIN, message: () => `the knob is ${value}` });
       };
       const mark = async () => (await ask(run, rt, 'm', 0)).value;
