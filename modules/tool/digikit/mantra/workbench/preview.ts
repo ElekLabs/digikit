@@ -28,7 +28,7 @@ interface FakeTrack {
   /** False for a track with no trigs. */
   hasTrigs: boolean;
   /** Another module has the track. */
-  blocked?: boolean;
+  taken?: boolean;
   /** The values each generator holds for the track, by generator name. */
   saved: Record<string, number[]>;
   /** The revision of the track. */
@@ -38,8 +38,8 @@ interface FakeTrack {
 /** The bytes of one GetScript reply. */
 const PIECE = 768;
 
-// the content number: any number that differs between the scripts
-const generators = shippedDeclarations().map((g, index) => ({ ...g, script: index + 1 }));
+// any number that differs between the scripts
+const generators = shippedDeclarations().map((g, index) => ({ ...g, scriptHash: index + 1 }));
 
 const declared = (name: string | undefined) => generators.find((g) => g.name === name);
 const defaults = (name: string | undefined) => declared(name)?.params.map((p) => p.def) ?? [];
@@ -47,12 +47,12 @@ const defaults = (name: string | undefined) => declared(name)?.params.map((p) =>
 /** The places of a bar with a trig: some that gravity picks, some that rest, and some with none. */
 const BAR_TRIGS = [0, 3, 4, 7, 8, 10, 12, 14, 15];
 
-const fakeTrack = (generator: string | undefined, length: number, on: boolean, density?: number, blocked = false, hasTrigs = true): FakeTrack => ({
+const fakeTrack = (generator: string | undefined, length: number, on: boolean, density?: number, taken = false, hasTrigs = true): FakeTrack => ({
   on,
   generator,
   length,
   hasTrigs,
-  blocked,
+  taken,
   revision: 1,
   saved: generator && density !== undefined ? { [generator]: defaults(generator).map((d, i) => (i === 0 ? density : d)) } : {},
 });
@@ -141,7 +141,7 @@ export default function previewQueries(): MemoryQueryService {
   const pass = () => 20 + Math.floor(polls / POLLS_PER_PASS);
   const driven = (index: number) => {
     const t = tracks[index]!;
-    return t.on && t.generator !== undefined && !t.blocked;
+    return t.on && t.generator !== undefined && !t.taken;
   };
   const trackMessage = (index: number) => {
     const t = tracks[index]!;
@@ -160,13 +160,13 @@ export default function previewQueries(): MemoryQueryService {
     getGenerator: ({ index }) => {
       const g = generators[index];
       if (!g) return { found: false, total: generators.length };
-      const { name, label, description, script } = g;
-      return { found: true, total: generators.length, generator: { name, label, description, script, paramCount: g.params.length } };
+      const { name, label, description, scriptHash } = g;
+      return { found: true, total: generators.length, generator: { name, label, description, scriptHash, paramCount: g.params.length } };
     },
     getScript: ({ index, offset }) => {
       const g = generators[index];
       if (!g) return { found: false };
-      return { found: true, script: g.script, size: g.bytes.length, data: g.bytes.slice(offset, offset + PIECE) };
+      return { found: true, scriptHash: g.scriptHash, size: g.bytes.length, data: g.bytes.slice(offset, offset + PIECE) };
     },
     getParam: ({ generator, param }) => {
       const p = generators[generator]?.params[param];
@@ -205,7 +205,7 @@ export default function previewQueries(): MemoryQueryService {
       const g = declared(request.generator);
       if (!g) throw new Error('unknown generator');
       const values = g.params.map((p, i) => {
-        const given = request.values[i] ?? t.saved[g.name]?.[i] ?? p.def;
+        const given = request.values.find((v) => v.name === p.name)?.value ?? t.saved[g.name]?.[i] ?? p.def;
         return clamp(given, p.min, p.max === 'length' ? MAX_STEPS : p.max);
       });
       const same = t.on === request.on && t.generator === g.name && values.every((v, i) => v === (t.saved[g.name]?.[i] ?? g.params[i]!.def));
@@ -224,9 +224,9 @@ export default function previewQueries(): MemoryQueryService {
       return {
         revision,
         driven: tracks.flatMap((t, index) =>
-          driven(index) ? [{ track: index, heard: true, pass: pass(), mask: fakeMask(pass(), t), script: declared(t.generator)!.script }] : [],
+          driven(index) ? [{ track: index, stepsKnown: true, pass: pass(), mask: fakeMask(pass(), t), scriptHash: declared(t.generator)!.scriptHash }] : [],
         ),
-        blocked: tracks.reduce((bits, t, index) => (t.on && t.blocked ? bits | (1 << index) : bits), 0),
+        taken: tracks.reduce((bits, t, index) => (t.on && t.taken ? bits | (1 << index) : bits), 0),
       };
     },
     getTrigs: () => ({ tracks: tracks.map((t) => ({ steps: fakeTrigs(t), length: t.length })) }),

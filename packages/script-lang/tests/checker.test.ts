@@ -82,7 +82,7 @@ describe('Checker params', () => {
     ['a default outside the range', 'param a 1..4 = 5;', 'param'],
     ['a second param of a name', 'param a 0..1 = 0; param a 0..1 = 0;', 'duplicate'],
     ['a fifth param', 'param a 0..1=0; param b 0..1=0; param c 0..1=0; param d 0..1=0; param e 0..1=0;', 'limit'],
-    ['a name longer than a generator parameter takes', `param ${'a'.repeat(25)} 0..1 = 0;`, 'limit'],
+    ['a name longer than a generator parameter takes', `param ${'a'.repeat(19)} 0..1 = 0;`, 'limit'],
     ['one choice', 'param a choice("x") = "x";', 'limit'],
     ['17 choices', `param a choice(${Array.from({ length: 17 }, (_, i) => `"c${i}"`).join(', ')}) = "c0";`, 'limit'],
     ['an empty choice', 'param a choice("x", "") = "x";', 'limit'],
@@ -96,7 +96,7 @@ describe('Checker params', () => {
   });
 
   it('takes four params with names of the longest length', () => {
-    compiles(inGenerate('', `param ${'a'.repeat(24)} 0..1=0; param b 0..1=0; param c 0..1=0; param d 0..1=0;\n`));
+    compiles(inGenerate('', `param ${'a'.repeat(18)} 0..1=0; param b 0..1=0; param c 0..1=0; param d 0..1=0;\n`));
   });
 });
 

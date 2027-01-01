@@ -131,4 +131,3 @@ const shipped_script shipped_scripts[] = {
     {"spiral", spiral_script, sizeof spiral_script},
     {"wander", wander_script, sizeof wander_script},
 };
-const uint32_t shipped_scripts_count = sizeof shipped_scripts / sizeof shipped_scripts[0];

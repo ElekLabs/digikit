@@ -51,7 +51,7 @@ static void decode(const uint8_t *v, uint32_t len, track_setting *out)
     out->generator = script_store_at(0);
     if (len) {
         out->on = track_value_on(v);
-        out->generator = script_store_find_hash(track_value_generator(v));
+        out->generator = script_store_find_name_hash(track_value_generator(v));
         out->gone = out->generator == 0;
     }
     for (uint32_t i = 0; i < SCRIPT_PARAMS_MAX; ++i)
@@ -93,11 +93,8 @@ uint32_t track_settings_track_revision(uint32_t track)
 uint32_t track_settings_revision(void)
 {
     uint32_t h = NAME_HASH_START;
-    for (uint32_t t = 0; t < track_count; ++t) {
-        const uint32_t r = track_settings_track_revision(t);
-        for (uint32_t shift = 0; shift < 32u; shift += 8u)
-            h = name_hash_mix(h, (uint8_t)(r >> shift));
-    }
+    for (uint32_t t = 0; t < track_count; ++t)
+        h = name_hash_mix_word(h, track_settings_track_revision(t));
     return h;
 }
 
@@ -116,11 +113,14 @@ static int32_t write(uint32_t track, const uint8_t *out, uint32_t n, uint32_t se
     return r;
 }
 
-/* Bit i of `given` selects `values[i]`. */
-static int32_t set_values(uint32_t track, uint32_t on, const mantra_script *g,
-                          const int32_t *values, uint32_t given, uint32_t seen_revision,
-                          track_set_result *result)
+int32_t track_settings_set(uint32_t track, uint32_t on, const mantra_script *g,
+                           const int32_t *values, uint32_t given, uint32_t seen_revision,
+                           track_set_result *result)
 {
+    if (track >= track_count)
+        return DK_E_RANGE;
+    if (!g)
+        return DK_E_NOT_FOUND;
     uint8_t old[TRACK_VALUE_MAX];
     const uint32_t old_len = load(track, old);
     int32_t want[SCRIPT_PARAMS_MAX] = {0, 0, 0, 0};
@@ -146,34 +146,6 @@ static int32_t set_values(uint32_t track, uint32_t on, const mantra_script *g,
     uint8_t out[TRACK_VALUE_MAX];
     uint32_t n = track_value_build(old, old_len, on, g, want, stored, out);
     return write(track, out, n, seen_revision, result);
-}
-
-int32_t track_settings_set(uint32_t track, uint32_t on, const mantra_script *g,
-                           const int32_t *values, uint32_t given, uint32_t seen_revision,
-                           track_set_result *result)
-{
-    if (track >= track_count)
-        return DK_E_RANGE;
-    if (!g)
-        return DK_E_NOT_FOUND;
-    if (given > g->declared.param_count)
-        return DK_E_RANGE;
-    return set_values(track, on, g, values, (1u << given) - 1u, seen_revision, result);
-}
-
-int32_t track_settings_set_param(uint32_t track, uint32_t on, const mantra_script *g,
-                                 uint32_t param, int32_t value, uint32_t seen_revision,
-                                 track_set_result *result)
-{
-    int32_t values[SCRIPT_PARAMS_MAX] = {0, 0, 0, 0};
-    if (track >= track_count)
-        return DK_E_RANGE;
-    if (!g)
-        return DK_E_NOT_FOUND;
-    if (param >= g->declared.param_count)
-        return DK_E_RANGE;
-    values[param] = value;
-    return set_values(track, on, g, values, 1u << param, seen_revision, result);
 }
 
 int32_t track_settings_set_on(uint32_t track, uint32_t on, uint32_t seen_revision,

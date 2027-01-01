@@ -54,7 +54,7 @@ const ready = (host: HTMLElement) => vi.waitFor(() => expect(allByRole(host, 'sw
 describe('the tracks', () => {
   it('shows each track with its switch and generator, and says which are taken or missing', async () => {
     const device = new FakeDevice(tracks({ 0: { on: true }, 1: { on: true, generator: 'beta', values: [1] }, 2: { on: true, generator: '', gone: true, values: [] } }));
-    device.blocked = 1 << 1;
+    device.taken = 1 << 1;
     const { host } = open(device);
     await ready(host);
     expect((byRole(host, 'switch', 'Track 1 on') as HTMLInputElement).checked).toBe(true);

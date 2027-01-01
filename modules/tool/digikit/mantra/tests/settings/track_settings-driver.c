@@ -53,8 +53,8 @@ static uint32_t set_ok(uint32_t track, uint32_t on, const mantra_script *g, cons
                        uint32_t given)
 {
     track_set_result r;
-    assert(track_settings_set(track, on, g, values, given, track_settings_track_revision(track),
-                              &r) == DK_OK);
+    assert(track_settings_set(track, on, g, values, (1u << given) - 1u,
+                              track_settings_track_revision(track), &r) == DK_OK);
     return (uint32_t)r;
 }
 
@@ -121,7 +121,8 @@ static void one_value_alone_is_stored_and_the_earlier_ones_stay_unstored(void)
     begin();
     uint32_t seen = track_settings_track_revision(0);
     track_set_result r;
-    assert(track_settings_set_param(0, 1, spiral, 1, 33, seen, &r) == DK_OK &&
+    const int32_t second[2] = {0, 33};
+    assert(track_settings_set(0, 1, spiral, second, 2u, seen, &r) == DK_OK &&
            r == TRACK_SET_WRITTEN);
     uint8_t v[TRACK_VALUE_MAX];
     const int32_t n = dk_settings_get(&fake_settings, "t0", v, sizeof v);
@@ -134,11 +135,8 @@ static void one_value_alone_is_stored_and_the_earlier_ones_stay_unstored(void)
                              mantra_script_param_hash(spiral, 1), &got) &&
            got == mantra_script_param_clamp(spiral, 1, 33));
     seen = track_settings_track_revision(0);
-    assert(track_settings_set_param(0, 1, spiral, 1, 33, seen, &r) == DK_OK &&
-           r == TRACK_SET_SAME && "a repeat");
-    assert(track_settings_set_param(0, 1, spiral, 2, 1, seen, &r) == DK_E_RANGE &&
-           "a parameter the generator lacks");
-    assert(track_settings_set_param(0, 1, 0, 0, 1, seen, &r) == DK_E_NOT_FOUND);
+    assert(track_settings_set(0, 1, spiral, second, 2u, seen, &r) == DK_OK && r == TRACK_SET_SAME &&
+           "a repeat");
 }
 
 static void
@@ -286,15 +284,15 @@ static void repeating_a_set_changes_nothing_and_answers_the_same_whatever_the_re
     const int32_t values[2] = {9, 5};
     uint32_t seen = track_settings_track_revision(4);
     track_set_result r;
-    assert(track_settings_set(4, 1, spiral, values, 2, seen, &r) == DK_OK &&
+    assert(track_settings_set(4, 1, spiral, values, 3u, seen, &r) == DK_OK &&
            r == TRACK_SET_WRITTEN);
     uint32_t after = track_settings_track_revision(4);
     uint32_t puts = fake_settings.puts;
     assert(after != seen);
     /* a repeat (lost reply) gives the same answer with any revision */
-    assert(track_settings_set(4, 1, spiral, values, 2, seen, &r) == DK_OK && r == TRACK_SET_SAME);
-    assert(track_settings_set(4, 1, spiral, values, 2, after, &r) == DK_OK && r == TRACK_SET_SAME);
-    assert(track_settings_set(4, 1, spiral, values, 2, 0x12345678u, &r) == DK_OK &&
+    assert(track_settings_set(4, 1, spiral, values, 3u, seen, &r) == DK_OK && r == TRACK_SET_SAME);
+    assert(track_settings_set(4, 1, spiral, values, 3u, after, &r) == DK_OK && r == TRACK_SET_SAME);
+    assert(track_settings_set(4, 1, spiral, values, 3u, 0x12345678u, &r) == DK_OK &&
            r == TRACK_SET_SAME);
     assert(fake_settings.puts == puts && track_settings_track_revision(4) == after);
 }
@@ -306,15 +304,15 @@ static void a_stale_revision_writes_nothing_and_a_current_one_writes(void)
     const int32_t a[2] = {9, 5};
     const int32_t b[2] = {10, 6};
     track_set_result r;
-    assert(track_settings_set(0, 1, spiral, a, 2, seen, &r) == DK_OK && r == TRACK_SET_WRITTEN);
+    assert(track_settings_set(0, 1, spiral, a, 3u, seen, &r) == DK_OK && r == TRACK_SET_WRITTEN);
     uint32_t puts = fake_settings.puts;
     /* an older view of the page cannot write another value */
-    assert(track_settings_set(0, 1, spiral, b, 2, seen, &r) == DK_OK && r == TRACK_SET_STALE);
+    assert(track_settings_set(0, 1, spiral, b, 3u, seen, &r) == DK_OK && r == TRACK_SET_STALE);
     assert(fake_settings.puts == puts);
     track_setting s;
     track_settings_read(0, &s);
     assert(s.values[0] == 9);
-    assert(track_settings_set(0, 1, spiral, b, 2, track_settings_track_revision(0), &r) == DK_OK &&
+    assert(track_settings_set(0, 1, spiral, b, 3u, track_settings_track_revision(0), &r) == DK_OK &&
            r == TRACK_SET_WRITTEN);
 }
 
@@ -329,7 +327,7 @@ static void a_change_of_another_track_does_not_make_a_revision_stale(void)
     set_ok(5, 1, spiral, a, 2);
     assert(track_settings_track_revision(3) == seen3 && "track 5 is not track 3");
     assert(track_settings_revision() != all && "the revision of all the settings moved");
-    assert(track_settings_set(3, 1, spiral, b, 2, seen3, &r) == DK_OK && r == TRACK_SET_WRITTEN);
+    assert(track_settings_set(3, 1, spiral, b, 3u, seen3, &r) == DK_OK && r == TRACK_SET_WRITTEN);
     assert(track_settings_track_revision(3) != seen3);
     assert(track_settings_track_revision(TRACKS) == 0 && "a track the device lacks has none");
 }

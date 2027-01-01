@@ -18,10 +18,11 @@ void mantra_track_init(mantra_track *t, uint32_t track)
     t->state = TRACK_OFF;
     t->pass = 0;
     step_mask_all(t->playing.mask);
-    t->playing.script = 0;
+    t->playing.script_hash = 0;
     t->playing.length = 0;
     clear_prepared(&t->next);
     clear_prepared(&t->first);
+    t->last_run = NEXT_PASS;
     t->has_failed = 0;
 }
 
@@ -96,10 +97,20 @@ int mantra_track_is_outdated(const mantra_track *t, pass_slot slot, const pass_i
     return t->state == TRACK_PLAYING && is_stale(&t->next, inputs);
 }
 
-void mantra_track_previous(const mantra_track *t, pass_slot slot, uint32_t script,
+pass_slot mantra_track_slot_in_turn(const mantra_track *t, uint32_t place)
+{
+    return (pass_slot)((t->last_run + 1u + place) % PASS_SLOTS);
+}
+
+void mantra_track_start_run(mantra_track *t, pass_slot slot)
+{
+    t->last_run = slot;
+}
+
+void mantra_track_previous(const mantra_track *t, pass_slot slot, uint32_t script_hash,
                            uint8_t out[GENERATOR_MASK_BYTES])
 {
-    const int has = slot == NEXT_PASS && t->playing.script == script;
+    const int has = slot == NEXT_PASS && t->playing.script_hash == script_hash;
     for (uint32_t i = 0; i < GENERATOR_MASK_BYTES; ++i)
         out[i] = 0;
     for (uint32_t s = 0; has && s < t->playing.length; ++s)
@@ -152,7 +163,7 @@ void mantra_track_send_steps(mantra_track *t, dk_sequencer *seq, pass_slot slot,
     mark_current(p, inputs);
     t->has_failed = 0;
     step_mask_copy(p->made.mask, steps);
-    p->made.script = inputs->generator;
+    p->made.script_hash = inputs->script_hash;
     p->made.length = inputs->length;
     p->is_unsent = 1;
     send_unsent(t, seq, slot);
@@ -199,5 +210,5 @@ int mantra_track_current_steps(const mantra_track *t, int stopped, uint32_t *pas
 uint32_t mantra_track_current_script(const mantra_track *t, int stopped)
 {
     const pass_steps *current = current_of(t, stopped);
-    return current ? current->script : 0;
+    return current ? current->script_hash : 0;
 }

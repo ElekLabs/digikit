@@ -13,7 +13,7 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { hasTrig } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { compile } from '../../../../../packages/script-lang/src/index.ts';
-import { answer, asking, ledIs, pageOf, placeTrigs, stepsOf, untilReleased, scriptOf } from './mantra-device.ts';
+import { answer, asking, ledIs, pageOf, placeTrigs, stepsOf, untilReleased } from './mantra-device.ts';
 
 /**
  * A saved script on a device: a file of mantra's folder on the card is a generator.
@@ -70,7 +70,7 @@ cardRigs('mantra: saved scripts', { devices: devicesOf((d) => portHasAnchor(d, F
     const trackNow = async () => answer(await asking(h, rt, (client) => client.getTracks({ firstTrack: pageOf(track) }))).tracks.find((t) => t.track === track)!;
 
     await readAfter(0);
-    const set = answer(await asking(h, rt, async (client) => client.setTrack({ track, on: true, generator: NAME, values: [HITS], script: await scriptOf(client, NAME), revision: (await trackNow()).revision })));
+    const set = answer(await asking(h, rt, async (client) => client.setTrack({ track, on: true, generator: NAME, values: [{ name: 'hits', value: HITS }], revision: (await trackNow()).revision })));
     expect(set, 'SetTrack takes the saved script').toMatchObject({ changed: false, track: { generator: NAME, values: [HITS] } });
     await picked(firstTrigs);
 

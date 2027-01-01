@@ -8,20 +8,17 @@
 #include "fakes/fake-card-files.h"
 #include "generator/script_reader.h"
 #include "generator/script_store.h"
-#include "passes/pass_queue.h"
 #include "passes/script_runner.h"
 
 #define SCRIPT "My script"
 #define FILE_NAME SCRIPT ".script"
 
+/* Longer than a reading of this card, and the runs after it. */
+#define READING_TICKS 12u
+
 static void ticks_until_read(void)
 {
-    const uint32_t revision = script_reader_revision();
-    for (uint32_t i = 0; script_reader_revision() == revision; ++i) {
-        assert(i < 100);
-        ui_ticks(1);
-    }
-    ui_ticks(2);
+    ui_ticks(READING_TICKS);
 }
 
 static void load_scripts(void)
@@ -91,10 +88,9 @@ static void with_a_job_waiting(void)
 /* A reading while the job waits: mantra_tick only. */
 static void read_under_the_job(void)
 {
-    const uint32_t revision = script_reader_revision();
     script_reader_request();
-    for (uint32_t i = 0; script_reader_revision() == revision; ++i) {
-        assert(i < 100 && job_step);
+    for (uint32_t i = 0; i < READING_TICKS; ++i) {
+        assert(job_step);
         mantra_tick();
     }
 }
@@ -115,13 +111,11 @@ static void a_run_gives_its_steps_after_its_script_went(void)
 {
     playing("first.script");
     pass_request request = {.inputs = {.length = 16, .values = {2}}, .pass = 1};
-    request.inputs.generator = script_store_find_name(SCRIPT)->content;
+    request.inputs.script_hash = script_store_find_name(SCRIPT)->script_hash;
     memset(request.inputs.trigs, 0xff, sizeof request.inputs.trigs);
     script_runner_init(keep_result);
     run_status = -1;
-    pass_queue_put(&request);
-    script_runner_run_next();
-    assert(job_step);
+    assert(script_runner_start(script_store_find_name(SCRIPT), &request) == 0 && job_step);
     script_store_clear();
     put_file(FILE_NAME, "last.script");
     read_under_the_job();
@@ -179,12 +173,13 @@ static void values_that_a_new_file_does_not_declare_stay(void)
     const mantra_script *g = script_store_find_name(SCRIPT);
     assert(g->declared.param_count == 2 && strcmp(g->declared.params[0].name, "shift") == 0);
     track_set_result r;
-    assert(track_settings_set_param(0, 1, g, 0, 5, track_settings_track_revision(0), &r) == DK_OK);
+    const int32_t five = 5, three = 3;
+    assert(track_settings_set(0, 1, g, &five, 1u, track_settings_track_revision(0), &r) == DK_OK);
     put_file(FILE_NAME, "first.script");
     load_scripts();
     g = script_store_find_name(SCRIPT);
     assert(g->declared.param_count == 1);
-    assert(track_settings_set_param(0, 1, g, 0, 3, track_settings_track_revision(0), &r) == DK_OK);
+    assert(track_settings_set(0, 1, g, &three, 1u, track_settings_track_revision(0), &r) == DK_OK);
     assert(r == TRACK_SET_WRITTEN);
     put_file(FILE_NAME, "two.script");
     load_scripts();

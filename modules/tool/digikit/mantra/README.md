@@ -35,10 +35,13 @@ The list has the shipped scripts first, then the saved ones by name.
   left out, and of two files the first by name stays.
 - At most 8 scripts, each at most 1024 bytes. With more, the first 8 by name are kept.
 - Mantra reads the files at the start and on the `LoadScripts` query, in the UI task, one file in
-  each tick. `GetState.scripts_revision` changes when a reading ends, also when it failed.
+  each tick. `GetState.scripts_revision` is a hash of the listed scripts when the last reading ended.
 - A failed listing, or a read while the store is busy, ends the reading. The kept scripts stay; save
   the file again.
 - A new file under the same name plays from the next pass.
+- A shipped or saved script starts in a background job: after a track is switched on its trigs all
+  play until the first steps come (usually below 50 ms for one track; while a sample loads, until
+  the load is done).
 - With a missing or damaged file, the track plays all its trigs and keeps its values. A read that
   fails keeps the script that was there, and is logged; save the file again.
 - A saved script takes about 150 bytes and its file size from the module arena.
@@ -113,8 +116,8 @@ outline when its trig rests, and dark with no trig or a muted one. A track with 
   before it and why.
 - A chosen generator shows no controls until the device returns its stored values.
 - On a conflict or an error the device values come back, with a note.
-- A write of values names the script they are for. When the script has new text, the device refuses it,
-  and the page writes the value again at the new place of its param.
+- A write names the param of each value. The device ignores a name that the script lacks. An older
+  page sends values by position: the device does not write them, and the reply shows the real ones.
 
 Preview it with no device: `mise run wb:preview`, then Mantra in the sidebar.
 
@@ -161,9 +164,12 @@ needs no device.
 - An edit plays in the next pass. An edit just after a pass starts can play one pass later.
 - A script runs as a background job (`dk_job_post`):
   on the sample loader's task on the Digitakt II and Digitone II, and on the runtime's I/O task on
-  the Syntakt. One script runs at a time. Waiting tracks go in track number order.
-- A script result is dropped when the track was turned off or its inputs or pass changed. A waiting
-  track keeps its current steps.
+  the Syntakt. One script runs at a time. The tracks take turns in track number order.
+- A result is dropped when the track was turned off, has another script, or its pass changed. A
+  result from older inputs plays, and the pass is made again. So the steps follow a turning knob,
+  one run behind.
+- A result for a shorter length than the track now has rests no step past that length.
+- A track that waits keeps its current steps.
 - With no task to run jobs, scripts do not play (logged once). A failed script
   keeps the current steps and is logged once ("mantra script failed", codes in
   `packages/script-lang/decl/isa.toml`).
@@ -192,8 +198,8 @@ After each change to a script, run this command and commit the result:
 node packages/script-lang/scripts/generate.ts
 ```
 
-It writes `src/c/generator/shipped_scripts.c`, so the module build runs no JavaScript. `@digi/script-lang:check-generated`
-fails when the file is stale. `shipped_scripts.h` has room for 4 scripts.
+It writes `src/c/generator/shipped_scripts.c` and `shipped_scripts_count.inc`, so the module build
+runs no JavaScript. `@digi/script-lang:check-generated` fails when a file is stale.
 
 ## Files
 
@@ -203,18 +209,17 @@ The folders of `src/c/`. The includes between them go one way:
 - `page/` includes `mantra` and `settings/`.
 - `workbench/` includes `mantra`, `settings/` and `generator/`.
 - `mantra` includes `passes/`, `track/`, `settings/` and `generator/`.
-- `track/` includes `passes/pass_request.h` and `generator/`.
+- `track/` includes `passes/pass_inputs.h` and `generator/`.
 - `passes/` and `settings/` include `generator/`.
 
 | File | What it does |
 | --- | --- |
-| `mantra.c` | keeps each track in line with its settings |
+| `mantra.c` | keeps each track in line with its settings, and picks the next pass to make |
 | `mantra_module.c` | module start, tick and the page action |
 | `track/mantra_track.c` | the state of one track: claim, prepared passes, current steps |
 | `track/track_reader.c` | reads a track from the sequencer |
 | `passes/pass_request.h`, `pass_inputs.c` | a request for one pass, and the values that decide it |
-| `passes/pass_queue.c` | the waiting pass of each track, and which is next |
-| `passes/script_runner.c` | runs the script of a waiting pass in a background job |
+| `passes/script_runner.c` | runs the script of one pass in a background job |
 | `generator/script_vm.h`, `script_vm/` | the script interpreter (Rust, `packages/script-vm`) |
 | `generator/mantra_script.c` | one checked script: its name, bytes and params |
 | `generator/script_store.c` | the list of scripts: shipped, then saved |
@@ -234,7 +239,7 @@ The folders of `src/c/`. The includes between them go one way:
 The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `GetScript`,
 `GetTrigs` and `LoadScripts` (`Preview` is not used; it keeps its place, as a call carries the number
 of its method); [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
-replies are 173, 512, 706, 100, 658, 785, 416 and 0 bytes. `SetTrack` is safe to repeat.
+replies are 173, 512, 706, 94, 658, 785, 416 and 0 bytes. `SetTrack` is safe to repeat.
 
 ## Tests
 
@@ -265,7 +270,8 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page, scripts o
 
 ## Limits
 
-- A declaration: 24 bytes of a param name and of a choice, 96 of description, 4 params, 2 to 16 choices.
+- A declaration: 18 bytes of a param name, 24 of a choice, 96 of description, 4 params, 2 to 16 choices.
+  A write of 4 values with their names must fit the request of a query (149 bytes).
   Source: `packages/script-lang/decl/isa.toml`. The compiler refuses more; only the description is cut.
 - A stored track value is at most 128 bytes. All 16 tracks use at most 2384 bytes of the 8 KiB
   settings record.

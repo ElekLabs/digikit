@@ -19,7 +19,7 @@ import type { MantraService } from '../../workbench/mantra-store';
 export const generators = [
   {
     name: 'alpha',
-    script: 101,
+    scriptHash: 101,
     label: 'Alpha',
     description: 'The first.',
     params: [
@@ -29,14 +29,14 @@ export const generators = [
   },
   {
     name: 'beta',
-    script: 102,
+    scriptHash: 102,
     label: 'Beta',
     description: 'The second.',
     params: [{ name: 'skew', label: 'Skew', kind: 0, min: 0, max: 50, defaultValue: 1, choices: [] }],
   },
   {
     name: 'gamma',
-    script: 103,
+    scriptHash: 103,
     label: 'Gamma',
     description: 'The third.',
     // kind 2: the value ends at the track's length; its declared max is the longest track
@@ -152,11 +152,11 @@ export class FakeDevice {
   stored = new Map<string, number[]>();
   /** The length of each track; 0 for unknown. */
   length = 16;
-  /** `content` of the script that made the picked steps. */
+  /** The hash of the script that made the picked steps. */
   stateScript = 0;
   pass = 3;
-  heard = true;
-  blocked = 0;
+  stepsKnown = true;
+  taken = 0;
   /** The trigs of each track. A track without an entry has a trig on every step; an empty array is unknown. */
   trigs = new Map<number, Uint8Array>();
   /** The picked steps of each active track in the state. */
@@ -230,15 +230,15 @@ export class FakeDevice {
         return msg<GetGeneratorReply>({
           found: !!g,
           total: this.generators.length,
-          generator: g ? { name: g.name, label: g.label, description: g.description, script: g.script, paramCount: g.params.length } : undefined,
+          generator: g ? { name: g.name, label: g.label, description: g.description, scriptHash: g.scriptHash, paramCount: g.params.length } : undefined,
         });
       }),
     getScript: ({ index, offset }) =>
       this.#call('getScript', { index, offset }, () => {
         const g = this.generators[index ?? 0];
         if (!g) return msg<GetScriptReply>({ found: false, data: new Uint8Array(0) });
-        const bytes = new Uint8Array(SCRIPT_BYTES).fill(g.script);
-        return msg<GetScriptReply>({ found: true, script: g.script, size: bytes.length, data: bytes.slice(offset, (offset ?? 0) + PIECE) });
+        const bytes = new Uint8Array(SCRIPT_BYTES).fill(g.scriptHash);
+        return msg<GetScriptReply>({ found: true, scriptHash: g.scriptHash, size: bytes.length, data: bytes.slice(offset, (offset ?? 0) + PIECE) });
       }),
     loadScripts: () => this.#call('loadScripts', {}, () => msg<LoadScriptsReply>({})),
     getParam: ({ generator, param }) =>
@@ -261,12 +261,7 @@ export class FakeDevice {
       this.#call('setTrack', { ...request }, () => {
         const t = this.tracks.find((x) => x.track === request.track)!;
         const answer = (changed = false) =>
-          msg<SetTrackReply>({
-            changed,
-            revision: this.revision,
-            track: this.tracks.find((x) => x.track === request.track),
-            script: this.generators.find((x) => x.name === request.generator)?.script ?? 0,
-          });
+          msg<SetTrackReply>({ changed, revision: this.revision, track: this.tracks.find((x) => x.track === request.track) });
         if (request.generator === '') {
           // no generator named: only the switch
           if (t.on !== request.on && request.revision !== t.revision) return answer(true);
@@ -274,9 +269,8 @@ export class FakeDevice {
           return answer();
         }
         const g = this.generators.find((x) => x.name === request.generator)!;
-        if (request.values?.length && request.script !== g.script) return answer(true);
         const values = g.params.map(
-          (p, i) => request.values?.[i] ?? (t.generator === g.name ? t.values[i] : undefined) ?? this.stored.get(`${t.track}:${g.name}`)?.[i] ?? p.defaultValue,
+          (p, i) => request.values?.find((v) => v.name === p.name)?.value ?? (t.generator === g.name ? t.values[i] : undefined) ?? this.stored.get(`${t.track}:${g.name}`)?.[i] ?? p.defaultValue,
         );
         const same = t.on === request.on && t.generator === g.name && values.every((v, i) => v === t.values[i]);
         if (!same && request.revision !== t.revision) return answer(true);
@@ -290,11 +284,11 @@ export class FakeDevice {
       this.#call('getState', {}, () =>
         msg<GetStateReply>({
           revision: this.revision,
-          blocked: this.blocked,
+          taken: this.taken,
           scriptsRevision: this.scriptsRevision,
           driven: this.tracks
-            .filter((t) => t.on && !t.gone && !((this.blocked >>> t.track) & 1))
-            .map((t) => ({ track: t.track, heard: this.heard, pass: this.pass, mask: this.stateMask, script: this.stateScript })),
+            .filter((t) => t.on && !t.gone && !((this.taken >>> t.track) & 1))
+            .map((t) => ({ track: t.track, stepsKnown: this.stepsKnown, pass: this.pass, mask: this.stateMask, scriptHash: this.stateScript })),
         }),
       ),
     getTrigs: () =>

@@ -65,11 +65,11 @@ export declare type GetScriptReply = Message<"mantra.GetScriptReply"> & {
   found: boolean;
 
   /**
-   * The content number of the script: another number is another script.
+   * A hash of the script's bytes: another number is another script.
    *
-   * @generated from field: uint32 script = 2;
+   * @generated from field: uint32 script_hash = 2;
    */
-  script: number;
+  scriptHash: number;
 
   /**
    * The bytes of the whole script, at most 1024.
@@ -225,11 +225,11 @@ export declare type Generator = Message<"mantra.Generator"> & {
   paramCount: number;
 
   /**
-   * The content number of the script, as in GetScriptReply.script.
+   * As in GetScriptReply.script_hash.
    *
-   * @generated from field: uint32 script = 5;
+   * @generated from field: uint32 script_hash = 5;
    */
-  script: number;
+  scriptHash: number;
 };
 
 /**
@@ -365,6 +365,29 @@ export declare type GetTracksReply = Message<"mantra.GetTracksReply"> & {
 export declare const GetTracksReplySchema: GenMessage<GetTracksReply>;
 
 /**
+ * @generated from message mantra.ParamValue
+ */
+export declare type ParamValue = Message<"mantra.ParamValue"> & {
+  /**
+   * The param's name (Param.name).
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: uint32 value = 2;
+   */
+  value: number;
+};
+
+/**
+ * Describes the message mantra.ParamValue.
+ * Use `create(ParamValueSchema)` to create a new message.
+ */
+export declare const ParamValueSchema: GenMessage<ParamValue>;
+
+/**
  * @generated from message mantra.SetTrackRequest
  */
 export declare type SetTrackRequest = Message<"mantra.SetTrackRequest"> & {
@@ -384,11 +407,6 @@ export declare type SetTrackRequest = Message<"mantra.SetTrackRequest"> & {
   generator: string;
 
   /**
-   * @generated from field: repeated int32 values = 4;
-   */
-  values: number[];
-
-  /**
    * The revision of this track (Track.revision) the page last saw.
    *
    * @generated from field: uint32 revision = 5;
@@ -396,11 +414,9 @@ export declare type SetTrackRequest = Message<"mantra.SetTrackRequest"> & {
   revision: number;
 
   /**
-   * Generator.script of the generator whose places `values` have. Not read without values.
-   *
-   * @generated from field: uint32 script = 6;
+   * @generated from field: repeated mantra.ParamValue values = 7;
    */
-  script: number;
+  values: ParamValue[];
 };
 
 /**
@@ -431,13 +447,6 @@ export declare type SetTrackReply = Message<"mantra.SetTrackReply"> & {
    * @generated from field: mantra.Track track = 3;
    */
   track?: Track | undefined;
-
-  /**
-   * Generator.script of the request's generator now; 0 with no generator.
-   *
-   * @generated from field: uint32 script = 4;
-   */
-  script: number;
 };
 
 /**
@@ -469,11 +478,11 @@ export declare type Driven = Message<"mantra.Driven"> & {
 
   /**
    * The current pass: the last started one, or pass 0 while stopped.
-   * heard is false when no steps are known: the mask is all steps then.
+   * steps_known is false when no steps are known: the mask is all steps then.
    *
-   * @generated from field: bool heard = 2;
+   * @generated from field: bool steps_known = 2;
    */
-  heard: boolean;
+  stepsKnown: boolean;
 
   /**
    * @generated from field: uint32 pass = 3;
@@ -488,12 +497,12 @@ export declare type Driven = Message<"mantra.Driven"> & {
   mask: Uint8Array;
 
   /**
-   * Generator.script of the script that made `mask`; 0 when none did.
-   * It is the script's `ctx.previous` for the next pass.
+   * Generator.script_hash of the script that made `mask`; 0 when none did.
+   * `mask` is that script's `ctx.previous` for the next pass.
    *
-   * @generated from field: uint32 script = 6;
+   * @generated from field: uint32 script_hash = 6;
    */
-  script: number;
+  scriptHash: number;
 };
 
 /**
@@ -521,12 +530,12 @@ export declare type GetStateReply = Message<"mantra.GetStateReply"> & {
   /**
    * The tracks that are on but that another module has, bit t for track t.
    *
-   * @generated from field: uint32 blocked = 3;
+   * @generated from field: uint32 taken = 3;
    */
-  blocked: number;
+  taken: number;
 
   /**
-   * Changes when a reading of the saved scripts is complete.
+   * A hash of the listed scripts when the last reading of the card ended; 0 before that.
    *
    * @generated from field: uint32 scripts_revision = 4;
    */
@@ -621,10 +630,10 @@ export declare const GetTrigsReplySchema: GenMessage<GetTrigsReply>;
 /**
  * The Workbench page of digikit/mantra: settings of each voice track, its steps and the scripts.
  * Each generator is a script: the shipped ones first, then the saved ones.
- * A value's place is its param's place in the generator declaration, so read the declaration first.
+ * A track's values are in the order of the generator declaration. A write names each value's param.
  * Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes
- * of a name and of a choice, 96 of description, 4 params, 16 choices. A field that is too small stops
- * the build.
+ * of a choice and of a generator label, 18 of a param name, 96 of description, 4 params, 16 choices.
+ * A field that is too small stops the build.
  *
  * @generated from service mantra.Mantra
  */
@@ -664,8 +673,7 @@ export declare const Mantra: GenService<{
   },
   /**
    * Sets a track: on or off, generator and values.
-   * Values name the script whose places they have (Generator.script). For another script
-   * the reply has changed = true and nothing is written.
+   * A value for a param that the generator lacks is ignored.
    * Given values are stored, also defaults, so a new default changes no saved project.
    * Missing values keep what the track stored for that generator, else the default.
    * With no generator it only switches the track; an empty track gives an error.
@@ -717,7 +725,8 @@ export declare const Mantra: GenService<{
   },
   /**
    * Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
-   * ticks. GetState.scripts_revision changes when it is complete; then read the generators again.
+   * ticks. GetState.scripts_revision changes when the list is another one; then read the generators
+   * again.
    * Safe to repeat.
    *
    * @generated from rpc mantra.Mantra.LoadScripts
@@ -729,7 +738,7 @@ export declare const Mantra: GenService<{
   },
   /**
    * A piece of the compiled script of the generator at `index`, from byte `offset`.
-   * found is false past the end. All pieces of one script have the same `script` number.
+   * found is false past the end. All pieces of one script have the same `script_hash`.
    * The page runs these bytes to show the coming passes.
    *
    * @generated from rpc mantra.Mantra.GetScript

@@ -14,7 +14,7 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack, setPatternLength, setStepList } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { answer, asking as askingOf, driveTrack, gravitySteps, stepsOf, TRACK, scriptOf } from './mantra-device.ts';
+import { answer, asking as askingOf, driveTrack, gravitySteps, named, stepsOf, TRACK } from './mantra-device.ts';
 
 /**
  * The steps that mantra sends decide which trigs sound. Unload restores all trigs.
@@ -138,7 +138,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     // The current steps are the generator's steps, and every step from the track's length on.
     const state = answer(await asking(rt, (client) => client.getState({})));
     const heard = state.driven.find((d) => d.track === TRACK);
-    expect(heard?.heard, 'GetState: a pass was heard').toBe(true);
+    expect(heard?.stepsKnown, 'GetState: a pass was heard').toBe(true);
     expect(stepsOf(heard!.mask, list > 0 ? LIST : LENGTH), 'GetState: the mask in force is the generator\'s').toEqual(maskAt(list > 0 ? LIST : LENGTH));
     expect(await h.usb(rt, (dk) => dk.unloadAndWait(mantra)), 'mantra unloads while the transport is stopped').toEqual({ result: 0, unloaded: true });
     const control = await play('control');
@@ -214,14 +214,14 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     answer(
       await asking(rt, async (client) => {
         const seen = answer(await client.getTracks({ firstTrack: 0 }));
-        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: [DENSITY + 3], script: await scriptOf(client, GENERATOR), revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
+        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: named(GENERATOR, [DENSITY + 3]), revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
       }),
     );
     await pollUntil(rt.clock, showing(edited), (ok) => ok, { withinMs: 30_000, intervalMs: 50, message: `the stopped keys did not follow the edit to ${edited.join()}` });
     answer(
       await asking(rt, async (client) => {
         const seen = answer(await client.getTracks({ firstTrack: 0 }));
-        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: [DENSITY], script: await scriptOf(client, GENERATOR), revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
+        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: named(GENERATOR, [DENSITY]), revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
       }),
     );
     await pollUntil(rt.clock, showing(first), (ok) => ok, { withinMs: 30_000, intervalMs: 50, message: 'the stopped keys did not follow the edit back' });

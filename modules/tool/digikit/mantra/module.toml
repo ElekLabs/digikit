@@ -26,7 +26,6 @@ sources = [
   "src/c/track/mantra_track.c",
   "src/c/track/track_reader.c",
   "src/c/passes/pass_inputs.c",
-  "src/c/passes/pass_queue.c",
   "src/c/passes/script_runner.c",
   "src/c/generator/step_mask.c",
   "src/c/generator/mantra_script.c",

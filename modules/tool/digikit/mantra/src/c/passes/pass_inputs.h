@@ -4,13 +4,12 @@
 #include "../generator/script_vm.h"
 
 typedef struct pass_inputs {
-    /* `content` of the script. */
-    uint32_t generator;
+    uint32_t script_hash;
     int32_t values[SCRIPT_PARAMS_MAX];
     uint32_t length;
-    /* The trigs that are not muted. All 0 when the generator does not read trigs. */
+    /* The trigs that are not muted. All 0 when the script does not read trigs. */
     uint8_t trigs[GENERATOR_MASK_BYTES];
-    /* `ctx.previous`. All 0 when the generator does not read it. */
+    /* `ctx.previous`. All 0 when the script does not read it. */
     uint8_t previous[GENERATOR_MASK_BYTES];
 } pass_inputs;
 

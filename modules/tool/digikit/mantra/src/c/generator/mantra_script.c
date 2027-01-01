@@ -19,7 +19,7 @@ int32_t mantra_script_check(mantra_script *s, const char *name, const uint8_t *b
     uint32_t h = NAME_HASH_START;
     for (uint32_t i = 0; i < len; ++i)
         h = name_hash_mix(h, bytes[i]);
-    s->content = h;
+    s->script_hash = h;
     return 0;
 }
 
@@ -53,6 +53,16 @@ int32_t mantra_script_param_clamp(const mantra_script *s, uint32_t index, int32_
 uint32_t mantra_script_param_hash(const mantra_script *s, uint32_t index)
 {
     return name_hash(s->declared.params[index].name);
+}
+
+uint32_t mantra_script_param_index(const mantra_script *s, const char *name)
+{
+    const uint32_t hash = name_hash(name);
+    for (uint32_t i = 0; i < s->declared.param_count; ++i) {
+        if (mantra_script_param_hash(s, i) == hash)
+            return i;
+    }
+    return SCRIPT_PARAMS_MAX;
 }
 
 const char *mantra_script_param_choice(const script_vm_param *p, uint32_t index)

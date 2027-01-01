@@ -3,7 +3,11 @@
 #define MANTRA_TRACK_H
 #include <dk/core/module.h>
 
-#include "../passes/pass_request.h"
+#include "../passes/pass_inputs.h"
+
+/* The two passes that a track prepares: pass 0 and the pass after the current one. */
+typedef enum pass_slot { FIRST_PASS, NEXT_PASS } pass_slot;
+#define PASS_SLOTS 2u
 
 typedef enum track_state {
     TRACK_OFF,     /* mantra does not control the track */
@@ -16,8 +20,8 @@ typedef enum track_state {
 /* The steps of a pass and what made them. */
 typedef struct pass_steps {
     uint8_t mask[GENERATOR_MASK_BYTES];
-    uint32_t script; /* `content` of the script; 0: none */
-    uint32_t length; /* of the track */
+    uint32_t script_hash; /* 0: none */
+    uint32_t length;      /* of the track */
 } pass_steps;
 
 typedef struct prepared_pass {
@@ -38,6 +42,7 @@ typedef struct mantra_track {
     pass_steps playing;
     prepared_pass next;
     prepared_pass first; /* pass 0: each transport start plays it */
+    pass_slot last_run;  /* the other slot is looked at first */
     int has_failed;      /* the last script run failed, and the log has a line for it */
 } mantra_track;
 
@@ -60,9 +65,16 @@ void mantra_track_start_pass(mantra_track *t, uint32_t pass);
  * The first pass needs a claim. The next pass needs a pass that started. */
 int mantra_track_is_outdated(const mantra_track *t, pass_slot slot, const pass_inputs *inputs);
 
-/* `ctx.previous` for the pass of `slot`: the steps that `script` returned for the pass that plays.
+/* The slot to look at in place `place` of PASS_SLOTS. The slots take turns, so that inputs that
+ * change all the time do not keep one of them from a run. */
+pass_slot mantra_track_slot_in_turn(const mantra_track *t, uint32_t place);
+
+/* A run for `slot` started, or its script did not load. */
+void mantra_track_start_run(mantra_track *t, pass_slot slot);
+
+/* `ctx.previous` for the pass of `slot`: the steps that `script_hash` returned for the pass that plays.
  * All 0 for the first pass, and when another script or none made the playing steps. */
-void mantra_track_previous(const mantra_track *t, pass_slot slot, uint32_t script,
+void mantra_track_previous(const mantra_track *t, pass_slot slot, uint32_t script_hash,
                            uint8_t out[GENERATOR_MASK_BYTES]);
 
 /* 0, or the current pass plus 1. */
@@ -85,7 +97,7 @@ void mantra_track_script_failed(mantra_track *t, pass_slot slot, const pass_inpu
 int mantra_track_current_steps(const mantra_track *t, int stopped, uint32_t *pass,
                                uint8_t mask[GENERATOR_MASK_BYTES]);
 
-/* `content` of the script that made those steps, or 0. */
+/* The hash of the script that made those steps, or 0. */
 uint32_t mantra_track_current_script(const mantra_track *t, int stopped);
 
 #endif

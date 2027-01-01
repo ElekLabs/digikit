@@ -3,6 +3,7 @@
 #define MANTRA_MESSAGE_LIMITS_H
 #include <stdint.h>
 
+#include "../generator/script_name.h"
 #include "../generator/script_vm.h"
 #include "workbench_queries.h"
 
@@ -20,14 +21,17 @@ _Static_assert(sizeof param_message.name > SCRIPT_TEXT_MAX, "Param.name is too s
 _Static_assert(sizeof param_message.label > SCRIPT_TEXT_MAX, "Param.label is too small");
 _Static_assert(sizeof param_message.choices[0] > SCRIPT_TEXT_MAX, "a choice is too small");
 _Static_assert(sizeof track_message.generator > SCRIPT_TEXT_MAX, "Track.generator is too small");
-_Static_assert(sizeof set_track_message.generator > SCRIPT_TEXT_MAX,
+_Static_assert(sizeof set_track_message.generator > SCRIPT_NAME_MAX,
                "SetTrackRequest.generator is too small");
+_Static_assert(sizeof set_track_message.values[0].name > SCRIPT_PARAM_NAME_MAX,
+               "ParamValue.name is too small");
 
 _Static_assert(sizeof param_message.choices / sizeof param_message.choices[0] >= SCRIPT_CHOICES_MAX,
                "Param.choices holds too few");
 _Static_assert(sizeof track_message.values / sizeof(int32_t) >= SCRIPT_PARAMS_MAX,
                "Track.values holds too few");
-_Static_assert(sizeof set_track_message.values / sizeof(int32_t) >= SCRIPT_PARAMS_MAX,
+_Static_assert(sizeof set_track_message.values / sizeof set_track_message.values[0] >=
+                   SCRIPT_PARAMS_MAX,
                "SetTrackRequest.values holds too few");
 
 #endif

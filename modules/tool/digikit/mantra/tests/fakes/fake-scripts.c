@@ -28,4 +28,4 @@ const uint32_t fake_declaration_count = 3;
 static const uint8_t files[3] = {0, 1, 2};
 const shipped_script shipped_scripts[] = {
     {"gravity", &files[0], 1}, {"spiral", &files[1], 1}, {"wander", &files[2], 1}};
-const uint32_t shipped_scripts_count = 3;
+_Static_assert(SHIPPED_SCRIPTS_COUNT == 3u, "a fake for each shipped script");

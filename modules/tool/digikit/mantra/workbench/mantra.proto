@@ -6,10 +6,10 @@ import "dk/options.proto";
 
 // The Workbench page of digikit/mantra: settings of each voice track, its steps and the scripts.
 // Each generator is a script: the shipped ones first, then the saved ones.
-// A value's place is its param's place in the generator declaration, so read the declaration first.
+// A track's values are in the order of the generator declaration. A write names each value's param.
 // Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes
-// of a name and of a choice, 96 of description, 4 params, 16 choices. A field that is too small stops
-// the build.
+// of a choice and of a generator label, 18 of a param name, 96 of description, 4 params, 16 choices.
+// A field that is too small stops the build.
 service Mantra {
   // The generator at `index`, and the number of generators. found is false past the end.
   // Read its params with GetParam.
@@ -21,8 +21,7 @@ service Mantra {
   // Each track also has its own revision, which a write names.
   rpc GetTracks(GetTracksRequest) returns (GetTracksReply);
   // Sets a track: on or off, generator and values.
-  // Values name the script whose places they have (Generator.script). For another script
-  // the reply has changed = true and nothing is written.
+  // A value for a param that the generator lacks is ignored.
   // Given values are stored, also defaults, so a new default changes no saved project.
   // Missing values keep what the track stored for that generator, else the default.
   // With no generator it only switches the track; an empty track gives an error.
@@ -44,13 +43,14 @@ service Mantra {
   // the bit is clear.
   rpc GetTrigs(GetTrigsRequest) returns (GetTrigsReply);
   // Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
-  // ticks. GetState.scripts_revision changes when it is complete; then read the generators again.
+  // ticks. GetState.scripts_revision changes when the list is another one; then read the generators
+  // again.
   // Safe to repeat.
   rpc LoadScripts(LoadScriptsRequest) returns (LoadScriptsReply) {
     option idempotency_level = IDEMPOTENT;
   }
   // A piece of the compiled script of the generator at `index`, from byte `offset`.
-  // found is false past the end. All pieces of one script have the same `script` number.
+  // found is false past the end. All pieces of one script have the same `script_hash`.
   // The page runs these bytes to show the coming passes.
   rpc GetScript(GetScriptRequest) returns (GetScriptReply);
 }
@@ -66,8 +66,8 @@ message GetScriptRequest {
 
 message GetScriptReply {
   bool found = 1;
-  // The content number of the script: another number is another script.
-  uint32 script = 2;
+  // A hash of the script's bytes: another number is another script.
+  uint32 script_hash = 2;
   // The bytes of the whole script, at most 1024.
   uint32 size = 3;
   bytes data = 4 [(dk.max_len) = 768];
@@ -106,8 +106,8 @@ message Generator {
   string description = 3 [(dk.max_len) = 96];
   // How many parameters it declares (4 at most): read with GetParam.
   uint32 param_count = 4;
-  // The content number of the script, as in GetScriptReply.script.
-  uint32 script = 5;
+  // As in GetScriptReply.script_hash.
+  uint32 script_hash = 5;
 }
 
 message GetGeneratorReply {
@@ -142,15 +142,20 @@ message GetTracksReply {
   uint32 next = 4;
 }
 
+message ParamValue {
+  // The param's name (Param.name).
+  string name = 1 [(dk.max_len) = 18];
+  uint32 value = 2;
+}
+
 message SetTrackRequest {
   uint32 track = 1;
   bool on = 2;
-  string generator = 3 [(dk.max_len) = 24];
-  repeated int32 values = 4 [(dk.max_count) = 4];
+  string generator = 3 [(dk.max_len) = 20];
+  reserved 4, 6;
   // The revision of this track (Track.revision) the page last saw.
   uint32 revision = 5;
-  // Generator.script of the generator whose places `values` have. Not read without values.
-  uint32 script = 6;
+  repeated ParamValue values = 7 [(dk.max_count) = 4];
 }
 
 message SetTrackReply {
@@ -159,8 +164,7 @@ message SetTrackReply {
   // The revision of all the settings after.
   uint32 revision = 2;
   Track track = 3;
-  // Generator.script of the request's generator now; 0 with no generator.
-  uint32 script = 4;
+  reserved 4;
 }
 
 message GetStateRequest {}
@@ -168,15 +172,15 @@ message GetStateRequest {}
 message Driven {
   uint32 track = 1;
   // The current pass: the last started one, or pass 0 while stopped.
-  // heard is false when no steps are known: the mask is all steps then.
-  bool heard = 2;
+  // steps_known is false when no steps are known: the mask is all steps then.
+  bool steps_known = 2;
   uint32 pass = 3;
   // The picked steps: bit s % 8 of byte s / 8 is step s. A picked step plays only with a trig.
   bytes mask = 4 [(dk.max_len) = 16];
   reserved 5;
-  // Generator.script of the script that made `mask`; 0 when none did.
-  // It is the script's `ctx.previous` for the next pass.
-  uint32 script = 6;
+  // Generator.script_hash of the script that made `mask`; 0 when none did.
+  // `mask` is that script's `ctx.previous` for the next pass.
+  uint32 script_hash = 6;
 }
 
 message GetStateReply {
@@ -184,8 +188,8 @@ message GetStateReply {
   uint32 revision = 1;
   repeated Driven driven = 2 [(dk.max_count) = 16];
   // The tracks that are on but that another module has, bit t for track t.
-  uint32 blocked = 3;
-  // Changes when a reading of the saved scripts is complete.
+  uint32 taken = 3;
+  // A hash of the listed scripts when the last reading of the card ended; 0 before that.
   uint32 scripts_revision = 4;
 }
 

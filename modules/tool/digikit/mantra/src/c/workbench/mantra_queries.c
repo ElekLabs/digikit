@@ -49,7 +49,7 @@ int32_t mantra_get_generator(dk_module_ctx *ctx, const mantra_GetGeneratorReques
                   g->declared.description))
         return DK_E_RANGE;
     out->param_count = g->declared.param_count;
-    out->script = g->content;
+    out->script_hash = g->script_hash;
     reply->has_generator = 1;
     reply->found = 1;
     return 0;
@@ -101,7 +101,7 @@ int32_t mantra_get_script(dk_module_ctx *ctx, const mantra_GetScriptRequest *req
     for (; n < SCRIPT_PIECE && request->offset + n < g->len; ++n)
         reply->data[n] = g->bytes[request->offset + n];
     reply->data_len = n;
-    reply->script = g->content;
+    reply->script_hash = g->script_hash;
     reply->size = g->len;
     reply->found = 1;
     return 0;
@@ -144,19 +144,24 @@ int32_t mantra_get_tracks(dk_module_ctx *ctx, const mantra_GetTracksRequest *req
     return 0;
 }
 
-/* A request with no generator only switches the track, as a missing generator needs. */
+/* A request with no generator only switches the track, as a missing generator needs.
+ * A value for a param that the script lacks is ignored. */
 static int32_t apply_set(const mantra_SetTrackRequest *request, track_set_result *result)
 {
     if (request->generator_len == 0)
         return track_settings_set_on(request->track, request->on, request->revision, result);
     const mantra_script *g = script_store_find_name(request->generator);
-    /* The places of the values are those of the script that the page read. */
-    if (g && request->values_count && request->script != g->content) {
-        *result = TRACK_SET_STALE;
-        return DK_OK;
+    int32_t values[SCRIPT_PARAMS_MAX] = {0};
+    uint32_t given = 0;
+    for (uint32_t i = 0; g && i < request->values_count; ++i) {
+        const uint32_t p = mantra_script_param_index(g, request->values[i].name);
+        if (p < SCRIPT_PARAMS_MAX) {
+            values[p] = (int32_t)request->values[i].value;
+            given |= 1u << p;
+        }
     }
-    return track_settings_set(request->track, request->on, g, request->values,
-                              request->values_count, request->revision, result);
+    return track_settings_set(request->track, request->on, g, values, given, request->revision,
+                              result);
 }
 
 int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *request,
@@ -168,8 +173,6 @@ int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *reque
     if (r != DK_OK)
         return r;
     reply->changed = result == TRACK_SET_STALE;
-    const mantra_script *g = script_store_find_name(request->generator);
-    reply->script = g ? g->content : 0;
     reply->revision = track_settings_revision();
     r = put_track(&reply->track, request->track);
     if (r != DK_OK)
@@ -186,16 +189,16 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
     (void)request;
     reply->revision = track_settings_revision();
     reply->scripts_revision = script_reader_revision();
-    reply->blocked = mantra_taken_tracks();
+    reply->taken = mantra_taken_tracks();
     uint32_t n = 0;
     for (uint32_t t = 0; t < mantra_voice_track_count(); ++t) {
         if (!(mantra_active_tracks() >> t & 1u))
             continue;
         mantra_Driven *out = &reply->driven[n++];
         out->track = t;
-        out->heard = (uint8_t)mantra_current_steps(t, &out->pass, out->mask);
+        out->steps_known = (uint8_t)mantra_current_steps(t, &out->pass, out->mask);
         out->mask_len = GENERATOR_MASK_BYTES;
-        out->script = mantra_current_script(t);
+        out->script_hash = mantra_current_script(t);
     }
     reply->driven_count = n;
     return 0;

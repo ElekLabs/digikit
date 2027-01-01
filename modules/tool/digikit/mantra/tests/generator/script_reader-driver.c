@@ -17,12 +17,10 @@
 
 static uint32_t shipped;
 
-/* Steps the reader until a reading is complete, one read at most in each step. */
+/* More steps than a reading of this card takes, one read at most in each step. */
 static void read_all(void)
 {
-    const uint32_t revision = script_reader_revision();
-    for (uint32_t i = 0; script_reader_revision() == revision; ++i) {
-        assert(i < 100 && "the reading ends");
+    for (uint32_t i = 0; i < 32u; ++i) {
         const uint32_t reads = fake_card_reads;
         script_reader_step();
         assert(fake_card_reads <= reads + 1u && "one file in a step");
@@ -37,7 +35,7 @@ static void reread(void)
 
 static uint32_t id_of(const char *name)
 {
-    return script_store_find_name(name)->content;
+    return script_store_find_name(name)->script_hash;
 }
 
 /* The saved part of the list, as "a,b". */
@@ -59,7 +57,8 @@ static void a_card_with_no_folder_has_the_shipped_scripts_only(void)
     script_reader_init((dk_files *)1);
     assert(script_reader_revision() == 0 && "not read yet");
     read_all();
-    assert(script_reader_revision() == 1 && script_store_count() == shipped);
+    const uint32_t shipped_only = script_store_hash();
+    assert(script_reader_revision() == shipped_only && script_store_count() == shipped);
     assert(!script_store_at(shipped));
     fake_card_folder = card;
 }
@@ -72,27 +71,30 @@ static void the_saved_scripts_stand_after_the_shipped_ones_by_name(void)
     reread();
     assert(strcmp(saved(), "Alpha 2,beta") == 0);
     const mantra_script *g = script_store_find_name("beta");
-    assert(g && script_store_find_hash(name_hash("beta")) == g);
+    assert(g && script_store_find_name_hash(name_hash("beta")) == g);
     assert(!g->declared.reads_trigs && g->declared.param_count == 1);
     const script_vm_param *hits = &g->declared.params[0];
     assert(strcmp(hits->name, "hits") == 0 && hits->min == 0 && hits->default_value == 2 &&
            hits->max == SCRIPT_VM_LENGTH_BOUND);
     const mantra_script *fixed = script_store_find_name("Alpha 2");
     assert(fixed->declared.reads_trigs);
-    assert(script_store_find_content(fixed->content) == fixed);
-    assert(script_store_find_content(g->content) == g && g != fixed);
-    assert(script_store_find_content(script_store_at(0)->content) == script_store_at(0));
     assert(!script_store_is_shipped("beta"));
 }
 
+/* The revision says that the list is another one, also after a restart. */
 static void a_replaced_file_has_a_new_id(void)
 {
     const uint32_t before = id_of("beta");
+    const uint32_t revision = script_reader_revision();
     reread();
-    assert(id_of("beta") == before && "the same bytes");
+    assert(id_of("beta") == before && script_reader_revision() == revision && "the same bytes");
     put_file("beta.script", "first.script");
     reread();
-    assert(id_of("beta") != before);
+    assert(id_of("beta") != before && script_reader_revision() != revision);
+    const uint32_t replaced = script_reader_revision();
+    script_reader_init((dk_files *)1); /* a restart */
+    read_all();
+    assert(script_reader_revision() == replaced);
 }
 
 static void a_failed_read_keeps_the_script(void)
@@ -164,18 +166,15 @@ static void a_reading_that_fails_ends_and_keeps_the_scripts(void)
 {
     put_file("beta.script", "first.script");
     reread();
-    uint32_t revision = script_reader_revision();
     script_reader_request();
     fake_card_list_result = DK_E_NOMEM;
     script_reader_step();
-    assert(script_reader_revision() == ++revision);
     fake_card_list_result = 0;
+    assert(strcmp(saved(), "Alpha 2,beta") == 0);
     script_reader_request();
     fake_card_poll_result = DK_E_LOST; /* the listing was released */
-    script_reader_step();              /* the listing starts */
-    script_reader_step();
-    script_reader_step();
-    assert(script_reader_revision() == ++revision);
+    read_all();
+    assert(strcmp(saved(), "Alpha 2,beta") == 0);
     fake_card_poll_result = 0;
     fake_card_read_result = DK_E_BUSY;
     const uint32_t reads = fake_card_reads;
@@ -215,11 +214,12 @@ static void a_listing_that_is_busy_is_asked_again_and_a_request_restarts_it(void
 {
     put_file("a.script", "first.script");
     const uint32_t revision = script_reader_revision();
+    logs = 0;
     script_reader_request();
     fake_card_list_result = DK_E_BUSY;
     for (uint32_t i = 0; i < 4; ++i)
         script_reader_step();
-    assert(script_reader_revision() == revision);
+    assert(script_reader_revision() == revision && !logs);
     fake_card_list_result = 0;
     script_reader_step(); /* the listing starts */
     script_reader_request();

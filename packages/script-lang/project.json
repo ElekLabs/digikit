@@ -40,6 +40,7 @@
         "{projectRoot}/scripts/*.ts",
         "{workspaceRoot}/modules/*/*/*/scripts/*.gen",
         "{workspaceRoot}/modules/*/*/*/src/c/generator/shipped_scripts.c",
+        "{workspaceRoot}/modules/*/*/*/src/c/generator/shipped_scripts_count.inc",
         "{projectRoot}/src/**/*",
         "{workspaceRoot}/packages/script-vm/src/isa.rs",
         "{workspaceRoot}/packages/script-vm/src/error.rs",

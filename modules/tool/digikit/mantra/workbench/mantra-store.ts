@@ -24,7 +24,7 @@ export const PASSES_SHOWN = 8;
 export interface TrackView extends Shown {
   track: number;
   /** On, but another module has the track. */
-  blocked: boolean;
+  taken: boolean;
   /** The picked steps, while mantra controls the track. */
   mask: Uint8Array | undefined;
   /** The trigs that are not muted. undefined when unknown. */
@@ -93,9 +93,8 @@ export class MantraStore {
       queue: this.#queue,
       host: {
         device: (track) => this.#device.get().find((t) => t.track === track),
-        revision: (track) => this.#device.get().find((t) => t.track === track)?.revision ?? 0,
         declared: (name) => this.generator(name),
-        wrote: (_revision, track) => {
+        wrote: (track) => {
           if (track) this.#putDevice(track);
           // an older read must not replace this answer
           this.#reads?.device.refresh();
@@ -104,10 +103,6 @@ export class MantraStore {
           const out = await this.#readTracks();
           if (out.ok && !this.#isClosed()) this.#putTracks(out.value);
           this.#reads?.device.refresh();
-        },
-        reload: async () => {
-          const out = await this.#readGenerators();
-          if (out.ok && !this.#isClosed()) this.#putGenerators(out.value);
         },
       },
     });
@@ -146,13 +141,13 @@ export class MantraStore {
   /** The pass that plays and the coming ones of the selected track. None when mantra does not play it or an input is not there. */
   passes(): (Coming & { length: number; trigs: Uint8Array }) | undefined {
     const view = this.track();
-    if (!view?.on || view.gone || view.blocked || !view.valuesKnown) return undefined;
-    const script = this.generator(view.generator)?.script;
+    if (!view?.on || view.gone || view.taken || !view.valuesKnown) return undefined;
+    const scriptHash = this.generator(view.generator)?.scriptHash;
     const driven = this.#driven(view.track);
     const { trigs, length } = view;
-    if (script === undefined || !driven || !trigs || !length) return undefined;
-    const now = { pass: driven.pass, heard: driven.heard, mask: driven.mask, script: driven.script };
-    const coming = this.#coming.of({ script, track: view.track, length, values: view.values, trigs, now });
+    if (scriptHash === undefined || !driven || !trigs || !length) return undefined;
+    const now = { pass: driven.pass, mask: driven.mask, scriptHash: driven.scriptHash };
+    const coming = this.#coming.of({ scriptHash, track: view.track, length, values: view.values, trigs, now });
     return coming && { ...coming, length, trigs };
   }
 
@@ -237,7 +232,7 @@ export class MantraStore {
     return {
       track: track.track,
       ...shown,
-      blocked: this.#blocked(track.track),
+      taken: this.#taken(track.track),
       mask: driven?.mask,
       trigs: this.#trigsOf(track.track),
       length: this.#trackTrigs(track.track)?.length ?? 0,
@@ -263,9 +258,9 @@ export class MantraStore {
     else if (out.error.kind === 'unknown-method') this.#trigs.set('missing');
   }
 
-  #blocked(track: number): boolean {
-    const blocked = this.#state.get()?.blocked;
-    return blocked !== undefined && ((blocked >>> track) & 1) === 1;
+  #taken(track: number): boolean {
+    const taken = this.#state.get()?.taken;
+    return taken !== undefined && ((taken >>> track) & 1) === 1;
   }
 
   #putDevice(track: Track) {
@@ -300,11 +295,9 @@ export class MantraStore {
   /** Takes both at once, so that no value shows under a param of another script. */
   #putGenerators({ scriptsRevision, generators, tracks }: Generators) {
     batch(() => {
-      const before = this.#generators.get();
       this.#scriptsRevision = scriptsRevision;
       this.#generators.set(generators);
       this.#putTracks(tracks);
-      this.#edits.redeclare(before);
     });
     this.#reads?.script.refresh();
   }
@@ -375,7 +368,7 @@ export class MantraStore {
     );
     const script = this.#live.add(() => this.#readSelectedScript(), {
       value: (out) => {
-        if (out.ok && out.value) this.#coming.keep(out.value.script, out.value.bytes);
+        if (out.ok && out.value) this.#coming.keep(out.value.scriptHash, out.value.bytes);
         else if (!out.ok && out.error.kind === 'unknown-method') this.#noScripts.set(true);
       },
     });
@@ -391,7 +384,7 @@ export class MantraStore {
     const name = this.track()?.generator;
     const index = this.generators().findIndex((g) => g.name === name);
     const generator = this.generators()[index];
-    if (!generator || this.#coming.has(generator.script)) return { ok: true, value: undefined };
+    if (!generator || this.#coming.has(generator.scriptHash)) return { ok: true, value: undefined };
     return readScript(this.#service, (run) => this.#queue.submit(PRIORITY.script, undefined, run), index);
   }
 

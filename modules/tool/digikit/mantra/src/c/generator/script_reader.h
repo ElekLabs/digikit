@@ -15,7 +15,7 @@ void script_reader_request(void);
 /* One step of the reading. */
 void script_reader_step(void);
 
-/* A number that changes when a reading ends, also when it failed. */
+/* The `script_store_hash` at the end of the last reading; 0 before the first one ends. */
 uint32_t script_reader_revision(void);
 
 #endif

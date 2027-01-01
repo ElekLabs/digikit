@@ -9,7 +9,6 @@
 
 #include "generator/script_store.h"
 #include "mantra.h"
-#include "passes/script_runner.h"
 #include "settings/track_settings.h"
 
 static inline void reset(void)
@@ -37,10 +36,9 @@ static inline void ui_ticks(uint32_t n)
     }
 }
 
-/* Runs the scripts that wait, to their ends. */
+/* Runs the jobs, also the ones that a job starts, to their ends. */
 static inline void run_scripts(void)
 {
-    script_runner_run_next();
     while (job_step)
         run_job();
 }
@@ -76,11 +74,11 @@ static inline void send_pass_event(uint32_t pass, uint32_t track)
     pass_fn(pass_arg, pass << 4 | track);
 }
 
-/* The pass event, with the script that it asks for run. */
+/* The pass event, with the script that the next tick starts for it run. */
 static inline void pass_now(uint32_t pass, uint32_t track)
 {
     send_pass_event(pass, track);
-    run_scripts();
+    sync_now();
 }
 
 /* The fake script's steps: byte 0 has the trigs it picked, byte 1 the pass number. */

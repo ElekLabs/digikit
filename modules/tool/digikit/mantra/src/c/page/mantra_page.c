@@ -141,12 +141,12 @@ static void write(const frame *f, const page_edit *edit)
     track_set_result result = TRACK_SET_STALE;
     int32_t status;
     const uint32_t track = (uint32_t)f->in.track;
-    if (edit->generator && edit->has_value)
-        status = track_settings_set_param(track, edit->on, edit->generator, edit->param,
-                                          edit->value, f->revision, &result);
-    else if (edit->generator)
-        status = track_settings_set(track, edit->on, edit->generator, 0, 0, f->revision, &result);
-    else
+    if (edit->generator) {
+        int32_t values[SCRIPT_PARAMS_MAX] = {0};
+        values[edit->param] = edit->value;
+        status = track_settings_set(track, edit->on, edit->generator, values,
+                                    edit->has_value << edit->param, f->revision, &result);
+    } else
         status = track_settings_set_on(track, edit->on, f->revision, &result);
     if (edit->freeze && status == DK_OK && result == TRACK_SET_WRITTEN)
         (void)mantra_freeze(track);

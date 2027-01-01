@@ -6,7 +6,8 @@
 
 /* The limits of a script's declaration (packages/script-lang/decl/isa.toml). */
 #define SCRIPT_PARAMS_MAX 4u
-#define SCRIPT_TEXT_MAX 24u /* the bytes of a param name or of a choice */
+#define SCRIPT_TEXT_MAX 24u /* the bytes of a choice */
+#define SCRIPT_PARAM_NAME_MAX 18u
 #define SCRIPT_CHOICES_MAX 16u
 #define SCRIPT_DESCRIPTION_MAX 96u
 

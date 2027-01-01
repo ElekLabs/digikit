@@ -4,8 +4,7 @@
 #define SHIPPED_SCRIPTS_H
 #include <stdint.h>
 
-/* The most that script_store has room for. */
-#define SHIPPED_SCRIPTS_MAX 4u
+#include "shipped_scripts_count.inc"
 
 typedef struct shipped_script {
     const char *name;
@@ -13,7 +12,6 @@ typedef struct shipped_script {
     uint32_t len;
 } shipped_script;
 
-extern const shipped_script shipped_scripts[];
-extern const uint32_t shipped_scripts_count;
+extern const shipped_script shipped_scripts[SHIPPED_SCRIPTS_COUNT];
 
 #endif

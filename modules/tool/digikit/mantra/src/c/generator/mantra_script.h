@@ -12,7 +12,7 @@ typedef struct mantra_script {
     char name[SCRIPT_NAME_MAX + 1u];
     const uint8_t *bytes;
     uint32_t len;
-    uint32_t content; /* a hash of the bytes */
+    uint32_t script_hash; /* of the bytes */
     script_vm_description declared;
 } mantra_script;
 
@@ -32,6 +32,8 @@ int32_t mantra_script_param_max(const script_vm_param *p);
 int32_t mantra_script_param_clamp(const mantra_script *s, uint32_t index, int32_t value);
 /* The hash of the name of param `index`, which stored settings use. */
 uint32_t mantra_script_param_hash(const mantra_script *s, uint32_t index);
+/* The index of the param called `name`, or SCRIPT_PARAMS_MAX. */
+uint32_t mantra_script_param_index(const mantra_script *s, const char *name);
 /* The name of choice `index`, below `p->choice_count`. */
 const char *mantra_script_param_choice(const script_vm_param *p, uint32_t index);
 

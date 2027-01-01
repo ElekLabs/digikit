@@ -79,12 +79,12 @@ test('a script with ctx.previous gives the same passes on the device and on the 
   /** The page's passes from the pass `pass`, which plays `steps`. */
   const page = (pass: number, steps: number, hits: number, count: number) => {
     const inputs: ComingInputs = {
-      script: 1,
+      scriptHash: 1,
       track: 0,
       length: 12,
       values: [hits],
       trigs: mask(0xff),
-      now: { pass, heard: true, mask: mask(steps), script: 1 },
+      now: { pass, mask: mask(steps), scriptHash: 1 },
     };
     return passesFrom(vm, compiled.bytes, inputs, count).masks.map(bits);
   };

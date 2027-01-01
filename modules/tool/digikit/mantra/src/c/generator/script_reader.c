@@ -62,7 +62,7 @@ uint32_t script_reader_revision(void)
 static void finish_reading(void)
 {
     reader.state = IDLE;
-    ++reader.revision;
+    reader.revision = script_store_hash();
 }
 
 static void list_failed(int32_t status)

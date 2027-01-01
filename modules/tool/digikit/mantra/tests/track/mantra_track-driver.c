@@ -27,7 +27,7 @@ static void claim(void)
 /* Inputs that differ by `n`. */
 static pass_inputs inputs_of(int32_t n)
 {
-    pass_inputs in = {.generator = script_store_find_name("gravity")->content, .length = 16};
+    pass_inputs in = {.script_hash = script_store_find_name("gravity")->script_hash, .length = 16};
     in.values[0] = n;
     return in;
 }
@@ -190,7 +190,7 @@ static uint32_t previous(pass_slot slot, uint32_t script)
 static void previous_is_what_the_script_returned_for_the_pass_that_plays(void)
 {
     claim();
-    const uint32_t script = inputs_of(1).generator;
+    const uint32_t script = inputs_of(1).script_hash;
     mantra_track_start_pass(&track, 3);
     assert(previous(NEXT_PASS, script) == 0 && "the first pass after a claim");
     uint8_t steps[GENERATOR_MASK_BYTES];
@@ -258,7 +258,7 @@ static void a_stopped_transport_shows_pass_0(void)
     send(NEXT_PASS, 2, next);
     mantra_track_start_pass(&track, 6);
     assert(plays(next, 0, 6) && plays(first, 1, 0));
-    assert(mantra_track_current_script(&track, 0) == inputs_of(1).generator);
+    assert(mantra_track_current_script(&track, 0) == inputs_of(1).script_hash);
 }
 
 int main(void)

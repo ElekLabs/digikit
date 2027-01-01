@@ -58,14 +58,8 @@ export const asking = <T>(h: CardRig, rt: TestRuntime, use: (mantra: ServiceClie
     return use(createServiceClient(deviceQueryChannel(async () => endpoint), Mantra));
   });
 
-/** `Generator.script` of the generator `name`. A write with values names it. */
-export async function scriptOf(client: ServiceClient<typeof Mantra>, name: string): Promise<number> {
-  for (let index = 0; ; index++) {
-    const { found, generator } = answer(await client.getGenerator({ index }));
-    if (!found) throw new Error(`mantra lists no generator ${name}`);
-    if (generator?.name === name) return generator.script;
-  }
-}
+/** The values of a SetTrack: the first params of the shipped script `generator`, by name. */
+export const named = (generator: string, values: number[]) => values.map((value, i) => ({ name: paramsOf(generator)[i]!.name, value }));
 
 /**
  * Turns `track` on with `generator` and `values`, then waits until GetState lists it as active.
@@ -75,8 +69,7 @@ export async function driveTrack(h: CardRig, rt: TestRuntime, generator: string,
   const turnedOn = answer(
     await asking(h, rt, async (client) => {
       const seen = answer(await client.getTracks({ firstTrack: pageOf(track) }));
-      const script = await scriptOf(client, generator);
-      return client.setTrack({ track, on: true, generator, values, script, revision: seen.tracks.find((t) => t.track === track)!.revision });
+      return client.setTrack({ track, on: true, generator, values: named(generator, values), revision: seen.tracks.find((t) => t.track === track)!.revision });
     }),
   );
   const stored = paramsOf(generator).map((p, i) => values[i] ?? p.def);

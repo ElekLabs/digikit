@@ -25,7 +25,7 @@ typedef struct {
 #define mantra_GetScriptReply_MAX_SIZE 785u
 typedef struct {
     uint8_t found;
-    uint32_t script;
+    uint32_t script_hash;
     uint32_t size;
     uint8_t data[768];
     uint32_t data_len;
@@ -78,7 +78,7 @@ typedef struct {
     char description[97];
     uint32_t description_len;
     uint32_t param_count;
-    uint32_t script;
+    uint32_t script_hash;
 } mantra_Generator;
 
 /* GetGeneratorReply */
@@ -119,27 +119,33 @@ typedef struct {
     uint32_t next;
 } mantra_GetTracksReply;
 
+/* ParamValue */
+#define mantra_ParamValue_MAX_SIZE 26u
+typedef struct {
+    char name[19];
+    uint32_t name_len;
+    uint32_t value;
+} mantra_ParamValue;
+
 /* SetTrackRequest */
-#define mantra_SetTrackRequest_MAX_SIZE 88u
+#define mantra_SetTrackRequest_MAX_SIZE 148u
 typedef struct {
     uint32_t track;
     uint8_t on;
-    char generator[25];
+    char generator[21];
     uint32_t generator_len;
-    int32_t values[4];
-    uint32_t values_count;
     uint32_t revision;
-    uint32_t script;
+    mantra_ParamValue values[4];
+    uint32_t values_count;
 } mantra_SetTrackRequest;
 
 /* SetTrackReply */
-#define mantra_SetTrackReply_MAX_SIZE 100u
+#define mantra_SetTrackReply_MAX_SIZE 94u
 typedef struct {
     uint8_t changed;
     uint32_t revision;
     mantra_Track track;
     uint8_t has_track;
-    uint32_t script;
 } mantra_SetTrackReply;
 
 /* GetStateRequest */
@@ -151,11 +157,11 @@ typedef struct {
 #define mantra_Driven_MAX_SIZE 38u
 typedef struct {
     uint32_t track;
-    uint8_t heard;
+    uint8_t steps_known;
     uint32_t pass;
     uint8_t mask[16];
     uint32_t mask_len;
-    uint32_t script;
+    uint32_t script_hash;
 } mantra_Driven;
 
 /* GetStateReply */
@@ -164,7 +170,7 @@ typedef struct {
     uint32_t revision;
     mantra_Driven driven[16];
     uint32_t driven_count;
-    uint32_t blocked;
+    uint32_t taken;
     uint32_t scripts_revision;
 } mantra_GetStateReply;
 

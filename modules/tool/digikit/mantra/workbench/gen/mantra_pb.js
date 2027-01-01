@@ -9,7 +9,7 @@ import { file_dk_options } from "@digi/wire/dk/options_pb.js";
  * Describes the file mantra.proto.
  */
 export const file_mantra = /*@__PURE__*/
-  fileDesc("CgxtYW50cmEucHJvdG8SBm1hbnRyYSIUChJMb2FkU2NyaXB0c1JlcXVlc3QiEgoQTG9hZFNjcmlwdHNSZXBseSIxChBHZXRTY3JpcHRSZXF1ZXN0Eg0KBWluZGV4GAEgASgNEg4KBm9mZnNldBgCIAEoDSJSCg5HZXRTY3JpcHRSZXBseRINCgVmb3VuZBgBIAEoCBIOCgZzY3JpcHQYAiABKA0SDAoEc2l6ZRgDIAEoDRITCgRkYXRhGAQgASgMQgXI8xiABiIkChNHZXRHZW5lcmF0b3JSZXF1ZXN0Eg0KBWluZGV4GAEgASgNIjMKD0dldFBhcmFtUmVxdWVzdBIRCglnZW5lcmF0b3IYASABKA0SDQoFcGFyYW0YAiABKA0iigEKBVBhcmFtEhIKBG5hbWUYASABKAlCBMjzGBgSEwoFbGFiZWwYAiABKAlCBMjzGBgSDAoEa2luZBgDIAEoDRILCgNtaW4YBCABKAUSCwoDbWF4GAUgASgFEhUKDWRlZmF1bHRfdmFsdWUYBiABKAUSGQoHY2hvaWNlcxgHIAMoCUIIyPMYGNDzGBAiPAoNR2V0UGFyYW1SZXBseRINCgVmb3VuZBgBIAEoCBIcCgVwYXJhbRgCIAEoCzINLm1hbnRyYS5QYXJhbSJ0CglHZW5lcmF0b3ISEgoEbmFtZRgBIAEoCUIEyPMYGBITCgVsYWJlbBgCIAEoCUIEyPMYGBIZCgtkZXNjcmlwdGlvbhgDIAEoCUIEyPMYYBITCgtwYXJhbV9jb3VudBgEIAEoDRIOCgZzY3JpcHQYBSABKA0iVwoRR2V0R2VuZXJhdG9yUmVwbHkSDQoFZm91bmQYASABKAgSDQoFdG90YWwYAiABKA0SJAoJZ2VuZXJhdG9yGAMgASgLMhEubWFudHJhLkdlbmVyYXRvciInChBHZXRUcmFja3NSZXF1ZXN0EhMKC2ZpcnN0X3RyYWNrGAEgASgNInEKBVRyYWNrEg0KBXRyYWNrGAEgASgNEgoKAm9uGAIgASgIEhcKCWdlbmVyYXRvchgDIAEoCUIEyPMYGBIMCgRnb25lGAQgASgIEhQKBnZhbHVlcxgFIAMoBUIE0PMYBBIQCghyZXZpc2lvbhgGIAEoDSJkCg5HZXRUcmFja3NSZXBseRIQCghyZXZpc2lvbhgBIAEoDRINCgV0b3RhbBgCIAEoDRIjCgZ0cmFja3MYAyADKAsyDS5tYW50cmEuVHJhY2tCBNDzGAgSDAoEbmV4dBgEIAEoDSJ9Cg9TZXRUcmFja1JlcXVlc3QSDQoFdHJhY2sYASABKA0SCgoCb24YAiABKAgSFwoJZ2VuZXJhdG9yGAMgASgJQgTI8xgYEhQKBnZhbHVlcxgEIAMoBUIE0PMYBBIQCghyZXZpc2lvbhgFIAEoDRIOCgZzY3JpcHQYBiABKA0iYAoNU2V0VHJhY2tSZXBseRIPCgdjaGFuZ2VkGAEgASgIEhAKCHJldmlzaW9uGAIgASgNEhwKBXRyYWNrGAMgASgLMg0ubWFudHJhLlRyYWNrEg4KBnNjcmlwdBgEIAEoDSIRCg9HZXRTdGF0ZVJlcXVlc3QiXgoGRHJpdmVuEg0KBXRyYWNrGAEgASgNEg0KBWhlYXJkGAIgASgIEgwKBHBhc3MYAyABKA0SEgoEbWFzaxgEIAEoDEIEyPMYEBIOCgZzY3JpcHQYBiABKA1KBAgFEAYicgoNR2V0U3RhdGVSZXBseRIQCghyZXZpc2lvbhgBIAEoDRIkCgZkcml2ZW4YAiADKAsyDi5tYW50cmEuRHJpdmVuQgTQ8xgQEg8KB2Jsb2NrZWQYAyABKA0SGAoQc2NyaXB0c19yZXZpc2lvbhgEIAEoDSIRCg9HZXRUcmlnc1JlcXVlc3QiEAoOUHJldmlld1JlcXVlc3QiDgoMUHJldmlld1JlcGx5IjEKClRyYWNrVHJpZ3MSEwoFc3RlcHMYASABKAxCBMjzGBASDgoGbGVuZ3RoGAIgASgNIjkKDUdldFRyaWdzUmVwbHkSKAoGdHJhY2tzGAEgAygLMhIubWFudHJhLlRyYWNrVHJpZ3NCBNDzGBAyxgQKBk1hbnRyYRJGCgxHZXRHZW5lcmF0b3ISGy5tYW50cmEuR2V0R2VuZXJhdG9yUmVxdWVzdBoZLm1hbnRyYS5HZXRHZW5lcmF0b3JSZXBseRI6CghHZXRQYXJhbRIXLm1hbnRyYS5HZXRQYXJhbVJlcXVlc3QaFS5tYW50cmEuR2V0UGFyYW1SZXBseRI9CglHZXRUcmFja3MSGC5tYW50cmEuR2V0VHJhY2tzUmVxdWVzdBoWLm1hbnRyYS5HZXRUcmFja3NSZXBseRI/CghTZXRUcmFjaxIXLm1hbnRyYS5TZXRUcmFja1JlcXVlc3QaFS5tYW50cmEuU2V0VHJhY2tSZXBseSIDkAICEjoKCEdldFN0YXRlEhcubWFudHJhLkdldFN0YXRlUmVxdWVzdBoVLm1hbnRyYS5HZXRTdGF0ZVJlcGx5EjcKB1ByZXZpZXcSFi5tYW50cmEuUHJldmlld1JlcXVlc3QaFC5tYW50cmEuUHJldmlld1JlcGx5EjoKCEdldFRyaWdzEhcubWFudHJhLkdldFRyaWdzUmVxdWVzdBoVLm1hbnRyYS5HZXRUcmlnc1JlcGx5EkgKC0xvYWRTY3JpcHRzEhoubWFudHJhLkxvYWRTY3JpcHRzUmVxdWVzdBoYLm1hbnRyYS5Mb2FkU2NyaXB0c1JlcGx5IgOQAgISPQoJR2V0U2NyaXB0EhgubWFudHJhLkdldFNjcmlwdFJlcXVlc3QaFi5tYW50cmEuR2V0U2NyaXB0UmVwbHliBnByb3RvMw", [file_dk_options]);
+  fileDesc("CgxtYW50cmEucHJvdG8SBm1hbnRyYSIUChJMb2FkU2NyaXB0c1JlcXVlc3QiEgoQTG9hZFNjcmlwdHNSZXBseSIxChBHZXRTY3JpcHRSZXF1ZXN0Eg0KBWluZGV4GAEgASgNEg4KBm9mZnNldBgCIAEoDSJXCg5HZXRTY3JpcHRSZXBseRINCgVmb3VuZBgBIAEoCBITCgtzY3JpcHRfaGFzaBgCIAEoDRIMCgRzaXplGAMgASgNEhMKBGRhdGEYBCABKAxCBcjzGIAGIiQKE0dldEdlbmVyYXRvclJlcXVlc3QSDQoFaW5kZXgYASABKA0iMwoPR2V0UGFyYW1SZXF1ZXN0EhEKCWdlbmVyYXRvchgBIAEoDRINCgVwYXJhbRgCIAEoDSKKAQoFUGFyYW0SEgoEbmFtZRgBIAEoCUIEyPMYGBITCgVsYWJlbBgCIAEoCUIEyPMYGBIMCgRraW5kGAMgASgNEgsKA21pbhgEIAEoBRILCgNtYXgYBSABKAUSFQoNZGVmYXVsdF92YWx1ZRgGIAEoBRIZCgdjaG9pY2VzGAcgAygJQgjI8xgY0PMYECI8Cg1HZXRQYXJhbVJlcGx5Eg0KBWZvdW5kGAEgASgIEhwKBXBhcmFtGAIgASgLMg0ubWFudHJhLlBhcmFtInkKCUdlbmVyYXRvchISCgRuYW1lGAEgASgJQgTI8xgYEhMKBWxhYmVsGAIgASgJQgTI8xgYEhkKC2Rlc2NyaXB0aW9uGAMgASgJQgTI8xhgEhMKC3BhcmFtX2NvdW50GAQgASgNEhMKC3NjcmlwdF9oYXNoGAUgASgNIlcKEUdldEdlbmVyYXRvclJlcGx5Eg0KBWZvdW5kGAEgASgIEg0KBXRvdGFsGAIgASgNEiQKCWdlbmVyYXRvchgDIAEoCzIRLm1hbnRyYS5HZW5lcmF0b3IiJwoQR2V0VHJhY2tzUmVxdWVzdBITCgtmaXJzdF90cmFjaxgBIAEoDSJxCgVUcmFjaxINCgV0cmFjaxgBIAEoDRIKCgJvbhgCIAEoCBIXCglnZW5lcmF0b3IYAyABKAlCBMjzGBgSDAoEZ29uZRgEIAEoCBIUCgZ2YWx1ZXMYBSADKAVCBNDzGAQSEAoIcmV2aXNpb24YBiABKA0iZAoOR2V0VHJhY2tzUmVwbHkSEAoIcmV2aXNpb24YASABKA0SDQoFdG90YWwYAiABKA0SIwoGdHJhY2tzGAMgAygLMg0ubWFudHJhLlRyYWNrQgTQ8xgIEgwKBG5leHQYBCABKA0iLwoKUGFyYW1WYWx1ZRISCgRuYW1lGAEgASgJQgTI8xgSEg0KBXZhbHVlGAIgASgNIo0BCg9TZXRUcmFja1JlcXVlc3QSDQoFdHJhY2sYASABKA0SCgoCb24YAiABKAgSFwoJZ2VuZXJhdG9yGAMgASgJQgTI8xgUEhAKCHJldmlzaW9uGAUgASgNEigKBnZhbHVlcxgHIAMoCzISLm1hbnRyYS5QYXJhbVZhbHVlQgTQ8xgESgQIBBAFSgQIBhAHIlYKDVNldFRyYWNrUmVwbHkSDwoHY2hhbmdlZBgBIAEoCBIQCghyZXZpc2lvbhgCIAEoDRIcCgV0cmFjaxgDIAEoCzINLm1hbnRyYS5UcmFja0oECAQQBSIRCg9HZXRTdGF0ZVJlcXVlc3QiaQoGRHJpdmVuEg0KBXRyYWNrGAEgASgNEhMKC3N0ZXBzX2tub3duGAIgASgIEgwKBHBhc3MYAyABKA0SEgoEbWFzaxgEIAEoDEIEyPMYEBITCgtzY3JpcHRfaGFzaBgGIAEoDUoECAUQBiJwCg1HZXRTdGF0ZVJlcGx5EhAKCHJldmlzaW9uGAEgASgNEiQKBmRyaXZlbhgCIAMoCzIOLm1hbnRyYS5Ecml2ZW5CBNDzGBASDQoFdGFrZW4YAyABKA0SGAoQc2NyaXB0c19yZXZpc2lvbhgEIAEoDSIRCg9HZXRUcmlnc1JlcXVlc3QiEAoOUHJldmlld1JlcXVlc3QiDgoMUHJldmlld1JlcGx5IjEKClRyYWNrVHJpZ3MSEwoFc3RlcHMYASABKAxCBMjzGBASDgoGbGVuZ3RoGAIgASgNIjkKDUdldFRyaWdzUmVwbHkSKAoGdHJhY2tzGAEgAygLMhIubWFudHJhLlRyYWNrVHJpZ3NCBNDzGBAyxgQKBk1hbnRyYRJGCgxHZXRHZW5lcmF0b3ISGy5tYW50cmEuR2V0R2VuZXJhdG9yUmVxdWVzdBoZLm1hbnRyYS5HZXRHZW5lcmF0b3JSZXBseRI6CghHZXRQYXJhbRIXLm1hbnRyYS5HZXRQYXJhbVJlcXVlc3QaFS5tYW50cmEuR2V0UGFyYW1SZXBseRI9CglHZXRUcmFja3MSGC5tYW50cmEuR2V0VHJhY2tzUmVxdWVzdBoWLm1hbnRyYS5HZXRUcmFja3NSZXBseRI/CghTZXRUcmFjaxIXLm1hbnRyYS5TZXRUcmFja1JlcXVlc3QaFS5tYW50cmEuU2V0VHJhY2tSZXBseSIDkAICEjoKCEdldFN0YXRlEhcubWFudHJhLkdldFN0YXRlUmVxdWVzdBoVLm1hbnRyYS5HZXRTdGF0ZVJlcGx5EjcKB1ByZXZpZXcSFi5tYW50cmEuUHJldmlld1JlcXVlc3QaFC5tYW50cmEuUHJldmlld1JlcGx5EjoKCEdldFRyaWdzEhcubWFudHJhLkdldFRyaWdzUmVxdWVzdBoVLm1hbnRyYS5HZXRUcmlnc1JlcGx5EkgKC0xvYWRTY3JpcHRzEhoubWFudHJhLkxvYWRTY3JpcHRzUmVxdWVzdBoYLm1hbnRyYS5Mb2FkU2NyaXB0c1JlcGx5IgOQAgISPQoJR2V0U2NyaXB0EhgubWFudHJhLkdldFNjcmlwdFJlcXVlc3QaFi5tYW50cmEuR2V0U2NyaXB0UmVwbHliBnByb3RvMw", [file_dk_options]);
 
 /**
  * Describes the message mantra.LoadScriptsRequest.
@@ -103,82 +103,89 @@ export const GetTracksReplySchema = /*@__PURE__*/
   messageDesc(file_mantra, 12);
 
 /**
+ * Describes the message mantra.ParamValue.
+ * Use `create(ParamValueSchema)` to create a new message.
+ */
+export const ParamValueSchema = /*@__PURE__*/
+  messageDesc(file_mantra, 13);
+
+/**
  * Describes the message mantra.SetTrackRequest.
  * Use `create(SetTrackRequestSchema)` to create a new message.
  */
 export const SetTrackRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 13);
+  messageDesc(file_mantra, 14);
 
 /**
  * Describes the message mantra.SetTrackReply.
  * Use `create(SetTrackReplySchema)` to create a new message.
  */
 export const SetTrackReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 14);
+  messageDesc(file_mantra, 15);
 
 /**
  * Describes the message mantra.GetStateRequest.
  * Use `create(GetStateRequestSchema)` to create a new message.
  */
 export const GetStateRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 15);
+  messageDesc(file_mantra, 16);
 
 /**
  * Describes the message mantra.Driven.
  * Use `create(DrivenSchema)` to create a new message.
  */
 export const DrivenSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 16);
+  messageDesc(file_mantra, 17);
 
 /**
  * Describes the message mantra.GetStateReply.
  * Use `create(GetStateReplySchema)` to create a new message.
  */
 export const GetStateReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 17);
+  messageDesc(file_mantra, 18);
 
 /**
  * Describes the message mantra.GetTrigsRequest.
  * Use `create(GetTrigsRequestSchema)` to create a new message.
  */
 export const GetTrigsRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 18);
+  messageDesc(file_mantra, 19);
 
 /**
  * Describes the message mantra.PreviewRequest.
  * Use `create(PreviewRequestSchema)` to create a new message.
  */
 export const PreviewRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 19);
+  messageDesc(file_mantra, 20);
 
 /**
  * Describes the message mantra.PreviewReply.
  * Use `create(PreviewReplySchema)` to create a new message.
  */
 export const PreviewReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 20);
+  messageDesc(file_mantra, 21);
 
 /**
  * Describes the message mantra.TrackTrigs.
  * Use `create(TrackTrigsSchema)` to create a new message.
  */
 export const TrackTrigsSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 21);
+  messageDesc(file_mantra, 22);
 
 /**
  * Describes the message mantra.GetTrigsReply.
  * Use `create(GetTrigsReplySchema)` to create a new message.
  */
 export const GetTrigsReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 22);
+  messageDesc(file_mantra, 23);
 
 /**
  * The Workbench page of digikit/mantra: settings of each voice track, its steps and the scripts.
  * Each generator is a script: the shipped ones first, then the saved ones.
- * A value's place is its param's place in the generator declaration, so read the declaration first.
+ * A track's values are in the order of the generator declaration. A write names each value's param.
  * Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes
- * of a name and of a choice, 96 of description, 4 params, 16 choices. A field that is too small stops
- * the build.
+ * of a choice and of a generator label, 18 of a param name, 96 of description, 4 params, 16 choices.
+ * A field that is too small stops the build.
  *
  * @generated from service mantra.Mantra
  */

@@ -1,13 +1,14 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- a program with another tsconfig needs this type too
 /// <reference path="./inline.d.ts" />
 import { compile } from '@digi/script-lang';
-import gravity from '../../scripts/gravity.gen?raw';
-import spiral from '../../scripts/spiral.gen?raw';
-import wander from '../../scripts/wander.gen?raw';
 import { capitalFirst } from './capital-first';
 
-/** The text of the scripts that mantra ships, in the order of the device's list. */
-export const SHIPPED = { gravity, spiral, wander } as const;
+const files = import.meta.glob<string>('../../scripts/*.gen', { query: '?raw', import: 'default', eager: true });
+
+/** The text of the scripts that mantra ships, by name, in the order of the device's list. */
+export const SHIPPED: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(files).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -'.gen'.length), text]),
+);
 
 /** What the device's list says about each shipped script. */
 export const shippedDeclarations = () =>

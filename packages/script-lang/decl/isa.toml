@@ -22,7 +22,7 @@ call_depth = 32
 budget = 20000
 # the declaration that a list of scripts shows (mantra.proto has the same sizes)
 max_params = 4
-max_param_name_bytes = 24
+max_param_name_bytes = 18
 max_choices = 16
 max_choice_bytes = 24
 max_description_bytes = 96

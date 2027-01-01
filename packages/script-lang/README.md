@@ -23,6 +23,7 @@ at a word to 96 bytes) and the params with their choices. `describe` of packages
 
 The language adds three things to section 2 of the plan:
 
+- A param `NAME` has at most 18 bytes.
 - `param NAME choice("A", "B") = "A";`: 2 to 16 names, each 1 to 24 bytes. The value is the place of the name, from 0.
 - `param NAME MIN..length = DEFAULT;`: the largest value is the length of the track. `MIN` is 0 or 1.
   The checker uses 128 for loop bounds.

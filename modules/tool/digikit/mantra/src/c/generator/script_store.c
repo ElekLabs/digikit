@@ -6,7 +6,7 @@
 #include "name_hash.h"
 #include "shipped_scripts.h"
 
-static mantra_script shipped[SHIPPED_SCRIPTS_MAX];
+static mantra_script shipped[SHIPPED_SCRIPTS_COUNT];
 static uint32_t shipped_count;
 static mantra_script *saved[SCRIPT_STORE_MAX];
 static uint32_t saved_count;
@@ -29,7 +29,7 @@ void script_store_init(void)
 {
     script_store_clear();
     shipped_count = 0;
-    for (uint32_t i = 0; i < shipped_scripts_count && shipped_count < SHIPPED_SCRIPTS_MAX; ++i) {
+    for (uint32_t i = 0; i < SHIPPED_SCRIPTS_COUNT; ++i) {
         const shipped_script *from = &shipped_scripts[i];
         const int32_t r =
             mantra_script_check(&shipped[shipped_count], from->name, from->bytes, from->len);
@@ -52,15 +52,6 @@ const mantra_script *script_store_at(uint32_t index)
     return index < script_store_count() ? saved[index - shipped_count] : 0;
 }
 
-const mantra_script *script_store_find_content(uint32_t content)
-{
-    for (uint32_t i = 0; i < script_store_count(); ++i) {
-        if (script_store_at(i)->content == content)
-            return script_store_at(i);
-    }
-    return 0;
-}
-
 const mantra_script *script_store_find_name(const char *name)
 {
     for (uint32_t i = 0; i < script_store_count(); ++i) {
@@ -70,13 +61,23 @@ const mantra_script *script_store_find_name(const char *name)
     return 0;
 }
 
-const mantra_script *script_store_find_hash(uint32_t hash)
+const mantra_script *script_store_find_name_hash(uint32_t hash)
 {
     for (uint32_t i = 0; i < script_store_count(); ++i) {
         if (name_hash(script_store_at(i)->name) == hash)
             return script_store_at(i);
     }
     return 0;
+}
+
+uint32_t script_store_hash(void)
+{
+    uint32_t h = NAME_HASH_START;
+    for (uint32_t i = 0; i < script_store_count(); ++i) {
+        h = name_hash_mix_word(h, name_hash(script_store_at(i)->name));
+        h = name_hash_mix_word(h, script_store_at(i)->script_hash);
+    }
+    return h;
 }
 
 int script_store_is_shipped(const char *name)

@@ -114,10 +114,10 @@ describe('reading', () => {
 
   it('marks a track another module owns', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    device.blocked = 1;
+    device.taken = 1;
     const { clock, store } = await opened(device);
     await clock.advance(300);
-    expect(store.tracks()[0]?.blocked).toBe(true);
+    expect(store.tracks()[0]?.taken).toBe(true);
   });
 
   it('never has two requests in flight', async () => {
@@ -210,7 +210,8 @@ describe('the coming passes', () => {
 
   it('counts from pass 0 and shows all steps before the first pass', async () => {
     const device = playing();
-    device.heard = false;
+    device.stepsKnown = false;
+    device.stateMask = new Uint8Array(16).fill(0xff);
     device.pass = 0;
     const { store, interpreter } = await opened(device);
     expect((await coming(store))?.masks[0]).toEqual(new Uint8Array(16).fill(0xff));
@@ -268,7 +269,7 @@ describe('a changed script', () => {
   /** alpha with its two params the other way round, as a new text of the script. */
   function swapParams(device: FakeDevice) {
     const [alpha, ...others] = generators;
-    device.generators = [{ ...alpha!, script: 201, params: [alpha!.params[1]!, alpha!.params[0]!] }, ...others];
+    device.generators = [{ ...alpha!, scriptHash: 201, params: [alpha!.params[1]!, alpha!.params[0]!] }, ...others];
     device.tracks = device.tracks.map((t) => (t.generator === 'alpha' ? { ...t, values: [t.values[1]!, t.values[0]!] } : t));
   }
 
@@ -285,14 +286,15 @@ describe('a changed script', () => {
     expect(interpreter.runs.at(-1)).toMatchObject({ script: 201, params: [0, 4] });
   });
 
-  it('gets a value that was being edited at the new place of its param', async () => {
+  it('writes a value by the name of its param, so it reaches the new place of the param', async () => {
     const device = playing();
-    const { store } = await opened(device);
+    const { clock, store } = await opened(device);
     swapParams(device); // the page does not know yet
     store.setValue(0, 0, 9); // amount
     await settle();
-    await settle();
     expect(device.tracks[0]?.values).toEqual([0, 9]);
+    device.scriptsRevision++;
+    await clock.advance(1000);
     expect(store.tracks()[0]?.values).toEqual([0, 9]);
     expect(store.notice(0)).toBeUndefined();
   });
@@ -384,7 +386,10 @@ describe('editing', () => {
     await settle();
     const writes = device.requests.filter((r) => r.method === 'setTrack');
     expect(writes).toHaveLength(2);
-    expect(writes[1]?.request.values).toEqual([50, 0]);
+    expect(writes[1]?.request.values).toEqual([
+      { name: 'amount', value: 50 },
+      { name: 'shape', value: 0 },
+    ]);
     expect(store.tracks()[0]?.values[0]).toBe(50);
   });
 

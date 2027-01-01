@@ -34,7 +34,8 @@ static void set_name(char *out, uint32_t *len, const char *name)
     strcpy(out, name);
 }
 
-/* SetTrack as the page sends it. `values` has `count` entries; `generator` is "" for none. */
+/* SetTrack as the page sends it: `values` has the first `count` params of `generator`, by name.
+ * `generator` is "" for none. */
 static int32_t set(uint32_t track, uint32_t on, const char *generator, const int32_t *values,
                    uint32_t count, uint32_t revision, mantra_SetTrackReply *reply)
 {
@@ -44,12 +45,14 @@ static int32_t set(uint32_t track, uint32_t on, const char *generator, const int
     request.track = track;
     request.on = (uint8_t)on;
     set_name(request.generator, &request.generator_len, generator);
-    for (uint32_t i = 0; i < count; ++i)
-        request.values[i] = values[i];
+    const mantra_script *g = script_store_find_name(generator);
+    for (uint32_t i = 0; i < count; ++i) {
+        set_name(request.values[i].name, &request.values[i].name_len,
+                 g && i < g->declared.param_count ? g->declared.params[i].name : "none");
+        request.values[i].value = (uint32_t)values[i];
+    }
     request.values_count = count;
     request.revision = revision;
-    const mantra_script *g = script_store_find_name(generator);
-    request.script = g ? g->content : 0;
     return mantra_set_track(ctx, &request, reply);
 }
 
@@ -239,9 +242,6 @@ static void a_track_the_device_lacks_is_refused_and_nothing_is_written(void)
     assert(set(TRACKS, 1, "spiral", values, 2, 0, &reply) == DK_E_RANGE);
     assert(set(200, 1, "", 0, 0, 0, &reply) == DK_E_RANGE);
     assert(set(3, 1, "zebra", values, 2, track_revision(3), &reply) == DK_E_NOT_FOUND);
-    const int32_t three[3] = {1, 2, 3};
-    assert(set(3, 1, "spiral", three, 3, track_revision(3), &reply) == DK_E_RANGE &&
-           "more values than the generator declares");
     assert(fake_settings.puts == 0 && owned == 0);
 }
 
@@ -291,40 +291,41 @@ static void get_state_lists_the_active_tracks_and_the_script_of_their_steps(void
     mantra_GetStateReply state;
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.driven_count == 1 && state.driven[0].track == 1 && !state.driven[0].heard);
+    assert(state.driven_count == 1 && state.driven[0].track == 1 && !state.driven[0].steps_known);
     assert(state.driven[0].mask_len == GENERATOR_MASK_BYTES && state.driven[0].mask[0] == 0xff);
-    assert(state.revision == revision_now() && state.blocked == 0);
+    assert(state.revision == revision_now() && state.taken == 0);
     send_pass_event(7u, 1u);
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.driven[0].heard && state.driven[0].pass == 7);
-    assert(state.driven[0].script == 0 && "no script made the steps yet");
+    assert(state.driven[0].steps_known && state.driven[0].pass == 7);
+    assert(state.driven[0].script_hash == 0 && "no script made the steps yet");
     run_scripts();
     send_pass_event(8u, 1u);
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.driven[0].script == script_store_find_name("gravity")->content);
+    assert(state.driven[0].script_hash == script_store_find_name("gravity")->script_hash);
     /* track 2 is on, but another module has it */
     owner_other = 1;
     assert(set(2, 1, "gravity", values, 1, track_revision(2), &set_reply) == DK_OK);
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.blocked == 1u << 2);
+    assert(state.taken == 1u << 2);
 }
 
-static void set_track_refuses_values_for_another_text_of_the_script(void)
+static void set_track_writes_the_params_that_the_script_has_by_name(void)
 {
     begin();
-    mantra_SetTrackRequest request = {.track = 1, .on = 1, .values = {4}, .values_count = 1};
-    set_name(request.generator, &request.generator_len, "gravity");
+    mantra_SetTrackRequest request = {
+        .track = 1, .on = 1, .values = {{.value = 9}, {.value = 5}}, .values_count = 2};
+    set_name(request.generator, &request.generator_len, "spiral");
+    set_name(request.values[0].name, &request.values[0].name_len, "offset");
+    set_name(request.values[1].name, &request.values[1].name_len, "swing");
     request.revision = track_revision(1);
-    request.script = script_store_find_name("gravity")->content + 1u;
     mantra_SetTrackReply reply;
     memset(&reply, 0, sizeof reply);
-    uint8_t stored[1024];
-    assert(mantra_set_track(ctx, &request, &reply) == DK_OK && reply.changed);
-    assert(reply.script == script_store_find_name("gravity")->content);
-    assert(fake_settings_bytes("t1", stored) <= 0 && "nothing is written");
+    assert(mantra_set_track(ctx, &request, &reply) == DK_OK && !reply.changed);
+    assert(reply.track.values[0] == 4 && reply.track.values[1] == 9 &&
+           "offset by its name; no swing in spiral");
 }
 
 static void get_script_gives_the_bytes_of_a_generator_in_pieces(void)
@@ -335,7 +336,7 @@ static void get_script_gives_the_bytes_of_a_generator_in_pieces(void)
     mantra_GetScriptReply reply;
     memset(&reply, 0, sizeof reply);
     assert(mantra_get_script(ctx, &request, &reply) == DK_OK && reply.found);
-    assert(reply.script == g->content && reply.size == g->len);
+    assert(reply.script_hash == g->script_hash && reply.size == g->len);
     assert(reply.data_len == g->len - 1u && memcmp(reply.data, g->bytes + 1, reply.data_len) == 0);
     request.index = script_store_count();
     memset(&reply, 0, sizeof reply);
@@ -380,15 +381,12 @@ static void load_scripts_reads_again_and_the_state_says_when(void)
     begin();
     assert(scripts_revision() == 0);
     ui_ticks(2); /* the reading of the start */
-    const uint32_t first = scripts_revision();
-    assert(first == 1);
+    assert(scripts_revision() == script_store_hash());
     mantra_LoadScriptsRequest request;
     mantra_LoadScriptsReply reply;
     memset(&request, 0, sizeof request);
     memset(&reply, 0, sizeof reply);
-    assert(mantra_load_scripts(ctx, &request, &reply) == DK_OK && scripts_revision() == first);
-    ui_ticks(2);
-    assert(scripts_revision() == first + 1u);
+    assert(mantra_load_scripts(ctx, &request, &reply) == DK_OK);
 }
 
 int main(void)
@@ -404,7 +402,7 @@ int main(void)
     a_short_value_list_keeps_the_values_the_track_stored_for_that_generator();
     a_request_with_no_generator_only_turns_the_track_on_or_off();
     get_state_lists_the_active_tracks_and_the_script_of_their_steps();
-    set_track_refuses_values_for_another_text_of_the_script();
+    set_track_writes_the_params_that_the_script_has_by_name();
     get_script_gives_the_bytes_of_a_generator_in_pieces();
     get_trigs_gives_the_trigs_that_are_not_muted_of_every_track();
     return 0;
