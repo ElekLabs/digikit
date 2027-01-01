@@ -16,6 +16,8 @@ Native: saved with the sound, locks, LFO, live recording, copy and paste, by the
 
 **Old patterns play exactly as today.** On the Digitone II and the Syntakt the new places can hold what another machine left there, and nothing in the value tells. So the meaning is tied to PLAY: the two loop modes of today keep their numbers and ignore LOOP and XFD. Two new loop modes behind the last one use them. The screen shows one name for both. The knob of PLAY offers the new ones only (REV, REV.L, FWD.L, FWD, each once). The first turn of LOOP or XFD on an old loop switches PLAY to the new one and gives both their defaults first, then turns as always: a held trig locks the turned value, the switch goes into the sound. No second machine, no conversion of projects, the same on all three devices.
 
+**Moved while a note plays** (agreed 2027-01-01, no click). In a loop, moved START, LOOP, END and XFD count from the next pass. In a one-shot START counts from the next note. END moved to or behind the read position ends the note with a fade of about 3 ms. A change of PLAY reaches the new reading by the same fade. With the knobs at rest the output is as before.
+
 **Stored values.** 0 REV, 1 and 2 the loops of older sounds, 3 FWD, 4 and 5 FWD too, 6 REV.L and 7 FWD.L with LOOP and XFD.
 
 **The limit of the old-pattern promise, for an LFO, a CC or a lock that moves PLAY of an older sound.** On main PLAY ended at FWD (3): every higher value played FWD. Now the same holds up to a moved value below 6.0, so two units above FWD. A moved value of 6.0 or more plays a new loop (6 REV.L, 7 and above FWD.L) with whatever LOOP and XFD hold: on an old FWD sound that is a movement of 3 or more units up, on REV.L 5 or more, on REV 6 or more. Movements down are as on main.
@@ -36,6 +38,8 @@ Back to a stock sample machine on the Digitakt II: step locks on LOOP and XFD st
 | --- | --- |
 | the piece of a loop, `<dk/sample/...>` | START, LOOP, END, direction and amount give the frames of the loop and of the fade; one rule for the page and both voices, one table of cases |
 | the fade, `sdk/dsp/sample` and the peer's C | reads the second place and mixes; knows no SHOT |
+| the markers in force, `<dk/peer/loop_markers_in_force.h>` and `sdk/dsp/sample/loop_markers.inc` | which first frame and end a loop plays while markers move under a note; one table of cases for both processors |
+| the short fades, `shot/src/voice/shot_fade.h` | a turn of PLAY fades the old reading out under the new one; a one-shot that END ends reads on as it falls silent |
 | the fade in force, `<dk/peer/loop_in_force.h>` and `sdk/dsp/sample/loop_fade.inc` | which fade a block plays while LOOP, XFD or the direction change under a note; one table of cases for both processors |
 | waveform component | three markers, hatched pieces |
 | machines service | places 29 and 30 on the Digitakt II |

@@ -39,16 +39,24 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   `docs/design/ui-rules.md`. `on_click = shot_smp_click` of the SMP parameter follows the custom D binding; the test route `test/track-select` fills the
   pool in tests.
 - Pitch: MIDI note 60 plays the sample at its own speed; the cursor rate is `srcrate / 48000 * 2^(semitones / 12)` in Q16.16, limited to 1/65536 to 64
-  frames per sample. As in the stock one-shot, SMP is read at note-on; START, END, PLAY, PITCH and the note follow every block. A PLAY
-  change that flips the direction does so at the current cursor. FWD reads from the cursor to END (a later START has no effect); REV reads
-  down to START. An END moved behind the cursor (or START above it in REV) ends the voice in that block with the end ramp.
+  frames per sample. As in the stock one-shot, SMP is read at note-on; END, PLAY, PITCH and the note follow every block. A one-shot reads the START
+  of note-on, so a moved START counts from the next note. FWD reads from the cursor to END; REV reads down to START.
+- A PLAY change under a note turns at the current cursor (or switches between loop and one-shot): the old reading fades out under the new one over
+  about 3 ms (`src/voice/shot_fade.h`). A change during that fade waits for its end.
+- A one-shot whose END comes down to the cursor (or behind it) ends by the same fade: it reads on while it falls silent. A note that reaches END by
+  itself ends as the stock one-shot does, in one block.
   REV.L and FWD.L loop in the direction of play: the cursor starts at END - 1 (REV.L) or START (FWD.L) and wraps by the loop's length at the other
   end. The loop is [LOOP, END), with the fade of XFD; in the loops of older sounds (stored 1 and 2) it is [START, END) with no fade. One rule gives the
   frames of the loop and of the fade to the page and to both voices: [`<dk/sample/loop_piece.h>`](../../../../sdk/include/dk/sample/loop_piece.h), tested
   against one table of cases (`sdk/tests/sample/loop_piece_cases.txt`). A looping voice never ends by itself (a new trigger restarts it). Loop play modes behave like the stock Digitakt II: the voice keeps looping silently under a released AMP
-  envelope, and the playhead line keeps moving. (An optimisation that ends the silent voice is parked on the branch `parked/loop-end-amp-fade`.) A sample of fewer than 2 frames does not loop. In a loop mode a cursor outside the region (START or END moved)
-  behind it (below it in FWD.L, above it in REV.L) is not moved: it plays on into the region, so an LFO that moves an edge faster than the sound cannot restart the loop in every block. A cursor past the far end goes to START (FWD.L) or END - 1 (REV.L). A rate above the region length in frames per sample ends the voice (one wrap per frame).
-- Peer devices (the Syntakt): the peer voice plays mono: the sample store of the peer folds a stereo sample to (L + R) / 2 when it copies it, and the voice plays that one plane, centred. All parameters work as on the other devices. It computes with the SDK verbs of `<dk/fixed/q31.h>` and `<dk/peer/pcm16_reader.h>`; which fade is in force is [`<dk/peer/loop_in_force.h>`](../../../../sdk/include/dk/peer/loop_in_force.h) ([finding 254](../../../../docs/findings/254-syntakt-peer-voice-cost.md)).
+  envelope, and the playhead line keeps moving. (An optimisation that ends the silent voice is parked on the branch `parked/loop-end-amp-fade`.) A sample of fewer than 2 frames does not loop.
+- Markers moved under a looping note count from the next pass: the pass that plays ends where it was going to end (forwards at the old END, in reverse
+  at the old loop start). START, LOOP and XFD (in reverse END and XFD) are taken until the reads reach the seam. A loop that moved wholly out of the
+  pass that plays begins at the next round, by the short fade. A loop that a block covers whole is taken at once. One rule for both voices:
+  [`<dk/peer/loop_markers_in_force.h>`](../../../../sdk/include/dk/peer/loop_markers_in_force.h), tested against
+  `sdk/tests/sample/loop_markers_in_force_cases.txt`. The page shows a moved marker at once. After a change of PLAY, a cursor behind the region (below
+  it forwards, above it in reverse) plays on into it; one past the far end goes to its first frame (in reverse END - 1). A rate above the region length in frames per sample ends the voice (one wrap per frame).
+- Peer devices (the Syntakt): the peer voice plays mono: the sample store of the peer folds a stereo sample to (L + R) / 2 when it copies it, and the voice plays that one plane, centred. All parameters work as on the other devices. It computes with the SDK verbs of `<dk/fixed/q31.h>` and `<dk/peer/pcm16_reader.h>`; which markers and which fade are in force are `<dk/peer/loop_markers_in_force.h>` and [`<dk/peer/loop_in_force.h>`](../../../../sdk/include/dk/peer/loop_in_force.h) ([finding 254](../../../../docs/findings/254-syntakt-peer-voice-cost.md)).
 - Stereo (SHARC devices): a stereo sample gives distinct L and R through machine contract 1.2 (`out_r`). A mono sample plays centred (`base_r = base_l`). On the
   Digitakt II R goes to the odd voice of the stock voice pair. On the Digitone II L and R are both heard: all pre-pan stages have R twins
   (`docs/design/dn2-stereo.md`, phase 2); the fallback to R = L is only a guard.
