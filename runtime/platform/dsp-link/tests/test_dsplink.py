@@ -231,7 +231,10 @@ def built():
         "dl_stock_send": BASE + 0x100,
     }
     return front_end.cf_link(
-        [MOD / "src/cf" / f"{name}.c" for name in ("dsp-link", "beat", "table", "ask", "reply")],
+        [
+            MOD / "src/cf" / f"{name}.c"
+            for name in ("dsp-link", "beat", "table", "ask", "reply")
+        ],
         BASE,
         syms,
         [MOD / "build/gen", REPO_ROOT / "sdk/include"],
