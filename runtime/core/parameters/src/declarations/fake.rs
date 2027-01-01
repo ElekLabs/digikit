@@ -16,6 +16,11 @@ pub(crate) struct Module {
 
 pub(crate) struct Tables(pub &'static [Module]);
 
+std::thread_local! {
+    /// The words of the settings of a test, by their `unit` in the entry, which is their address.
+    pub(crate) static WORDS: std::cell::RefCell<[i32; 4]> = const { std::cell::RefCell::new([0; 4]) };
+}
+
 impl Declarations for Tables {
     fn parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> bool {
         let found = self
@@ -28,6 +33,12 @@ impl Declarations for Tables {
                 id,
                 unit_kind,
                 unit,
+                // a setting with a word names it in `unit`
+                arg: match unit {
+                    u32::MAX => 0,
+                    address if unit_kind == SETTING => address,
+                    _ => 0,
+                },
                 max: 0x7f00,
                 ..DeclaredParameter::EMPTY
             };
@@ -37,5 +48,17 @@ impl Declarations for Tables {
 
     fn module(&self, owner: u8) -> u32 {
         self.0.iter().find(|m| m.owner == owner).map_or(0, |m| m.id)
+    }
+
+    fn glyph_kind(&self, _: u32) -> u8 {
+        0
+    }
+
+    fn word(&self, address: u32) -> i32 {
+        WORDS.with_borrow(|words| words[address as usize])
+    }
+
+    fn set_word(&self, address: u32, value: i32) {
+        WORDS.with_borrow_mut(|words| words[address as usize] = value)
     }
 }

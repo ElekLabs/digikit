@@ -198,7 +198,7 @@ test('a direct install during the header reads writes only after the header read
   expect(session.put).toHaveBeenCalledOnce();
 });
 
-test('a header read goes on while refreshServices waits to try again, and the device is listed once more at the end', async () => {
+test('a header read goes on while the card step waits to try again, and the device is listed once more at the end', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const service = fakeDkm({ name: 'fx', role: 1 });
   const headers = new FakeHeaders(true);
@@ -207,13 +207,13 @@ test('a header read goes on while refreshServices waits to try again, and the de
   let failing = true;
   let listFailed!: () => void;
   const failed = new Promise<void>((r) => (listFailed = r));
-  // the page's read lists the whole store; refreshServices lists by folder, and finds nothing there
+  // the page's read lists the whole store; the card step lists by folder, and finds nothing there
   const list = vi.fn(async (prefix?: string) => {
     if (!prefix) return files;
     if (failing) {
       failing = false;
       listFailed();
-      throw new Error('card busy');
+      throw new DkError({ error: 'card busy', kind: 'device', status: 'E_BUSY' });
     }
     return [];
   });
@@ -244,7 +244,7 @@ test('a header read goes on while refreshServices waits to try again, and the de
   try {
     const read = app.backend.readDevice();
     await asked[0];
-    const refresh = app.backend.refreshServices('dn2', () => {});
+    const refresh = app.backend.updateCardFiles(undefined, () => {});
     // no fake is called when the refresh starts to wait for the header in flight
     await flush();
     held[0]!(cardBytes);

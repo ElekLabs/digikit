@@ -115,8 +115,10 @@ export function mountFirmware(
     const jobs = createJobs();
     const installer = { run: vi.fn<ModuleInstaller['run']>(async () => ({ kind: 'skipped' })) };
     const ticked = vi.fn((_device: string): string[] => []);
-    const refreshServices = vi.fn(async (_device: string, _signal?: AbortSignal) => [] as string[]);
-    const updateCardFiles = vi.fn(extras.updateCardFiles ?? (async () => [] as string[]));
+    const updateCardFiles = vi.fn(
+      extras.updateCardFiles ??
+        (async () => ({ written: [] as string[], updated: [], notUpdated: [], restartDue: false })),
+    );
     const firmware = createEmulatorFirmware({
       emu: host.emu,
       storage,
@@ -127,7 +129,6 @@ export function mountFirmware(
       connection: { noteConnection: vi.fn() },
       installer,
       ticked,
-      refreshServices,
       systemPackage,
       updateCardFiles,
       stopSession: extras.stopSession,
@@ -150,7 +151,7 @@ export function mountFirmware(
       busy: jobs.busy,
       report: callbacks.setError,
     });
-    return { dispose, setTarget, jobs, installer, ticked, refreshServices, updateCardFiles, firmware, controls, boot };
+    return { dispose, setTarget, jobs, installer, ticked, updateCardFiles, firmware, controls, boot };
   });
   onTestFinished(owner.dispose);
   return { ...owner, callbacks, host, runtime, storage, logWriter };

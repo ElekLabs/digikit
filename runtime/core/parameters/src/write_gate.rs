@@ -3,7 +3,9 @@
 //! The firmware's setter and its parameter object function check no track, so this gate is all that keeps a caller off a track that is not ours to write (the analog
 //! tracks of a device that has them). `StoredValue` takes only an [`AdmittedTrack`], which only this file makes.
 use crate::stored_value::Write;
-use dkrt_abi::parameter::{ParameterInfo, Track, TrackLimits, SCOPE_KIT, SCOPE_TRACK};
+use dkrt_abi::parameter::{
+    ParameterInfo, Track, TrackLimits, SCOPE_KIT, SCOPE_MODULE, SCOPE_TRACK,
+};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_HELD, E_RANGE};
 
@@ -50,7 +52,7 @@ impl WriteGate {
     }
 
     /// The track for a parameter of `scope`, for a read or a write. A parameter per track takes a track with a sound of ours. A parameter of the kit takes any such
-    /// track or the FX track from the caller, and the firmware is given the FX track; a device without one refuses it.
+    /// track or the FX track from the caller, and the firmware is given the FX track; a device without one refuses it. A parameter of a module takes any track.
     fn track<H: Fn() -> bool>(
         moment: &Moment<H>,
         scope: u8,
@@ -65,6 +67,8 @@ impl WriteGate {
                 _ => Err(E_RANGE),
             },
             SCOPE_TRACK => Err(E_RANGE),
+            // on no track: any number the caller names
+            SCOPE_MODULE => Ok(AdmittedTrack(track)),
             _ => Err(E_CONTRACT),
         }
     }

@@ -8,6 +8,8 @@ pub struct DeviceFacts {
     pub facts: KnobFacts,
     /// The byte of a sound's record that holds its filter type; 0 on a device without an owner per filter type.
     pub filter_type_off: u32,
+    /// Where the first sound's record lies in a kit's record.
+    pub sounds_off: u32,
 }
 
 impl DeviceFacts {

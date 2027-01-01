@@ -10,8 +10,9 @@ on:
   merge_group:
   push:
     branches: [main]
-  # Weekly backstop for under-selection: the whole level `test`, against the repository's root commit and without the Nx cache,
-  # so a test that `affected` never selected (an input missing from its project) still runs once a week.
+  # Weekly backstop for under-selection: the whole level `test` (without the Nx cache) and the integration tests of the job
+  # `integration`, against the repository's root commit, so a test that `affected` never selected (an input missing from its
+  # project) still runs once a week.
   # A failed run opens or updates one issue (job `weekly-alarm`, at the end).
   schedule:
     - cron: '0 17 * * 0'
@@ -86,7 +87,8 @@ jobs:
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           if docker manifest inspect "$image" > /dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"
           else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::toolchain image $image was not found (.github/workflows/toolchain-image.yml)"; fi
-          # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`)
+          # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`);
+          # always true in a weekly or manual run, whose base is the root commit
           changed=0
           # shellcheck disable=SC2046
           git diff --quiet "$base" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
@@ -137,19 +139,22 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       IMAGE: ${{ needs.objects.outputs.image }}
     steps:
+      # two commits: ci-base.mjs reads the parents of a pull request's merge commit
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
       - name: Toolchain image
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           if [ "${{ needs.objects.outputs.present }}" = true ]; then
             docker pull "$IMAGE"
             exit 0
           fi
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          base="$(node tools/nx/ci-base.mjs)"
+          # a merge group's base need not be among the two commits of the checkout
+          git cat-file -e "$base^{commit}" 2> /dev/null || git fetch --no-tags --depth=1 origin "$base"
           # shellcheck disable=SC2046
-          if git diff --quiet "$BASE_SHA" HEAD -- $(tools/ci/toolchain-tag.sh --files); then
+          if git diff --quiet "$base" HEAD -- $(tools/ci/toolchain-tag.sh --files); then
             echo "::error::the toolchain image $IMAGE is not in the registry and this pull request does not change its pins or recipe: run the Toolchain image workflow on main"
             exit 1
           fi
@@ -438,7 +443,8 @@ jobs:
 
   # The integration tests that need no firmware (docs/TESTING.md "Integration tests in CI"), in the toolchain image (the module
   # builds need the ColdFire compilers), in two parts side by side so that neither is the longest job. Affected against the same base
-  # as the shards. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
+  # as the shards, so the weekly run and a manual run run them all. A manual run on another branch has no built objects or published
+  # index to read, so the job is left out there and the required check fails. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
   # project whose integration tests cannot run on a runner for another reason has the tag `integration-local` and says why in its
   # project.json. tools/nx/ci-coverage.mjs names the targets and the further excluded project of `integration (host)`, and
   # `mise run test:all` and `test:integration` leave out what this job runs: a change of the `rust` part changes that file too.
@@ -446,7 +452,7 @@ jobs:
   integration:
     name: integration (${{ matrix.part }})
     needs: [objects, objects-build, objects-publish, objects-index]
-    if: always() && needs.objects.result == 'success' && needs.objects.outputs.present == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: always() && needs.objects.result == 'success' && needs.objects.outputs.present == 'true' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -552,8 +558,9 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The required check `test`: green only when every shard and the integration job are. Runs also when one failed or was skipped, to say so
-  # (a skipped required check passes). `integration` is skipped on the weekly and dispatched runs, and on a change that makes a new
-  # toolchain image (not built yet). An image that is missing for any other reason fails the check.
+  # (a skipped required check passes). `integration` may be skipped only on a change that makes a new toolchain image (not built
+  # yet), in a pull request, merge group or push run. An image that is missing for any other reason fails the check, and so does
+  # every skip in a weekly or manual run.
   test:
     needs: [objects, test-shard, integration]
     if: always()
@@ -569,9 +576,9 @@ jobs:
           [ "$RESULT" = success ] || { echo "::error::the test shards: $RESULT"; exit 1; }
           case "$INTEGRATION:$EVENT:$IMAGE_PRESENT:$RECIPE_CHANGED" in
             success:*) ;;
-            skipped:schedule:* | skipped:workflow_dispatch:*) ;;
-            skipped:*:false:true) echo "::warning::the integration tests did not run: this change makes a new toolchain image, which is not built yet" ;;
-            skipped:*:false:*) echo "::error::the integration tests did not run: the toolchain image was not found and this change does not touch its recipe (run the Toolchain image workflow on main, or rerun if the registry failed)"; exit 1 ;;
+            skipped:pull_request:false:true | skipped:merge_group:false:true | skipped:push:false:true) echo "::warning::the integration tests did not run: this change makes a new toolchain image, which is not built yet" ;;
+            skipped:*:false:*) echo "::error::the integration tests did not run: the toolchain image was not found and no recipe change of this run explains it (run the Toolchain image workflow on main, or rerun if the registry failed)"; exit 1 ;;
+            skipped:workflow_dispatch:true:*) echo "::error::the integration tests did not run: a manual run has them on main only"; exit 1 ;;
             *) echo "::error::job integration: $INTEGRATION"; exit 1 ;;
           esac
 

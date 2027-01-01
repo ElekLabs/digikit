@@ -26,6 +26,8 @@ export interface InstallOptions {
   progress?: (p: DefaultProgress) => void;
   signal?: AbortSignal;
   stillBooting?: () => boolean | Promise<boolean>;
+  /** Files on the card were replaced before this run: restart once, also when every module is there already. */
+  replaced?: boolean;
   /** Show the run on the Firmware page (`postRun`); false for a boot that is not a flash (its wording says the flash is done). */
   page?: boolean;
 }
@@ -49,7 +51,7 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
   async function run(device: string, opts: InstallOptions = {}): Promise<InstallOutcome> {
     const ids = ticked(device);
     if (!install || !installsDefaults(ids)) return { kind: 'skipped' };
-    const { where = 'device', progress: onProgress, signal, stillBooting, page = true } = opts;
+    const { where = 'device', progress: onProgress, signal, stillBooting, replaced, page = true } = opts;
     const show = (state: PostRun) => {
       if (page) setPostRun(state);
     };
@@ -65,7 +67,7 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
       log({ level: 'error', text });
     };
     try {
-      const lines = await install(where, device, ids, progress, { signal, stillBooting, warn });
+      const lines = await install(where, device, ids, progress, { signal, stillBooting, replaced, warn });
       show({ kind: 'done', lines });
       log({ level: 'info', text: 'default modules installed', detail: lines.join('\n') });
       return { kind: 'done', ids, lines, warnings };

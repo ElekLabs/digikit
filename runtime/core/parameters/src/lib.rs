@@ -11,6 +11,7 @@
 //! - `page_refresh`: [`PageRefresh`], one redraw per pass.
 #![cfg_attr(not(test), no_std)]
 
+mod choice;
 mod declarations;
 mod device;
 mod located;
@@ -20,7 +21,7 @@ mod stored_value;
 mod stores;
 mod write_gate;
 
-pub use declarations::{locate, Declarations};
+pub use declarations::{locate, Declarations, Found};
 pub use device::Device;
 pub use located::Located;
 pub use page_refresh::{PageRefresh, Screen};

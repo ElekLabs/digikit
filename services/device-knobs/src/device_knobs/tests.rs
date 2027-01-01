@@ -1,5 +1,6 @@
 use super::*;
 use crate::fake::{FakeHost, FACTS};
+use dkrt_abi::parameter::PARAMETER_CHOICE;
 use dkrt_test_support::FakeCore;
 
 /// A core whose track 0 has machine 2; no other track is there.
@@ -42,6 +43,14 @@ fn a_knob_has_the_code_names_and_range_of_its_row() {
         (0, 0x7f00, 0x4000)
     );
     assert_eq!(info.scope, SCOPE_TRACK);
+}
+
+#[test]
+fn a_knob_that_the_firmware_steps_is_told_as_a_choice() {
+    let (core, mut knobs) = (core(), knobs());
+    let flags = |knobs: &mut _, item| at(knobs, &core, item, None).map(|k| k.1.flags);
+    assert_eq!(flags(&mut knobs, item(2, 25)), Ok(0));
+    assert_eq!(flags(&mut knobs, item(3, 40)), Ok(PARAMETER_CHOICE));
 }
 
 #[test]

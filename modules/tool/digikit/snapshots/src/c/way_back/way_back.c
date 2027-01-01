@@ -7,12 +7,13 @@ void way_back_clear(way_back *back)
 {
     back->slot = 0;
     back->edit = 0;
+    back->let_go = 0;
     knob_list_clear(&back->knobs);
 }
 
 uint8_t way_back_on(const way_back *back)
 {
-    return back->knobs.count && !back->edit ? back->slot : 0;
+    return (back->knobs.count || back->let_go) && !back->edit ? back->slot : 0;
 }
 
 uint8_t way_back_edit(const way_back *back)
@@ -27,7 +28,7 @@ int way_back_waits(const way_back *back)
 
 int way_back_empty(const way_back *back)
 {
-    return !back->knobs.count && !back->edit;
+    return !back->knobs.count && !back->let_go && !back->edit;
 }
 
 /* The place of the first entry whose knob is not there, or -1. */
@@ -44,10 +45,17 @@ static int missing(const way_back *back, const snapshots_calls *calls)
 
 int way_back_hold(way_back *back, const knob *entry, const snapshots_calls *calls)
 {
-    if (knob_list_put(&back->knobs, entry) == 0)
+    if (knob_list_put(&back->knobs, entry, KNOB_LIST_MAX) == 0)
         return 0;
     knob_list_remove(&back->knobs, missing(back, calls));
-    return knob_list_put(&back->knobs, entry);
+    return knob_list_put(&back->knobs, entry, KNOB_LIST_MAX);
+}
+
+int way_back_append(way_back *back, const knob *entry, const snapshots_calls *calls)
+{
+    if (knob_list_append(&back->knobs, entry, KNOB_LIST_MAX) == 0)
+        return 0;
+    return way_back_hold(back, entry, calls);
 }
 
 int way_back_forget(way_back *back, dk_param_id id, uint8_t track)
@@ -60,4 +68,20 @@ int way_back_forget(way_back *back, dk_param_id id, uint8_t track)
 void way_back_forget_track(way_back *back, uint8_t track)
 {
     knob_list_remove_track(&back->knobs, track);
+}
+
+int way_back_let_go(way_back *back, uint32_t tracks)
+{
+    int changed = 0;
+    /* from the end: a removal moves what follows */
+    for (int i = back->knobs.count; i-- > 0;)
+        if ((tracks >> back->knobs.knobs[i].track) & 1u) {
+            knob_list_remove(&back->knobs, i);
+            changed = 1;
+        }
+    if (back->slot == WAY_BACK_MORPH && (uint16_t)(tracks & ~(uint32_t)back->let_go)) {
+        back->let_go |= (uint16_t)tracks;
+        changed = 1;
+    }
+    return changed;
 }

@@ -91,7 +91,7 @@ pub unsafe extern "C" fn dk_midi_actions(first: u32, out: *mut u8, max: u32) -> 
     }
     // SAFETY: the caller's array of at least `max` entries
     let out = unsafe { core::slice::from_raw_parts_mut(out.cast::<Action>(), max as usize) };
-    actions(&ImportCore, first, out).map_or_else(|status| status, |n| n as i32)
+    actions(&ImportCore, &Fw, first, out).map_or_else(|status| status, |n| n as i32)
 }
 
 /// `dk_midi_revision`: 0 from another task.

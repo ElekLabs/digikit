@@ -53,7 +53,7 @@ void opened_snapshot_load(opened_snapshot *opened, const snapshots_calls *calls)
         return;
     const uint32_t row = opened_snapshot_row(opened);
     const knob *now = under_cursor(opened);
-    const knob seen = now ? *now : (knob){{0, 0}, 0, 0, 0};
+    const knob seen = now ? *now : (knob){{0, 0}, 0, 0, 0, 0};
     read_knobs(opened, calls);
     const int there =
         now ? knob_rows_row(&opened->rows, knob_list_find(&opened->knobs, seen.id, seen.track))

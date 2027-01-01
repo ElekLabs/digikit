@@ -64,9 +64,9 @@ test('another author: a file that loads is left; a refused one gets the library 
   ]);
 });
 
-test('a digikit file is left only when newer and loadable, or a copy', async () => {
+test('a digikit file is replaced also by an older build; only a copy is left', async () => {
   const newer = await plan([onCard(pathOf('digikit/one'), fine('digikit/one', 0x000900))], ['digikit/one']);
-  assert.deepEqual(newer.notUpdated, [{ name: 'digikit/one', reason: 'newer on the card' }]);
+  assert.deepEqual(newer.updated, ['digikit/one']);
   const copy = await plan(
     [onCard(pathOf('digikit/one'), fine('digikit/one')), onCard('modules/one.dkm', fine('digikit/one'))],
     ['digikit/one'],

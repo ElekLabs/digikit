@@ -1,8 +1,9 @@
-// What the Provisioner does after a boot of this workbench: the system package for a patched image, the services on the card, the ticked defaults
+// What the Provisioner does after a boot of this workbench: the system package for a patched image, the files on the card, the ticked defaults
 // (a pinned workspace skips the defaults, an image with a flash hash skips the package).
 // It runs inside the boot's own job; the package is a job of its own in the target group. An abort of the run ends it `cancelled`.
 import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
+import type { CardUpdateResult } from '@digi/workbench-core/card/update.ts';
 import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { LogWriter } from '../../log/log';
@@ -32,9 +33,12 @@ export interface ProvisioningDeps {
   generation(): number;
   jobs: Pick<JobsApp, 'runJob'>;
   installer: Pick<ModuleInstaller, 'run'>;
-  refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
-  /** The card files to the version of `pkg`, before it is written; answers the lines of the result (`cardUpdateLines`). */
-  updateCardFiles(pkg: SystemPackage, signal: AbortSignal, line: (text: string) => void): Promise<string[]>;
+  /** The card files to the version of `pkg`, before it is written, or with none to the package on the card (`updateCardFiles`). */
+  updateCardFiles(
+    pkg: SystemPackage | undefined,
+    signal: AbortSignal,
+    line: (text: string) => void,
+  ): Promise<CardUpdateResult>;
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   controllerStatus(): Promise<object>;
   cancelControllerJob(): void;
@@ -71,7 +75,6 @@ export function createProvisioning(deps: ProvisioningDeps) {
           progress: job.progress,
           controllerStatus: async () => (await deps.controllerStatus()) ?? {},
           session: () => deps.systemPackage!.session(),
-          refreshServices: () => deps.refreshServices(wanted.device, stopSignal),
           updateCardFiles: (pkg, progress) =>
             deps.updateCardFiles(pkg, stopSignal, (text) => progress(undefined, text)),
           log,
@@ -101,7 +104,7 @@ export function createProvisioning(deps: ProvisioningDeps) {
               }
             : undefined,
           defaults: wanted.defaults,
-          services: 'if-needed',
+          cardFiles: 'if-needed',
           install: { signal: stopSignal, page: false },
         },
       );

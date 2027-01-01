@@ -13,6 +13,8 @@ import {
 } from '../runtime/activate-system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
 import { cardUpdateLines, type CardUpdateResult } from '../card/update.ts';
+import { restartLines } from '../card/restart.ts';
+import { errorText } from '@digi/error-text';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
 import { didNotStart, hasWayBack, isComplete, isKept, upToDate, type Running } from './update-state.ts';
@@ -41,8 +43,10 @@ export type Activation = Pick<
 export interface PackageUpdateInput extends Activation {
   session: DkSession;
   pkg: SystemPackage;
-  /** `updateCardFiles` for this package; `replacing` gets the paths of the files that will be replaced, before the first write. */
+  /** `updateCardFiles` for the package that is brought. `replacing` gets the paths of the files that will be replaced, before the first write. */
   updateCardFiles(replacing: (paths: string[]) => Promise<void>): Promise<CardUpdateResult>;
+  /** `updateCardFiles` with nothing brought: the card step for the package on the card, after this one when no update is open. */
+  settleCardFiles?(): Promise<CardUpdateResult>;
   /** Start the package although it did not start last time; the caller has said so to the user. */
   again?: boolean;
 }
@@ -160,11 +164,35 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
   }
   await finish(session, record, (await readRunning(session)).running);
   const left = await record.read();
-  const kept = left ? [isKept(left) ? KEPT : 'The old files are still on the card.'] : [];
-  if (!changed) return { changed, lines: ['The system package is already active.', ...kept, ...savedLines(record)] };
+  const open = !!left && !isKept(left);
+  const kept = left ? [open ? 'The old files are still on the card.' : KEPT] : [];
+  // with no update open, the step for the package that runs: also what the update's own step does not do (moves, services that nobody needs)
+  let now: CardUpdateResult | undefined;
+  let failedNow: string | undefined;
+  try {
+    now = open ? undefined : await input.settleCardFiles?.();
+  } catch (e) {
+    // the update is done: its result stands, and the failure is said
+    if (!changed) throw e;
+    signal?.throwIfAborted();
+    failedNow = `Card files: ${errorText(e)}.`;
+  }
+  const after = [
+    ...(now ? [...cardUpdateLines(now), ...restartLines(now.restartDue)] : []),
+    ...(failedNow ? [failedNow] : []),
+  ];
+  if (!changed) {
+    const lines = ['The system package is already active.', ...after, ...kept, ...savedLines(record)];
+    return { changed: !!now?.written.length, lines };
+  }
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));
-  const lines = [...(card ? cardUpdateLines(card) : []), ...[failed, lost].filter((l) => l !== undefined), ...kept];
+  const lines = [
+    ...(card ? cardUpdateLines(card) : []),
+    ...after,
+    ...[failed, lost].filter((l) => l !== undefined),
+    ...kept,
+  ];
   return { changed, lines: [...lines, ...savedLines(record), 'System package verified and active.'] };
 }
 

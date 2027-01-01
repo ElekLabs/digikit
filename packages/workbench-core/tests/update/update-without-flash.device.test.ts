@@ -103,19 +103,21 @@ cardRigs('update without a flash', options, (h) => {
     const host = createNodeHost({ root: repoRoot(), libraryDir: path.join(repoRoot(), 'dist/modules') });
     const library = await loadHostLibrary(host.library, h.device, needs);
     const today = await todaysPackage(dir);
+    const cardStep = (brought?: SystemPackage, replacing?: (paths: string[]) => Promise<void>) =>
+      updateCardFiles({
+        session,
+        reader: needs,
+        load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
+        brought,
+        replacing,
+      });
     const update = (pkg: SystemPackage) =>
       updatePackage({
         session,
         pkg,
         check: () => {},
-        updateCardFiles: (replacing) =>
-          updateCardFiles({
-            session,
-            reader: needs,
-            load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
-            brought: pkg,
-            replacing,
-          }),
+        updateCardFiles: (replacing) => cardStep(pkg, replacing),
+        settleCardFiles: () => cardStep(),
       });
 
     // a package whose body does not match its header: the core does not start it

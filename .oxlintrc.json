@@ -173,6 +173,26 @@
       }
     },
     {
+      "files": ["packages/workbench-core/src/card/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/apps/**", "@digi/web", "@digi/desktop"],
+                "message": "Code below the apps imports no app (apps/ is the top layer)."
+              },
+              {
+                "group": ["**/transfer/**", "**/firmware/**"],
+                "message": "card/ is below transfer/ and firmware/: take what you need as an input."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/script-lang/src/**/*.ts"],
       "rules": {
         "eslint/no-restricted-imports": [

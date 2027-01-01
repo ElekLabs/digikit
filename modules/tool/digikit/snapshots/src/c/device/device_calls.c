@@ -53,6 +53,16 @@ static int32_t sound_mark(uint32_t track, uint32_t *mark)
     return dk_device_knobs_sound_mark(track, mark);
 }
 
+static int32_t replaced(uint32_t kit, uint32_t *tracks)
+{
+    return dk_device_knobs_replaced(kit, tracks);
+}
+
+static int32_t replaced_take(uint32_t kit, uint32_t tracks)
+{
+    return dk_device_knobs_replaced_take(kit, tracks);
+}
+
 static int32_t pattern(void)
 {
     return dk_device_knobs_live_pattern();
@@ -78,6 +88,8 @@ const snapshots_calls device_calls = {
     .free = dk_free,
     .selected_track = dk_selected_track,
     .sound_mark = sound_mark,
+    .replaced = replaced,
+    .replaced_take = replaced_take,
     .turn_goes_to_step = turn_goes_to_step,
     .pattern = pattern,
 };

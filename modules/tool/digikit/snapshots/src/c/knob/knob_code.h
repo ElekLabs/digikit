@@ -5,8 +5,14 @@
 #define DK_SNAPSHOTS_KNOB_CODE_H
 #include "knob_list.h"
 
-/* The most bytes of a list, with or without the values from before: 48 groups of one knob. */
-#define KNOB_CODE_MAX (KNOB_LIST_MAX * (6 + 5 + 4))
+#define KNOB_GROUP_BYTES (1u + sizeof(((dk_param_id *)0)->module) + 1u) /* track, module, count */
+/* an item number at its longest, 7 bits a byte */
+#define KNOB_ITEM_BYTES ((8u * sizeof(((dk_param_id *)0)->item) + 6u) / 7u)
+#define KNOB_VALUES_BYTES                                                                          \
+    (sizeof(((knob *)0)->before) + sizeof(((knob *)0)->target)) /* of a way back */
+
+/* The most bytes of a list, with or without the values from before: every knob in a group of its own. */
+#define KNOB_CODE_MAX (KNOB_LIST_MAX * (KNOB_GROUP_BYTES + KNOB_ITEM_BYTES + KNOB_VALUES_BYTES))
 
 /* The bytes written to `out`, which holds KNOB_CODE_MAX. */
 uint32_t knob_code_put(const knob_list *list, int with_before, uint8_t *out);

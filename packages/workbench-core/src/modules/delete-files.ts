@@ -4,7 +4,8 @@ import { type HeaderReader } from './header-reader.ts';
 import { planDelete } from './services.ts';
 import type { Emit } from './transfer-types.ts';
 import { requireRuntime } from '../card/apply.ts';
-import { PORT_EXT, isProvider, leafName } from '../card/paths.ts';
+import { readUpdatePhase } from '../card/kept-update.ts';
+import { PORT_EXT, isProvider, leafName, listModules, listPorts, listServices } from '../card/paths.ts';
 import { cardFacts } from './card-facts.ts';
 import { errorText } from '@digi/error-text';
 
@@ -31,7 +32,12 @@ export async function deleteFiles(
   let extra: string[] = [];
   let kept: { path: string; by: string[] }[] = [];
   let unchecked: string[] = [];
-  const dkFiles = entries.filter((c) => isProvider(c.path) || c.path.endsWith('.dkm'));
+  // the files that are in place: a kept or saved file of an update is none of them
+  const dkFiles = [
+    ...(await listModules(s, info, entries)),
+    ...(await listServices(s, info, entries)),
+    ...(await listPorts(s, info, entries)),
+  ];
   if (hasCap(info, 'READ') && dkFiles.some((c) => isProvider(c.path))) {
     const facts = await cardFacts(s, reader, dkFiles, []);
     unchecked = facts.unknown.filter((p) => !want.includes(p));
@@ -46,7 +52,9 @@ export async function deleteFiles(
           .join(' '),
         kind: 'request',
       });
-    extra = unchecked.length ? [] : plan.delete.filter((p) => !want.includes(p));
+    // while the card keeps old files of an update, no service goes on its own (card/unused.ts)
+    const leave = unchecked.length > 0 || (await readUpdatePhase(s, info)) !== 'none';
+    extra = leave ? [] : plan.delete.filter((p) => !want.includes(p));
     kept = plan.kept;
   }
   emit({ event: 'start', device: info.port, paths: want });

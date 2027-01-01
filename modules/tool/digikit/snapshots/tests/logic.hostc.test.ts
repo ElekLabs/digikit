@@ -16,7 +16,12 @@ const CORE = [
   'way_back/recall',
   'store/snapshot_store',
   'snapshot/work',
+  'snapshot/current_way_back',
   'snapshot/snapshots',
+  'morph/morph',
+  'morph/morph_blend',
+  'morph/morph_choice',
+  'morph/morph_plan',
 ];
 /** And what EDIT adds. */
 const EDIT = ['edit/knob_values', 'edit/edit', 'edit/edit_session', 'line/snapshot_words'];
@@ -25,7 +30,7 @@ const PAGE = ['page/snapshot_page', 'page/page_menu', 'page/page_changes', 'menu
 const OPENED = ['opened/opened_snapshot', 'opened/knob_rows', 'opened/knob_text', 'menu/panel_menu', 'snapshot/saved_place'];
 const FAKE_FOCUS = 'sdk/tests/host/fake_focus.c';
 /** The page and the opened snapshot as one view takes its keys. */
-const SCREENS = [...new Set([...PAGE, ...OPENED, 'keys/clip_keys', 'page/snapshot_screens', 'line/snapshot_words'])];
+const SCREENS = [...new Set([...PAGE, ...OPENED, 'morph/morph_page', 'keys/clip_keys', 'page/snapshot_screens', 'line/snapshot_words'])];
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
 function run(driver: string, more: readonly string[], args: readonly string[] = [], optimize?: string) {
@@ -44,6 +49,18 @@ test('a list of knobs and its saved bytes, whole and broken', () => {
 
 test('the key of a snapshot: on, off, a turned knob, another snapshot, another kit, what is not known', () => {
   run('press-driver.c', [...sources(...CORE), TEXT]);
+}, 120_000);
+
+test('MORPH: the blend and a choice, a move and its off, one thing on, the pass of the parameter', () => {
+  run('morph-driver.c', [...sources(...CORE), TEXT]);
+}, 120_000);
+
+test('a replaced sound: off leaves its track, the next on takes it, the marks, MORPH, and an off that cannot write', () => {
+  run('replaced-driver.c', [...sources(...CORE), TEXT]);
+}, 120_000);
+
+test('the way back in the project: one part and two, each write refused or cut off, a full project', () => {
+  run('store-driver.c', [...sources(...CORE), TEXT]);
 }, 120_000);
 
 test('the page of the 16: the cursor, what each place holds, YES, the menu and the line', () => {
@@ -68,4 +85,8 @@ test('the header line and the key of a snapshot: a note over a source, on the pa
 
 test('the model: all sequences of two operations, those that once found a fault and seeded long ones keep the invariants', () => {
   expect(buildModel().run({ timeoutMs: 60_000 }).status).toBe(0);
+}, 120_000);
+
+test('the model with a way back in two parts: the same invariants', () => {
+  expect(buildModel('small').run({ timeoutMs: 60_000 }).status).toBe(0);
 }, 120_000);

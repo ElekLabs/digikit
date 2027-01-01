@@ -36,8 +36,9 @@ static void keep(uint8_t slot, uint32_t item, int16_t target)
 {
     static knob_list list;
     assert(snapshot_store_load(&fake_calls, slot, &list) == 0);
-    const knob k = {{1, item}, 0, target, 0};
-    assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
+    const knob k = {{1, item}, 0, target, 0, 0};
+    assert(knob_list_put(&list, &k, KNOB_LIST_MAX) == 0 &&
+           snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 
 static int saved_knobs(uint8_t slot)
@@ -174,6 +175,26 @@ static void a_new_sound_that_could_not_end_it(void)
     assert(edit_save(&e, &fake_calls) == DK_E_BUSY && edit_cancel(&e, &fake_calls) == DK_E_BUSY);
     assert(V(4) == 90 && !saved_knobs(2));
     assert(edit_pass(&e, &fake_calls) == EDIT_SEEN_SOUND && !e.slot && V(4) == 90 && !fake.blocks);
+}
+
+/* E: a replaced sound ends EDIT also when its mark is the same: YES and NO write nothing over it, and its marks are taken */
+static void a_replaced_sound_ends_it(void)
+{
+    start();
+    assert(edit_begin(&e, &fake_calls, 2) == 0);
+    assert(turn(4, 0, 44) == EDIT_SEEN_TURN && turn(4, 1, 45) == EDIT_SEEN_TURN);
+    fake.replaced[0] = 1;
+    fake.refuse = DK_E_BUSY;
+    assert(edit_pass(&e, &fake_calls) == EDIT_SEEN_NOTHING && e.slot == 2);
+    fake.refuse = 0;
+    /* the take passed and the end did not: EDIT knows still that the track is not its own */
+    fake.stuck = 1;
+    fake.refuse_take = 0;
+    assert(edit_pass(&e, &fake_calls) == EDIT_SEEN_SOUND && !e.slot && !fake.replaced[0]);
+    fake.stuck = 0;
+    snapshots_settle(&fake_calls);
+    assert(V(4) == 44 && !fake.values[4][1] && !saved_knobs(2) && !on() && !broke() &&
+           !fake.blocks);
 }
 
 /* live recording: what is turned is the knob's own, not the snapshot's */
@@ -313,6 +334,7 @@ int main(void)
     a_burst_is_the_snapshots();
     a_new_sound_ends_it();
     a_new_sound_that_could_not_end_it();
+    a_replaced_sound_ends_it();
     recording_during_edit();
     a_held_trig();
     another_pattern();

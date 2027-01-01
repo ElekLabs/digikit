@@ -47,6 +47,30 @@ params = { track = "the track, from 0. Analog tracks and the FX track are refuse
 returns = "0, or a negative error. DK_E_RANGE: `out` is NULL, or the track may not be named. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again."
 
 [[import]]
+name = "dk_device_knobs_replaced"
+service = "device-knobs"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 (u32 kit, u32 *tracks)"
+doc = "Gives the tracks of a kit whose sound the user replaced: a load, paste, clear or undo of a sound or a kit. The mark of a track stays until dk_device_knobs_replaced_take, and another project has no marks."
+params = { kit = "a number of dk_device_knobs_live_kit", tracks = "receives a bit for each track, bit 0 for track 1; not changed on an error" }
+returns = "0, or a negative error. DK_E_RANGE: `tracks` is NULL. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again."
+
+[[import]]
+name = "dk_device_knobs_replaced_take"
+service = "device-knobs"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 (u32 kit, u32 tracks)"
+doc = "Takes the marks of these tracks of a kit away. Call it after you saved what you did about them. Only one module can take the marks."
+params = { kit = "a number of dk_device_knobs_live_kit", tracks = "the bits that dk_device_knobs_replaced gave" }
+returns = "0, or a negative error. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again."
+
+[[import]]
 name = "dk_device_knobs_turn_target"
 service = "device-knobs"
 provided = true

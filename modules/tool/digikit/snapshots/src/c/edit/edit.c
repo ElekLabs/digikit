@@ -3,6 +3,7 @@
 
 #include <dk/core/status.h>
 
+#include "../snapshot/current_way_back.h"
 #include "../snapshot/work.h"
 
 void edit_drop(edit *e, const snapshots_calls *calls)
@@ -50,7 +51,7 @@ int32_t edit_begin(edit *e, const snapshots_calls *calls, uint8_t slot)
     const uint32_t kit = calls->kit();
     if (!kit)
         return DK_E_BUSY;
-    int32_t r = snapshot_store_way_back(calls, kit, &work.now);
+    int32_t r = current_way_back_read(calls, kit, &work.now);
     if (r == 0)
         r = snapshot_store_load(calls, slot, &e->taken);
     if (r == 0)
@@ -69,6 +70,7 @@ int32_t edit_begin(edit *e, const snapshots_calls *calls, uint8_t slot)
         return r;
     }
     e->back = work.plan.next;
+    e->replaced = 0;
     e->kit = kit;
     e->pattern = (uint8_t)pattern;
     e->next_track = 0;
@@ -93,12 +95,12 @@ static edit_seen turned(edit *e, const snapshots_calls *calls, uint8_t track,
                         const knob_change *change)
 {
     const dk_param_id id = change->was->id;
-    const knob taken = {id, track, change->value, 0};
+    const knob taken = {id, track, change->value, 0, 0};
     /* the value from before is the way back's once it holds the knob */
     const int at = knob_list_find(&e->back.knobs, id, track);
     const knob back = {id, track, change->value,
-                       at < 0 ? change->was->value : e->back.knobs.knobs[at].before};
-    const int room = e->taken.count < KNOB_LIST_MAX || knob_list_find(&e->taken, id, track) >= 0;
+                       at < 0 ? change->was->value : e->back.knobs.knobs[at].before, 0};
+    const int room = e->taken.count < SNAPSHOT_KNOBS || knob_list_find(&e->taken, id, track) >= 0;
     work.now = e->back;
     if (!room || way_back_hold(&e->back, &back, calls) != 0) {
         absorb(e, calls, track, change);
@@ -109,7 +111,7 @@ static edit_seen turned(edit *e, const snapshots_calls *calls, uint8_t track,
         absorb(e, calls, track, change);
         return EDIT_SEEN_NO_ROOM;
     }
-    knob_list_put(&e->taken, &taken);
+    knob_list_put(&e->taken, &taken, SNAPSHOT_KNOBS);
     change->was->seen = change->value;
     return EDIT_SEEN_TURN;
 }
@@ -142,10 +144,19 @@ static int32_t end(edit *e, const snapshots_calls *calls)
     return r;
 }
 
-/* A bit for each track whose sound is another one than at the begin, or -1 while that is not known. */
+/* The tracks that the firmware replaced leave the way back of EDIT, before anything is written for it. */
+static int32_t let_go_replaced(edit *e, const snapshots_calls *calls)
+{
+    uint32_t tracks;
+    const int32_t r = current_way_back_release(calls, e->kit, &e->back, &tracks);
+    e->replaced |= (uint16_t)tracks;
+    return r;
+}
+
+/* A bit for each track whose sound is a new one since the begin, or -1 while that is not known: its mark is another one, or the firmware replaced it. */
 static int32_t new_sounds(const edit *e, const snapshots_calls *calls)
 {
-    int32_t bits = 0;
+    int32_t bits = e->replaced;
     for (uint8_t track = 0; track < VALUE_TRACKS; track++) {
         uint32_t mark;
         if (sound_of(calls, track, &mark) != 0)
@@ -195,8 +206,9 @@ edit_seen edit_pass(edit *e, const snapshots_calls *calls)
     if (kit != e->kit)
         return EDIT_SEEN_AWAY;
     const int32_t step = calls->turn_goes_to_step();
+    const int32_t released = let_go_replaced(e, calls);
     const int32_t changed = new_sounds(e, calls);
-    if (step < 0 || changed < 0)
+    if (released != 0 || step < 0 || changed < 0)
         return EDIT_SEEN_NOTHING;
     if (changed)
         return end_by_sound(e, calls, (uint32_t)changed, step) == 0 ? EDIT_SEEN_SOUND
@@ -224,7 +236,7 @@ static int32_t catch_up(edit *e, const snapshots_calls *calls)
     const int there = still_there(e, calls);
     const int32_t step = calls->turn_goes_to_step();
     /* a new sound that EDIT could not end at yet: a later pass ends it (E), so YES and NO write nothing */
-    if (there != 1 || step < 0 || new_sounds(e, calls) != 0)
+    if (there != 1 || step < 0 || let_go_replaced(e, calls) != 0 || new_sounds(e, calls) != 0)
         return DK_E_BUSY;
     for (uint8_t track = 0; track < VALUE_TRACKS; track++)
         if (compare_track(e, calls, track, step) == EDIT_SEEN_NO_ROOM)
@@ -243,11 +255,13 @@ int32_t edit_save(edit *e, const snapshots_calls *calls)
         return work.plan.refused;
     if (e->taken.count)
         r = snapshot_store_keep(calls, e->slot, &e->taken);
-    if (r == 0)
-        r = snapshots_carry_out(calls, e->kit, &work.plan);
+    if (r != 0)
+        return r;
+    r = snapshots_carry_out(calls, e->kit, &work.plan);
     if (r == 0)
         edit_drop(e, calls);
-    return r;
+    /* the snapshot is saved already: to say "refused" would not be true */
+    return r != 0 && e->taken.count ? EDIT_SAVED : r;
 }
 
 int32_t edit_cancel(edit *e, const snapshots_calls *calls)

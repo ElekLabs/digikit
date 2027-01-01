@@ -57,8 +57,6 @@ type FirmwareOptions = {
   installer: Pick<ModuleInstaller, 'run'>;
   /** The ids of the default modules ticked for the device (the edition's list less the user's unticked ones). */
   ticked: (device: string) => string[];
-  /** Replace the services the modules on the emulator's card need; resolves with the replaced files. */
-  refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
   updateCardFiles: ProvisioningDeps['updateCardFiles'];
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
@@ -161,7 +159,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     generation: emulatorGeneration,
     jobs: options.jobs,
     installer: options.installer,
-    refreshServices: options.refreshServices,
     updateCardFiles: options.updateCardFiles,
     systemPackage: options.systemPackage,
     controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},

@@ -373,6 +373,15 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       async modules() {
         return (await store()).boot.modules;
       },
+      async loaded() {
+        const { modules } = (await store()).boot;
+        return {
+          modules,
+          services: null,
+          total: modules.length,
+          space: { arenaFree: 0, arenaLargest: 0, dspFree: 0, dspLargest: 0 },
+        };
+      },
       async loadStates() {
         return (await store()).boot.states;
       },

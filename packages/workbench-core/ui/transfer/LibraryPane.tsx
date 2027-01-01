@@ -47,8 +47,6 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     browsing,
     lastView,
     libraryError,
-    dropReplace,
-    replaceAtBoot,
     setBrowseDevice,
     setLog,
     setProgress,
@@ -81,18 +79,10 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     return detail === app.state.progress()?.message ? undefined : detail;
   };
   let input: HTMLInputElement | undefined;
-  // the switch the user turned on lasts as long as the pane; the one Replace turned on belongs to its selection (TransferState)
-  const [userAtBoot, setUserAtBoot] = createSignal(false);
-  const loadAtBoot = () => userAtBoot() || replaceAtBoot();
+  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
   const install = () => {
     const atBoot = loadAtBoot();
-    return run('Installing', async () => {
-      try {
-        await installTicked(atBoot);
-      } finally {
-        dropReplace();
-      }
-    });
+    return run('Installing', () => installTicked(atBoot));
   };
   const installTicked = async (atBoot: boolean) => {
     const v = lastView();
@@ -297,10 +287,7 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
               // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a native checkbox with role=switch carries its state in `checked`
               role="switch"
               checked={loadAtBoot()}
-              onChange={(e) => {
-                setUserAtBoot(e.currentTarget.checked);
-                dropReplace();
-              }}
+              onChange={(e) => setLoadAtBoot(e.currentTarget.checked)}
             />{' '}
             load at boot
           </label>

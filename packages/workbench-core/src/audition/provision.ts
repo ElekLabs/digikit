@@ -6,7 +6,7 @@ import type { TransferRow } from '../modules/dktransfer.ts';
 import type { BootSelectionResult } from '../transfer/boot-selection.ts';
 import { bootSelectionText } from '../transfer/boot-selection.ts';
 import { requireInstalled } from '../transfer/transfer-core.ts';
-import type { Migration } from '../modules/migration.ts';
+import type { Migration } from '../card/placement.ts';
 
 /** The service the project flow needs on the device (the name a module's NEEDS carry, `service` of `services/project`). */
 export const PROJECT_SERVICE = 'project';

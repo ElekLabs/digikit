@@ -92,7 +92,6 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
         unused(p.min_gap() != 0, "min_gap")?;
         unused(p.above().is_some(), "above")?;
         unused(p.on_click().is_some(), "on_click")?;
-        unused(p.arg().is_some(), "arg")?;
         unused(
             u32::from(p.flags()) & layout::PARAMETER_FLAG_LATCHED != 0,
             "DK_PARAM_LATCHED",
@@ -100,6 +99,10 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
     }
     if kind != Kind::Setting {
         unused(p.scope() != 0, "scope")?;
+    }
+    // of a setting `arg` is the word that holds its value
+    if kind == Kind::Effect {
+        unused(p.arg().is_some(), "arg")?;
     }
     if kind == Kind::Effect {
         unused(
