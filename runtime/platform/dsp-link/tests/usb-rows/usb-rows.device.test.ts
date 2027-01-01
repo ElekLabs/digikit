@@ -115,12 +115,12 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
         await take(session, record, IDLE_BLOCKS),
         await play(session, record),
       ]);
-      expect(idle!.map(withoutOurs)).toEqual(stock.map(withoutOurs));
+      expect(idle.map(withoutOurs)).toEqual(stock.map(withoutOurs));
       // a silent return (all zero) passes the level check for nothing: at least one must carry the note
-      expect(RETURNS.filter((c) => level(playing!, c, () => true) > 40).length, 'returns that sound').toBeGreaterThan(1);
+      expect(RETURNS.filter((c) => level(playing, c, () => true) > 40).length, 'returns that sound').toBeGreaterThan(1);
       for (const channel of RETURNS) {
-        const rest = level(playing!, channel, (r) => !LOW_ROWS(r));
-        expect(Math.abs(level(playing!, channel, LOW_ROWS) - rest), `channel ${channel}`).toBeLessThan(3);
+        const rest = level(playing, channel, (r) => !LOW_ROWS(r));
+        expect(Math.abs(level(playing, channel, LOW_ROWS) - rest), `channel ${channel}`).toBeLessThan(3);
       }
     });
 }
