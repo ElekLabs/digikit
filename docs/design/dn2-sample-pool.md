@@ -187,7 +187,7 @@ Agent time: allocator plus host tests 3 to 4 h; DSP receiver change from the pro
 
 Status: design and proof plan, 2027-01-01. No product code changed. No device was contacted. Marks as above; [m] is an estimate.
 
-Today SHOT runs on a Digitone II only in the emulator: `core/sample-pool` is in the patch sets `emulator` and `sample-tracks`, not in the flashed sets `device` and `device-introblank`, and the samples service requires it. The records show no image from this repository on any Digitone II ([PATCHING.md](../PATCHING.md)), so this is its first flash.
+Today SHOT runs on a Digitone II only in the emulator: `core/sample-pool` is in the patch sets `emulator` and `sample-tracks`, not in the flashed sets `device` and `device-introblank`, and the samples service requires it. A real Digitone II ran an image of ours on 2026-11-01 (`44c2d5d6d0341420`, with `digikit/debug`), and DSP code of ours returned 143 of 143 results from it (findings 102 and 103); a store upload was measured on 2026-11-10 (finding 43). So this is not its first flash. Which image the owner's unit holds today is not known: `wb info` reads it.
 
 ### 9.1 Decisions needed
 
@@ -209,7 +209,7 @@ The reply record is `0xabc` bytes: a header of `0x1c`, 32 slot rows of `0x54`, a
 
 Not chosen: the extension (`0xabc` to `0xacc`). It changes DMA counts on both CPUs at boot, its buffer ownership is not proven (finding 88), and it changes the wire for users who never load a sample.
 
-Not proven: that words written by the block tail reach the ColdFire on a Digitone II unit. dsp-link has run on a DN2 only in the emulator. Its own acknowledgement uses the same place, so if this fails, no DSP code loads at all and SHOT fails before the pool does (step 1 of 9.5 reads it).
+Partly proven: DSP code of ours ran on a Digitone II unit and its results came back in November 2026 (finding 103). Whether they came by these words and whether today's dsp-link does the same there is to be read at step 1. Its own acknowledgement uses the same place, so if this fails, no DSP code loads at all and SHOT fails before the pool does (step 1 of 9.5 reads it).
 
 ### 9.3 The memory
 
