@@ -5,8 +5,10 @@
 
 #include "fake.h"
 
+#include "../src/c/morph/morph_blend.h"
 #include "../src/c/page/snapshot_screens.h"
 
+static morph morphing;
 static snapshot_screens screens;
 
 static screens_answer send(uint32_t key, uint32_t flags)
@@ -58,11 +60,60 @@ static void chord(uint32_t key)
     send(key, DK_INPUT_FLAG_FUNC);
 }
 
+/* SET A and SET B in the menu of the page, then the page of MORPH: a turn moves the parameter, YES puts MORPH off, NO goes back. */
+static void morph_from_the_menu(void)
+{
+    morph_page_words words;
+    const dk_input_event turn = {DK_INPUT_ENCODER, 0, 0, 5, 0};
+    fake_reset();
+    memset(&morphing, 0, sizeof morphing);
+    fake.values[3][0] = 10;
+    store(1, 3, 3);
+    store(2, 4, 4);
+    snapshot_screens_init(&screens, &morphing);
+    snapshot_screens_open(&screens, &fake_calls);
+    /* EDIT, SET A: one row down */
+    tap(DK_KEY_RIGHT);
+    send(DK_KEY_DOWN, DK_INPUT_FLAG_DOWN);
+    tap(DK_KEY_YES);
+    assert(screens.page.a == 1 && screens.page.b == 0);
+    tap(DK_KEY_TRIG(2));
+    tap(DK_KEY_RIGHT);
+    send(DK_KEY_DOWN, DK_INPUT_FLAG_DOWN);
+    send(DK_KEY_DOWN, DK_INPUT_FLAG_DOWN);
+    tap(DK_KEY_YES);
+    assert(screens.page.a == 1 && screens.page.b == 2);
+    /* MORPH: the fourth row */
+    tap(DK_KEY_RIGHT);
+    for (int i = 0; i < 3; i++)
+        send(DK_KEY_DOWN, DK_INPUT_FLAG_DOWN);
+    tap(DK_KEY_YES);
+    assert(screens.morphing.open && screens.morphing.knobs_a == 1 && screens.morphing.knobs_b == 1);
+    morph_page_say(&screens.morphing, &words);
+    assert(words.position == -1 && !strcmp(words.value, "OFF") &&
+           !strcmp(words.hint, "TURN ANY KNOB"));
+    morph_pass(&morphing, &fake_calls, 0);
+    snapshot_screens_key(&screens, &fake_calls, 0, &turn);
+    assert(morphing.value == 5 * MORPH_STEP);
+    morph_pass(&morphing, &fake_calls, 0);
+    snapshot_screens_follow(&screens, &fake_calls);
+    morph_page_say(&screens.morphing, &words);
+    assert(words.position == 5 && !strcmp(words.value, "5") && !strcmp(words.hint, "YES: OFF"));
+    assert(fake.values[3][0] != 10);
+    /* copy, paste and clear are not for this page, but stay the module's */
+    const uint32_t held = mark_of(1);
+    chords_are_taken();
+    assert(mark_of(1) == held && screens.morphing.open);
+    tap(DK_KEY_YES);
+    assert(fake.values[3][0] == 10 && !screens.morphing.on);
+    assert(send(DK_KEY_NO, DK_INPUT_FLAG_DOWN).what == SCREENS_TAKEN && !screens.morphing.open);
+}
+
 int main(void)
 {
     fake_reset();
     store(3, 3, 4);
-    snapshot_screens_init(&screens);
+    snapshot_screens_init(&screens, &morphing);
     snapshot_screens_open(&screens, &fake_calls);
     /* on the page they act on the place: here an empty one */
     tap(DK_KEY_TRIG(9));
@@ -150,5 +201,6 @@ int main(void)
     assert(snapshot_screens_edit_refused(&screens, DK_E_SET_OFF));
     assert(!strcmp(screens.opened.said, "SAVE PROJECT FIRST"));
     assert(!snapshot_screens_edit_refused(&screens, 0));
+    morph_from_the_menu();
     return 0;
 }

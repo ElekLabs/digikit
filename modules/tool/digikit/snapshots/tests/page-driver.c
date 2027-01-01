@@ -111,7 +111,7 @@ int main(void)
 
     /* the menu has what the place can do: NO and LEFT close it, and no key moves the cursor under it */
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT COPY CLEAR");
+    menu_is(&page, "EDIT SET A SET B MORPH COPY CLEAR");
     tap(&page, DK_KEY_TRIG(9));
     assert(page.cursor == 5 && tap(&page, DK_KEY_NO) == SNAPSHOT_PAGE_TAKEN && !page.menu.open);
     tap(&page, DK_KEY_RIGHT);
@@ -128,7 +128,7 @@ int main(void)
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_OPEN);
     tap(&page, DK_KEY_TRIG(4));
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT");
+    menu_is(&page, "EDIT MORPH");
     tap(&page, DK_KEY_LEFT);
 
     /* nothing copied: PASTE says so and writes nothing; an empty place has nothing to copy or clear */
@@ -144,7 +144,7 @@ int main(void)
     line_is(&page, "COPY SNAPSHOT 3");
     tap(&page, DK_KEY_TRIG(4));
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT PASTE");
+    menu_is(&page, "EDIT PASTE MORPH");
     tap(&page, DK_KEY_DOWN);
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_PASTE);
@@ -153,7 +153,7 @@ int main(void)
     assert(mark_of(4) == mark_of(3) && page.knobs[3] == 2);
     tap(&page, DK_KEY_TRIG(5));
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT COPY PASTE CLEAR");
+    menu_is(&page, "EDIT SET A SET B MORPH COPY PASTE CLEAR");
     tap(&page, DK_KEY_NO);
     snapshot_page_paste(&page, &fake_calls);
     assert(mark_of(5) == mark_of(3));
@@ -229,7 +229,7 @@ int main(void)
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
     tap(&page, DK_KEY_RIGHT);
-    menu_is(&page, "EDIT PASTE CLEAR");
+    menu_is(&page, "EDIT PASTE MORPH CLEAR");
     tap(&page, DK_KEY_NO);
     snapshot_page_clear(&page, &fake_calls);
     assert(mark_of(7) == 0 && !page.broken);

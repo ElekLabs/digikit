@@ -27,7 +27,7 @@ const PAGE = ['page/snapshot_page', 'page/page_menu', 'page/page_changes', 'menu
 const OPENED = ['opened/opened_snapshot', 'opened/knob_rows', 'opened/knob_text', 'menu/panel_menu', 'snapshot/saved_place'];
 const FAKE_FOCUS = 'sdk/tests/host/fake_focus.c';
 /** The page and the opened snapshot as one view takes its keys. */
-const SCREENS = [...new Set([...PAGE, ...OPENED, 'keys/clip_keys', 'page/snapshot_screens', 'line/snapshot_words'])];
+const SCREENS = [...new Set([...PAGE, ...OPENED, 'morph/morph_page', 'keys/clip_keys', 'page/snapshot_screens', 'line/snapshot_words'])];
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
 function run(driver: string, more: readonly string[], args: readonly string[] = [], optimize?: string) {

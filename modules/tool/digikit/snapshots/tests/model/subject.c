@@ -67,7 +67,7 @@ void subject_load(void)
     memset(&session, 0, sizeof session);
     memset(&screens, 0, sizeof screens);
     memset(&morphing, 0, sizeof morphing);
-    snapshot_screens_init(&screens);
+    snapshot_screens_init(&screens, &morphing);
     keys = 0;
     edit_session_init(&session, &calls, &session_ports);
 }

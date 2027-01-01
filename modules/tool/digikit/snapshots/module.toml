@@ -60,6 +60,10 @@ sources = [
   "src/c/morph/morph.c",
   "src/c/morph/morph_blend.c",
   "src/c/morph/morph_choice.c",
+  "src/c/morph/morph_knob.c",
+  "src/c/morph/morph_page.c",
+  "src/c/morph/morph_screen.c",
+  "src/c/morph/morph_view.c",
   "src/c/morph/morph_plan.c",
 ]
 place = "cf.expansion"

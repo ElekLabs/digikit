@@ -7,7 +7,8 @@
 /* What the page shows. Snapshots are numbered 1 to 16; bit n - 1 of `saved` is snapshot n. */
 typedef struct page_screen {
     uint8_t cursor;
-    uint8_t on; /* 0 for none */
+    uint8_t on;   /* 0 for none */
+    uint8_t a, b; /* the ends of MORPH, 0 for none */
     uint16_t saved;
     const char *line;        /* the line under the title */
     uint8_t menu;            /* the menu is open */

@@ -10,10 +10,10 @@
 typedef void change_fn(snapshot_page *page, const snapshots_calls *calls);
 
 /* What COPY, PASTE, CLEAR and the put back do, by the answer of the page. Tables: a chain over the answers becomes a jump table, which a module may not hold. */
-static change_fn *const changes[] = {[SNAPSHOT_PAGE_COPY] = snapshot_page_copy,
-                                     [SNAPSHOT_PAGE_PASTE] = snapshot_page_paste,
-                                     [SNAPSHOT_PAGE_CLEAR] = snapshot_page_clear,
-                                     [SNAPSHOT_PAGE_PUT_BACK] = snapshot_page_put_back};
+static change_fn *const changes[] = {
+    [SNAPSHOT_PAGE_COPY] = snapshot_page_copy,   [SNAPSHOT_PAGE_PASTE] = snapshot_page_paste,
+    [SNAPSHOT_PAGE_CLEAR] = snapshot_page_clear, [SNAPSHOT_PAGE_PUT_BACK] = snapshot_page_put_back,
+    [SNAPSHOT_PAGE_SET_A] = snapshot_page_set_a, [SNAPSHOT_PAGE_SET_B] = snapshot_page_set_b};
 
 static const uint8_t asked_of[] = {[CLIP_COPY] = SNAPSHOT_PAGE_COPY,
                                    [CLIP_PASTE] = SNAPSHOT_PAGE_PASTE,
@@ -27,8 +27,10 @@ static void load(snapshot_screens *screens, const snapshots_calls *calls)
     opened_snapshot_load(&screens->opened, calls);
 }
 
-void snapshot_screens_init(snapshot_screens *screens)
+void snapshot_screens_init(snapshot_screens *screens, morph *knob)
 {
+    screens->knob = knob;
+    screens->morphing.open = 0;
     knob_list_clear(&screens->clipboard.knobs);
     screens->chords.held = 0;
     opened_snapshot_close(&screens->opened);
@@ -40,6 +42,7 @@ void snapshot_screens_open(snapshot_screens *screens, const snapshots_calls *cal
     screens->kit = calls->kit();
     screens->project = calls->project();
     opened_snapshot_close(&screens->opened);
+    screens->morphing.open = 0;
     snapshot_page_open(&screens->page, calls, &screens->clipboard);
 }
 
@@ -52,6 +55,8 @@ void snapshot_screens_follow(snapshot_screens *screens, const snapshots_calls *c
 {
     int changed = calls->kit() != screens->kit || calls->project() != screens->project;
     uint32_t mark;
+    if (screens->morphing.open)
+        morph_page_load(&screens->morphing, calls);
     if (!changed && screens->opened.slot &&
         snapshot_store_mark(calls, screens->opened.slot, &mark) == 0)
         changed = mark != screens->opened.seen.mark;
@@ -87,6 +92,17 @@ static screens_what opened_key(snapshot_screens *screens, const snapshots_calls 
     return answer == OPENED_PASS ? SCREENS_PASS : SCREENS_TAKEN;
 }
 
+static screens_what morph_key(snapshot_screens *screens, const snapshots_calls *calls,
+                              const dk_input_event *e)
+{
+    const morph_page_answer answer = morph_page_key(&screens->morphing, calls, screens->knob, e);
+    if (answer == MORPH_PAGE_BACK) {
+        screens->morphing.open = 0;
+        load(screens, calls);
+    }
+    return answer == MORPH_PAGE_PASS ? SCREENS_PASS : SCREENS_TAKEN;
+}
+
 /* What follows an answer of the page, from its keys or from a chord. */
 static screens_what page_did(snapshot_screens *screens, const snapshots_calls *calls,
                              dk_ui_view *view, enum snapshot_page_answer answer)
@@ -95,7 +111,9 @@ static screens_what page_did(snapshot_screens *screens, const snapshots_calls *c
         return SCREENS_CLOSE;
     if (answer == SNAPSHOT_PAGE_EDIT)
         return SCREENS_EDIT;
-    if (answer == SNAPSHOT_PAGE_OPEN)
+    if (answer == SNAPSHOT_PAGE_MORPH)
+        morph_page_open(&screens->morphing, calls, screens->knob);
+    else if (answer == SNAPSHOT_PAGE_OPEN)
         opened_snapshot_open(&screens->opened, calls, view, screens->page.cursor);
     else if ((uint32_t)answer < sizeof changes / sizeof changes[0] && changes[answer])
         changes[answer](&screens->page, calls);
@@ -109,12 +127,16 @@ screens_answer snapshot_screens_key(snapshot_screens *screens, const snapshots_c
     clip_key asked;
     /* before the screens: no screen lets these through to the firmware */
     if (clip_keys_take(&screens->chords, e, &asked)) {
-        /* an opened snapshot has no copy, paste or clear */
-        if (asked != CLIP_NONE && !screens->opened.slot) {
+        /* an opened snapshot and MORPH have no copy, paste or clear */
+        if (asked != CLIP_NONE && !screens->opened.slot && !screens->morphing.open) {
             snapshot_page_clip_keys(&screens->page);
             answer.what =
                 page_did(screens, calls, view, (enum snapshot_page_answer)asked_of[asked]);
         }
+        return answer;
+    }
+    if (screens->morphing.open) {
+        answer.what = morph_key(screens, calls, e);
         return answer;
     }
     answer.slot = screens->opened.slot;
@@ -132,6 +154,8 @@ void snapshot_screens_answered(snapshot_screens *screens, const snapshots_calls 
                                const snapshots_answer *answer)
 {
     snapshot_page_answered(&screens->page, calls, answer);
+    if (screens->morphing.open)
+        morph_page_load(&screens->morphing, calls);
     if (!screens->opened.slot)
         return;
     /* the list shows no on or off: the heading says what the key did */

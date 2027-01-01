@@ -4,6 +4,9 @@
 
 enum page_menu_row {
     PAGE_MENU_EDIT,
+    PAGE_MENU_SET_A,
+    PAGE_MENU_SET_B,
+    PAGE_MENU_MORPH,
     PAGE_MENU_COPY,
     PAGE_MENU_PASTE,
     PAGE_MENU_CLEAR,

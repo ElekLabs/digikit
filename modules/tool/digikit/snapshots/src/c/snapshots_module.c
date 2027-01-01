@@ -12,6 +12,7 @@
 #include "edit/edit_view.h"
 #include "keys/slot_key_view.h"
 #include "line/header_view.h"
+#include "morph/morph_view.h"
 #include "page/page_view.h"
 #include "store/snapshot_store.h"
 
@@ -32,6 +33,7 @@ static int32_t init(dk_module_ctx *ctx)
     edit_view_init(&device_calls);
     page_view_init(ui, input, dk_module_ctx_device(ctx), &device_calls);
     slot_key_view_init(ui, page_view_show);
+    morph_view_init(ui, &device_calls);
     return DK_OK;
 }
 
@@ -39,6 +41,7 @@ static int32_t init(dk_module_ctx *ctx)
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
+    morph_view_fini();
     edit_view_fini();
     slot_key_view_fini();
     header_view_fini();
