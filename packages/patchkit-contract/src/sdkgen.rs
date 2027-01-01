@@ -529,7 +529,7 @@ struct ShortcutLimits {
     action_def_id: u32,
     action_def_label: u32,
     action_def_kind: u32,
-    action_def_reserved_a: u32,
+    action_def_count: u32,
     action_def_reserved_b: u32,
     action_def_on: u32,
     action_def_off: u32,
@@ -783,7 +783,7 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("ACTION_DEF_ID", s.action_def_id),
         ("ACTION_DEF_LABEL", s.action_def_label),
         ("ACTION_DEF_KIND", s.action_def_kind),
-        ("ACTION_DEF_RESERVED_A", s.action_def_reserved_a),
+        ("ACTION_DEF_COUNT", s.action_def_count),
         ("ACTION_DEF_RESERVED_B", s.action_def_reserved_b),
         ("ACTION_DEF_ON", s.action_def_on),
         ("ACTION_DEF_OFF", s.action_def_off),
@@ -1351,8 +1351,12 @@ struct Runtime {
     module_menu_row: String,
     /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
     parameters_part: String,
+    /// The runtime version that first knows the knob store part (`PART_DEVICE_KNOBS`) of a provider row.
+    device_knobs_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
+    /// The runtime version that first reads the `count` of a numbered action.
+    action_numbers: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
     module_bindings: String,
     /// The runtime version that first has the 2 MiB module arena: the floor of a file that does not fit the 512 KiB one.
@@ -1422,6 +1426,12 @@ pub fn workbench_typed_runtime() -> u32 {
         .expect("sdk/decl [runtime] workbench_typed")
 }
 
+/// Minimum runtime for a content module with a numbered action.
+pub fn action_numbers_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.action_numbers)
+        .expect("sdk/decl [runtime] action_numbers")
+}
+
 /// Minimum runtime for a file that declares a DIGIKIT menu row.
 pub fn module_menu_row_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_menu_row)
@@ -1439,7 +1449,12 @@ pub fn command_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
 }
 
-/// The runtime version a service file with the parameter store part declares.
+/// The floor of a file that carries the device knob store part.
+pub fn device_knobs_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.device_knobs_part).expect("sdk/decl [runtime] device_knobs_part")
+}
+
+/// The floor of a file that carries the parameter store part.
 pub fn parameters_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.parameters_part)
         .expect("sdk/decl [runtime] parameters_part")
@@ -1738,6 +1753,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] parameters_part must be between workbench_queries and version"
         ));
     }
+    let knobs = parse_runtime(&sdk.runtime.device_knobs_part)?;
+    if knobs < queries || knobs > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] device_knobs_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1748,6 +1769,12 @@ fn parse(text: &str) -> Result<Sdk> {
     if bindings < exports || bindings > version {
         return Err(err!(
             "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
+        ));
+    }
+    let numbers = parse_runtime(&sdk.runtime.action_numbers)?;
+    if numbers < exports || numbers > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] action_numbers must be between module_exports and version"
         ));
     }
     let large = parse_runtime(&sdk.runtime.large_arena)?;
@@ -1773,8 +1800,10 @@ fn parse(text: &str) -> Result<Sdk> {
         ("processor_part", processor),
         ("command_part", command),
         ("parameters_part", parameters),
+        ("device_knobs_part", knobs),
         ("module_exports", exports),
         ("module_bindings", bindings),
+        ("action_numbers", numbers),
         ("large_arena", large),
         ("module_menu_row", menu_row),
         ("[declaration_tables] runtime", tables),

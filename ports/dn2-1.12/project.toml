@@ -11,6 +11,26 @@ mark = "D"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.fn.grid_rec"
+cpu = "cf"
+kind = "code"
+addr = 0x40055cca
+len = 4
+sha256 = "1f6b50a3616f922607a92f5ea30e249ecfae4035c48517445d22acbd059dd2ec"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.fn.live_rec"
+cpu = "cf"
+kind = "code"
+addr = 0x40055dec
+len = 4
+sha256 = "0ce861cf7d41177ab3e5174f15c0820feb6446fc595836a60f80fdd186ed1a43"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.fn.mmcfs"
 cpu = "cf"
 kind = "code"

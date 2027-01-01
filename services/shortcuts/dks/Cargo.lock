@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "dkfw"
+version = "0.1.0"
+
+[[package]]
 name = "dkheader"
 version = "0.1.0"
 
@@ -44,4 +48,12 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-shortcuts",
+ "dkrt-view-stack",
+]
+
+[[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
 ]

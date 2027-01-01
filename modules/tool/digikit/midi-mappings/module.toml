@@ -25,7 +25,6 @@ path = "build/midi-mappings.dko.json"
 sources = [
   "src/c/midi_mappings.c",
   "src/c/mappings_view.c",
-  "src/c/menu_exit.c",
   "src/c/mapping_fill.c",
   "src/c/mapping_screen.c",
   "src/c/mapping_page.c",

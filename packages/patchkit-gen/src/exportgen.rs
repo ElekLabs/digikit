@@ -36,10 +36,11 @@ fn path_of(row: &ExportRow) -> TokenStream {
 /// The file for one service.
 pub fn render(s: &ServiceExports) -> Result<String> {
     let service = &s.service;
-    let build_crate = format_ident!("dkrt_svc_{service}");
+    let crate_name = format!("dkrt_svc_{}", service.replace('-', "_"));
+    let build_crate = format_ident!("{crate_name}");
     let pure = s.rows.iter().any(|r| r.wrapper.is_none());
     let doc = format!(
-        " The exports of the `{service}` service file: the functions that are thin wrappers over `dkrt_svc_{service}` and the list `service!` declares\n (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`."
+        " The exports of the `{service}` service file: the functions that are thin wrappers over `{crate_name}` and the list `service!` declares\n (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`."
     );
     let doc_lines: Vec<String> = doc
         .lines()

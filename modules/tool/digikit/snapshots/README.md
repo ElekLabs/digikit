@@ -1,0 +1,24 @@
+# digikit/snapshots
+
+Keep and recall chosen knobs of a project. A project has 16 snapshots. The module runs on the Digitakt II, the Digitone II and the Syntakt. It is a run-time module (`.dkm`); it needs `core/ui` and the services `device-knobs`, `project` and `shortcuts`. Save the project once before you use it.
+
+## On the device
+
+DIGIKIT > Snapshots opens the page of the 16.
+
+| Keys | Function |
+| --- | --- |
+| TRIG 1 to 16, UP, DOWN | put the cursor on a snapshot (on the page) |
+| YES | open the snapshot at the cursor; on an empty one, start EDIT (on the page) |
+| RIGHT | the menu: EDIT, COPY, PASTE, CLEAR (on the page) |
+| FUNC + REC, FUNC + STOP, FUNC + PLAY | COPY, PASTE, CLEAR (on the page) |
+| EDIT | turn knobs, then YES: the changed knobs are kept and go back; NO: cancel |
+| YES + TRIG 1 to 16 | set snapshot 1 to 16; the same again puts it off (on each screen and over the page of the firmware) |
+| UP, DOWN, FUNC + UP, FUNC + DOWN | move in the knobs of an opened snapshot |
+| LEFT | show the knobs of one track (in an opened snapshot) |
+| RIGHT, then REMOVE | take the knob out of the snapshot (in an opened snapshot) |
+
+On the screens of the module, FUNC + REC, STOP and PLAY never reach the firmware. YES in a menu acts at its release. Each pattern keeps its own way back. REMOVE, PASTE and CLEAR of a snapshot that is on first give the user's own values back. What COPY keeps is gone when the
+module is unloaded. Not built yet: MORPH and effect knobs.
+
+The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts and the model test), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.

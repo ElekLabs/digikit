@@ -317,7 +317,7 @@ rule.dt2 = { kind = "cf_func", hash = "9fbd7b798068d1cc0a201b9060ff7250", offset
 rule.dn2 = { kind = "cf_func", hash = "9fbd7b798068d1cc0a201b9060ff7250", offset = 0, len = 4 }
 rule.st = { kind = "cf_func", hash = "ffaa5802006170b50fc2f03dad573fef", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/rows", "core/runtime", "core/services/machines"]
+users = ["core/rows", "core/runtime", "core/services/machines", "core/services/device-knobs"]
 doc = "`Sound *f(Kit *, int track)`: the Sound value object of a track (track clamped to 0..15; kit + 0x6c + 0x3c0 * track). DN2 uses it with the source view's sounds reference (view+0x78) in its draw and parameter mapper; core/runtime uses it with the active kit. Its vtable slot 0x28 returns the sound record, whose s16 parameter words start at +0x14. DT2 1.17 0x40035cca, DN2 1.12 0x40030e66."
 
 [[fn]]

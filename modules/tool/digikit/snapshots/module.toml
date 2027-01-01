@@ -1,0 +1,61 @@
+[module]
+id = "digikit/snapshots"
+version = "0.1.0"
+name = "Snapshots"
+category = "tools"
+type = "tool"
+author = "digikit"
+status = "experimental"
+summary = "Snapshots of knobs: 16 in each project, set and put back with YES + TRIG."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# A run-time module (`.dkm`), built from C. Its calls make `device-knobs`, `project` and `shortcuts` needs of the module. `dk_module_menu_row` is its DIGIKIT
+# menu row; `dk_module_actions` and `dk_module_bindings` are YES + TRIG. One folder for each concept (docs/design/snapshots.md "Code"); a file named `*_view.c`,
+# `*_screen.c` or `device_calls.c` meets the device, every other one is pure and has host tests (tests/logic.hostc.test.ts).
+[[object]]
+path = "build/snapshots.dko.json"
+sources = [
+  "src/c/device/device_calls.c",
+  "src/c/edit/edit.c",
+  "src/c/edit/edit_session.c",
+  "src/c/edit/edit_view.c",
+  "src/c/keys/slot_key.c",
+  "src/c/keys/slot_key_view.c",
+  "src/c/knob/knob_code.c",
+  "src/c/knob/knob_list.c",
+  "src/c/line/header_screen.c",
+  "src/c/line/header_state.c",
+  "src/c/line/header_view.c",
+  "src/c/line/snapshot_words.c",
+  "src/c/page/page_menu.c",
+  "src/c/page/page_screen.c",
+  "src/c/page/page_view.c",
+  "src/c/page/snapshot_page.c",
+  "src/c/snapshot/snapshots.c",
+  "src/c/snapshot/work.c",
+  "src/c/snapshots_module.c",
+  "src/c/store/snapshot_store.c",
+  "src/c/edit/knob_values.c",
+  "src/c/way_back/recall.c",
+  "src/c/way_back/way_back.c",
+  "src/c/way_back/way_back_code.c",
+  "src/c/page/snapshot_screens.c",
+  "src/c/keys/clip_keys.c",
+  "src/c/snapshot/saved_place.c",
+  "src/c/page/page_changes.c",
+  "src/c/opened/opened_snapshot.c",
+  "src/c/opened/opened_screen.c",
+  "src/c/opened/opened_fill.c",
+  "src/c/opened/knob_text.c",
+  "src/c/opened/knob_rows.c",
+  "src/c/menu/panel_menu.c",
+  "src/c/copy/snapshot_clipboard.c",
+]
+place = "cf.expansion"

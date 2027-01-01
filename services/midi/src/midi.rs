@@ -7,12 +7,12 @@ use crate::learn::Learn;
 use crate::mappings::Mappings;
 use crate::panel::Panel;
 use crate::stock_call::{Firmware, StockCall};
-use crate::stock_knob::StockRow;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
+use dkrt_svc_device_knob_rows::StockRow;
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;

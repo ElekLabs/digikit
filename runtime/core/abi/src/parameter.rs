@@ -4,6 +4,18 @@
 use crate::platform::DeviceProfile;
 use crate::profiles;
 
+/// The module part of the id of a knob of the device itself: no module's, whose ids hold a `/`. The service that owns those knobs answers for it.
+pub const DEVICE_KNOBS: u32 = dkheader::name_hash("device");
+
+/// The scope of a device knob, by the kind in the top 4 bits of its item number; `None` for a kind that does not exist. Kind 0 is a knob of a sound track. An
+/// effect's knob or a parameter without a track takes another kind.
+pub const fn device_scope(item: u32) -> Option<u8> {
+    match item >> 28 {
+        0 => Some(SCOPE_TRACK),
+        _ => None,
+    }
+}
+
 /// The bytes of a label, with its NUL padding: the longest label of the parameter declarations (docs/design/parameter-table.md).
 pub const LABEL_BYTES: usize = 32;
 /// The bytes of a short label, as `LABEL_BYTES`.

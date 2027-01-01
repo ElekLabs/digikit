@@ -3,6 +3,7 @@
 //! files, and what serves no single surface is in `shared` (the version, the key order, the limits, the record kinds, the log kinds, the
 //! handle types, the imports aggregate, the table of import names). No file lists its surface.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 /// The folder of what serves no single surface.
@@ -28,9 +29,14 @@ pub(super) fn rust_dir(surface: &str) -> String {
     format!("runtime/core/sdk/src/gen_sdk/{surface}")
 }
 
-/// The surface of the imports of the service `svc`: the folder has the service's name, except `samples`, whose imports sit with the `sample` pool.
-pub(super) fn of_service(svc: &str) -> &str {
-    if svc == "samples" { "sample" } else { svc }
+/// The surface of the imports of the service `svc`: the folder has the service's name, except `samples`, whose imports sit with the `sample` pool. A `-` of a
+/// name is a `_` in the folder, which also names the Rust module and the C guard.
+pub(super) fn of_service(svc: &str) -> Cow<'_, str> {
+    match svc {
+        "samples" => Cow::Borrowed("sample"),
+        _ if svc.contains('-') => Cow::Owned(svc.replace('-', "_")),
+        _ => Cow::Borrowed(svc),
+    }
 }
 
 /// The surface of the contract `name` (`machine`, `fx`): the machines surface holds the machine contract.
