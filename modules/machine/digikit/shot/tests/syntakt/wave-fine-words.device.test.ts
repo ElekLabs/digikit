@@ -27,9 +27,9 @@ describeOn('st', 'SHOT fine START and END words on the Syntakt', () => {
   };
 
   test('a project save and load give a fine START and END back', async () => {
-    await withShot([SHOT_TRACK], async ({ rt, base }) => {
+    await withShot([SHOT_TRACK], async ({ rt }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
-      const view = await sourceView(rt, base.object);
+      const view = await sourceView(rt);
       await pageTo(rt, view, 0);
       const stored = (position: number) => storedKnobWord(rt, device, SHOT_TRACK, position);
       await poke(rt, POSITION.start, FINE_START);
