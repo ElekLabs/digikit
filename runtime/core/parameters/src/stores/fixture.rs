@@ -117,6 +117,20 @@ pub(crate) fn stores(made: &[Made]) -> Stores {
 
 /// As `stores`, with the service of the device's knobs when `knobs`.
 pub(crate) fn with(made: &[Made], knobs: bool) -> Stores {
+    of(
+        made,
+        knobs.then_some(RowBuilder::<DeviceKnobs>::device_knobs),
+    )
+}
+
+/// As `with` and `knobs`, by a service built before the store had `code`.
+pub(crate) fn with_old_knobs(made: &[Made]) -> Stores {
+    of(made, Some(RowBuilder::<DeviceKnobs>::device_knobs_v1))
+}
+
+type Adopt = fn(RowBuilder<DeviceKnobs>) -> RowBuilder<DeviceKnobs>;
+
+fn of(made: &[Made], knobs: Option<Adopt>) -> Stores {
     // the made-up store has no statics: the lock is for the start alone
     let _start = dkrt_test_support::contract::locked();
     let core: &'static FakeCore = Box::leak(Box::new(FakeCore::new()));
@@ -132,10 +146,8 @@ pub(crate) fn with(made: &[Made], knobs: bool) -> Stores {
             .expect("a row")
             .handle()
     }));
-    if knobs {
-        let row = RowBuilder::<DeviceKnobs>::new("device-knobs")
-            .device_knobs()
-            .start(core);
+    if let Some(adopt) = knobs {
+        let row = adopt(RowBuilder::<DeviceKnobs>::new("device-knobs")).start(core);
         rows.push(row.expect("a row").handle());
     }
     Stores::new(ServiceTable::new(rows.leak(), core))

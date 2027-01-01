@@ -37,17 +37,18 @@ impl Located {
     }
 
     /// The number of the row that a value is read from or written to on `track`: `row` without the facts of a knob of the device.
-    #[inline(never)]
     pub fn value_row(
         &self,
         stores: &Stores,
         track: Track,
         info: &mut ParameterInfo,
     ) -> Result<RowCode, Status> {
-        match self {
-            Located::Knob(item) => stores.device_knob_code(*item, Some(track)),
-            _ => self.row(stores, Some(track), info),
+        if let Located::Knob(item) = self {
+            if let Some(found) = stores.device_knob_code(*item, track) {
+                return found;
+            }
         }
+        self.row(stores, Some(track), info)
     }
 
     /// The firmware's number of the row on `track` (`None`: of any track).

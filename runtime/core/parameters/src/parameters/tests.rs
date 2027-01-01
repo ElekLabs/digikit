@@ -3,7 +3,9 @@ use crate::declarations::fake::{Module, Tables, EFFECT, MACHINE};
 use crate::device::Device;
 use crate::stored_value::fake::{Call, FakeFirmware};
 use crate::stored_value::Write;
-use crate::stores::fixture::{stores, with, Made, DESCRIBED, OTHER_MACHINE, ROW_DEF};
+use crate::stores::fixture::{
+    stores, with, with_old_knobs, Made, DESCRIBED, OTHER_MACHINE, ROW_DEF,
+};
 use dkrt_abi::parameter::{ParameterRange, TrackLimits};
 use dkrt_abi::profiles;
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE};
@@ -344,6 +346,24 @@ fn a_device_knob_is_read_and_set_by_the_row_that_its_store_names() {
     );
     // a value is read and written by the row's number: no facts are asked for
     assert_eq!(DESCRIBED.get(), 0);
+}
+
+#[test]
+fn a_device_knob_of_a_service_without_the_number_call_is_read_and_set_as_before() {
+    let parameters = Parameters::new();
+    let stores = with_old_knobs(&[KNOBS]);
+    let firmware = FakeFirmware::default();
+    let device = Device::new(&TABLES, &stores, &firmware);
+    let knob = TargetId::device(3);
+    parameters
+        .set(&device, &here(), knob, Track(0), 640, Write::Base)
+        .unwrap();
+    assert_eq!(parameters.get(&device, &here(), knob, Track(0)), Ok(640));
+    assert_eq!(
+        parameters.get(&device, &here(), knob, Track(OTHER_MACHINE)),
+        Err(E_NOT_FOUND)
+    );
+    assert!(DESCRIBED.get() > 0);
 }
 
 #[test]

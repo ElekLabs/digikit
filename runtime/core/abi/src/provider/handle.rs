@@ -636,26 +636,23 @@ impl ProviderHandle {
         }
     }
 
-    /// `DeviceKnobStore::code`. A service with a part of version 1 has no such call: its `knob` is asked, and the facts it gives are dropped.
+    /// `DeviceKnobStore::code`; `None` from a service without it (a part of version 1): the caller asks `device_knob` then.
     ///
     /// # Safety
     /// As `parameter_row_code`.
+    #[inline]
     pub unsafe fn device_knob_code(
         &self,
         core: *const c_void,
         item: u32,
-        track: Option<Track>,
-    ) -> Result<RowCode, Status> {
-        let Some(call) = self.device_knob_code else {
-            let mut unused = ParameterInfo::EMPTY;
-            return self.device_knob(core, item, track, &mut unused);
-        };
-        let track = track.map_or(u32::MAX, |t| t.0);
+        track: Track,
+    ) -> Option<Result<RowCode, Status>> {
+        let call = self.device_knob_code?;
         let mut code = 0;
-        match call(self.instance, core, item, track, &mut code) {
+        Some(match call(self.instance, core, item, track.0, &mut code) {
             OK => Ok(RowCode(code)),
             status => Err(status),
-        }
+        })
     }
 
     // ---- the state part

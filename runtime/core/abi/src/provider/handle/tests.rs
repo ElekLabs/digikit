@@ -679,23 +679,19 @@ fn a_step_travels_as_a_code() {
     assert!(Step::of_code(2).is_err());
 }
 
-static DESCRIBED: AtomicU32 = AtomicU32::new(0);
-
 unsafe extern "C" fn no_next(_: *mut c_void, _: *const c_void, _: u32, _: *mut u32) -> i32 {
     dkrt_sdk::E_NOT_FOUND
 }
 
-unsafe extern "C" fn described(
+unsafe extern "C" fn no_facts(
     _: *mut c_void,
     _: *const c_void,
-    item: u32,
+    _: u32,
     _: u32,
     _: *mut ParameterInfo,
-    code: *mut u32,
+    _: *mut u32,
 ) -> i32 {
-    DESCRIBED.fetch_add(1, Ordering::SeqCst);
-    code.write(item + 100);
-    OK
+    dkrt_sdk::E_NOT_FOUND
 }
 
 unsafe extern "C" fn numbered(
@@ -712,7 +708,7 @@ unsafe extern "C" fn numbered(
 fn knob_store_v1() -> DeviceKnobStoreV1 {
     DeviceKnobStoreV1 {
         next: no_next,
-        knob: described,
+        knob: no_facts,
     }
 }
 
@@ -723,10 +719,9 @@ fn knob_row(version: u16, table: *const c_void) -> &'static ProviderRow {
     ])
 }
 
-/// A knob store of version 1 has no `code`: the number comes from `knob`. One of version 2 is asked for the number alone, and one newer than the core knows is
-/// refused, never called.
+/// A knob store of version 1 has no `code`, one of version 2 answers it, and one newer than the core knows is refused, never called.
 #[test]
-fn the_number_of_a_knob_comes_from_the_call_that_its_part_version_has() {
+fn only_a_knob_store_of_version_2_is_asked_for_the_number_of_a_knob() {
     let v1: &'static DeviceKnobStoreV1 = Box::leak(Box::new(knob_store_v1()));
     let v2: &'static DeviceKnobStoreV2 = Box::leak(Box::new(DeviceKnobStoreV2 {
         v1: knob_store_v1(),
@@ -741,10 +736,12 @@ fn the_number_of_a_knob_comes_from_the_call_that_its_part_version_has() {
         resolve(new, instance(0)).unwrap(),
     );
     unsafe {
-        assert_eq!(old.device_knob_code(core, 5, None), Ok(RowCode(105)));
-        assert_eq!(DESCRIBED.load(Ordering::SeqCst), 1);
-        assert_eq!(new.device_knob_code(core, 5, None), Ok(RowCode(205)));
-        assert_eq!(DESCRIBED.load(Ordering::SeqCst), 1);
+        assert_eq!(old.device_knob_code(core, 5, Track(0)), None);
+        assert!(old.has_device_knobs() && new.has_device_knobs());
+        assert_eq!(
+            new.device_knob_code(core, 5, Track(0)),
+            Some(Ok(RowCode(205)))
+        );
     }
     assert_eq!(resolve(newer, instance(0)).err(), Some(E_SVC_ABI));
 }
