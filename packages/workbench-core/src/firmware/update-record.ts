@@ -11,7 +11,8 @@ import {
   type DkSession,
 } from '@digi/dk-session';
 import { listModules, listPorts, listServices, MODULES_FOLDER } from '../card/paths.ts';
-import { isDamagedRead, readStoreFile } from '../card/read.ts';
+import { readRecord } from '../card/kept-update.ts';
+import { isDamagedRead } from '../card/read.ts';
 import { freeText } from '../modules/backend.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
 import {
@@ -28,7 +29,6 @@ import {
   oldFolder,
   placed,
   RECORD_PATH,
-  recordOf,
   reopenMoves,
   replaces,
   STAGED_FOLDER,
@@ -51,16 +51,7 @@ export function createUpdateRecord(session: DkSession) {
     return new Map((await session.list()).flatMap((e) => (isFolderEntry(e) ? [] : [[e.path, e.hash] as const])));
   }
 
-  const parse = async (path: string) =>
-    JSON.parse(new TextDecoder().decode(await readStoreFile(session, path))) as Begun;
-
-  async function read(): Promise<Begun | undefined> {
-    const now = await card();
-    const before = now.has(BEFORE_PATH) ? await parse(BEFORE_PATH) : undefined;
-    const path = [RECORD_PATH, BACK_PATH].find((p) => now.has(p));
-    // a stop between the two steps of `abandon` leaves only the record of before
-    return path ? recordOf(await parse(path), before, path === BACK_PATH) : before;
-  }
+  const read = async (): Promise<Begun | undefined> => readRecord(session, await card());
 
   /** `before` and `back` are not written: the names of the files say them. */
   const put = (path: string, begun: Begun) =>

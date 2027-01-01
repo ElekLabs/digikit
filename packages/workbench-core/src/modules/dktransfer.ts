@@ -11,7 +11,7 @@ export * from '../card/paths.ts';
 export * from '../card/contents.ts';
 export * from '../card/read.ts';
 export * from '../card/apply.ts';
-export * from './migration.ts';
+export * from '../card/placement.ts';
 export * from './module-files.ts';
 export * from './card-facts.ts';
 export * from './build-view.ts';

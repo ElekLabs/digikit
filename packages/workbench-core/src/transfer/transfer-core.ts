@@ -9,7 +9,7 @@ import { formatBytes, freeText, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
-import { conflictText, type Migration } from '../modules/migration.ts';
+import { conflictText, type Migration } from '../card/placement.ts';
 import { isOutOfDate } from '../modules/stale-modules.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import {
@@ -247,7 +247,7 @@ export function eventText(e: TransferEvent): string {
     case 'skip':
       return `${e.kind === 'service' ? (e.path ?? e.id) : e.id}: already on the card, not uploaded`;
     case 'held':
-      return `${e.path ?? e.id} is running and differs from the workbench's copy: it updates on its next reload`;
+      return `${e.path ?? e.id} is running. The new file loads at the next restart.`;
     case 'progress':
       return `Uploading ${e.kind === 'service' ? (e.path ?? e.id) : e.id}`;
     case 'refuse':
@@ -263,9 +263,7 @@ export function eventText(e: TransferEvent): string {
     case 'select':
       return `Writing the selection again with the new paths`;
     case 'conflict':
-      return e.files
-        ? conflictText([e as unknown as Migration['conflicts'][number]])
-        : `${s(e.id)}: ${e.path} should be ${s(e.to)}, which holds another file; not uploaded (delete one of the two)`;
+      return conflictText([e as unknown as Migration['conflicts'][number]]);
     case 'stale-selection':
       return e.reason === 'ambiguous'
         ? `The selection was not written again: ${s(e.names)} fits more than one file (${s(e.files)})`

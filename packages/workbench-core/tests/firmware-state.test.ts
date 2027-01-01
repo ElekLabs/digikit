@@ -45,7 +45,7 @@ vi.mock('../src/runtime/local-inputs.ts', () => ({ sha256Hex: async () => '0'.re
 function page(
   over: Partial<FirmwareEnv>,
   target?: TransferApp['target'],
-  backend?: Pick<TransferApp['backend'], 'refreshServices'>,
+  backend?: Pick<TransferApp['backend'], 'updateCardFiles'>,
 ) {
   const prepare = vi.fn(
     async () =>
@@ -141,7 +141,7 @@ test.each(['firmware', 'route'] as const)(
 );
 
 test.each([false, true])('holds both job groups through the emulator flash and setup (restore=%s)', async (restore) => {
-  const refreshServices = vi.fn(async () => ['service']);
+  const updateCardFiles = vi.fn(async () => ({ written: [], updated: [], notUpdated: [], restartDue: false }));
   const install = vi.fn(async () => ['module']);
   const readPackage = vi.fn();
   const targetValue = { kind: 'emulator' };
@@ -169,7 +169,7 @@ test.each([false, true])('holds both job groups through the emulator flash and s
     defaultModules: { entries: () => [{ id: 'test/module', summary: 'Module' }], install },
     ...(restore ? { systemPackage: readPackage } : {}),
   };
-  const { jobs, state } = page(env, target, { refreshServices });
+  const { jobs, state } = page(env, target, { updateCardFiles });
   install.mockImplementation(async () => {
     expect(jobs.busy('target')).toBe(true);
     expect(jobs.busy('emulator')).toBe(true);
@@ -186,10 +186,10 @@ test.each([false, true])('holds both job groups through the emulator flash and s
   expect(jobs.busy('emulator')).toBe(false);
   expect(readPackage).not.toHaveBeenCalled();
   if (restore) {
-    expect(refreshServices).not.toHaveBeenCalled();
+    expect(updateCardFiles).not.toHaveBeenCalled();
     expect(install).not.toHaveBeenCalled();
   } else {
-    expect(refreshServices).toHaveBeenCalledOnce();
+    expect(updateCardFiles).toHaveBeenCalledOnce();
     expect(install).toHaveBeenCalledWith(
       'emulator',
       'locked',
@@ -200,7 +200,7 @@ test.each([false, true])('holds both job groups through the emulator flash and s
   }
 });
 
-test('reports verified emulator setup through package check, services, and default modules', async () => {
+test('reports verified emulator setup through package check, card files, and default modules', async () => {
   fake.chosen = 'locked';
   const deferred = () => {
     let finish!: () => void;
@@ -208,7 +208,7 @@ test('reports verified emulator setup through package check, services, and defau
     return { pending, finish };
   };
   const packageCheck = deferred();
-  const services = deferred();
+  const cardFiles = deferred();
   const modules = deferred();
   const bytes = Uint8Array.of(1, 2, 3);
   const runtime = 0x001f00;
@@ -230,9 +230,9 @@ test('reports verified emulator setup through package check, services, and defau
     target: () => targetValue,
     bindSession: () => ({ check: () => {}, session: async () => session }),
   } as unknown as TransferApp['target'];
-  const refreshServices = vi.fn(async () => {
-    await services.pending;
-    return [];
+  const updateCardFiles = vi.fn(async () => {
+    await cardFiles.pending;
+    return { written: [], updated: [], notUpdated: [], restartDue: false };
   });
   const install = vi.fn<NonNullable<FirmwareEnv['defaultModules']>['install']>(
     async (_where, _device, _ids, progress) => {
@@ -255,7 +255,7 @@ test('reports verified emulator setup through package check, services, and defau
       defaultModules: { entries: () => [{ id: 'test/module', summary: 'Module' }], install },
     },
     target,
-    { refreshServices },
+    { updateCardFiles },
   );
   await pick(state);
   const prep = state.prepared();
@@ -273,16 +273,16 @@ test('reports verified emulator setup through package check, services, and defau
     expectSetup('Checking system package');
     packageCheck.finish();
 
-    await vi.waitFor(() => expect(refreshServices).toHaveBeenCalledOnce());
-    expectSetup('Refreshing services');
-    services.finish();
+    await vi.waitFor(() => expect(updateCardFiles).toHaveBeenCalledOnce());
+    expectSetup('Checking card files');
+    cardFiles.finish();
 
     await vi.waitFor(() => expect(install).toHaveBeenCalledOnce());
     expectSetup('Verifying default modules', 2 / 3);
     expect(defaults.installer.postRun()).toMatchObject({ kind: 'working', done: 2, total: 3 });
   } finally {
     packageCheck.finish();
-    services.finish();
+    cardFiles.finish();
     modules.finish();
     await flashing;
   }

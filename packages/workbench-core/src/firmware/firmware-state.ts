@@ -12,7 +12,6 @@ import type { DefaultModulesApp } from './default-modules-state.ts';
 import type { FirmwareEnv } from './env.ts';
 import { provision, type ProvisionTarget } from './provisioner.ts';
 import { CardFilesError } from '../runtime/activate-system-package.ts';
-import { cardUpdateLines } from '../card/update.ts';
 import type { InstallOutcome } from './module-installer.ts';
 import { selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import { eventText, type TransferEvent } from '../transfer/transfer-core.ts';
@@ -316,7 +315,7 @@ export function createFirmwareState({
               try {
                 initialBinding.check();
                 const done = await provision(
-                  provisionTarget(p.device, 'emulator', {
+                  provisionTarget('emulator', {
                     check: initialBinding.check,
                     session: () => initialBinding.session(),
                     beforeRestart: result.beforePackageRestart,
@@ -357,7 +356,7 @@ export function createFirmwareState({
             if (binding.target.kind !== 'midi' || binding.target.port !== ops.port)
               throw new Error('The selected target changed.');
             const done = await provision(
-              provisionTarget(p.device, 'device', {
+              provisionTarget('device', {
                 check: binding.check,
                 session: () => binding.session(),
                 signal,
@@ -450,7 +449,7 @@ export function createFirmwareState({
       log({ level: 'info', text: `${what} done: ${final.message}`, detail: final.lines.join('\n') });
     if (!emulator && final.phase === 'done' && leavesRuntime(p) && !env.systemPackage)
       await provision(
-        provisionTarget(p.device, 'device', {
+        provisionTarget('device', {
           check: () => {},
           session: () => Promise.reject(new Error('no system package step')),
         }),
@@ -473,18 +472,16 @@ export function createFirmwareState({
   const packageLine = (changed: boolean): string =>
     changed ? 'System package verified and active.' : 'System package already active.';
 
-  /** What the Provisioner needs of the runtime that is up: the page's log and the card's service refresh. */
+  /** What the Provisioner needs of the runtime that is up: the page's log and the card's files. */
   const provisionTarget = (
-    device: string,
     where: 'device' | 'emulator',
     own: Pick<ProvisionTarget, 'check' | 'session'> & Partial<ProvisionTarget>,
   ): ProvisionTarget => ({
     progress: () => {},
-    refreshServices: (stop) => transfer.backend.refreshServices(device, () => {}, where, stop),
-    updateCardFiles: async (pkg, progress) => {
+    updateCardFiles: async (pkg, progress, restart) => {
       const note = (text: string) => progress(undefined, text);
       const onEvent = (e: TransferEvent) => note(eventText(e));
-      return cardUpdateLines(await transfer.backend.updateCardFiles(pkg, onEvent, where, note, own.signal));
+      return transfer.backend.updateCardFiles(pkg, onEvent, where, note, own.signal, { restart });
     },
     log: env.log,
     controllerStatus: where === 'emulator' ? env.emulatorFlash?.status : undefined,

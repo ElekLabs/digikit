@@ -57,7 +57,7 @@ class Fake implements DefaultOps {
     ['em/other', 'modules/other.dkm'],
   ]);
   card = new Set<string>();
-  /** Modules whose file on the card differs from the fresh build: `upload` replaces it. */
+  /** Modules whose file on the card differs from the fresh build: `install` replaces it. */
   stale = new Set<string>();
   now: string[] = [];
   selected: string[][] = [];
@@ -79,14 +79,19 @@ class Fake implements DefaultOps {
   async waitForRuntime() {
     this.calls.push('wait');
   }
-  async upload(id: string) {
-    this.calls.push(`upload ${id}`);
-    if (this.failUpload === id) throw new Error('E_NO_SPACE');
-    const path = this.paths.get(id)!;
-    if (this.card.has(path) && !this.stale.has(id)) return 'same' as const;
-    this.stale.delete(id);
-    this.card.add(path);
-    return 'uploaded' as const;
+  async install(ids: string[], next: (id: string) => void) {
+    const uploaded: string[] = [];
+    for (const id of ids) {
+      next(id);
+      this.calls.push(`upload ${id}`);
+      if (this.failUpload === id) throw new Error('E_NO_SPACE');
+      const path = this.paths.get(id)!;
+      if (this.card.has(path) && !this.stale.has(id)) continue;
+      this.stale.delete(id);
+      this.card.add(path);
+      uploaded.push(id);
+    }
+    return uploaded;
   }
   async loaded() {
     return this.now;

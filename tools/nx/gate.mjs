@@ -2,8 +2,9 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
 //   node tools/nx/gate.mjs --level all|test|changed|integration|e2e | --tier full
 //     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [--with-ci] [other nx flags]
+//   --help, -h: print this and start nothing.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CI_CHECKS, ciSplit } from './ci-coverage.mjs';
@@ -77,6 +78,14 @@ const nxArgs = ({ verb, diff = [], targets, flags = [], projects }) =>
     : [verb, ...flags];
 
 // --- the arguments ---
+
+/** With `--help` or `-h` in `argv`: prints the comment at the top of the script `url` and exits 0. */
+export function helpExit(url, argv) {
+  if (!argv.some((a) => a === '--help' || a === '-h')) return;
+  const [comment] = readFileSync(fileURLToPath(url), 'utf8').match(/^(?:\/\/.*\n)+/) ?? [''];
+  process.stdout.write(comment.replace(/^\/\/ ?/gm, ''));
+  process.exit(0);
+}
 
 function options(argv) {
   let args = [...argv];
@@ -376,6 +385,7 @@ function ciAhead(root, { withCi }) {
 // --- the run ---
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  helpExit(import.meta.url, process.argv.slice(2));
   const opts = options(process.argv.slice(2));
   const { level, tier, explain } = opts;
   const root = process.cwd();

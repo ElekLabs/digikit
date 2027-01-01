@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { OPEN_UPDATE_TEXT } from '../../packages/workbench-core/src/card/kept-update.ts';
 import { updateCardFiles } from '../../packages/workbench-core/src/card/update.ts';
 import { removeOldFiles } from '../../packages/workbench-core/src/firmware/package-remove.ts';
 import { restorePackage } from '../../packages/workbench-core/src/firmware/package-restore.ts';
@@ -21,6 +22,12 @@ import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/
 import { PatchKit } from '../../packages/workbench-core/src/patch/patchkit-core.ts';
 import { readSystemPackage } from '../../packages/workbench-core/src/runtime/system-package-source.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
+
+/** `text` with the commands of `wb` beside the buttons, where it says that an update is not complete. */
+export const withUpdateCommands = (text) =>
+  text.includes(OPEN_UPDATE_TEXT)
+    ? `${text} On wb: transfer update, transfer update --back or transfer update --remove-old.`
+    : text;
 
 /** This checkout's system package in its envelope, read the way the Workbench reads it, with the Workbench's planner. */
 async function checkoutPackage(host, root, fail) {
@@ -65,19 +72,21 @@ export async function updateCommand({ host, root, session, opts, fail }) {
     const pkg = await checkoutPackage(host, root, fail);
     const device = (await session.info()).port;
     const library = await loadHostLibrary(host.library, device, needs);
+    const cardStep = (brought, replacing) =>
+      updateCardFiles({
+        session,
+        reader: needs,
+        load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
+        brought,
+        replacing,
+        emit,
+      });
     const done = await updatePackage({
       ...on,
       pkg,
       again: opts.again,
-      updateCardFiles: (replacing) =>
-        updateCardFiles({
-          session,
-          reader: needs,
-          load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
-          brought: pkg,
-          replacing,
-          emit,
-        }),
+      updateCardFiles: (replacing) => cardStep(pkg, replacing),
+      settleCardFiles: () => cardStep(),
     });
     for (const line of done.lines) say(line);
     if (done.didNotStart)

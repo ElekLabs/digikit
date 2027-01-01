@@ -30,7 +30,7 @@ import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/
 import { addToBootSelection, addToSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { eventText, notInstalled } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { targetError } from './wb_target.mjs';
-import { updateCommand } from './wb_update.mjs';
+import { updateCommand, withUpdateCommands } from './wb_update.mjs';
 
 /**
  * `wb transfer` from the command line: it can delete files and restart, so it needs a target on the command line. Refused before anything is
@@ -104,7 +104,9 @@ export async function transferCommand({ host, root, session, sub, rest, opts, fa
   const library = await loadHostLibrary(host.library, info.port, needs);
   const { modules } = library;
   const deps = hostInstallDeps(library, needs);
-  const r = await install(session, needs, rest, modules, emit, deps);
+  const r = await install(session, needs, rest, modules, emit, deps).catch((e) => {
+    throw new Error(withUpdateCommands(e.message), { cause: e });
+  });
   const left = new Set(notInstalled(r));
   const chosen = rest.filter((id) => !left.has(id));
   // nothing installed, or a module path holds another file: exit 1

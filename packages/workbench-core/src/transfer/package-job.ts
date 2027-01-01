@@ -56,16 +56,17 @@ export function createPackageJobs(app: TransferApp) {
     install: (again = false) =>
       onTarget('Installing system package', async ({ binding, where, signal }) => {
         const pkg = await update.package();
+        const note = (text: string) => progress(undefined, text);
+        const onEvent = (e: TransferEvent) => note(eventText(e));
+        const cardStep = (brought?: typeof pkg, replacing?: (paths: string[]) => Promise<void>) =>
+          app.backend.updateCardFiles(brought, onEvent, where, note, signal, { replacing });
         try {
           return await updatePackage({
             session: await binding.session(),
             pkg,
             again,
-            updateCardFiles: (replacing) => {
-              const note = (text: string) => progress(undefined, text);
-              const onEvent = (e: TransferEvent) => note(eventText(e));
-              return app.backend.updateCardFiles(pkg, onEvent, where, note, signal, replacing);
-            },
+            updateCardFiles: (replacing) => cardStep(pkg, replacing),
+            settleCardFiles: () => cardStep(),
             check: binding.check,
             signal,
             progress,
