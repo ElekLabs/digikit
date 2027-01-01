@@ -13,10 +13,12 @@ int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *reque
                          mantra_SetTrackReply *reply);
 int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *request,
                          mantra_GetStateReply *reply);
-int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request,
-                       mantra_PreviewReply *reply);
+int32_t mantra_get_script(dk_module_ctx *ctx, const mantra_GetScriptRequest *request,
+                          mantra_GetScriptReply *reply);
 int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request,
                          mantra_GetTrigsReply *reply);
+int32_t mantra_load_scripts(dk_module_ctx *ctx, const mantra_LoadScriptsRequest *request,
+                            mantra_LoadScriptsReply *reply);
 
 static dk_module_ctx *const ctx = (dk_module_ctx *)1;
 
@@ -32,7 +34,8 @@ static void set_name(char *out, uint32_t *len, const char *name)
     strcpy(out, name);
 }
 
-/* SetTrack as the page sends it. `values` has `count` entries; `generator` is "" for none. */
+/* SetTrack as the page sends it: `values` has the first `count` params of `generator`, by name.
+ * `generator` is "" for none. */
 static int32_t set(uint32_t track, uint32_t on, const char *generator, const int32_t *values,
                    uint32_t count, uint32_t revision, mantra_SetTrackReply *reply)
 {
@@ -42,8 +45,12 @@ static int32_t set(uint32_t track, uint32_t on, const char *generator, const int
     request.track = track;
     request.on = (uint8_t)on;
     set_name(request.generator, &request.generator_len, generator);
-    for (uint32_t i = 0; i < count; ++i)
-        request.values[i] = values[i];
+    const mantra_script *g = script_store_find_name(generator);
+    for (uint32_t i = 0; i < count; ++i) {
+        set_name(request.values[i].name, &request.values[i].name_len,
+                 g && i < g->declared.param_count ? g->declared.params[i].name : "none");
+        request.values[i].value = (uint32_t)values[i];
+    }
     request.values_count = count;
     request.revision = revision;
     return mantra_set_track(ctx, &request, reply);
@@ -80,9 +87,10 @@ static void get_tracks_pages_by_eight_with_the_revision_and_the_first_track_of_t
     for (uint32_t i = 0; i < 8; ++i)
         assert(reply.tracks[i].track == i && !reply.tracks[i].on && !reply.tracks[i].gone);
     /* nothing is stored: the first generator with its defaults */
-    assert(strcmp(reply.tracks[0].generator, dk_generators[0].name) == 0);
-    assert(reply.tracks[0].values_count == dk_generators[0].param_count);
-    assert(reply.tracks[0].values[0] == dk_generators[0].params[0].default_value);
+    const mantra_script *first = script_store_at(0);
+    assert(strcmp(reply.tracks[0].generator, first->name) == 0);
+    assert(reply.tracks[0].values_count == first->declared.param_count);
+    assert(reply.tracks[0].values[0] == first->declared.params[0].default_value);
     request.first_track = 8;
     memset(&reply, 0, sizeof reply);
     assert(mantra_get_tracks(ctx, &request, &reply) == DK_OK);
@@ -103,34 +111,41 @@ static void
 get_generator_and_get_param_give_the_whole_declaration_and_say_not_found_past_the_end(void)
 {
     begin();
-    for (uint32_t i = 0; i < dk_generators_count; ++i) {
-        const dk_generator_info *g = &dk_generators[i];
+    for (uint32_t i = 0; i < script_store_count(); ++i) {
+        const mantra_script *g = script_store_at(i);
         mantra_GetGeneratorRequest request = {.index = i};
         mantra_GetGeneratorReply reply;
         memset(&reply, 0, sizeof reply);
         assert(mantra_get_generator(ctx, &request, &reply) == DK_OK);
-        assert(reply.found && reply.total == dk_generators_count && reply.has_generator);
+        assert(reply.found && reply.total == script_store_count() && reply.has_generator);
         assert(strcmp(reply.generator.name, g->name) == 0 &&
                reply.generator.name_len == strlen(g->name));
-        assert(strcmp(reply.generator.label, g->label) == 0);
-        assert(strcmp(reply.generator.description, g->description) == 0 &&
+        char label[SCRIPT_TEXT_MAX + 1u];
+        mantra_script_label(g->name, label, sizeof label);
+        assert(strcmp(reply.generator.label, label) == 0);
+        assert(strcmp(reply.generator.description, g->declared.description) == 0 &&
                "the description is whole");
-        assert(reply.generator.param_count == g->param_count);
-        for (uint32_t p = 0; p < g->param_count; ++p) {
-            const dk_generator_param *want = &g->params[p];
+        assert(reply.generator.param_count == g->declared.param_count);
+        for (uint32_t p = 0; p < g->declared.param_count; ++p) {
+            const script_vm_param *want = &g->declared.params[p];
             mantra_GetParamRequest ask = {.generator = i, .param = p};
             mantra_GetParamReply answer;
             memset(&answer, 0, sizeof answer);
             assert(mantra_get_param(ctx, &ask, &answer) == DK_OK);
             assert(answer.found && answer.has_param);
+            mantra_script_label(want->name, label, sizeof label);
             assert(strcmp(answer.param.name, want->name) == 0 &&
-                   strcmp(answer.param.label, want->label) == 0);
-            assert(answer.param.kind == want->kind && answer.param.min == want->min &&
-                   answer.param.max == want->max &&
+                   strcmp(answer.param.label, label) == 0);
+            assert(answer.param.min == want->min &&
+                   answer.param.max == mantra_script_param_max(want) &&
                    answer.param.default_value == want->default_value);
+            /* 1: a choice; 2: a number that ends at the track's length; 0: another number */
+            assert(answer.param.kind == (want->choice_count                    ? 1u
+                                         : want->max == SCRIPT_VM_LENGTH_BOUND ? 2u
+                                                                               : 0u));
             assert(answer.param.choices_count == want->choice_count);
             for (uint32_t c = 0; c < want->choice_count; ++c)
-                assert(strcmp(answer.param.choices[c], want->choices[c]) == 0 &&
+                assert(strcmp(answer.param.choices[c], mantra_script_param_choice(want, c)) == 0 &&
                        "every choice is there");
         }
         /* the density follows the track's length: kind 2 and the longest track as its declared maximum */
@@ -139,17 +154,17 @@ get_generator_and_get_param_give_the_whole_declaration_and_say_not_found_past_th
         memset(&density, 0, sizeof density);
         assert(mantra_get_param(ctx, &first, &density) == DK_OK);
         assert(density.param.kind == 2u && density.param.max == 128);
-        mantra_GetParamRequest past_params = {.generator = i, .param = g->param_count};
+        mantra_GetParamRequest past_params = {.generator = i, .param = g->declared.param_count};
         memset(&density, 0, sizeof density);
         assert(mantra_get_param(ctx, &past_params, &density) == DK_OK && !density.found &&
                !density.has_param);
     }
-    mantra_GetGeneratorRequest past = {.index = dk_generators_count};
+    mantra_GetGeneratorRequest past = {.index = script_store_count()};
     mantra_GetGeneratorReply reply;
     memset(&reply, 0, sizeof reply);
     assert(mantra_get_generator(ctx, &past, &reply) == DK_OK);
-    assert(!reply.found && reply.total == dk_generators_count && !reply.has_generator);
-    mantra_GetParamRequest past_generator = {.generator = dk_generators_count, .param = 0};
+    assert(!reply.found && reply.total == script_store_count() && !reply.has_generator);
+    mantra_GetParamRequest past_generator = {.generator = script_store_count(), .param = 0};
     mantra_GetParamReply none;
     memset(&none, 0, sizeof none);
     assert(mantra_get_param(ctx, &past_generator, &none) == DK_OK && !none.found);
@@ -227,9 +242,6 @@ static void a_track_the_device_lacks_is_refused_and_nothing_is_written(void)
     assert(set(TRACKS, 1, "spiral", values, 2, 0, &reply) == DK_E_RANGE);
     assert(set(200, 1, "", 0, 0, 0, &reply) == DK_E_RANGE);
     assert(set(3, 1, "zebra", values, 2, track_revision(3), &reply) == DK_E_NOT_FOUND);
-    const int32_t three[3] = {1, 2, 3};
-    assert(set(3, 1, "spiral", three, 3, track_revision(3), &reply) == DK_E_RANGE &&
-           "more values than the generator declares");
     assert(fake_settings.puts == 0 && owned == 0);
 }
 
@@ -245,7 +257,8 @@ static void a_short_value_list_keeps_the_values_the_track_stored_for_that_genera
     /* no values: gravity gets its defaults, spiral keeps its stored ones */
     assert(set(0, 1, "gravity", 0, 0, reply.track.revision, &reply) == DK_OK);
     assert(strcmp(reply.track.generator, "gravity") == 0 &&
-           reply.track.values[0] == generators_find_name("gravity")->params[0].default_value);
+           reply.track.values[0] ==
+               script_store_find_name("gravity")->declared.params[0].default_value);
     assert(set(0, 1, "spiral", 0, 0, reply.track.revision, &reply) == DK_OK);
     assert(reply.track.values[0] == 12 && reply.track.values[1] == 5);
 }
@@ -267,7 +280,7 @@ static void a_request_with_no_generator_only_turns_the_track_on_or_off(void)
     assert(set(5, 1, "", 0, 0, track_revision(5), &reply) == DK_E_NOT_FOUND);
 }
 
-static void get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_off_track(void)
+static void get_state_lists_the_active_tracks_and_the_script_of_their_steps(void)
 {
     begin();
     const int32_t values[1] = {4};
@@ -278,52 +291,56 @@ static void get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_
     mantra_GetStateReply state;
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.driven_count == 1 && state.driven[0].track == 1 && !state.driven[0].heard);
-    assert(state.driven[0].length == track_steps &&
-           "the length the sequencer gives, also before a pass starts");
+    assert(state.driven_count == 1 && state.driven[0].track == 1 && !state.driven[0].steps_known);
     assert(state.driven[0].mask_len == GENERATOR_MASK_BYTES && state.driven[0].mask[0] == 0xff);
-    assert(state.revision == revision_now() && state.blocked == 0);
-    pass_fn(0, 7u << 4 | 1u);
+    assert(state.revision == revision_now() && state.taken == 0);
+    send_pass_event(7u, 1u);
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.driven[0].heard && state.driven[0].pass == 7);
+    assert(state.driven[0].steps_known && state.driven[0].pass == 7);
+    assert(state.driven[0].script_hash == 0 && "no script made the steps yet");
+    run_scripts();
+    send_pass_event(8u, 1u);
+    memset(&state, 0, sizeof state);
+    assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
+    assert(state.driven[0].script_hash == script_store_find_name("gravity")->script_hash);
     /* track 2 is on, but another module has it */
     owner_other = 1;
     assert(set(2, 1, "gravity", values, 1, track_revision(2), &set_reply) == DK_OK);
     memset(&state, 0, sizeof state);
     assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
-    assert(state.blocked == 1u << 2);
-    /* no length now: the page asks again when it changes */
-    track_result = DK_E_BUSY;
-    memset(&state, 0, sizeof state);
-    assert(mantra_get_state(ctx, &state_request, &state) == DK_OK && state.driven[0].length == 0);
-    track_result = 0;
-    track_steps = 24;
-    memset(&state, 0, sizeof state);
-    assert(mantra_get_state(ctx, &state_request, &state) == DK_OK && state.driven[0].length == 24);
-    /* an off track has no preview but a length; an active track has the passes asked for */
-    mantra_PreviewRequest request = {.track = 0, .passes = 8};
-    mantra_PreviewReply preview;
-    memset(&preview, 0, sizeof preview);
-    assert(mantra_preview(ctx, &request, &preview) == DK_OK);
-    assert(!preview.available && preview.length == 24 && preview.masks_count == 0);
-    request.track = 1;
-    memset(&preview, 0, sizeof preview);
-    assert(mantra_preview(ctx, &request, &preview) == DK_OK);
-    assert(preview.available && preview.length == 24 && preview.first_pass == 7 &&
-           preview.masks_count == 8 && preview.masks[7].steps_len == 16 &&
-           "only the passes asked for");
-    request.passes = MANTRA_PREVIEW_MAX;
-    memset(&preview, 0, sizeof preview);
-    assert(mantra_preview(ctx, &request, &preview) == DK_OK &&
-           preview.masks_count == MANTRA_PREVIEW_MAX);
-    request.passes = 0;
-    assert(mantra_preview(ctx, &request, &preview) == DK_E_RANGE && "no passes is no request");
-    request.passes = MANTRA_PREVIEW_MAX + 1u;
-    assert(mantra_preview(ctx, &request, &preview) == DK_E_RANGE);
-    request.passes = 8;
-    request.track = TRACKS;
-    assert(mantra_preview(ctx, &request, &preview) == DK_E_RANGE);
+    assert(state.taken == 1u << 2);
+}
+
+static void set_track_writes_the_params_that_the_script_has_by_name(void)
+{
+    begin();
+    mantra_SetTrackRequest request = {
+        .track = 1, .on = 1, .values = {{.value = 9}, {.value = 5}}, .values_count = 2};
+    set_name(request.generator, &request.generator_len, "spiral");
+    set_name(request.values[0].name, &request.values[0].name_len, "offset");
+    set_name(request.values[1].name, &request.values[1].name_len, "swing");
+    request.revision = track_revision(1);
+    mantra_SetTrackReply reply;
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_set_track(ctx, &request, &reply) == DK_OK && !reply.changed);
+    assert(reply.track.values[0] == 4 && reply.track.values[1] == 9 &&
+           "offset by its name; no swing in spiral");
+}
+
+static void get_script_gives_the_bytes_of_a_generator_in_pieces(void)
+{
+    begin();
+    const mantra_script *g = script_store_at(0);
+    mantra_GetScriptRequest request = {.index = 0, .offset = 1};
+    mantra_GetScriptReply reply;
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_script(ctx, &request, &reply) == DK_OK && reply.found);
+    assert(reply.script_hash == g->script_hash && reply.size == g->len);
+    assert(reply.data_len == g->len - 1u && memcmp(reply.data, g->bytes + 1, reply.data_len) == 0);
+    request.index = script_store_count();
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_script(ctx, &request, &reply) == DK_OK && !reply.found);
 }
 
 static void get_trigs_gives_the_trigs_that_are_not_muted_of_every_track(void)
@@ -338,8 +355,9 @@ static void get_trigs_gives_the_trigs_that_are_not_muted_of_every_track(void)
     memset(&reply, 0, sizeof reply);
     assert(mantra_get_trigs(ctx, &request, &reply) == DK_OK && reply.tracks_count == TRACKS);
     for (uint32_t t = 0; t < TRACKS; ++t)
-        assert(reply.tracks[t].steps_len == 16 && reply.tracks[t].steps[0] == 0x0d &&
-               reply.tracks[t].steps[15] == 0x80 && "also for a track that is off");
+        assert(reply.tracks[t].length == track_steps && reply.tracks[t].steps_len == 16 &&
+               reply.tracks[t].steps[0] == 0x0d && reply.tracks[t].steps[15] == 0x80 &&
+               "also for a track that is off");
     /* unknown now: no steps, not an empty pattern */
     trigs_result = DK_E_BUSY;
     memset(&reply, 0, sizeof reply);
@@ -348,8 +366,32 @@ static void get_trigs_gives_the_trigs_that_are_not_muted_of_every_track(void)
         assert(reply.tracks[t].steps_len == 0);
 }
 
+static uint32_t scripts_revision(void)
+{
+    mantra_GetStateRequest request;
+    mantra_GetStateReply reply;
+    memset(&request, 0, sizeof request);
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_state(ctx, &request, &reply) == DK_OK);
+    return reply.scripts_revision;
+}
+
+static void load_scripts_reads_again_and_the_state_says_when(void)
+{
+    begin();
+    assert(scripts_revision() == 0);
+    ui_ticks(2); /* the reading of the start */
+    assert(scripts_revision() == script_store_hash());
+    mantra_LoadScriptsRequest request;
+    mantra_LoadScriptsReply reply;
+    memset(&request, 0, sizeof request);
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_load_scripts(ctx, &request, &reply) == DK_OK);
+}
+
 int main(void)
 {
+    load_scripts_reads_again_and_the_state_says_when();
     get_tracks_pages_by_eight_with_the_revision_and_the_first_track_of_the_next_page();
     get_generator_and_get_param_give_the_whole_declaration_and_say_not_found_past_the_end();
     a_change_of_another_track_does_not_turn_an_edit_away();
@@ -359,7 +401,9 @@ int main(void)
     a_track_the_device_lacks_is_refused_and_nothing_is_written();
     a_short_value_list_keeps_the_values_the_track_stored_for_that_generator();
     a_request_with_no_generator_only_turns_the_track_on_or_off();
-    get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_off_track();
+    get_state_lists_the_active_tracks_and_the_script_of_their_steps();
+    set_track_writes_the_params_that_the_script_has_by_name();
+    get_script_gives_the_bytes_of_a_generator_in_pieces();
     get_trigs_gives_the_trigs_that_are_not_muted_of_every_track();
     return 0;
 }

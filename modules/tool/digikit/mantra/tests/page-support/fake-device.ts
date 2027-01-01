@@ -1,12 +1,25 @@
 // A fake Mantra device for the store tests: the service, a test clock and the record of calls.
 import type { QueryError } from '@digi/module-ui';
 import type { Clock } from '../../workbench/clock';
-import type { GetGeneratorReply, GetParamReply, GetStateReply, GetTracksReply, GetTrigsReply, Param, PreviewReply, SetTrackReply, Track } from '../../workbench/gen/mantra_pb.js';
+import type { loadInterpreter } from '../../workbench/script-editor/interpreter';
+import type {
+  GetGeneratorReply,
+  GetParamReply,
+  GetScriptReply,
+  GetStateReply,
+  GetTracksReply,
+  GetTrigsReply,
+  LoadScriptsReply,
+  Param,
+  SetTrackReply,
+  Track,
+} from '../../workbench/gen/mantra_pb.js';
 import type { MantraService } from '../../workbench/mantra-store';
 
 export const generators = [
   {
     name: 'alpha',
+    scriptHash: 101,
     label: 'Alpha',
     description: 'The first.',
     params: [
@@ -16,12 +29,14 @@ export const generators = [
   },
   {
     name: 'beta',
+    scriptHash: 102,
     label: 'Beta',
     description: 'The second.',
     params: [{ name: 'skew', label: 'Skew', kind: 0, min: 0, max: 50, defaultValue: 1, choices: [] }],
   },
   {
     name: 'gamma',
+    scriptHash: 103,
     label: 'Gamma',
     description: 'The third.',
     // kind 2: the value ends at the track's length; its declared max is the longest track
@@ -41,6 +56,39 @@ export function maskOf(...steps: number[]): Uint8Array {
 
 export function track(n: number, over: Partial<Track> = {}): Track {
   return msg<Track>({ track: n, on: false, generator: 'alpha', gone: false, values: [4, 0], revision: 1, ...over });
+}
+
+/** The bytes of one GetScript reply, and of each fake script, so that it needs two replies. */
+const PIECE = 768;
+const SCRIPT_BYTES = 1000;
+
+type ScriptVm = Awaited<ReturnType<typeof loadInterpreter>>;
+/** A run of the fake interpreter, with the script it loaded. */
+export type FakeRun = Parameters<ScriptVm['run']>[0] & { script: number };
+
+/**
+ * An interpreter that records its runs. An even pass plays the even steps (counted from 1), an odd pass the odd ones.
+ * A pass from `failFrom` fails.
+ */
+export function fakeInterpreter() {
+  const fake = {
+    loads: 0,
+    runs: [] as FakeRun[],
+    failFrom: Infinity,
+    load: async (): Promise<ScriptVm> => {
+      fake.loads++;
+      let script = 0;
+      return {
+        load: (bytes) => ((script = bytes[0]!), bytes.length === SCRIPT_BYTES ? null : 'bad-file'),
+        run: (run) => {
+          fake.runs.push({ ...run, script });
+          if (run.pass >= fake.failFrom) return { error: 'divide-by-zero' };
+          return { steps: Array.from({ length: run.length }, (_, s) => (s % 2 === (run.pass % 2 ? 0 : 1) ? 'x' : '.')).join('') };
+        },
+      };
+    },
+  };
+  return fake;
 }
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: QueryError };
@@ -95,15 +143,20 @@ export const settle = async () => {
 
 export class FakeDevice {
   tracks: Track[];
+  /** The device's scripts, in list order. */
+  generators = generators;
+  scriptsRevision = 1;
   /** The revision of all settings. Each track has its own (`Track.revision`). */
   revision = 1;
   /** The stored values of each "track:generator". */
   stored = new Map<string, number[]>();
-  /** The length in the state for each active track; 0 for none. */
-  stateLength = 16;
+  /** The length of each track; 0 for unknown. */
+  length = 16;
+  /** The hash of the script that made the picked steps. */
+  stateScript = 0;
   pass = 3;
-  heard = true;
-  blocked = 0;
+  stepsKnown = true;
+  taken = 0;
   /** The trigs of each track. A track without an entry has a trig on every step; an empty array is unknown. */
   trigs = new Map<number, Uint8Array>();
   /** The picked steps of each active track in the state. */
@@ -117,8 +170,6 @@ export class FakeDevice {
   requests: { method: string; request: Record<string, unknown> }[] = [];
   maxActive = 0;
   #active = 0;
-  previewAvailable = true;
-  previewLength = 16;
 
   constructor(tracks: Track[]) {
     this.tracks = tracks;
@@ -175,16 +226,24 @@ export class FakeDevice {
   service: MantraService = {
     getGenerator: ({ index }) =>
       this.#call('getGenerator', { index }, () => {
-        const g = generators[index ?? 0];
+        const g = this.generators[index ?? 0];
         return msg<GetGeneratorReply>({
           found: !!g,
-          total: generators.length,
-          generator: g ? { name: g.name, label: g.label, description: g.description, paramCount: g.params.length } : undefined,
+          total: this.generators.length,
+          generator: g ? { name: g.name, label: g.label, description: g.description, scriptHash: g.scriptHash, paramCount: g.params.length } : undefined,
         });
       }),
+    getScript: ({ index, offset }) =>
+      this.#call('getScript', { index, offset }, () => {
+        const g = this.generators[index ?? 0];
+        if (!g) return msg<GetScriptReply>({ found: false, data: new Uint8Array(0) });
+        const bytes = new Uint8Array(SCRIPT_BYTES).fill(g.scriptHash);
+        return msg<GetScriptReply>({ found: true, scriptHash: g.scriptHash, size: bytes.length, data: bytes.slice(offset, (offset ?? 0) + PIECE) });
+      }),
+    loadScripts: () => this.#call('loadScripts', {}, () => msg<LoadScriptsReply>({})),
     getParam: ({ generator, param }) =>
       this.#call('getParam', { generator, param }, () => {
-        const p = generators[generator ?? 0]?.params[param ?? 0];
+        const p = this.generators[generator ?? 0]?.params[param ?? 0];
         return msg<GetParamReply>({ found: !!p, param: p ? msg<Param>(p) : undefined });
       }),
     getTracks: ({ firstTrack }) =>
@@ -209,9 +268,9 @@ export class FakeDevice {
           if (t.on !== request.on) this.#put(t.track, { on: request.on });
           return answer();
         }
-        const g = generators.find((x) => x.name === request.generator)!;
+        const g = this.generators.find((x) => x.name === request.generator)!;
         const values = g.params.map(
-          (p, i) => request.values?.[i] ?? (t.generator === g.name ? t.values[i] : undefined) ?? this.stored.get(`${t.track}:${g.name}`)?.[i] ?? p.defaultValue,
+          (p, i) => request.values?.find((v) => v.name === p.name)?.value ?? (t.generator === g.name ? t.values[i] : undefined) ?? this.stored.get(`${t.track}:${g.name}`)?.[i] ?? p.defaultValue,
         );
         const same = t.on === request.on && t.generator === g.name && values.every((v, i) => v === t.values[i]);
         if (!same && request.revision !== t.revision) return answer(true);
@@ -225,25 +284,16 @@ export class FakeDevice {
       this.#call('getState', {}, () =>
         msg<GetStateReply>({
           revision: this.revision,
-          blocked: this.blocked,
+          taken: this.taken,
+          scriptsRevision: this.scriptsRevision,
           driven: this.tracks
-            .filter((t) => t.on && !t.gone && !((this.blocked >>> t.track) & 1))
-            .map((t) => ({ track: t.track, heard: this.heard, pass: this.pass, mask: this.stateMask, length: this.stateLength })),
+            .filter((t) => t.on && !t.gone && !((this.taken >>> t.track) & 1))
+            .map((t) => ({ track: t.track, stepsKnown: this.stepsKnown, pass: this.pass, mask: this.stateMask, scriptHash: this.stateScript })),
         }),
       ),
     getTrigs: () =>
       this.#call('getTrigs', {}, () =>
-        msg<GetTrigsReply>({ tracks: this.tracks.map((t) => ({ steps: this.trigs.get(t.track) ?? new Uint8Array(16).fill(0xff) })) }),
-      ),
-    preview: ({ track: n, passes }) =>
-      this.#call('preview', { track: n, passes }, () =>
-        msg<PreviewReply>({
-          // an off track or a missing generator has no passes, but a length
-          available: this.previewAvailable && !!this.tracks.find((t) => t.track === n && t.on && !t.gone),
-          firstPass: this.pass,
-          length: this.previewLength,
-          masks: Array.from({ length: passes ?? 0 }, (_, i) => ({ steps: new Uint8Array(16).fill(i % 2 ? 0xaa : 0x55) })),
-        }),
+        msg<GetTrigsReply>({ tracks: this.tracks.map((t) => ({ steps: this.trigs.get(t.track) ?? new Uint8Array(16).fill(0xff), length: this.length })) }),
       ),
   };
 }

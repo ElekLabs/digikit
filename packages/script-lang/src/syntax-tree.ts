@@ -30,6 +30,8 @@ export interface ParamDecl extends Span {
   /** `'length'`: the largest value is the length of the track */
   max: number | 'length';
   def: number;
+  /** of a choice param: the value is the place in the list */
+  choices?: readonly string[];
 }
 
 export interface FnDecl extends Span {

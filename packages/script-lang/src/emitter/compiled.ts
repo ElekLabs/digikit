@@ -12,7 +12,8 @@ export interface CompiledFn {
 }
 
 export interface Compiled {
-  params: { name: string; min: number; max: number; def: number }[];
+  description: string;
+  params: { name: string; min: number; max: number; def: number; choices?: readonly string[] }[];
   consts: number[];
   fns: CompiledFn[];
   entry: number;

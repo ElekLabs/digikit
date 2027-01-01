@@ -10,7 +10,7 @@ test.each(['keys', 'edits', 'freeze', 'drawing'])('the device page over the real
   const harness = buildMantra({
     driver: `page/mantra_page_${part}-driver.c`,
     folders: ['', 'track', 'passes', 'generator', 'settings', 'page'],
-    generators: false,
+    ownScripts: true,
     sources: [...COMPONENT_SOURCES, FOCUS_HOST],
     options: {
       includes: ['runtime/core/focus/host/include'],

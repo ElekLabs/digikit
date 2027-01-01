@@ -74,7 +74,7 @@ static void a_value_past_the_length_shows_as_the_length(void)
 
 static void no_track_has_no_cells_and_a_gone_generator_has_two(void)
 {
-    track_input in = {.generators = table, .generator_count = 3, .track = -2};
+    track_input in = {.generator_at = table_at, .generator_count = 3, .track = -2};
     page_edit e;
     assert(track_cells_count(&in) == 0 && !track_cells_edit(&e, &in, 0, 1, 0));
     track_setting s = {.on = 1, .generator = 0, .gone = 1};

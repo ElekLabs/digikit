@@ -20,7 +20,7 @@ pub(crate) fn file(functions: &[(u8, u8, &[u32])]) -> Vec<u8> {
     let code: Vec<u32> = functions.iter().flat_map(|f| f.2.iter().copied()).collect();
     let mut out = Vec::from(MAGIC);
     out.extend([VERSION, 0]);
-    for count in [0, 0, functions.len(), code.len(), 0, 0] {
+    for count in [0, 0, functions.len(), code.len(), 0, 1] {
         out.extend((count as u16).to_be_bytes());
     }
     let mut offset = 0u16;
@@ -32,5 +32,7 @@ pub(crate) fn file(functions: &[(u8, u8, &[u32])]) -> Vec<u8> {
     for w in code {
         out.extend(w.to_be_bytes());
     }
+    // no description
+    out.push(0);
     out
 }

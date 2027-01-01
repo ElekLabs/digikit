@@ -1,5 +1,4 @@
-// The type of an import of a script with `?raw`: Vite gives the text of the file.
-declare module '*.gen?raw' {
-  const text: string;
-  export default text;
+// `import.meta.glob`: Vite gives the files of a folder.
+interface ImportMeta {
+  glob<T>(pattern: string, options: { query: string; import: string; eager: true }): Record<string, T>;
 }

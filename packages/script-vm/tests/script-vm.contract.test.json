@@ -1,6 +1,12 @@
 {
   "cases": [
     {
+      "script": "choice",
+      "length": 4,
+      "params": [1],
+      "passes": [".x.."]
+    },
+    {
       "script": "wander",
       "length": 16,
       "passes": [

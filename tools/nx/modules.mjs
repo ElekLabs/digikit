@@ -119,11 +119,7 @@ export const createNodesV2 = graphNodes('**/{module.toml,project.json}', (matche
     // when two builds differ). The generated-file check of a Workbench declaration (workbench-ts-check) needs the patchkit build, so it is
     // level integration (tools/nx/test-levels.mjs) and a merge gate target, not a lint dependency.
     const lintDeps = [];
-    if (
-      existsSync(join(ctx.workspaceRoot, root, 'workbench.toml')) ||
-      hasQueries ||
-      existsSync(join(ctx.workspaceRoot, root, 'generators'))
-    ) {
+    if (existsSync(join(ctx.workspaceRoot, root, 'workbench.toml')) || hasQueries) {
       targets['workbench-ts-check'] = workbenchTsCheckTarget(root);
     }
     const hasPage = existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'));

@@ -1,0 +1,8 @@
+// A step by name.
+param step choice("First", "Second") = "Second";
+
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  play[step] = true;
+  return play;
+}

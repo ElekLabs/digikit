@@ -15,11 +15,12 @@ const language = StreamLanguage.define<{ depth: number }>({
       return 'comment';
     }
     if (stream.match(/^\d+/)) return 'number';
+    if (stream.match(/^"[^"]*"?/)) return 'string';
     const word = stream.match(/^[a-zA-Z]\w*/) as RegExpMatchArray | null;
     if (word) {
       const name = word[0];
       if (VALUES.includes(name)) return 'bool';
-      if (KEYWORDS.includes(name)) return 'keyword';
+      if (KEYWORDS.includes(name) || (name === 'choice' && stream.match(/^\s*\(/, false))) return 'keyword';
       // `ctx` is also a variable name, so it is a type only after `:` or `->`
       if ((TYPE_NAMES as readonly string[]).includes(name) && /(?::|->)\s*\w+$/.test(stream.string.slice(0, stream.pos))) {
         return 'typeName';
@@ -39,7 +40,7 @@ const language = StreamLanguage.define<{ depth: number }>({
 const colours = HighlightStyle.define([
   { tag: tags.keyword, color: 'var(--action)' },
   { tag: tags.typeName, color: 'var(--teal)' },
-  { tag: [tags.number, tags.bool], color: 'var(--file-data)' },
+  { tag: [tags.number, tags.bool, tags.string], color: 'var(--file-data)' },
   { tag: tags.standard(tags.variableName), color: 'var(--file-services)' },
   { tag: tags.comment, color: 'var(--ink-3)', fontStyle: 'italic' },
 ]);

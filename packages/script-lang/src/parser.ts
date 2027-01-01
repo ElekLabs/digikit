@@ -11,6 +11,7 @@ const text = (n: ohm.Node) => n.sourceString;
 /** The tree that the action of a child node built. */
 const tree = <T>(n: ohm.Node) => (n as ohm.Node & { tree(): T }).tree();
 const list = <T>(n: ohm.Node) => n.asIteration().children.map((c: ohm.Node) => tree<T>(c));
+const unquoted = (n: ohm.Node) => text(n).slice(1, -1);
 /** The child of an optional part, or null. */
 const optional = <T>(n: ohm.Node) => (n.children.length ? tree<T>(n.children[0]!) : null);
 
@@ -30,9 +31,17 @@ semantics.addOperation<unknown>('tree', {
     }
     return { params, fns } satisfies Program;
   },
-  Param(_k, name, range, _eq, def, _semi) {
+  Param_number(_k, name, range, _eq, def, _semi) {
     const [min, max] = tree<[number, ParamDecl['max']]>(range);
     return { ...sp(this), name: text(name), min, max, def: +text(def) } satisfies ParamDecl;
+  },
+  Param_choice(_k, name, list_, _eq, def, _semi) {
+    const choices = tree<string[]>(list_);
+    const place = choices.indexOf(unquoted(def));
+    return { ...sp(this), name: text(name), min: 0, max: choices.length - 1, def: place, choices } satisfies ParamDecl;
+  },
+  ParamChoices(_c, _open, items, _close) {
+    return items.asIteration().children.map(unquoted);
   },
   ParamRange(min, _dots, max) {
     return [+text(min), text(max) === 'length' ? 'length' : +text(max)];
@@ -141,7 +150,7 @@ function syntaxError(source: string, at: number, expected: string): ScriptError 
   const span: Span = { start: at, end: Math.min(at + 1, source.length) };
   const rest = source.slice(at);
   if (rest.startsWith('"') || rest.startsWith("'")) {
-    return new ScriptError('quoted-text', 'quoted text is not in the language', span);
+    return new ScriptError('quoted-text', 'quoted text is only for the choices of a param', span);
   }
   if (/^while\b/.test(rest)) {
     const word = { start: at, end: at + 'while'.length };

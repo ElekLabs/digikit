@@ -1,5 +1,5 @@
-/** The passes of a script. Each pass gets the steps that the pass before it returned. */
-import { maskOf, type Run } from '@digi/script-lang';
+/** The passes of a script, for both tabs. Each pass gets the steps that the pass before it returned. */
+import { maskOf, type Run } from '@digi/script-lang/script-vm';
 
 /** Runs one pass of the loaded script. */
 export type RunPass = (run: Run) => { steps: string } | { error: string };
@@ -9,6 +9,8 @@ export interface PassInputs {
   /** one flag for each step */
   trigs: readonly boolean[];
   params: number[];
+  /** the track number, from 0 */
+  track?: number;
 }
 
 /** One pass, with the length and the trigs that it ran with. */
@@ -26,6 +28,8 @@ export interface Made {
   pass: Pass | undefined;
   /** why a pass could not run, as page text */
   failure?: string;
+  /** the reason alone, for a caller with its own name of the pass */
+  why?: string;
 }
 
 const FAILURES: Record<string, string> = {
@@ -37,12 +41,12 @@ const FAILURES: Record<string, string> = {
 };
 
 export function makePass(run: RunPass, inputs: PassInputs, number: number, previous: string): Made {
-  const { length, params, trigs } = inputs;
+  const { length, params, trigs, track } = inputs;
   const programmed = Array.from({ length }, (_, step) => (trigs[step] ? 'x' : '.')).join('');
-  const out = run({ pass: number, length, params, trigs: programmed, previous });
+  const out = run({ pass: number, length, track, params, trigs: programmed, previous });
   if ('error' in out) {
     const why = FAILURES[out.error] ?? 'the script could not run';
-    return { number, pass: undefined, failure: `Pass ${number + 1} stopped: ${why}.` };
+    return { number, pass: undefined, failure: `Pass ${number + 1} stopped: ${why}.`, why };
   }
   return { number, pass: { steps: out.steps, mask: maskOf(out.steps), length, trigs } };
 }

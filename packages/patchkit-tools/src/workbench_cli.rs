@@ -1,6 +1,5 @@
 //! `patchkit-tools workbench-ts MODDIR [--write|--check]`: the generated files of a module that are committed in `workbench/gen/` (the library is
-//! `patchkit::build::workbench_gen_files`; `--write` removes the files patchkit generated before and no longer generates, `--check` reports them): from `workbench.toml` the settings TypeScript and the descriptor header, from `generators/*/` the generators
-//! TypeScript and the C of the generators (parameters, wrappers, table), and from `workbench/*.proto` the protobuf-es files and the methods list
+//! `patchkit::build::workbench_gen_files`; `--write` removes the files patchkit generated before and no longer generates, `--check` reports them): from `workbench.toml` the settings TypeScript and the descriptor header, and from `workbench/*.proto` the protobuf-es files and the methods list
 //! and the C header of the query structs (`build::wire::WireFiles`). The host tests of the module compile the C from there.
 
 use patchkit::build::wire::WireFiles;

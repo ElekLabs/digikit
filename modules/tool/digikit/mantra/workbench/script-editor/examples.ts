@@ -1,6 +1,4 @@
-// oxlint-disable-next-line typescript/triple-slash-reference -- a program with another tsconfig needs this type too
-/// <reference path="./inline.d.ts" />
-import wander from '../../generators/wander/generate.gen?raw';
+import { SHIPPED } from './shipped-scripts';
 
 const SIMPLE = `// Picks which of your trigs play.
 param keep 0..100 = 75;
@@ -20,5 +18,5 @@ fn generate(ctx: ctx) -> bools {
 /** The scripts that the user can start from. The first one is in the editor when the page opens. */
 export const EXAMPLES = [
   { name: 'Simple', text: SIMPLE },
-  { name: 'Wander', text: wander },
+  { name: 'Wander', text: SHIPPED['wander']! },
 ] as const;

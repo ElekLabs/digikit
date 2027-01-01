@@ -16,6 +16,12 @@ fn generate(ctx: ctx) -> bools {
 }`;
 
 describe('completion', () => {
+  it('offers choice after the name of a param, with its help on the word', () => {
+    expect(offered('param map |')).toEqual(['choice']);
+    const source = 'param map choice("A", "B") = "A";';
+    expect(helpAt(source, source.indexOf('choice') + 1)?.title).toBe('choice("A", "B") = "A"');
+  });
+
   it('offers the variables, params, functions, built-ins and words inside a function', () => {
     const labels = offered(body('p|'));
     expect(labels).toEqual(expect.arrayContaining(['play', 'ctx', 'keep', 'helper', 'min', 'ints', 'for', 'return']));

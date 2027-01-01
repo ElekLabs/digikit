@@ -365,6 +365,7 @@
                   "!@digi/module-ui",
                   "!@digi/module-ui/ui",
                   "!@digi/script-lang",
+                  "!@digi/script-lang/script-vm",
                   "!@digi/script-lang/vm-wasm",
                   "!@codemirror/**",
                   "!@lezer/highlight",
@@ -374,7 +375,7 @@
                   "!../*",
                   "./**/../**",
                   "../../**",
-                  "!../../generators/*/generate.gen?raw"
+                  "!../../scripts/*.gen?raw"
                 ],
                 "message": "A script editor imports only what a module page can, the generator language, CodeMirror 6 and its module's scripts."
               }

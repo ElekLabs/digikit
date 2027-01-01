@@ -3,6 +3,7 @@
 The interpreter is `no_std`, with no allocation, no `u128` and no unsafe code.
 
 - `ScriptVm::load` verifies a bytecode file. It refuses any other bytes and does not panic.
+- `describe` checks a file and gives its params and which inputs it reads, without a run.
 - `run` makes the step mask of one pass. `start` and `step` do the same in parts, with a given number of budget units each.
   The result does not depend on the size of the parts.
 - A run has a budget of loop turns and calls, a maximum call depth and fixed memory.
