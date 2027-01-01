@@ -89,6 +89,13 @@ static void host_path(const char *name, char out[512])
     snprintf(out, 512, "%s/%s", fake_card_folder, name);
 }
 
+/* A name that does not fit ends the listing with an error. */
+static int32_t put_path(dk_file_entry *e, const char *name)
+{
+    const int n = snprintf((char *)e->path, sizeof e->path, "%s/%s", listed, name);
+    return n >= 0 && (size_t)n < sizeof e->path ? DK_FILES_ROW : DK_E_TOO_BIG;
+}
+
 int32_t dk_files_poll(dk_files *f, uint32_t t, void *out, uint32_t capacity)
 {
     (void)f;
@@ -102,9 +109,8 @@ int32_t dk_files_poll(dk_files *f, uint32_t t, void *out, uint32_t capacity)
         memset(e, 0, sizeof *e);
         e->kind = DK_FILE_FILE;
         e->size_bytes = 1;
-        snprintf((char *)e->path, sizeof e->path, "%s/%s", listed, fake_card_twin);
         twin_listed = 1;
-        return DK_FILES_ROW;
+        return put_path(e, fake_card_twin);
     }
     const struct dirent *d;
     do
@@ -123,8 +129,7 @@ int32_t dk_files_poll(dk_files *f, uint32_t t, void *out, uint32_t capacity)
     e->kind = DK_FILE_FILE;
     e->flags = DK_FILE_SIZE_VALID;
     e->size_bytes = (uint32_t)st.st_size;
-    snprintf((char *)e->path, sizeof e->path, "%s/%s", listed, d->d_name);
-    return DK_FILES_ROW;
+    return put_path(e, d->d_name);
 }
 
 int32_t dk_files_read(dk_files *files, const char *path, void *buf, uint32_t cap)
