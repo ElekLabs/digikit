@@ -5,16 +5,16 @@
 # the command line give the id of a device (`wb info`, field image_id).
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "0334d4d88fc0b24d"]
-hash = "de08c3c25456c14a"
+cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "5c03561e24f1f431"]
+hash = "675c8d529068f4fa"
 reason = "2027-01-01: an older core keeps its own record reader and writer, and the services write as it reads."
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "e9dafa254c29648f"]
-hash = "495f95a844120e9c"
+cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "eb657ccdaea1e91c"]
+hash = "4376eaf8e2a61056"
 reason = "2027-01-01: an older core keeps its own record reader and writer, and the services write as it reads."
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0b48bab3e1277d1d"]
-hash = "abc35c3466725853"
-reason = "the core gains its identity record; today's package still runs on 0.21.7"
+cores = ["0b48bab3e1277d1d", "adc0b5b1795c5ad7"]
+hash = "b10c5b890e601272"
+reason = "2027-01-01: an older core keeps its own record reader and writer, and the services write as it reads."
