@@ -16,11 +16,11 @@ import { ask, WITHIN } from './knob-user.ts';
 // The number of replaced sounds of a track (finding 258): which operations of the firmware move it, and which do not. Only the firmware shows where it writes a sound.
 
 /** The filter frequency of each device: the name of the knob (as device-knobs.device.test.ts) and its stock CC on channel 1. */
-const CUTOFF = { dt2: { item: (7 << 8) | 36, cc: 74 }, dn2: { item: (5 << 8) | 67, cc: 16 } } as const;
+const CUTOFF = { dt2: { item: (7 << 8) | 36, cc: 74 }, dn2: { item: (5 << 8) | 67, cc: 16 }, st: { item: (47 << 8) | 28, cc: 74 } } as const;
 
 cardRigs(
   'a sound that is replaced as a whole moves its number',
-  { devices: ['dt2', 'dn2'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 4000 },
+  { devices: ['dt2', 'dn2', 'st'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 4000 },
   (run: CardRig) => {
     const spec = () => {
       const modules = ['digikit/debug', 'test/knob-user'];
@@ -30,6 +30,8 @@ cardRigs(
     test('a load, paste, clear, undo and kit load count; a turn, rename, save, machine, filter, reload and pattern change do not', async () => {
       const rt = await run.load('sound-replacements', spec());
       const s = steps(run, rt);
+      // the Syntakt has no kit library, its sounds no filter type to choose, and its machines are on SYN
+      const syntakt = run.device === 'st';
       const device = run.device as keyof typeof CUTOFF;
       const { item } = await ask(run, rt, 'l', 0, CUTOFF[device].item);
       const cutoff = async () => (await ask(run, rt, 'r', 0, item)).value;
@@ -56,12 +58,12 @@ cardRigs(
       await counted('a sound loaded from the library', [1, 0], () => (end) => s.loadSound(end));
 
       await turn(60);
-      const otherMark = async (tab: 'SRC' | 'FLTR', what: string) => {
+      const otherMark = async (tab: 'SRC' | 'SYN' | 'FLTR', what: string) => {
         const before = await mark();
         await s.otherChoice(tab, { state: mark, done: (m) => m !== before, what });
       };
-      await otherMark('SRC', 'another machine');
-      await otherMark('FLTR', 'another filter type');
+      await otherMark(syntakt ? 'SYN' : 'SRC', 'another machine');
+      if (!syntakt) await otherMark('FLTR', 'another filter type');
       await unchanged('a machine and a filter type chosen by hand');
       // the saved sound again: its filter has the knob that the rest of the test turns
       await counted('the sound loaded again', [1, 0], () => (end) => s.loadSound(end));
@@ -87,9 +89,11 @@ cardRigs(
       await s.reloadTrack({ state: cutoff, done: (v) => v === 40 << 8, what: 'the saved sound of the track is back' });
       await unchanged('a reload of the sound of a track');
 
-      await s.saveKit();
-      await unchanged('a saved kit');
-      await counted('another kit loaded', [1, 1], () => (end) => s.loadKit(end));
+      if (!syntakt) {
+        await s.saveKit();
+        await unchanged('a saved kit');
+        await counted('another kit loaded', [1, 1], () => (end) => s.loadKit(end));
+      }
 
       const first = await kit();
       const other = { state: kit, done: (k: number) => k !== first, what: 'the kit of pattern 2' };
@@ -149,17 +153,24 @@ function steps(run: CardRig, rt: TestRuntime) {
     await rt.ui.tap(name, { until: { stack: (now) => stackKey(now) !== before, what }, ...(held ? { held } : {}) });
     await rt.ui.wait({ ms: 700, why: SETTLE });
   };
+  /** The menu of the sounds with its cursor on the row that saves (4) or loads (3) on the Syntakt; PRESET's rows are LOAD and SAVE. */
+  const soundMenu = async (row: 3 | 4) => {
+    const syntakt = run.device === 'st';
+    await opens(syntakt ? 'SOUND' : 'PRESET', 'the menu of the sounds', syntakt ? 'FUNC' : undefined);
+    // the menu keeps its cursor and does not wrap
+    for (let i = 0; i < 6; i++) await rt.ui.tap('UP', { until: { ms: 100, why: REDRAW } });
+    const downs = syntakt ? row : row - 3;
+    for (let i = 0; i < downs; i++) await rt.ui.tap('DOWN', { until: { ms: 100, why: REDRAW } });
+  };
   return {
     counts,
     until,
     on,
     opens,
     selectTrack: (n: number) => rt.ui.tap(`TRIG ${n}`, { held: 'TRK', until: { ms: 400, why: REDRAW } }),
-    /** PRESET > SAVE into the first slot of the library, with the name as offered. */
+    /** Saves the sound of track 1 into the first slot of the library, with the name as offered: PRESET > SAVE, on the Syntakt FUNC + SOUND > SAVE SOUND. */
     async saveSound() {
-      await opens('PRESET', 'the preset and kit menu');
-      for (let i = 0; i < 3; i++) await rt.ui.tap('UP', { until: { ms: 100, why: REDRAW } });
-      await rt.ui.tap('DOWN', { until: { ms: 100, why: REDRAW } });
+      await soundMenu(4);
       await opens('YES', 'the list of slots');
       await opens('YES', 'the name');
       await opens('YES', 'the tags');
@@ -167,20 +178,22 @@ function steps(run: CardRig, rt: TestRuntime) {
       await rt.ui.wait({ ms: 3000, why: SETTLE });
       await closeToMain(rt);
     },
-    /** PRESET > LOAD, the first sound of the list. */
+    /** Loads the first sound of the library to track 1: PRESET > LOAD, on the Syntakt FUNC + SOUND > LOAD SOUND, which then asks for the track. */
     async loadSound(end: Until<number[]>) {
-      await opens('PRESET', 'the preset and kit menu');
-      for (let i = 0; i < 3; i++) await rt.ui.tap('UP', { until: { ms: 100, why: REDRAW } });
+      await soundMenu(3);
       await opens('YES', 'the list of sounds');
       // the library is read from the card
       await rt.ui.wait({ ms: 1500, why: SETTLE });
-      // the list may stay open after the load; the number shows that the sound is there
-      await rt.ui.tap('YES', { until: end });
+      if (run.device === 'st') {
+        await opens('YES', 'the question of the track');
+        await rt.ui.tap('TRIG 1', { until: end });
+      } else await rt.ui.tap('YES', { until: end });
+      // the list may stay open after the load
       await closeToMain(rt);
     },
     /** FUNC + SRC opens the machine chooser, whose tabs are SRC and FLTR (RIGHT); the next row of the tab. */
-    async otherChoice(tab: 'SRC' | 'FLTR', end: Until<number>) {
-      await opens('SRC', end.what, 'FUNC');
+    async otherChoice(tab: 'SRC' | 'SYN' | 'FLTR', end: Until<number>) {
+      await opens(tab === 'SYN' ? 'SYN' : 'SRC', end.what, 'FUNC');
       if (tab === 'FLTR') await rt.ui.tap('RIGHT', { until: { ms: 300, why: REDRAW } });
       await rt.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
       // YES chooses and the chooser stays: the mark of the sound shows the choice
