@@ -463,7 +463,8 @@ export function createTransferBackend({
           // as after an Install: the card holds the build of these, so what the last boot said of their files is about the files before
           const left = new Set(done.notUpdated.map((n) => n.name));
           for (const m of modules)
-            if (isBuilt(m) && m.path && isOwnModule(m.id) && !left.has(m.id)) installed.add(m.path);
+            if (isBuilt(m) && m.path && !left.has(m.id) && (isOwnModule(m.id) || done.updated.includes(m.id)))
+              installed.add(m.path);
           return done;
         });
       };

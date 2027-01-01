@@ -1,4 +1,4 @@
-// Level integration: a card whose modules are built for an older runtime (`?card=old`): Replace selects them in the Library, and Install counts them.
+// Level integration: a card whose modules are built for an older runtime (`?card=old`): Replace writes them at once, and no Install is asked.
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { byRole, startPreview, type Preview } from './preview';
 
@@ -8,15 +8,17 @@ beforeAll(async () => {
 });
 afterAll(() => preview.stop());
 
-test('Replace selects the out-of-date modules and Install counts them', async () => {
+test('Replace writes what the out-of-date line counts, and selects nothing', async () => {
   const p = await preview.newPage();
   await p.openClean('page=transfer&card=old');
   const replace = byRole('button', 'Replace');
+  const line = `((${replace})?.parentElement.querySelector('span').textContent ?? '')`;
   await p.until(`${replace} && !(${replace}).disabled`);
+  const before = await p.eval<string>(line);
+  expect(before).toBe('9 modules are out of date. 2 are not in the Library.');
   await p.click(replace);
-  const ticked = `${byRole('checkbox', /^Install /).all}.filter((x) => x.checked).length`;
-  await p.until(`${ticked} > 0`);
-  const n = await p.eval<number>(ticked);
-  await p.until(`${byRole('button', `Install (${n})`)}`);
-  expect(await p.eval<boolean>(`(${byRole('switch', 'load at boot')}).checked`)).toBe(true);
+  // what is left cannot be written from the Library, so Replace has nothing to do
+  await p.until(`(${replace})?.disabled && ${line} !== ${JSON.stringify(before)}`);
+  expect(await p.eval<string>(line)).toBe('2 modules are out of date. 2 are not in the Library.');
+  expect(await p.eval<number>(`${byRole('checkbox', /^Install /).all}.filter((x) => x.checked).length`)).toBe(0);
 });
