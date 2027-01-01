@@ -27,7 +27,6 @@ async function rig() {
       session,
       reader: headers,
       load: async () => ({ library: modules, failed: [], deps: depsOf([fx]) }),
-      mayReplace: async () => true,
       brought: { runtime, bytes: PACKAGE },
     });
   const want = new Map([['services/fx.dks', fx.bytes], ...modules.map((m) => [m.path, m.bytes] as const)]);
@@ -87,7 +86,6 @@ test('an update and then back: each time every file is the one of the package th
     session,
     reader: headers,
     load: async () => ({ library: older, failed: [], deps: depsOf([fx]) }),
-    mayReplace: async () => true,
     brought: { runtime: 0x205, bytes: PACKAGE },
   });
   for (const [path, bytes] of [['services/fx.dks', fx.bytes] as const, ...older.map((m) => [m.path, m.bytes] as const)])
@@ -116,7 +114,6 @@ test.each([
       session,
       reader: headers,
       load: async () => ({ library: modules, failed: [], deps: depsOf([{ ...fx, bytes }]) }),
-      mayReplace: async () => true,
       brought: { runtime: 0x205, bytes: PACKAGE },
     }),
   ).rejects.toThrow(/services\/fx\.dks: not written/);
@@ -191,7 +188,6 @@ test('the runtime and the service ABI that count are those of the package, not t
     session,
     reader: headers,
     load: async () => ({ library: [], failed: [], deps: depsOf([{ ...fx, abi: 0xaaaa }]) }),
-    mayReplace: async () => true,
     brought: { runtime: 0x300, bytes: PACKAGE },
   });
   assert.deepEqual(r.written, ['services/fx.dks']);

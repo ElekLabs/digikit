@@ -46,10 +46,7 @@ test('a delete that stopped leaves its service, and the next Install removes it'
 });
 
 /** Where an operation today does not end as one run does. Each is a known fault, and the line says which. */
-const KNOWN: Record<string, string> = {
-  // the rerun refuses the path that is gone; the services that nothing needs any more stay until the next Install
-  'delete: kept files before an install': 'fault of delete, not of the card reading',
-};
+const KNOWN: Record<string, string> = {};
 
 /** What is wrong with running `operation` twice, or with a stop after any change and then again. */
 async function unsteady(row: CardRow, operation: string): Promise<string[]> {

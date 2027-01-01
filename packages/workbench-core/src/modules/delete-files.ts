@@ -4,6 +4,7 @@ import { type HeaderReader } from './header-reader.ts';
 import { planDelete } from './services.ts';
 import type { Emit } from './transfer-types.ts';
 import { requireRuntime } from '../card/apply.ts';
+import { updateOpen } from '../card/open-update.ts';
 import { PORT_EXT, isProvider, leafName } from '../card/paths.ts';
 import { cardFacts } from './card-facts.ts';
 import { errorText } from '@digi/error-text';
@@ -46,7 +47,9 @@ export async function deleteFiles(
           .join(' '),
         kind: 'request',
       });
-    extra = unchecked.length ? [] : plan.delete.filter((p) => !want.includes(p));
+    // while an update is open, a kept old file may need a service that no file in place needs
+    const held = unchecked.length > 0 || (await updateOpen(s, info));
+    extra = held ? [] : plan.delete.filter((p) => !want.includes(p));
     kept = plan.kept;
   }
   emit({ event: 'start', device: info.port, paths: want });

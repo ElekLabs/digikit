@@ -17,7 +17,6 @@ import { updateCardFiles } from '../../packages/workbench-core/src/card/update.t
 import { removeOldFiles } from '../../packages/workbench-core/src/firmware/package-remove.ts';
 import { restorePackage } from '../../packages/workbench-core/src/firmware/package-restore.ts';
 import { updatePackage } from '../../packages/workbench-core/src/firmware/package-update.ts';
-import { mayReplaceFiles } from '../../packages/workbench-core/src/firmware/update-record.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { PatchKit } from '../../packages/workbench-core/src/patch/patchkit-core.ts';
@@ -70,7 +69,6 @@ export async function updateCommand({ host, root, session, opts, fail }) {
           session,
           reader: needs,
           load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
-          mayReplace: replacing ? async () => true : mayReplaceFiles(session),
           brought: replacing && pkg,
           replacing,
           emit,

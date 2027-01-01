@@ -7,7 +7,6 @@
 // the two. The install, the fit rule, the selection, the restart and the log follow are the ones of the workbench and `wb log follow`; this file
 // orders them and says how a run ended: loaded (exit 0), refused with the runtime's reason, safe mode, or no boot (exit 1). `--no-restart` stops
 // after the selection (exit 0). The module is packed into a folder of this run, never into out/modules, which every checkout shares.
-import { mayReplaceFiles } from '../../packages/workbench-core/src/firmware/update-record.ts';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -272,14 +271,14 @@ export function hostPrepare({ root, id, pack, session, emit }) {
       if (!found) throw new Error(`the pack of ${one} for ${device} gave no module of that id`);
       return found;
     };
-    const deps = { ...hostInstallDeps(library, needs), mayReplace: mayReplaceFiles(session) };
+    const deps = hostInstallDeps(library, needs);
     return {
       module: named(id),
       debug: named(DEBUG_MODULE),
       async planMoves(want) {
         const info = await session.info();
         const plan = await planMigration(session, needs, info, emit, want);
-        const conflicts = plan.conflicts.filter((c) => want.has(c.id));
+        const conflicts = plan.conflicts.filter((c) => c.blocks && want.has(c.id));
         return { conflicts, moved: plan.moves.map((m) => [m.from, m.to]), selection: plan.selection?.paths };
       },
       install: (one) => install(session, needs, [one], library.modules, emit, deps),

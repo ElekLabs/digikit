@@ -1,17 +1,11 @@
 // Which service and port files a card must have, and which of them are written: the one rule of the card step, of Install and of a live Load. The
 // files that the modules in `needed` need have to be there. Every other one that the card holds and the library has is brought to the library's
-// build. A file of ours is replaced only when our build fits the package (fit.ts), and none while an update keeps old files. Pure.
-import { fileHashHex, type DkEntry, type DkInfoFull } from '@digi/dk-session';
+// build. A file of ours is replaced only when our build fits the package (fit.ts). Pure.
+import { fileHashHex, type DkEntry } from '@digi/dk-session';
 import type { RuntimeIdentity, ServiceFile, PortFile } from '../modules/services.ts';
 import type { InstallDeps } from '../modules/transfer-types.ts';
 import { leafName, servicePath, SERVICE_EXT } from './paths.ts';
 import { buildFits, portsFit } from './fit.ts';
-
-/** The input of Install and of a live Load: the services with the caller's answer to `mayReplace`. */
-export type ProviderDeps = InstallDeps & {
-  /** False while an update keeps old files: then no file of the card is replaced. */
-  mayReplace: (info: DkInfoFull) => Promise<boolean>;
-};
 
 export type NotUpdatedReason =
   'no build for this version' | 'did not build' | 'no matching service' | 'needs the update' | 'copy' | 'unreadable';
@@ -54,18 +48,19 @@ export function planProviders(input: {
   /** What the modules of this run need (`resolveModules`): dependencies first. */
   needed: { order: ServiceFile[]; port: PortFile | null };
   target: RuntimeIdentity;
-  mayReplace: boolean;
+  /** False while an update is open and no package is brought: no file of the card is replaced. */
+  replace: boolean;
 }): { files: Wanted[]; notUpdated: NotUpdated[] } {
-  const { deps, needed, target, mayReplace } = input;
+  const { deps, needed, target, replace } = input;
   const held = new Map(input.held.map((c) => [c.path, c]));
   // a package that cannot say what it is takes nothing over what is there; what is needed and missing is still brought
-  const replaces = mayReplace && target.version !== null;
+  const replaces = replace && target.version !== null;
   const files: Wanted[] = [];
   const notUpdated: NotUpdated[] = [];
   const add = (id: string, path: string, bytes: Uint8Array): void => {
     const file: Wanted = { ...wanted(id, path, bytes, held.get(path)), kind: 'service' };
     if (files.some((f) => f.path === path)) return;
-    if (file.listed || mayReplace || !held.has(path)) files.push(file);
+    if (file.listed || replace || !held.has(path)) files.push(file);
   };
   /** A file of the card that is not ours byte for byte, and our build does not fit the package: it stays. */
   const stays = (name: string, path: string, bytes: Uint8Array): void => {

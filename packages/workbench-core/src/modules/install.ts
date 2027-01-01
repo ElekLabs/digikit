@@ -11,7 +11,7 @@ import {
   type ServiceRefusal,
 } from './services.ts';
 import type { DkEntry, DkInfoFull } from '@digi/dk-session';
-import type { BuiltModule, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
+import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
 import {
   requireRuntime,
   keepsBytes,
@@ -20,7 +20,8 @@ import {
   verifyStored,
   writeCardFiles,
 } from '../card/apply.ts';
-import { planProviders, type ProviderDeps, type Wanted } from '../card/providers.ts';
+import { planProviders, type Wanted } from '../card/providers.ts';
+import { OPEN_UPDATE_TEXT, updateOpen } from '../card/open-update.ts';
 import { runningOther } from '../card/restart.ts';
 import { listModules, SERVICE_EXT, listServices, listPorts } from '../card/paths.ts';
 import { readStoreFile, readCardFile } from '../card/read.ts';
@@ -88,13 +89,14 @@ async function putProviders(
   s: DkSession,
   reader: HeaderReader,
   info: DkInfoFull,
-  deps: ProviderDeps,
+  deps: InstallDeps,
   needed: { order: ServiceFile[]; port: PortFile | null },
   emit: Emit,
 ): Promise<void> {
   const held = [...(await listServices(s, info)), ...(await listPorts(s, info))];
   const target = deps.runtimeIdentity(info);
-  const { files } = planProviders({ held, deps, needed, target, mayReplace: await deps.mayReplace(info) });
+  const replace = !(await updateOpen(s, info));
+  const { files } = planProviders({ held, deps, needed, target, replace });
   const writes: Wanted[] = [];
   for (const f of files) {
     if (!f.listed || !(await keepsBytes(s, info, f))) {
@@ -121,7 +123,7 @@ export async function ensureNeededServices(
   s: DkSession,
   reader: HeaderReader,
   paths: string[],
-  deps: ProviderDeps,
+  deps: InstallDeps,
   emit: Emit = () => {},
 ): Promise<ServiceRefusal[]> {
   const info = await s.info();
@@ -191,7 +193,7 @@ export async function install(
   ids: string[],
   library: LibraryModule[],
   emit: Emit = () => {},
-  deps?: ProviderDeps,
+  deps?: InstallDeps,
 ): Promise<{
   uploaded: string[];
   onCard: string[];
@@ -244,7 +246,7 @@ export async function install(
   // the files of the card to their module paths (the old flat layout, a module in the wrong folder): no second copy of a module is uploaded
   const want = new Map(going.map((m) => [m.id, m.path]));
   const migration = await planMigration(s, reader, info, emit, want);
-  const conflicts = migration.conflicts.filter((c) => want.has(c.id));
+  const conflicts = migration.conflicts.filter((c) => c.blocks && want.has(c.id));
   if (conflicts.length) {
     const taken = new Set(conflicts.map((c) => c.id));
     going = going.filter((m) => !taken.has(m.id));
@@ -261,7 +263,11 @@ export async function install(
     // the services and the port file of the modules that are left
     if (deps) ({ order, port } = resolveModules(reader, ids, by, deps, deps.runtimeIdentity(info)));
   }
-  await applyMigration(s, info, migration, emit);
+  // an open update names files by path, so nothing is moved or deleted then; a module that would have to move is not uploaded beside its file
+  const open = migration.moves.length > 0 && (await updateOpen(s, info));
+  if (open && migration.moves.some((m) => !m.duplicate && want.has(m.id)))
+    throw new DkError({ error: `${OPEN_UPDATE_TEXT} Nothing was changed.`, kind: 'request' });
+  if (!open) await applyMigration(s, info, migration, emit);
   emit({ event: 'start', device: info.port, modules: ids });
   if (deps) await putProviders(s, reader, info, deps, { order, port }, emit);
   const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));

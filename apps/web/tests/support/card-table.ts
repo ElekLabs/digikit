@@ -3,7 +3,6 @@ import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
 import { CMD } from '@digi/dk-session/gen_proto';
 import { BootedDevice } from './booted-device.ts';
 import { updateCardFiles } from '@digi/workbench-core/card/update.ts';
-import { mayReplaceFiles } from '@digi/workbench-core/firmware/update-record.ts';
 import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
 import {
   combineView,
@@ -235,6 +234,24 @@ export const ROWS: CardRow[] = [
     name: 'second copy, another build',
     files: { 'modules/tool/one-again.dkm': older('digikit/one', 3), [ONE]: older('digikit/one', 5) },
   },
+  {
+    name: 'a stray copy at the old path, another build',
+    files: { [ONE]: older('digikit/one', 3), 'modules/digikit-one.dkm': older('digikit/one', 5) },
+  },
+  {
+    // only the kept old module needs the old service
+    name: 'open update, a service that a kept file needs',
+    files: {
+      [OLD]: old.bytes,
+      'digikit/update': record,
+      'digikit/update-old/modules/machine/digikit-one.dkm': needing('digikit/one', ['old']),
+    },
+  },
+  {
+    name: 'open update, a module at an old path',
+    files: { [TWO]: undefined, 'modules/digikit-two.dkm': two.bytes, 'digikit/update': record },
+    selection: [ONE, 'modules/digikit-two.dkm'],
+  },
   { name: 'package that says nothing', files: { [ONE]: older('digikit/one', 3), [FX]: olderFx }, version: null },
   {
     name: 'a failed start',
@@ -298,7 +315,7 @@ type Operation = (dev: CardDevice, row: CardRow, out: string[]) => Promise<unkno
 export const OPERATIONS: Record<string, Operation> = {
   install: (dev, row, out) => {
     const session = sessionOf(dev);
-    const deps = { ...depsFor(row), mayReplace: mayReplaceFiles(session) };
+    const deps = depsFor(row);
     return install(
       session,
       headers,
@@ -310,7 +327,7 @@ export const OPERATIONS: Record<string, Operation> = {
   },
   'live load': (dev, row, out) => {
     const session = sessionOf(dev);
-    const deps = { ...depsFor(row), mayReplace: mayReplaceFiles(session) };
+    const deps = depsFor(row);
     return ensureNeededServices(session, headers, [ONE, TWO], deps, (e) => out.push(...eventLine(e)));
   },
   // the card step where no package is brought: after a flash, at the emulator's start, from Transfer
@@ -320,7 +337,6 @@ export const OPERATIONS: Record<string, Operation> = {
       session,
       reader: headers,
       load: async () => ({ library: libraryOf(row), failed: [], deps: depsFor(row) }),
-      mayReplace: mayReplaceFiles(session),
       emit: (e) => out.push(...eventLine(e)),
     });
   },
@@ -349,7 +365,6 @@ export const OPERATIONS: Record<string, Operation> = {
       session: sessionOf(dev),
       reader: headers,
       load: async () => ({ library: libraryOf(row), failed: [], deps: depsFor(row) }),
-      mayReplace: async () => true,
       brought: { runtime: row.library ? 0x300 : RUNTIME, bytes: PACKAGE },
       replacing: async (paths) => void out.push(`replacing ${paths.join(' ')}`),
       emit: (e) => out.push(...eventLine(e)),

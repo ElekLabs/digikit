@@ -91,8 +91,7 @@ export async function installModules(
           (e) => {
             if (e.event === 'refuse' && e.refusal) refusals.push(JSON.stringify(e.refusal));
           },
-          // a fresh card of a test: no update keeps files on it
-          deps && { ...deps, mayReplace: async () => true },
+          deps,
         );
         if (conflicts) throw new Error(conflictText(conflicts));
       });

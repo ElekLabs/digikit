@@ -6,7 +6,6 @@ import { DkError, fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { updateCardFiles } from '../src/card/update.ts';
-import { mayReplaceFiles } from '../src/firmware/update-record.ts';
 import { deviceRuntime } from '../src/modules/device-runtime.ts';
 import { ROLE_MODULE, ROLE_SERVICE, type HeaderReader } from '../src/modules/header-reader.ts';
 import { libraryModule } from '../src/modules/library-module.ts';
@@ -220,7 +219,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     },
     loadStates: async () => {
       supported();
-      return [{ name: 'a.dkm', result: loads() ? 0 : state.safe ? -44 : -73 }];
+      return [{ name: 'a.dkm', result: loads() ? 0 : state.safe ? -44 : -73, detail: [0, 0] }];
     },
     list: async (prefix = '') => {
       alive();
@@ -346,7 +345,6 @@ export const cardStep =
           runtimeIdentity: deviceRuntime,
         },
       }),
-      mayReplace: replacing ? async () => true : mayReplaceFiles(dev.session),
       brought: replacing && pkg,
       replacing,
       emit,

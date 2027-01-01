@@ -13,7 +13,6 @@ import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 import { expect, test, vi } from 'vitest';
 import { updateCommand } from '../../../../tools/devtools/wb_update.mjs';
 import { updateCardFiles } from '../../src/card/update.ts';
-import { mayReplaceFiles } from '../../src/firmware/update-record.ts';
 import { waitForRuntime } from '../../src/firmware/default-modules-session.ts';
 import { restorePackage } from '../../src/firmware/package-restore.ts';
 import { packageOffer } from '../../src/firmware/package-offer.ts';
@@ -114,7 +113,6 @@ cardRigs('update without a flash', options, (h) => {
             session,
             reader: needs,
             load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
-            mayReplace: replacing ? async () => true : mayReplaceFiles(session),
             brought: replacing && pkg,
             replacing,
           }),

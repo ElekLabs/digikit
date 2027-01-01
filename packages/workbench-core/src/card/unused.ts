@@ -4,6 +4,7 @@ import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Need } from '../modules/services.ts';
 import type { Emit, LibraryModule } from '../modules/transfer-types.ts';
 import { listModules, listPorts, listServices } from './paths.ts';
+import { updateOpen } from './open-update.ts';
 import { cardFacts } from '../modules/card-facts.ts';
 import { isCancelled } from '../modules/backend.ts';
 
@@ -23,7 +24,10 @@ export async function removeUnusedServices(
 ): Promise<void> {
   // without READ the headers of the card files cannot be read
   if (!hasCap(info, 'READ')) return;
-  for (const path of await unusedProviders(s, reader, info, library, listing)) {
+  const unused = await unusedProviders(s, reader, info, library, listing);
+  // an open update: a kept old file may need a service that no file in place needs, and the way back does not bring it
+  if (unused.length && (await updateOpen(s, info))) return;
+  for (const path of unused) {
     emit({ event: 'delete', path, why: 'unused-service' });
     await s.delete(path);
   }

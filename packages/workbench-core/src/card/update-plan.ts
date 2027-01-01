@@ -135,7 +135,7 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
       reason: kind === 'runtime-build' || kind === 'fingerprint' ? 'needs the update' : 'no matching service',
     });
 
-  const providerPlan = planProviders({ held: providers, deps, needed: resolved, target, mayReplace: true });
+  const providerPlan = planProviders({ held: providers, deps, needed: resolved, target, replace: true });
   notUpdated.push(...providerPlan.notUpdated);
   const updated: string[] = [];
   const files: Wanted[] = [...providerPlan.files];

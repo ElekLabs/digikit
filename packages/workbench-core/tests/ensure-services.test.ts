@@ -72,7 +72,6 @@ test('a module whose service is not on the card gets it uploaded before the load
     services: [machines],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
-    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -96,7 +95,6 @@ test('a service file the card already has with the same hash is read back and no
     services: [machines],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
-    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -120,7 +118,6 @@ test('a need no service of the library meets is a refusal, and nothing is upload
     services: [],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
-    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;
@@ -170,7 +167,6 @@ test('a service file that differs is replaced, also while it runs: then it is to
     services: [machines],
     ports: [],
     runtimeIdentity: () => ({ version: 0x205, fingerprint: null, fw: null }),
-    mayReplace: async () => true,
     runtimeServices: new Set<number>(),
     needsOf: () => null,
   } as unknown as Deps;

@@ -9,7 +9,6 @@ import { errorText } from '@digi/error-text';
 import { installDefaults } from './default-modules-core.ts';
 import { sessionOps } from './default-modules-session.ts';
 import { updateCardFiles } from '../card/update.ts';
-import { mayReplaceFiles } from './update-record.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import type { FirmwareRun } from './env.ts';
@@ -79,7 +78,7 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
               });
             return { library: modules, failed };
           },
-          { ...deps, mayReplace: mayReplaceFiles(session) },
+          deps,
           limits,
         ),
         want,
@@ -101,7 +100,6 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
               session,
               reader,
               load: async () => ({ library: modules, failed: [], deps }),
-              mayReplace: mayReplaceFiles(session),
               brought,
               restart,
               check: () => signal?.throwIfAborted(),

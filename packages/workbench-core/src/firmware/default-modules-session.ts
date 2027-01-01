@@ -1,11 +1,16 @@
 // The default modules over a protocol session (the operations `installDefaults` of default-modules-core.ts runs): the library built for the device, the Transfer
 // pane's upload and restart, INFO's wait for the runtime. The one implementation for the desktop app (apps/desktop/ui/src/modules/default-modules.ts) and
 // the command line (`wb flash`, flash-setup.ts).
-import type { ProviderDeps } from '../card/providers.ts';
 import { DkError, type DkSession } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { DefaultModuleError, type DefaultOps } from './default-modules-core.ts';
-import { install, restartDevice, type LibraryModule, type TransferEvent } from '../modules/dktransfer.ts';
+import {
+  install,
+  restartDevice,
+  type InstallDeps,
+  type LibraryModule,
+  type TransferEvent,
+} from '../modules/dktransfer.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { refusedText } from '../modules/install-plan.ts';
 import { conflictText } from '../card/placement.ts';
@@ -41,7 +46,7 @@ export function sessionOps(
   s: DkSession,
   headers: HeaderReader,
   compile: CompileLibrary,
-  deps?: ProviderDeps,
+  deps?: InstallDeps,
   /** Longer waits for a target that boots slowly (the emulator on a busy host). */
   limits: { bootTimeoutMs?: number; loadedTimeoutMs?: number } = {},
 ): DefaultOps {

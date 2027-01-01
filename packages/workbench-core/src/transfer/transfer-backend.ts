@@ -64,7 +64,6 @@ import {
 import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../card/update.ts';
 import { createRestartDue, type RestartDue } from '../card/restart.ts';
-import { mayReplaceFiles } from '../firmware/update-record.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -402,8 +401,7 @@ export function createTransferBackend({
         if (target() !== selected) throw new Error('The selected target changed.');
         const now = await opened();
         if (now.info.port !== info.port) throw new Error('The connected device changed.');
-        const providers = deps && { ...deps, mayReplace: mayReplaceFiles(now.s) };
-        const out = await asked(() => install(now.s, reader, ids, library, onEvent, providers));
+        const out = await asked(() => install(now.s, reader, ids, library, onEvent, deps));
         const { uploaded, onCard, refused = [], conflicts = [] } = out;
         // the card holds the build of each of these (sent now, or the same file there already)
         const done = new Set([...uploaded, ...onCard]);
@@ -449,7 +447,6 @@ export function createTransferBackend({
             session: s,
             reader,
             load,
-            mayReplace: replacing ? async () => true : mayReplaceFiles(s),
             brought,
             replacing,
             restart,
@@ -558,8 +555,7 @@ export function createTransferBackend({
         // a Load first puts the services the module needs on the card when it lacks them (the library's); the runtime then refuses for its own reasons
         if (op === 'load') {
           const deps = await installDeps((await s.info()).port);
-          const providers = deps && { ...deps, mayReplace: mayReplaceFiles(s) };
-          if (providers) await ensureNeededServices(s, await needs(), paths, providers, onEvent);
+          if (deps) await ensureNeededServices(s, await needs(), paths, deps, onEvent);
         }
         return liveModules(s, op, paths, onEvent);
       });

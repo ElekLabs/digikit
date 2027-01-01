@@ -126,7 +126,7 @@ export function combineView(
       deps.ports,
     );
     const held = card.filter((c) => isProvider(c.path));
-    const { files } = planProviders({ held, deps, needed, target, mayReplace: true });
+    const { files } = planProviders({ held, deps, needed, target, replace: true });
     outdatedServices = files.filter((f) => !f.listed).map((f) => f.path);
   }
   const held = loadedClaims(reader, loaded, device.versions ?? {}, card, headers, modules);

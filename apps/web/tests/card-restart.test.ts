@@ -29,7 +29,6 @@ const step = async (dev: CardDevice, restart?: RestartDue) => {
     session: sessionOf(dev),
     reader: headers,
     load: async () => ({ library: [module], failed: [], deps: depsOf([fx], { ports: [] }) }),
-    mayReplace: async () => true,
     restart,
   });
 };
@@ -71,8 +70,20 @@ test('Install writes a service that runs and says that it loads at the next rest
   const module = await build();
   const dev = booted({ [ONE]: module.bytes, [FX]: olderFx });
   const events: TransferEvent[] = [];
-  const deps = { ...depsOf([fx], { ports: [] }), mayReplace: async () => true };
+  const deps = depsOf([fx], { ports: [] });
   await install(sessionOf(dev), headers, ['digikit/one'], [module], (e) => events.push(e), deps);
   expect(dev.files.get(FX)).toEqual(fx.bytes);
   expect(events.filter((e) => e.event === 'held').map((e) => e.path)).toEqual([FX]);
+});
+
+test('a module that the last boot refused, rewritten before a stop: the next run asks for the restart', async () => {
+  const module = await build();
+  const dev = booted({ [ONE]: module.bytes, [FX]: fx.bytes });
+  // the boot refused the file that was there before; nothing of it is loaded, and the card holds our build now
+  dev.loaded = [];
+  dev.loadFailures = [{ name: 'digikit-one.dkm', result: -48 }];
+  expect(await step(dev)).toMatchObject({ written: [], restartDue: true });
+  // refused for room: the file is not why, so nothing is asked again
+  dev.loadFailures = [{ name: 'digikit-one.dkm', result: -78 }];
+  expect(await step(dev)).toMatchObject({ written: [], restartDue: false });
 });

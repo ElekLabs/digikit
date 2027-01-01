@@ -2,14 +2,15 @@
 // (update-plan.ts), check the room, write and verify, delete the services that no module needs (unused.ts), and say whether a restart is due
 // (restart.ts). A file that already has the bytes is not written, so a run that stops is completed by the next one. It does not know whether a
 // flash came before it.
-// With a package that is brought, it is the step before that package is written, and it deletes nothing. While an update keeps old files
-// (`mayReplace`), only that update's own step changes the card.
-import { fileHashHex, hasCap, storeSpace, type DkEntry, type DkInfoFull, type DkSession } from '@digi/dk-session';
+// With a package that is brought, it is the step before that package is written: the card files go with it, also while an update is open, and it
+// deletes nothing. Without one, an open update holds the card as it is (open-update.ts).
+import { fileHashHex, hasCap, storeSpace, type DkEntry, type DkSession } from '@digi/dk-session';
 import { readCardFile } from './read.ts';
 import { wholeHead, type CardFile } from './contents.ts';
 import { listModules, listPorts, listServices, isProvider, SERVICE_EXT } from './paths.ts';
 import { anyMisplaced, applyMigration, planMigration, type MigrationPlan } from './placement.ts';
 import { createRestartDue, runningOther, type RestartDue } from './restart.ts';
+import { OPEN_UPDATE_TEXT, updateOpen } from './open-update.ts';
 import { keepsBytes, requireRuntime, writeCardFiles } from './apply.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Emit, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
@@ -42,7 +43,7 @@ export interface CardUpdateResult {
   notUpdated: NotUpdated[];
   /** The device runs something else than the card holds. */
   restartDue: boolean;
-  /** An update keeps old files, and this is not its step: the card was not changed. */
+  /** An update is open and no package was brought: the card was not changed. */
   waiting?: true;
 }
 
@@ -84,14 +85,9 @@ export async function updateCardFiles(input: {
   session: DkSession;
   reader: HeaderReader;
   load: CardUpdateLibrary;
-  /** False while an update keeps old files; that update's own step says true. */
-  mayReplace: (info: DkInfoFull) => Promise<boolean>;
   /** Absent: nothing is brought, the package on the card is what the files must fit. */
   brought?: BroughtPackage;
-  /**
-   * The step of an update that keeps the old files: called before the first write with the paths of the files that will be replaced. Its record
-   * names paths, so this step moves no file.
-   */
+  /** The step of an update that keeps the old files: called before the first write with the paths of the files that will be replaced. */
   replacing?: (paths: string[]) => Promise<void>;
   /** The caller's, when it tries again or goes on after a throw. */
   restart?: RestartDue;
@@ -103,7 +99,7 @@ export async function updateCardFiles(input: {
   const restart = input.restart ?? createRestartDue();
   const info = await s.info();
   requireRuntime(info);
-  if (!(await input.mayReplace(info)))
+  if (!brought && (await updateOpen(s, info)))
     return { written: [], updated: [], notUpdated: [], restartDue: restart.due(), waiting: true };
   const onCard: CardFile[] = [];
   for (const entry of await listModules(s, info)) onCard.push(await readCardFile(s, reader, entry));
@@ -114,19 +110,20 @@ export async function updateCardFiles(input: {
   check();
   const target = targetOf(deps);
 
-  const want = replacing ? new Map<string, string>() : pathsWanted(onCard, reader, library);
-  // nothing to place: the selection is not asked
+  const want = pathsWanted(onCard, reader, library);
+  // nothing is placed (and the selection is not asked) when all is in place, in an update's own step, whose record names the paths, and while one is
+  // open
+  const misplaced = anyMisplaced(
+    onCard.map((c) => ({ path: c.path, id: moduleId(c, reader) })),
+    want,
+  );
   const placement =
-    !replacing &&
-    anyMisplaced(
-      onCard.map((c) => ({ path: c.path, id: moduleId(c, reader) })),
-      want,
-    )
+    misplaced && !replacing && !(brought && (await updateOpen(s, info)))
       ? await planMigration(s, reader, info, emit, want)
       : undefined;
   const moves = placement?.moves ?? [];
   const modules = placedAt(onCard, moves);
-  const conflicts = new Set(placement?.conflicts.map((c) => c.id));
+  const conflicts = new Set(placement?.conflicts.filter((c) => c.blocks).map((c) => c.id));
   let plan = planCardUpdate({ modules, providers, conflicts, library, failed, deps, reader, target });
   if (target.version === null) plan = needsTheUpdate(plan);
 
@@ -167,7 +164,9 @@ export async function updateCardFiles(input: {
     for (const w of writes) if (!isProvider(w.path)) heads.set(w.path, w.bytes);
     const other = await runningOther(s, info, reader, {
       services: [...now.values()].filter((e) => e.path.endsWith(SERVICE_EXT)),
-      modules: [...heads.values()].filter((h) => h !== undefined),
+      modules: [...heads].flatMap(([path, head]) => (head ? [{ path, head }] : [])),
+      // the files that are this Workbench's build and fit the package, after the writes
+      ours: new Set([...writes, ...plan.kept].map((w) => w.path)),
     });
     if (other.services.length || other.modules.length) restart.set();
   }
@@ -177,7 +176,7 @@ export async function updateCardFiles(input: {
 /** The result for a person, the same on the Firmware page, the Transfer page and `wb flash`. The restart is the caller's to say (`restartLines`). */
 export function cardUpdateLines({ written, notUpdated, waiting }: CardUpdateResult): string[] {
   return [
-    ...(waiting ? ['An update is not complete. The card files were not changed.'] : []),
+    ...(waiting ? [OPEN_UPDATE_TEXT] : []),
     ...(written.length ? [`Card files updated: ${written.length}.`] : []),
     ...(notUpdated.length ? [`Not updated: ${notUpdated.map((n) => `${n.name} (${n.reason})`).join(', ')}.`] : []),
   ];

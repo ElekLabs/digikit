@@ -1,11 +1,14 @@
 // The whole update after a flash (`setupAfterFlash`: card files, system package, default modules, selection) is idempotent: a second run changes
 // nothing, and a run stopped after any one change of the card ends, when run again, with the card of a run that was not stopped.
 import assert from 'node:assert/strict';
-import { DkError, DkSession } from '@digi/dk-session';
+import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
 import { CMD } from '@digi/dk-session/gen_proto';
 import { BootedDevice } from './support/booted-device.ts';
 import { expect, test } from 'vitest';
 import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
+import { provision } from '@digi/workbench-core/firmware/provisioner.ts';
+import { restorePackage } from '@digi/workbench-core/firmware/package-restore.ts';
+import { updateCardFiles } from '@digi/workbench-core/card/update.ts';
 import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import { SYSTEM_PACKAGE_PATH } from '@digi/workbench-core/runtime/system-package.ts';
 import { dkm, depsOf, headers, installableModule, needing, needsOf, service } from './support/dkm.ts';
@@ -113,12 +116,16 @@ const pkg: SystemPackage = {
     moduleSupport && verifiedPackageOnCard ? [] : ['put', 'verify', 'restart', 'wait_for_boot', 'confirm_support'],
 };
 
-async function update(dev: Device) {
+async function sessionAndLibrary(dev: Device) {
   const { modules, deps } = await library();
   // a clock that moves only when a wait pauses: the boot waits cost no real time
   let now = 0;
   const clock = { now: async () => now, pause: async (ms: number) => void (now += ms), pollMs: 100 };
-  const session = new DkSession(dev, { timeoutMs: 1, retries: 1, clock });
+  return { session: new DkSession(dev, { timeoutMs: 1, retries: 1, clock }), modules, deps };
+}
+
+async function update(dev: Device) {
+  const { session, modules, deps } = await sessionAndLibrary(dev);
   return setupAfterFlash({
     session,
     device: 'dt2',
@@ -129,6 +136,97 @@ async function update(dev: Device) {
     systemPackage: pkg,
   });
 }
+
+/** The Provisioner as the Workbench runs it with a new package: after a flash (`always`), and at the emulator's start (`if-needed`). */
+const provisioned = (cardFiles: 'always' | 'if-needed') => async (dev: Device) => {
+  const { session, modules, deps } = await sessionAndLibrary(dev);
+  await provision(
+    {
+      check: () => {},
+      progress: () => {},
+      session: async () => session,
+      updateCardFiles: (brought, _progress, restart) =>
+        updateCardFiles({
+          session,
+          reader: headers,
+          load: async () => ({ library: modules, failed: [], deps }),
+          brought,
+          restart,
+        }),
+      log: () => {},
+    },
+    { run: async () => ({ kind: 'skipped' }) },
+    {
+      device: 'dt2',
+      where: 'device',
+      cardFiles,
+      systemPackage: { read: async () => pkg, identity: { device: 'dt2' } },
+      defaults: false,
+    },
+  );
+  return { ok: true };
+};
+
+const ROUTES = {
+  'wb flash': update,
+  flash: provisioned('always'),
+  'emulator start': provisioned('if-needed'),
+};
+
+const OLD_SERVICE = dkm('svc/fx', { size: 640 });
+/** An update to another package, not finished: the old package and the old service are kept, and what it wrote is in place. */
+const openUpdate = () => {
+  const kept = new Uint8Array(3000).fill(3);
+  const live = card({ [ONE]: old('digikit/one', 3) }, [ONE]);
+  const service = live.files.get('services/fx.dks')!;
+  live.files.set('digikit/update-old/system.dksp', kept);
+  live.files.set('digikit/update-old/services/fx.dks', OLD_SERVICE.slice().fill(1, 0x200));
+  const entry = (was: string, is: Uint8Array) => ({ old: was, ours: [fileHashHex(is)] });
+  const record = {
+    to: fileHashHex(OLD_PACKAGE),
+    files: {
+      [SYSTEM_PACKAGE_PATH]: entry(fileHashHex(kept), OLD_PACKAGE),
+      'services/fx.dks': entry(fileHashHex(live.files.get('digikit/update-old/services/fx.dks')!), service),
+    },
+  };
+  live.files.set('digikit/update', new TextEncoder().encode(JSON.stringify(record)));
+  return live;
+};
+
+const updateFiles = (dev: Device) =>
+  Object.fromEntries(
+    [...dev.files].filter(([p]) => p.startsWith('digikit/update')).map(([p, b]) => [p, fileHashHex(b)]),
+  );
+
+test.each(Object.entries(ROUTES))(
+  '%s over an open update brings the card files with the package; the kept files and the way back stay',
+  async (_route, run) => {
+    const whole = openUpdate();
+    const kept = updateFiles(whole);
+    const oldService = whole.files.get('digikit/update-old/services/fx.dks')!;
+    await run(whole);
+    const { deps } = await library();
+    assert.deepEqual(whole.files.get(SYSTEM_PACKAGE_PATH), PACKAGE);
+    assert.deepEqual(whole.files.get('services/fx.dks'), deps.services[0]!.bytes);
+    assert.deepEqual(updateFiles(whole), kept);
+    const end = state(whole);
+    whole.changed = [];
+    await run(whole);
+    assert.deepEqual(state(whole), end);
+    for (let stop = 1; ; stop++) {
+      const dev = openUpdate();
+      dev.stopAfter = stop;
+      await run(dev).catch(() => {});
+      if (dev.changed.length < stop) break;
+      dev.stopAfter = Infinity;
+      await run(dev);
+      assert.deepEqual(state(dev), end, `stopped after change ${stop} (${dev.changed[stop - 1]})`);
+    }
+    const { session } = await sessionAndLibrary(whole);
+    await restorePackage({ session, check: () => {} });
+    assert.deepEqual(whole.files.get('services/fx.dks'), oldService);
+  },
+);
 
 /** What the update is for: the files and the selection. */
 const state = (dev: Device) => ({

@@ -1,9 +1,8 @@
 // Fake modules and the needs stand-in of the Transfer logic tests (dktransfer.test.ts, dktransfer.wasm.test.ts).
-import type { ProviderDeps } from '@digi/workbench-core/card/providers.ts';
 import { fileHashHex, RECORD_KIND, RECORD_SERVICE, TABLE_VERSION } from '@digi/dk-session';
 import type { FitReader, Needs } from '@digi/workbench-core/modules/fit.ts';
 import { FakeHeaders } from '@digi/workbench-core/modules/fake-headers.ts';
-import { libraryModule } from '@digi/workbench-core/modules/dktransfer.ts';
+import { libraryModule, type InstallDeps } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { BuiltModule, InstallableModule } from '@digi/workbench-core/modules/transfer-types.ts';
 import {
   nameHash,
@@ -185,8 +184,7 @@ export function portFile(stem: string, fw = FW): PortFile {
 /** A hard need of the port file. */
 export const PORT_NEED: [number, number, boolean][] = [[nameHash('port'), 0, true]];
 
-export const depsOf = (services: ServiceFile[], over: Partial<ProviderDeps> = {}): ProviderDeps => ({
-  mayReplace: async () => true,
+export const depsOf = (services: ServiceFile[], over: Partial<InstallDeps> = {}): InstallDeps => ({
   services,
   ports: [portFile('dt-1')],
   runtimeIdentity: (info) => ({ version: info.runtime, fingerprint: null, fw: info.fw_id }),
