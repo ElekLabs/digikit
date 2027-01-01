@@ -31,6 +31,7 @@ SIZES = {
     "_dk_fine_local": 18,
     "_dk_fine_held_cursor": 1,
     "_dk_fine_held_outputs": 1,
+    "_dk_fine_plain": 1,
     "_dk_sinc6_first_in": 1,
     "_dk_sinc6_last_in": 1,
     "_dk_sinc6_early_l": 1,
