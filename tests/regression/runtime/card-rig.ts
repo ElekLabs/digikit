@@ -17,7 +17,7 @@ import { selRecords } from './card-record.ts';
 import type { CardRig, CardRigOptions } from './card-rig-api.ts';
 import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
-import { uploadStore } from './device-data.ts';
+import { libraryAreas, uploadStore } from './device-data.ts';
 import { refuseFreshBoot } from '@digi/test-support/dev/kept-test';
 import { rpc } from './guest-access.ts';
 import { SETTLE } from './panel-waits.ts';
@@ -182,13 +182,19 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     // "nothing written in the store range" check is the one that counts there, as in Python `run_card_small`.
     if (o.initial === 'small') {
       // no card-write policy
-    } else if (o.savesLibrary)
-      for (const card of report.overlays)
+    } else if (o.savesLibrary) {
+      const library = libraryAreas(device);
+      for (const card of report.overlays) {
         expect(
           card.invalid_store,
           `card writes of ${card.path}: nothing in the module store but the selection copies`,
         ).toEqual([]);
-    else if (o.uploads)
+        expect(
+          card.invalid_low.filter((s) => !library.some(([lo, hi]) => lo <= s && s < hi)),
+          `card writes of ${card.path} below the project sectors: the firmware's sound and kit library only`,
+        ).toEqual([]);
+      }
+    } else if (o.uploads)
       for (const card of report.overlays)
         expect(
           card.outsideStore,
