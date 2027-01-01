@@ -2,12 +2,11 @@
 import { DkError, DkSession, fileHashHex, hasCap } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { keyWarnings } from './fit.ts';
+import { buildFits, portsFit } from '../card/fit.ts';
 import {
   moduleFacts,
   nameHash,
   resolveServices,
-  serviceFits,
-  portsFit,
   tableProblem,
   type Need,
   type PortFile,
@@ -305,7 +304,7 @@ export async function install(
 /**
  * The Flash job's share (`firmware-state.ts`, after the runtime answers): each `.dks` and `.dkport` on the card that the workbench has a file for is replaced when the card holds other bytes
  * (a flashed runtime can carry another service ABI). A file the workbench has none for stays; a failed upload or verify stops the run.
- * A service is replaced only when the workbench's file fits the package that runs from the card (`serviceFits`, and `portsFit` for a port file): an old package keeps its services,
+ * A service is replaced only when the workbench's file fits the package that runs from the card (`buildFits`, and `portsFit` for a port file): an old package keeps its services,
  * as after Put Old System Package Back. When the device does not say which package that is, no service is replaced.
  * Then each `.dks` and `.dkport` that no module on the card needs is deleted. Returns the paths replaced.
  */
@@ -319,7 +318,7 @@ export async function refreshServices(
   const info = await s.info();
   requireRuntime(info);
   const runtime = deps.runtimeIdentity(info);
-  const fitting = runtime.version === null ? [] : deps.services.filter((f) => serviceFits(f, runtime));
+  const fitting = runtime.version === null ? [] : deps.services.filter((f) => buildFits(f, runtime));
   const mine = new Map<string, { id: string; bytes: Uint8Array }>([
     ...fitting.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
     ...(runtime.version !== null && portsFit(deps.services, runtime) ? deps.ports : []).map(
