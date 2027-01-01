@@ -17,16 +17,16 @@
  *   int dl_send_win(u32 win, u32 dst_word, const void *buf, u32 len);   the same into window `win` (1: the voices registry, 2: the effect rows of core/fx, 3: the stats control words, only the runtime sends them),
  *       the destination in words from the start of the window; the DSP checks it against the window's size (status 3)
  *   int dl_poll(DlStatus *st);                           the state (DL_IDLE, DL_BUSY, DL_DONE, DL_ERROR), and *st filled
- *   int dl_diag(u32 *out, u32 n);                        the DSP's diagnostic words of the last block (layout: README.md and
- *       src/dsp/dsp-link.inc); returns the number of words written (at most n, at most DL_DG_WORDS), -1 when the image has no record
- *       address, -2 when the reply carries no diagnostic block (core/dsp-voice absent from the image, or the DSP halted
- *       before it ran: the heartbeat words of an earlier call stop moving, the block stays in the record copy)
+ *   int dl_diag(u32 *out, u32 n);                        the DSP's diagnostic words (layout: README.md and src/dsp/dsp-link.inc): the block count and
+ *       the last breadcrumb of the last reply, the other words as of the last table the DSP sent (it sends one only while asked: a module's tick
+ *       callback is set, or a guard counted a fault). Returns the number of words written (at most n, at most DL_DG_WORDS), -1 when the image has no
+ *       record address, -2 when the reply carries nothing of the DSP (it never ran, or the record is a cleared one).
  *   int dl_playhead(u32 *word);                           header word 2 of the last reply record: the packed playhead of the selected track (sdk/dsp/contract/dk_playhead.inc), -1 without a record address
  *   The one per-block callback of a module is set with dk_dsp_link_set_tick (below): `void cb(const volatile u16 *rec)` (NULL: off), called from dl_tick
  *       with the copy of the previous reply, in the block interrupt. It must be a short C function with no allocation and no logging. Off costs one pointer test.
  *   void dl_tick_cb_drop(u32 lo, u32 hi);   the runtime calls it after a module's fini: clears the callback when it points into [lo, hi)
  *   void dl_stats_hook(u32 (*cb)(u32 tag, u32 a, u32 b));   the runtime's feed of the DSP stats pages (P8d): dl_tick calls it for every reply whose
- *       link words hold a page of the stats window (tag magic DL_STATS_MAGIC, src/dsp/dsp-link.inc). Set by the runtime while the counters run and cleared when they stop or their owner is gone (with stats off they are 0); off costs one pointer test per block.
+ *       stats words of the rows hold a page of the stats window (tag magic DL_STATS_MAGIC, src/dsp/dsp-link.inc). Set by the runtime while the counters run and cleared when they stop or their owner is gone (with stats off they are 0); off costs one pointer test per block.
  * dst_l2 is a byte address in window 0 of the DSP: the reserved area (_dl_area; DL_AREA_BYTES - DL_SLOT_WORDS * 4 long) or the slot block of the hook stubs (DL_SLOT_WORDS words directly
  * below _dl_area, which a write may not leave), 4-aligned; len is a multiple of 4;
  * buf must stay valid until the state is DL_DONE or DL_ERROR. DL_DONE means the DSP has taken every chunk, has the bytes
@@ -49,7 +49,12 @@ typedef unsigned char u8;
 #define DL_ACK_MAGIC 0xA5D1u
 #define DL_DG_MAGIC 0xD1A6u /* low half of diagnostic word 0; the high half is the word count */
 #define DL_DG_WORDS 32u
-#define DL_STATS_MAGIC 0x57A7u /* low half of the tag word of a stats page in the link words */
+#define DL_W_CRUMB 14u  /* the machines' breadcrumb */
+#define DL_W_FXLAST 24u /* the effects' mark */
+#define DL_W_STEP 25u   /* the module step of the block */
+#define DL_ASK_FRAMES                                                                              \
+    3000u /* 2 s of tables after a fault count rose: the runtime's watch reads once a second */
+#define DL_STATS_MAGIC 0x57A7u /* low half of the tag word of a stats page */
 /* The largest area the 17-bit offset reaches (generated, sdk.toml); the DSP knows the real size (status 3). */
 #define DL_AREA_BYTES DL_AREA_MAX_BYTES
 /* DL_SLOT_WORDS (generated, sdk.toml [dsp.slots]): window 0 words 0 to DL_SLOT_WORDS - 1 are the slot block, the next word is the first word of the area. */
@@ -109,6 +114,17 @@ static u32 reply_word(const volatile u16 *rec, u32 w)
     const volatile u8 *b = (const volatile u8 *)rec;
     return (u32)b[DK_REPLY_BYTE(w, 0u)] | ((u32)b[DK_REPLY_BYTE(w, 1u)] << 8) |
            ((u32)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((u32)b[DK_REPLY_BYTE(w, 3u)] << 24);
+}
+
+/* The last table the DSP sent, and why to ask for one. */
+static u32 dl_table[DL_DG_WORDS];
+static u32 dl_faults; /* the fault counts of the header, as last seen */
+static u32 dl_ask;    /* frames still to ask for the table */
+
+/* Header word w of the reply record copy: the low half first, like every DSP word. */
+static u32 header_word(const volatile u16 *rec, u32 w)
+{
+    return (u32)rec[2u * w] | ((u32)rec[2u * w + 1u] << 16);
 }
 
 /* The per-block callback of a probe module (dk_dsp_link_set_tick); 0 = none. */
@@ -218,19 +234,29 @@ int dl_poll(DlStatus *s)
 int dl_diag(u32 *out, u32 n)
 {
     const volatile u16 *rec = (const volatile u16 *)dl_rec_lit;
-    u32 j, w0, count;
+    u32 j, state, crumb, count, fx;
     if (!rec)
         return -1;
-    w0 = reply_word(rec, DK_REPLY_DIAG);
-    if ((w0 & 0xffffu) != DL_DG_MAGIC)
+    state = header_word(rec, DK_REPLY_HDR_STATE) & 0xffffu;
+    if (state != DK_REPLY_STATE_MAGIC && state != DL_ACK_MAGIC)
         return -2;
-    count = w0 >> 16;
-    if (count > DL_DG_WORDS)
-        count = DL_DG_WORDS;
-    if (count > n)
-        count = n;
+    crumb = header_word(rec, DK_REPLY_HDR_CRUMB);
+    fx = crumb >> 31;
+    count = DL_DG_WORDS > n ? n : DL_DG_WORDS;
     for (j = 0; j < count; j++)
-        out[j] = reply_word(rec, DK_REPLY_DIAG + j);
+        out[j] = dl_table[j];
+    /* live from the header */
+    if (count > 0u)
+        out[0] = DL_DG_MAGIC | (DL_DG_WORDS << 16);
+    if (count > 1u)
+        out[1] = header_word(rec, DK_REPLY_HDR_BEAT);
+    if (count > DL_W_CRUMB)
+        out[DL_W_CRUMB] = fx ? 0u : crumb;
+    if (count > DL_W_FXLAST)
+        out[DL_W_FXLAST] = fx ? crumb & 0x7fffffffu : 0u;
+    /* the module step of a table that is not this block's says nothing */
+    if (count > DL_W_STEP && reply_word(rec, DK_REPLY_DIAG + 1u) != out[1])
+        out[DL_W_STEP] = 0u;
     return (int)count;
 }
 
@@ -285,21 +311,38 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
 {
     DlLink *l = &dl_link;
     u32 st = l->state;
-    u32 tx, e0, total, words;
+    u32 tx, e0, total, words, ask;
     void (*cb)(const volatile u16 *) = dl_tick_cb;
     (void)src;
     if (cb)
         cb(rec);
     {
         u32 (*scb)(u32, u32, u32) = dl_stats_cb;
+        if (rec) {
+            /* a table in the rows: keep it; a fault count that rose asks for one */
+            u32 state = header_word(rec, DK_REPLY_HDR_STATE);
+            if (reply_word(rec, DK_REPLY_DIAG) == (DL_DG_MAGIC | (DL_DG_WORDS << 16))) {
+                u32 j;
+                for (j = 0; j < DL_DG_WORDS; j++)
+                    dl_table[j] = reply_word(rec, DK_REPLY_DIAG + j);
+            }
+            if ((state & 0xffffu) == DK_REPLY_STATE_MAGIC && (state >> 16) != dl_faults) {
+                dl_faults = state >> 16;
+                dl_ask = DL_ASK_FRAMES;
+            }
+        }
         if (scb && rec) {
             /* a page: a tag and two window words */
-            u32 tag = reply_word(rec, DK_REPLY_LINK);
+            u32 tag = reply_word(rec, DK_REPLY_STATS);
             if ((tag & 0xffffu) == DL_STATS_MAGIC)
-                scb(tag, reply_word(rec, DK_REPLY_LINK + 1u), reply_word(rec, DK_REPLY_LINK + 2u));
+                scb(tag, reply_word(rec, DK_REPLY_STATS + 1u),
+                    reply_word(rec, DK_REPLY_STATS + 2u));
         }
     }
-    if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty)
+    ask = cb != 0 || dl_ask != 0u;
+    if (dl_ask != 0u)
+        dl_ask--;
+    if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty && !ask)
         return;
     tx = dl_tx_lit;
     e0 = ((u32)len / 2u + 1u) & ~1u;
@@ -326,10 +369,10 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
     }
     if (st == DL_BUSY) {
         u32 idx;
-        u32 a0 = rec ? reply_word(rec, DK_REPLY_LINK) : 0u;
+        u32 a0 = rec ? header_word(rec, DK_REPLY_HDR_STATE) : 0u;
         if ((a0 & 0xffffu) == DL_ACK_MAGIC) {
             u32 cum = a0 >> 16;
-            u32 a1 = reply_word(rec, DK_REPLY_LINK + 1u);
+            u32 a1 = header_word(rec, DK_REPLY_HDR_ACK);
             if ((a1 & 0xffu) == l->xid) {
                 u32 status = (a1 >> 8) & 0xffu;
                 l->nerr = a1 >> 16;
@@ -372,6 +415,12 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
             l->dirty = 1;
         }
         l->ending--;
+        return;
+    }
+    if (ask && words >= 1u) {
+        /* no chunk in this frame: ask for the fault table. The word is cleared as soon as nobody asks, so a request ends by itself. */
+        put_word(tx, e0, 0, DK_REPLY_ASK);
+        l->dirty = 1;
         return;
     }
     if (l->dirty && words >= 1u) {

@@ -18,10 +18,6 @@ const byteAt = (record: readonly (number | null)[], at: number): number =>
 export const replyWord = (record: readonly (number | null)[], w: number): number =>
   [0, 1, 2, 3].reduce((v, i) => (v | (byteAt(record, replyByte(w, i)) << (8 * i))) >>> 0, 0);
 
-/** A reply word from the three DSP words it lies in (byte 3 of the first, byte 0 of the second, bytes 1 and 2 of the third). */
-export const replyWordOfDsp = ([a, b, c]: readonly (number | null)[]): number =>
-  (((a ?? 0) >>> 24) | (((b ?? 0) & 0xff) << 8) | ((((c ?? 0) >>> 8) & 0xffff) << 16)) >>> 0;
-
 /** Diagnostic word `j` (`dl_diag`). */
 export const diagWord = (record: readonly (number | null)[], j: number): number => replyWord(record, REPLY_DIAG + j);
 

@@ -98,6 +98,8 @@ pub const REPLY_C_OUT: &str = "sdk/include/dk/platform/gen/reply_words.h";
 pub const REPLY_RS_OUT: &str = "runtime/core/sdk/src/gen_reply.rs";
 /// The same layout for the TypeScript rig kit.
 pub const REPLY_TS_OUT: &str = "packages/sharc-rig-kit/src/gen_reply.ts";
+/// The record bytes of the same layout for the Python device tools.
+pub const REPLY_JSON_OUT: &str = "tools/patchkit/gen_reply_words.json";
 /// The generated register classes of the DSP contract for the rules check of `dksharc`, relative to the repository root.
 pub const RULES_RS_OUT: &str = "packages/dksharc/src/rules_table.rs";
 /// The generated document of the DSP register contract, relative to the repository root.
@@ -2440,7 +2442,7 @@ fn sample_inc(sdk: &Sdk) -> Result<String> {
 /// `sdk/dsp/contract/dk_stub.inc`: the slot offsets of the hook stubs, decimal. Part of the service ABI hash (`SVC_ABI_FILES`).
 fn stub_inc(sdk: &Sdk) -> Result<String> {
     let d = &sdk.dsp.slots;
-    sdk.dsp.reply.check_marker(d.names.len(), d.words)?;
+    sdk.dsp.reply.check_slot(d.names.len(), d.words)?;
     if d.names.len() as u32 > d.words {
         return Err(err!(
             "[dsp.slots]: {} names for {} words",
@@ -3627,6 +3629,7 @@ pub fn render(
         (REPLY_C_OUT.to_string(), sdk.dsp.reply.c_header(HEADER)?),
         (REPLY_RS_OUT.to_string(), sdk.dsp.reply.rust(HEADER)?),
         (REPLY_TS_OUT.to_string(), sdk.dsp.reply.typescript(HEADER)?),
+        (REPLY_JSON_OUT.to_string(), sdk.dsp.reply.json()?),
         (BULK_RS_OUT.to_string(), rust_bulk(&sdk)),
         (BULK_TS_OUT.to_string(), ts_bulk(&sdk)),
         (LIMITS_RS_OUT.to_string(), rust_limits(&sdk)),

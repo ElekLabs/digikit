@@ -29,7 +29,6 @@ import struct
 import subprocess
 import sys
 import time
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -200,29 +199,9 @@ def poke_bytes(emu: Any, addr: int, data: bytes) -> None:
 
 
 def reply_layout() -> dict:
-    """`[dsp.reply]` of sdk/decl: our words in the DSP's reply record."""
-    with (ROOT / "sdk/decl/dsp.toml").open("rb") as f:
-        return tomllib.load(f)["dsp"]["reply"]
-
-
-def reply_words(area: str) -> range:
-    """The words of one owner (`link`, `diag`), in the order of the declaration."""
-    at = 0
-    for a in reply_layout()["areas"]:
-        if a["name"] == area:
-            return range(at, at + a["words"])
-        at += a["words"]
-    raise KeyError(area)
-
-
-def reply_byte(word: int, i: int) -> int:
-    """The ColdFire record byte that holds byte i (0 the lowest) of a reply word."""
-    r = reply_layout()
-    size, per_row = r["sample_bytes"], r["channels"] // 4
-    first = r["header_bytes"] + r["first_channel"] * size + size - 1
-    return (
-        first + r["row_bytes"] * (word // per_row) + size * (4 * (word % per_row) + i)
-    )
+    """Our words in the DSP's reply record ([dsp.reply] of sdk/decl), as `patchkit gen` wrote them: `rows[area]` is the four record bytes
+    of each word, `header[name]` a record word (byte offset / 4), `ask` and `state_magic` the words of the protocol."""
+    return json.loads((ROOT / "tools/patchkit/gen_reply_words.json").read_text())
 
 
 def peek_link(emu: Any, link: int) -> dict[str, int]:

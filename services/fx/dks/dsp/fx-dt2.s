@@ -34,6 +34,7 @@
 .SECTION/PM seg_pmco;
 .GLOBAL _fx_dispatch;
 .GLOBAL _fxs_dispatch;
+.EXTERN _dl_slots;
 .EXTERN _fx_table;
 .EXTERN _fx_master;
 .EXTERN _fx_sv_m13;
@@ -49,7 +50,6 @@
 .EXTERN _fx_c;
 .EXTERN _fx_diag;
 .EXTERN _fx_rec;
-.EXTERN _dl_slots;
 .EXTERN _fxs_idle;
 .EXTERN _fxs_return;
 .EXTERN _fxs_bus;

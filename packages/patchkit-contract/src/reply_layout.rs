@@ -17,9 +17,28 @@ pub struct ReplyLayout {
     sample_bytes: u32,
     first_channel: u32,
     channels: u32,
-    marker_slot: u32,
+    crumb_slot: u32,
+    ask: u32,
+    state_magic: u32,
+    header: Header,
     areas: Vec<Area>,
     before: Before,
+}
+
+/// The header words that are ours.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Header {
+    beat: u32,
+    crumb: u32,
+    state: u32,
+    ack: u32,
+}
+
+impl Header {
+    fn words(&self) -> [(&'static str, u32); 4] {
+        [("BEAT", self.beat), ("CRUMB", self.crumb), ("STATE", self.state), ("ACK", self.ack)]
+    }
 }
 
 /// One owner's run of words.
@@ -83,20 +102,20 @@ impl ReplyLayout {
             });
             at += a.words;
         }
-        if !at.is_multiple_of(self.words_per_row()) || at > self.rows * self.words_per_row() {
-            return Err(err!(
-                "[dsp.reply]: {at} words do not fill whole rows of the record"
-            ));
+        let n = self.words_per_row();
+        if out.iter().any(|a| !a.at.is_multiple_of(n) || !a.words.is_multiple_of(n)) || at > self.rows * n {
+            return Err(err!("[dsp.reply]: an owner does not fill whole rows of the record"));
+        }
+        if self.header.words().iter().any(|(_, w)| 4 * w >= self.header_bytes) {
+            return Err(err!("[dsp.reply]: a header word lies outside the header"));
         }
         Ok(out)
     }
 
-    /// The word of the slot block that the marker is, checked against the slots `taken` of `[dsp.slots]` and its size `words`.
-    pub fn check_marker(&self, taken: usize, words: u32) -> Result<()> {
-        if (self.marker_slot as usize) < taken || self.marker_slot >= words {
-            return Err(err!(
-                "[dsp.reply] marker_slot: not a free word of [dsp.slots]"
-            ));
+    /// The word of the slot block that the breadcrumb targets go into, checked against the slots `taken` of `[dsp.slots]` and its size `words`.
+    pub fn check_slot(&self, taken: usize, words: u32) -> Result<()> {
+        if (self.crumb_slot as usize) < taken || self.crumb_slot >= words {
+            return Err(err!("[dsp.reply] crumb_slot: not a free word of [dsp.slots]"));
         }
         Ok(())
     }
@@ -118,121 +137,148 @@ impl ReplyLayout {
         let areas = self.areas()?;
         let total: u32 = areas.iter().map(|a| a.words).sum();
         let mut s = format!(
-            "// {header}\n// [dsp.reply]: our words in the reply record (dk_reply.inc writes them).\n// <AREA>: an owner's first word; <AREA>_BYTE: its byte in an array of all the words. DIAG_OFF_<j>: the byte offset in the record of the first\n// DSP word of diagnostic word j. DIAG_WHOLE_<j>: the record word (byte offset / 4) where a core of before reads it. MARKER: the byte in the slot\n// block that a core with this layout sets.\n#ifndef DK_REPLY_WORDS_INC\n#define DK_REPLY_WORDS_INC\n"
+            "// {header}\n// [dsp.reply]: our words in the reply record (dk_reply.inc). <AREA>_BYTE: an owner's first byte in an array of all the words; <AREA>_OFF:\n// the byte offset in the record of the first DSP word of its first word; <AREA>_ROWS: its rows. HDR_<WORD>: a record word (byte offset / 4) of\n// the header. SLOT: the byte in the slot block that a core with this layout fills.\n#ifndef DK_REPLY_WORDS_INC\n#define DK_REPLY_WORDS_INC\n"
         );
         let mut c = |name: &str, v: u32| {
             let _ = writeln!(s, "#define DK_REPLY_{name} {v}");
         };
         c("BYTES", 4 * total);
-        c("ROWS", total / self.words_per_row());
-        c("FIRST_OFF", self.dsp_offset(0));
         c("WORD_STEP", 3);
-        c(
-            "ROW_STEP",
-            self.row_bytes / 4 - 3 * (self.words_per_row() - 1),
-        );
-        c("MARKER", 4 * self.marker_slot);
+        c("ROW_STEP", self.row_bytes / 4 - 3 * (self.words_per_row() - 1));
+        c("SLOT", 4 * self.crumb_slot);
+        c("ASK", self.ask);
+        c("STATE_MAGIC", self.state_magic);
+        c("SCRATCH_BYTES", self.scratch_bytes()?);
+        for (name, w) in self.header.words() {
+            c(&format!("HDR_{name}"), w);
+        }
+        c("HDR_CRUMB_BYTE", 4 * self.header.crumb);
         for a in &areas {
-            c(&a.name, a.at);
             c(&format!("{}_BYTE", a.name), 4 * a.at);
-            if a.name == "DIAG" {
-                for j in 0..a.words {
-                    c(&format!("DIAG_OFF_{j}"), self.dsp_offset(a.at + j));
-                    c(&format!("DIAG_WHOLE_{j}"), self.before_byte(j) / 4);
-                }
-            }
+            c(&format!("{}_OFF", a.name), self.dsp_offset(a.at));
+            c(&format!("{}_ROWS", a.name), a.words / self.words_per_row());
         }
         s.push_str("#endif\n");
         Ok(s)
+    }
+
+    /// Bytes of the scratch area that takes what a service file from before this layout writes: up to the last diagnostic word of that layout.
+    fn scratch_bytes(&self) -> Result<u32> {
+        let diag = self.areas()?.into_iter().find(|a| a.name == "DIAG");
+        let diag = diag.ok_or_else(|| err!("[dsp.reply]: no `diag` area"))?;
+        Ok((self.before_byte(diag.words - 1) + 4).next_multiple_of(16))
     }
 
     pub fn c_header(&self, header: &str) -> Result<String> {
         let mut s = format!(
             "/* {header} */\n/** @file\n * Where the words of digikit are in the DSP's reply record (`[dsp.reply]`). */\n#ifndef DK_PLATFORM_GEN_REPLY_WORDS_H\n#define DK_PLATFORM_GEN_REPLY_WORDS_H\n\n"
         );
+        let mut c = |doc: String, name: &str, v: String| {
+            let _ = writeln!(s, "/** {doc} */\n#define DK_REPLY_{name} {v}");
+        };
         for a in self.areas()? {
-            let _ = writeln!(
-                s,
-                "/** The first word of the `{}` words. */\n#define DK_REPLY_{} {}u",
-                a.name.to_lowercase(),
-                a.name,
-                a.at
-            );
+            c(format!("The first word of the `{}` words of the rows.", a.name.to_lowercase()), &a.name, format!("{}u", a.at));
         }
-        let _ = writeln!(
-            s,
-            "/** The record byte that holds byte `i` (0 is the lowest) of word `w`. */\n#define DK_REPLY_BYTE(w, i) ({}u + {}u * ((w) / {n}u) + {}u * (4u * ((w) % {n}u) + (i)))",
-            self.first_byte(),
-            self.row_bytes,
-            self.sample_bytes,
-            n = self.words_per_row(),
+        for (name, w) in self.header.words() {
+            c(format!("The header word `{}`.", name.to_lowercase()), &format!("HDR_{name}"), format!("{w}u"));
+        }
+        c("The word of the frame tail that asks the DSP for the fault table.".into(), "ASK", format!("{:#010x}u", self.ask));
+        c("The low half of the state word when no transfer is acknowledged.".into(), "STATE_MAGIC", format!("{:#06x}u", self.state_magic));
+        c(
+            "The record byte that holds byte `i` (0 is the lowest) of row word `w`.".into(),
+            "BYTE(w, i)",
+            format!(
+                "({}u + {}u * ((w) / {n}u) + {}u * (4u * ((w) % {n}u) + (i)))",
+                self.first_byte(),
+                self.row_bytes,
+                self.sample_bytes,
+                n = self.words_per_row(),
+            ),
         );
         let [even, odd] = self.before.row_offsets;
-        let _ = writeln!(
-            s,
-            "/** The record byte of diagnostic word `j` on a core of before this layout. */\n#define DK_REPLY_BEFORE_DIAG_BYTE(j) ({}u + {}u * ({}u + (j) / 2u) + (((j) & 1u) ? {odd}u : {even}u))",
-            self.header_bytes, self.row_bytes, self.before.first_row,
+        c(
+            "The record byte of diagnostic word `j` on a core of before this layout.".into(),
+            "BEFORE_DIAG_BYTE(j)",
+            format!(
+                "({}u + {}u * ({}u + (j) / 2u) + (((j) & 1u) ? {odd}u : {even}u))",
+                self.header_bytes, self.row_bytes, self.before.first_row,
+            ),
         );
         s.push_str("\n#endif\n");
         Ok(s)
     }
 
-    /// The names and values that the Rust, TypeScript and Python forms share.
+    /// The names and values that the Rust and TypeScript forms share.
     fn values(&self) -> Result<Vec<(String, u32, String)>> {
-        let mut out = vec![
-            (
-                "FIRST_BYTE".into(),
-                self.first_byte(),
-                "The record byte of the lowest byte of word 0.".into(),
-            ),
-            ("ROW_BYTES".into(), self.row_bytes, "Bytes of a row.".into()),
-            (
-                "SAMPLE_BYTES".into(),
-                self.sample_bytes,
-                "Bytes of a sample.".into(),
-            ),
-            (
-                "WORDS_PER_ROW".into(),
-                self.words_per_row(),
-                "Words in a row.".into(),
-            ),
-            (
-                "MARKER_SLOT".into(),
-                self.marker_slot,
-                "The word of the slot block that a core with this layout sets.".into(),
-            ),
-        ];
+        let mut out: Vec<(String, u32, String)> = [
+            ("HEADER_BYTES", self.header_bytes, "Bytes of the header."),
+            ("ROWS", self.rows, "Rows of a record."),
+            ("FIRST_BYTE", self.first_byte(), "The record byte of the lowest byte of row word 0."),
+            ("ROW_BYTES", self.row_bytes, "Bytes of a row."),
+            ("SAMPLE_BYTES", self.sample_bytes, "Bytes of a sample."),
+            ("WORDS_PER_ROW", self.words_per_row(), "Words in a row."),
+            ("CRUMB_SLOT", self.crumb_slot, "The word of the slot block that a core with this layout fills."),
+            ("ASK", self.ask, "The word of the frame tail that asks for the fault table."),
+            ("STATE_MAGIC", self.state_magic, "The low half of the state word outside a transfer."),
+        ]
+        .map(|(n, v, d)| (n.to_string(), v, d.to_string()))
+        .into();
+        out.push((
+            "SCRATCH_BYTES".into(),
+            self.scratch_bytes()?,
+            "Bytes of the area a service file from before this layout writes into.".into(),
+        ));
+        for (name, w) in self.header.words() {
+            out.push((format!("HDR_{name}"), w, format!("The header word `{}`.", name.to_lowercase())));
+        }
         for a in self.areas()? {
-            out.push((
-                a.name.clone(),
-                a.at,
-                format!("The first word of the `{}` words.", a.name.to_lowercase()),
-            ));
-            out.push((
-                format!("{}_WORDS", a.name),
-                a.words,
-                format!("The number of `{}` words.", a.name.to_lowercase()),
-            ));
+            out.push((a.name.clone(), a.at, format!("The first row word of `{}`.", a.name.to_lowercase())));
+            out.push((format!("{}_WORDS", a.name), a.words, format!("The number of `{}` words.", a.name.to_lowercase())));
         }
         Ok(out)
     }
 
     pub fn rust(&self, header: &str) -> Result<String> {
-        let mut s = format!(
-            "// {header}\n// [dsp.reply]: our words in the reply record (`crate::reply`).\n\n"
-        );
+        let mut s = format!("// {header}\n// [dsp.reply]: our words in the reply record (`crate::reply`).\n\n");
         for (name, v, doc) in self.values()? {
-            let _ = writeln!(s, "/// {doc}\npub const {name}: usize = {v};");
+            let ty = if name == "ASK" || name == "STATE_MAGIC" { "u32" } else { "usize" };
+            let _ = writeln!(s, "/// {doc}\npub const {name}: {ty} = {v};");
         }
         Ok(s)
     }
 
     pub fn typescript(&self, header: &str) -> Result<String> {
-        let mut s =
-            format!("// {header}\n// [dsp.reply]: our words in the reply record (reply.ts).\n\n");
+        let mut s = format!("// {header}\n// [dsp.reply]: our words in the reply record (reply.ts).\n\n");
         for (name, v, doc) in self.values()? {
             let _ = writeln!(s, "/** {doc} */\nexport const REPLY_{name} = {v};");
         }
         Ok(s)
+    }
+
+    /// For the Python tools: the record bytes of each row word, and the header words.
+    pub fn json(&self) -> Result<String> {
+        let mut areas = serde_json::Map::new();
+        for a in self.areas()? {
+            let bytes: Vec<Vec<u32>> = (a.at..a.at + a.words)
+                .map(|w| {
+                    let first = self.first_byte() + self.row_bytes * (w / self.words_per_row());
+                    (0..4).map(|i| first + self.sample_bytes * (4 * (w % self.words_per_row()) + i)).collect()
+                })
+                .collect();
+            areas.insert(a.name.to_lowercase(), serde_json::json!(bytes));
+        }
+        let header: serde_json::Map<String, serde_json::Value> = self
+            .header
+            .words()
+            .iter()
+            .map(|(n, w)| (n.to_lowercase(), serde_json::json!(w)))
+            .collect();
+        let all = serde_json::json!({
+            "ask": self.ask,
+            "state_magic": self.state_magic,
+            "header": header,
+            "rows": areas,
+        });
+        Ok(format!("{}\n", serde_json::to_string_pretty(&all).map_err(|e| err!("[dsp.reply]: {e}"))?))
     }
 }

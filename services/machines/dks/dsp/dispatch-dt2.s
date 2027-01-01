@@ -64,37 +64,6 @@
 #include "dk_trace.inc"
 #include "dk_dispatch.inc"
 
-// Puts the breadcrumb V, the header of the diagnostic words and the dispatch and return counts into the reply record at I4, in our bytes of its
-// rows (dk_reply.inc). Inline: the bisect builds write breadcrumbs with no CALL. S ends as the return count; every other register is kept.
-#define DV_CRUMB_INTO(V, S) \
-    DM(_dv_keep) = R6; \
-    DM(_dv_keep + 4) = R7; \
-    DM(_dv_keep + 8) = R8; \
-    R8 = I4; \
-    R6 = DK_REPLY_DIAG_OFF_14; \
-    R6 = R8 + R6; \
-    I4 = R6; \
-    DK_REPLY_PUT(I4, V, R6, R7); \
-    R6 = DK_REPLY_DIAG_OFF_0; \
-    R6 = R8 + R6; \
-    I4 = R6; \
-    S = 2150822; \
-    DK_REPLY_PUT(I4, S, R6, R7); \
-    R6 = DK_REPLY_DIAG_OFF_15; \
-    R6 = R8 + R6; \
-    I4 = R6; \
-    S = DM(_dv_diag + 52); \
-    DK_REPLY_PUT(I4, S, R6, R7); \
-    R6 = DK_REPLY_DIAG_OFF_16; \
-    R6 = R8 + R6; \
-    I4 = R6; \
-    S = DM(_dv_diag + 56); \
-    DK_REPLY_PUT(I4, S, R6, R7); \
-    I4 = R8; \
-    R6 = DM(_dv_keep); \
-    R7 = DM(_dv_keep + 4); \
-    R8 = DM(_dv_keep + 8)
-
 #define DV_FIXED_LEVEL 0x6400                 // knob 7's word for level 100
 #define DV_SLOTS_ALWAYS 4                     // the parameter slots every machine reads (knobs 1, 2, 4, 5); the rest only when declared
 
@@ -269,14 +238,26 @@ _dv_scan:
     R0 = PASS R0;
     IF EQ JUMP _dv_f1a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_f1a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_f1b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_f1b:
 #endif
 #ifdef DV_C3_NOIRQ
@@ -298,14 +279,26 @@ _dv_f1b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d11a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d11a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d11b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d11b:
 #endif
     DM(-6, I6) = R3;
@@ -330,14 +323,26 @@ _dv_d11b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d12a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d12a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d12b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d12b:
 #endif
     R2 = I0;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -354,14 +359,26 @@ _dv_d12b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d13a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d13a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d13b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d13b:
 #endif
     R2 = I1;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -384,14 +401,26 @@ _dv_d13b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d14a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d14a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d14b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d14b:
 #endif
     R2 = M1;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -412,14 +441,26 @@ _dv_d14b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d15a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d15a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d15b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d15b:
 #endif
     R2 = B3;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -438,14 +479,26 @@ _dv_d15b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d16a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d16a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d16b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d16b:
 #endif
     R2 = M5;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -466,14 +519,26 @@ _dv_d16b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d17a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d17a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d17b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d17b:
 #endif
     DM(-29, I6) = M13;
@@ -491,14 +556,26 @@ _dv_d17b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d18a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d18a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d18b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d18b:
 #endif
     R2 = L0;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -521,14 +598,26 @@ _dv_d18b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d19a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d19a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d19b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d19b:
 #endif
     R3 = DM(_dv_sv_l4);                   // L4 at entry (zeroed since)
@@ -544,14 +633,26 @@ _dv_d19b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d20a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d20a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d20b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d20b:
 #endif
     DM(-36, I6) = R3;
@@ -569,14 +670,26 @@ _dv_d20b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d21a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d21a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d21b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d21b:
 #endif
 #ifdef DV_C3_NOIRQ
@@ -595,14 +708,26 @@ _dv_d21b:
     R0 = PASS R0;
     IF EQ JUMP _dv_d22a;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
     I4 = _dv_rec;
 _dv_d22a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d22b;
     I4 = R0;
-    DV_CRUMB_INTO(R2, R0);
+    DM(192, I4) = R2;
+    R0 = 0x20D1A6;
+    DM(45, I4) = R0;
+    R0 = DM(_dv_diag + 52);
+    DM(193, I4) = R0;
+    R0 = DM(_dv_diag + 56);
+    DM(213, I4) = R0;
 _dv_d22b:
 #endif
     DM(-38, I6) = R3;
@@ -619,14 +744,26 @@ _dv_d22b:
     R5 = PASS R5;
     IF EQ JUMP _dv_f2a;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
     I4 = _dv_rec;
 _dv_f2a:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_f2b;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
 _dv_f2b:
 #endif
     M5 = 0;
@@ -657,14 +794,26 @@ _dv_f2b:
     R5 = PASS R5;
     IF EQ JUMP _dv_f3a;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
     I4 = _dv_rec;
 _dv_f3a:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_f3b;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
 _dv_f3b:
 #endif
     R3 = 32;
@@ -1461,14 +1610,26 @@ _dv_stock:
     R5 = PASS R5;
     IF EQ JUMP _dv_i1;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
     I4 = _dv_rec;
 _dv_i1:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_i2;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
 _dv_i2:
 #else
 #ifdef DV_C3_DB
@@ -1499,22 +1660,37 @@ _dv_crumb:
     R3 = R3 OR R5;
     I4 = _dv_diag;
     DM(12, I4) = R3;
-    R5 = DM(_dl_slots + DK_REPLY_MARKER);
+    R5 = DM(_dl_slots + DK_REPLY_SLOT);
     R5 = PASS R5;
-    IF EQ JUMP _dv_cwhole;
+    IF EQ JUMP _dv_cwhole;                // a core from before [dsp.reply]: whole words of the records
+    DK_CRUMB_PUT(R3, I4, R5);
+    JUMP _dv_cc;
+_dv_cwhole:
     I4 = _dv_rec;
     R5 = DM(0, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_cb;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
     I4 = _dv_rec;
 _dv_cb:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_cc;
     I4 = R5;
-    DV_CRUMB_INTO(R3, R5);
+    DM(192, I4) = R3;
+    R5 = 0x20D1A6;
+    DM(45, I4) = R5;
+    R5 = DM(_dv_diag + 52);
+    DM(193, I4) = R5;
+    R5 = DM(_dv_diag + 56);
+    DM(213, I4) = R5;
 _dv_cc:
 #ifdef DV_C3_DB
     RTS (DB);
@@ -1523,35 +1699,6 @@ _dv_cc:
 #else
     RTS;
 #endif
-
-// A core from before [dsp.reply] reads whole words of the record (DK_REPLY_DIAG_WHOLE_*): the same breadcrumb, written as it reads it.
-_dv_cwhole:
-    I4 = _dv_rec;
-    R5 = DM(0, I4);
-    R5 = PASS R5;
-    IF EQ JUMP _dv_cbw;
-    I4 = R5;
-    DM(DK_REPLY_DIAG_WHOLE_14, I4) = R3;
-    R5 = 0x20D1A6;
-    DM(DK_REPLY_DIAG_WHOLE_0, I4) = R5;
-    R5 = DM(_dv_diag + 52);
-    DM(DK_REPLY_DIAG_WHOLE_15, I4) = R5;
-    R5 = DM(_dv_diag + 56);
-    DM(DK_REPLY_DIAG_WHOLE_16, I4) = R5;
-    I4 = _dv_rec;
-_dv_cbw:
-    R5 = DM(1, I4);
-    R5 = PASS R5;
-    IF EQ JUMP _dv_cc;
-    I4 = R5;
-    DM(DK_REPLY_DIAG_WHOLE_14, I4) = R3;
-    R5 = 0x20D1A6;
-    DM(DK_REPLY_DIAG_WHOLE_0, I4) = R5;
-    R5 = DM(_dv_diag + 52);
-    DM(DK_REPLY_DIAG_WHOLE_15, I4) = R5;
-    R5 = DM(_dv_diag + 56);
-    DM(DK_REPLY_DIAG_WHOLE_16, I4) = R5;
-    JUMP _dv_cc;
 
 // Clears the module step, the static word `_dk_step` (fault table word 25, dsp-link.inc; its address is _dv_rec[2], written by core/dsp-link), before the core
 // calls a module. Clobbers R3, R5, I4 (L4 must be 0).
@@ -1581,6 +1728,3 @@ _dv_clrstep:
     R0 = 7; \
     R2 = MIN(R2, R0);
 #include "dk_span.inc"
-
-// The registers DV_CRUMB_INTO saves.
-.PKDATA _dv_keep, 12;

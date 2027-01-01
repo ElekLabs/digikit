@@ -8,7 +8,7 @@
 //! when the tail of the frame is not zero, else `u8 0`.
 
 use crate::link_probe::Probe;
-use periph::dsp_frame::link_byte;
+use periph::dsp_frame::ack_byte;
 use periph::dspi::{FRAME_BYTES, Peer};
 use periph::link_chunk::Chunk;
 use periph::link_chunk::Tail;
@@ -44,7 +44,7 @@ impl Differences {
     pub fn compare(&mut self, real: &[u8], link: &[u8], ack_known: bool) {
         self.frames += 1;
         for (off, (a, b)) in real.iter().zip(link).enumerate() {
-            let carried_over = !ack_known && link_byte(off);
+            let carried_over = !ack_known && ack_byte(off);
             if a != b && !carried_over {
                 let frame = self.frames;
                 let seen = self.by_offset.entry(off).or_insert(Seen {
@@ -76,7 +76,7 @@ impl Differences {
                 })
             })
             .collect();
-        let ack_slot = self.by_offset.keys().filter(|off| link_byte(**off)).count();
+        let ack_slot = self.by_offset.keys().filter(|off| ack_byte(**off)).count();
         json!({
             "frames": self.frames,
             "differing_offsets": offsets.len(),

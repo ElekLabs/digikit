@@ -38,21 +38,29 @@ def gen_inc(dev: str) -> str:
 
 MAGIC, ACK_MAGIC = 0xD15C, 0xA5D1
 DG_MAGIC = 0xD1A6
-DIAG = pk_dsplink.reply_words("diag").start
-DG_WORDS = len(pk_dsplink.reply_words("diag"))
+LAYOUT = pk_dsplink.reply_layout()
+HEADER, ASK, STATE_MAGIC = LAYOUT["header"], LAYOUT["ask"], LAYOUT["state_magic"]
 
 
-def reply_record(words: dict[int, int]) -> bytes:
-    """A reply record with these reply words, every other byte audio-like."""
+def reply_record(
+    header: dict[str, int], rows: dict[str, list[int]] | None = None
+) -> bytes:
+    """A reply record with these header words and row words (by area), every other byte of its rows audio-like."""
     rec = bytearray(b"\x5a" * 0xABC)
-    for w, v in words.items():
-        for i in range(4):
-            rec[pk_dsplink.reply_byte(w, i)] = (v >> (8 * i)) & 0xFF
+    rec[:0x1C] = bytes(0x1C)
+    for name, v in header.items():
+        struct.pack_into(">HH", rec, 4 * HEADER[name], v & 0xFFFF, v >> 16)
+    for area, words in (rows or {}).items():
+        for at, v in zip(LAYOUT["rows"][area], words, strict=False):
+            for i, byte in enumerate(at):
+                rec[byte] = (v >> (8 * i)) & 0xFF
     return bytes(rec)
 
 
 def ack_record(cum: int, xid: int, status: int, nerr: int = 0) -> bytes:
-    return reply_record({0: ACK_MAGIC | cum << 16, 1: xid | status << 8 | nerr << 16})
+    return reply_record(
+        {"state": ACK_MAGIC | cum << 16, "ack": xid | status << 8 | nerr << 16}
+    )
 
 
 BASE = 0x47E8B000
@@ -523,14 +531,21 @@ def test_window_transfers_carry_the_window_and_refuse_bad_arguments(machine, bui
     assert [x.d0 & 0xFFFFFFFF for x in res] == [0xFFFFFFFE] * len(bad)
 
 
-def diag_record(words: list[int], magic: int = DG_MAGIC) -> bytes:
-    block = [magic | (len(words) + 1) << 16, *words]
-    return reply_record({DIAG + j: w for j, w in enumerate(block)})
+def table_record(words: list[int], faults: int = 0) -> bytes:
+    """A reply that carries the fault table: `words` are its words 1 on."""
+    return reply_record(
+        {
+            "state": STATE_MAGIC | faults << 16,
+            "beat": words[0],
+            "crumb": words[13],
+        },
+        {"diag": [DG_MAGIC | 32 << 16, *words]},
+    )
 
 
 @pytest.mark.integration
 @needs_gcc
-def test_dl_diag_reads_the_words_from_the_record_copy(machine, built):
+def test_dl_diag_joins_the_live_header_and_the_last_table(machine, built):
     out = DATA + 0x6000
     regs = [
         0,
@@ -560,33 +575,96 @@ def test_dl_diag_reads_the_words_from_the_record_copy(machine, built):
         0x0100,
         0x12,
     ]  # tail beat, hook beat, M5 .. MODE1, last breadcrumb, dispatches, returns, then the guard's words 17 to 23
-    rec = diag_record(words)
+    later = reply_record(
+        {"state": STATE_MAGIC, "beat": 9, "crumb": 0x80000000 | 0x00600204}
+    )
     ptr = struct.pack(">I", REC)
 
     def diag(n):
-        return call(built, "dl_diag", [out, n], [(out, 24 * 4)])
+        return call(built, "dl_diag", [out, n], [(out, 25 * 4)])
 
-    # the literal holds no address (0): -1; then the record
-    r = run(machine, built, {out: bytes(0x80)}, [diag(24)])
+    def tick(rec):
+        return call(built, "dl_tick", [0x802, 0, 0xABC, rec])
+
+    # the literal holds no address (0): -1; a cleared record: -2
+    r = run(machine, built, {out: bytes(0x80)}, [diag(25)])
     assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFF
+    r = run(
+        machine, built, {RECLIT: ptr, REC: bytes(0xABC), out: bytes(0x80)}, [diag(25)]
+    )
+    assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFE
+    # the tick keeps a table; dl_diag returns it with the header of the record that is there now
     r = run(
         machine,
         built,
-        {RECLIT: ptr, REC: rec, out: bytes(0x80)},
-        [diag(24), diag(5)],
+        {
+            RECLIT: ptr,
+            REC: table_record(words),
+            REC + 0x1000: later,
+            out: bytes(0x80),
+        },
+        [
+            tick(REC),
+            diag(25),
+            tick(REC + 0x1000),
+            call(built, "dl_poll", [DATA + 0x6100]),
+        ],
     )
-    assert r[0].d0 == 24
-    assert list(struct.unpack(">24I", r[0].reads[0])) == [DG_MAGIC | 24 << 16, *words]
-    assert r[1].d0 == 5  # a shorter buffer
-    assert list(struct.unpack(">5I", r[1].reads[0][:20])) == [
-        DG_MAGIC | 24 << 16,
-        *words[:4],
-    ]
-    # a record with no diagnostic block (core/dsp-voice absent): -2
+    got = list(struct.unpack(">25I", r[1].reads[0]))
+    assert got[:24] == [DG_MAGIC | 32 << 16, *words]
+    # the literal now points at a later reply with no table: the kept words stay, the beat and the mark are that reply's
     r = run(
-        machine, built, {RECLIT: ptr, REC: bytes(0xABC), out: bytes(0x80)}, [diag(24)]
+        machine,
+        built,
+        {
+            RECLIT: struct.pack(">I", REC + 0x1000),
+            REC: table_record(words),
+            REC + 0x1000: later,
+            out: bytes(0x80),
+        },
+        [tick(REC), diag(25), diag(5)],
     )
-    assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFE
+    got = list(struct.unpack(">25I", r[1].reads[0]))
+    assert (got[1], got[2], got[14], got[24]) == (9, words[1], 0, 0x00600204)
+    assert r[2].d0 == 5  # a shorter buffer
+
+
+@pytest.mark.integration
+@needs_gcc
+def test_the_table_is_asked_for_only_while_somebody_reads(machine, built):
+    stub, seen = DATA + 0x7000, DATA + 0x7100
+    code = struct.pack(">HHHIH", 0x202F, 4, 0x23C0, seen, 0x4E75)
+    rec = DATA + 0x8000
+
+    def tick(r=rec):
+        return call(built, "dl_tick", [0x802, 0, 0xABC, r], [(TXQ, 0x55E * 4)])
+
+    def first_word(r):
+        return tail_words(r.reads[0], 0x402, 1)[0]
+
+    quiet = reply_record({"state": STATE_MAGIC})
+    r = run(
+        machine,
+        built,
+        {stub: code, seen: bytes(4), rec: quiet},
+        [
+            tick(),
+            call(built, "dk_dsp_link_set_tick", [0, stub]),
+            tick(),
+            call(built, "dl_tick_cb_drop", [stub, stub + 4]),  # the module is unloaded
+            tick(),
+            tick(),
+        ],
+    )
+    assert [first_word(r[i]) for i in (0, 2, 4, 5)] == [0, ASK, 0, 0]
+    # a fault count that rose asks too, for a while
+    r = run(
+        machine,
+        built,
+        {rec: reply_record({"state": STATE_MAGIC | 1 << 16})},
+        [tick(), tick()],
+    )
+    assert [first_word(x) for x in r] == [ASK, ASK]
 
 
 @pytest.mark.integration
@@ -636,7 +714,7 @@ def test_tick_callback_gets_the_reply_record_and_can_be_cleared(machine, built):
 
 @pytest.mark.integration
 @needs_gcc
-def test_stats_pages_in_the_link_words_go_to_the_runtime_feed(machine, built):
+def test_stats_pages_in_the_rows_go_to_the_runtime_feed(machine, built):
     stub, seen, rec = DATA + 0x7000, DATA + 0x7100, DATA + 0x8000
     # the feed stores its three arguments (tag, a, b) at seen, seen + 4, seen + 8
     code = struct.pack(
@@ -648,8 +726,8 @@ def test_stats_pages_in_the_link_words_go_to_the_runtime_feed(machine, built):
     )
     tag, a, b = 0x57A7 | 3 << 16 | 9 << 24, 0x11223344, 0x55667788
 
-    def record(words):  # the link words
-        return reply_record(dict(enumerate(words)))
+    def record(words):  # the stats words of the rows
+        return reply_record({"state": STATE_MAGIC}, {"stats": words})
 
     tick = call(built, "dl_tick", [0x802, 0, 0xABC, rec], [(seen, 12)])
     r = run(

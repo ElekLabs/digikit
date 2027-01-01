@@ -322,43 +322,28 @@ _dv_mark:
     DM(0, I1) = R3;
     I1 = _dv_rec;
 _dv_mk0:
+    R3 = DM(_dl_slots + DK_REPLY_SLOT);
+    R3 = PASS R3;
+    IF EQ JUMP _dv_mkw;                   // a core from before [dsp.reply]: whole words of the records
+    DK_CRUMB_PUT(R1, I1, R3);
+    RTS;
+_dv_mkw:
     R3 = DM(0, I1);
     R3 = PASS R3;
     IF EQ JUMP _dv_mk1;
-    CALL _dv_put;
+    I1 = R3;
+    DM(192, I1) = R1;
+    R3 = 0x20D1A6;                        // DL_DG_MAGIC | 32 << 16
+    DM(45, I1) = R3;
     I1 = _dv_rec;
 _dv_mk1:
     R3 = DM(1, I1);
     R3 = PASS R3;
     IF EQ RTS;
-    JUMP _dv_put;                         // returns to our caller
-
-// Puts the breadcrumb (R1) and the header of the diagnostic words into the reply record at R3, where the core that runs reads them (dk_reply.inc).
-// Clobbers R3, I1.
-_dv_put:
     I1 = R3;
-    R3 = DM(_dl_slots + DK_REPLY_MARKER);
-    R3 = PASS R3;
-    IF EQ JUMP _dv_put_before;
-    R3 = I1;
-    DM(_dv_keep) = R6;
-    DM(_dv_keep + 4) = R7;
-    R6 = DK_REPLY_DIAG_OFF_14;
-    R6 = R3 + R6;
-    I1 = R6;
-    DK_REPLY_PUT(I1, R1, R6, R7);
-    R6 = DK_REPLY_DIAG_OFF_0;
-    R6 = R3 + R6;
-    I1 = R6;
-    R7 = 2150822;                         // DL_DG_MAGIC | 32 << 16
-    DK_REPLY_PUT(I1, R7, R3, R6);
-    R6 = DM(_dv_keep);
-    R7 = DM(_dv_keep + 4);
-    RTS;
-_dv_put_before:                           // a core from before [dsp.reply] reads whole words
-    DM(DK_REPLY_DIAG_WHOLE_14, I1) = R1;
-    R3 = 2150822;                         // DL_DG_MAGIC | 32 << 16
-    DM(DK_REPLY_DIAG_WHOLE_0, I1) = R3;
+    DM(192, I1) = R1;
+    R3 = 0x20D1A6;
+    DM(45, I1) = R3;
     RTS;
 
 // ---- a machine of the SDK contract (the row has a note_on pc), slot v ----
@@ -722,6 +707,3 @@ _dv_gdz: DM(I0, M6) = R3;
     R0 = 7; \
     R2 = MIN(R2, R0);
 #include "dk_span.inc"
-
-// The registers _dv_put saves.
-.PKDATA _dv_keep, 8;

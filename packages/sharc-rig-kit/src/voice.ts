@@ -10,7 +10,6 @@
  * poked, the call runs, and what the call left comes back in the reads the test asked for. A test that continues a state writes the
  * words it read back into `dm`. (The machine rig, in contrast, keeps one core for all blocks.)
  */
-import { REPLY_MARKER_SLOT } from './gen_reply.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -112,7 +111,6 @@ export function coreExterns(): Record<string, number> {
     _dl_slots: SLOTS,
     _dv_bcw: BCW,
     _dv_rec: REC_PTRS,
-    _dv_keep: 0x200a4000, // the registers the breadcrumb writer saves
     _dv_mask: MASK,
     _dv_active: ACTIVE,
     _dv_g: GUARD,
@@ -312,10 +310,6 @@ export class VoiceRig {
     this.dm.set(nw(REC_PTRS), RING_A);
     this.dm.set(nw(REC_PTRS) + 1, RING_B);
     this.dm.set(nw(REC_PTRS) + 2, STEP_WORD);
-    // a core with [dsp.reply] sets this word of the slot block (core/dsp-link's block tail)
-    this.dm.set(nw(SLOTS) + REPLY_MARKER_SLOT, 1);
-    // the writer keeps the other bits of a record's words, so the records must hold something
-    for (const ring of [RING_A, RING_B]) for (let k = 0; k < 0x100; k++) this.dm.set(nw(ring) + k, 0);
   }
 
   /** Halfword K of the frame copy. */
@@ -501,10 +495,7 @@ export class VoiceRig {
 /** The call stopped at the stand-in SW (a return or a break) and not by a step limit or a trap. */
 export const stopsAt = (out: VoiceCall, sw: number): boolean => out.halt === 'breakpoint' && out.finalPc === sw;
 
-/**
- * A routine that stores what it sees of the breadcrumbs and clears the block: the diagnostic word, the three DSP words of reply word 18 (diagnostic
- * word 14, the breadcrumb) of each record (`replyWordOfDsp` reads them) and the dispatch count.
- */
+/** A routine that stores the three breadcrumb words and the two ring words it sees and clears the block (`CrumbRig` of test_dsp_voice.py). */
 export const CRUMB_PROBE = `
 .SECTION/PM seg_pmco;
 .GLOBAL _crumb_probe;
@@ -512,20 +503,12 @@ _crumb_probe:
     I0 = 0x2009B000;
     R0 = DM(0x2009D030);
     DM(0, I0) = R0;
-    R0 = DM(0x200A034C);
+    R0 = DM(0x200A0000 + 0x300);
     DM(1, I0) = R0;
-    R0 = DM(0x200A0350);
+    R0 = DM(0x200A2000 + 0x300);
     DM(2, I0) = R0;
-    R0 = DM(0x200A0354);
-    DM(3, I0) = R0;
-    R0 = DM(0x200A234C);
-    DM(4, I0) = R0;
-    R0 = DM(0x200A2350);
-    DM(5, I0) = R0;
-    R0 = DM(0x200A2354);
-    DM(6, I0) = R0;
     R0 = DM(0x2009D034);
-    DM(7, I0) = R0;
+    DM(3, I0) = R0;
     I0 = R8;
     R0 = 0;
     LCNTR = 32, DO _cp_z UNTIL LCE;

@@ -16,6 +16,18 @@ import {
   SW_ALIAS_BASE,
   STOCK_BP,
   assembleSource,
+  REPLY_ASK,
+  REPLY_CRUMB_SLOT,
+  REPLY_DIAG,
+  REPLY_DIAG_WORDS,
+  REPLY_HDR_ACK,
+  REPLY_HDR_BEAT,
+  REPLY_HDR_CRUMB,
+  REPLY_HDR_STATE,
+  REPLY_HEADER_BYTES,
+  REPLY_STATE_MAGIC,
+  REPLY_STATS,
+  REPLY_STATS_WORDS,
   diagWord,
   link,
   nw,
@@ -182,30 +194,92 @@ for (const device of ['dt2', 'dn2'] as const) {
       return rig;
     }
 
-    // Finding 257: the ColdFire sends every byte of the slot rows to the USB host as audio, so the tail may write only the bytes nobody hears.
-    it('a block changes nothing of the record but our bytes and the playhead word of the header', async () => {
-      const rig = await TailRig.open(on);
-      try {
-        // audio-like words, different in every byte
-        const stock = (k: number): number => u32(Math.imul(k + 1, 0x9e3779b1));
-        const before = Array.from({ length: REC_WORDS }, (_, k) => stock(k));
-        const idle = await rig.block(0, [[nw(REC), REC_WORDS]], stock); // no transfer, stats off
-        rig.chunk({ win: 3, off: 0, payload: [1, 7, 1000], xid: 1 }); // an acknowledgement in the link words
-        const ack = await rig.block(0, [[nw(REC), REC_WORDS]], stock);
-        rig.chunk({ win: 3, off: 0, payload: [], xid: 1, end: true });
-        const page = await rig.block(0, [[nw(REC), REC_WORDS]], stock);
-        for (const { words } of [idle, ack, page]) {
-          const after = words[0]!;
-          // 4 link words and 32 diagnostic words; byte 8 to 11 of the header is the playhead
-          expect(strayBytes(before, after, 36).filter((at) => at < 8 || at > 11)).toEqual([]);
-          expect(diagWord(after, 0), 'the diagnostic header').toBe(0x20d1a6);
-          expect(diagWord(after, 29), 'the address of this record').toBe(REC);
+    // Finding 257: the ColdFire sends every byte of the slot rows to the USB host as audio, so a block may change a row only when asked. The header is
+    // never sent: four of its words are ours in every block.
+    describe('what a block changes in the record', () => {
+      // audio-like words, different in every byte
+      const stock = (k: number): number => u32(Math.imul(k + 1, 0x9e3779b1));
+      const before = Array.from({ length: REC_WORDS }, (_, k) => stock(k));
+      const HEADER_OURS = [REPLY_HDR_BEAT, 2, REPLY_HDR_CRUMB, REPLY_HDR_STATE, REPLY_HDR_ACK]; // 2: the playhead
+      /** The record words that differ, and the row bytes among them that hold none of the words 0 to `words`. */
+      const changed = (after: readonly (number | null)[], words: number) => ({
+        header: before.flatMap((w, k) => (k < REPLY_HEADER_BYTES / 4 && u32(after[k] ?? 0) !== w ? [k] : [])),
+        stray: strayBytes(before, after, words).filter((at) => at >= REPLY_HEADER_BYTES),
+      });
+      const ask = (rig: TailRig, word: number) => rig.poke(nw(RING + rig.b.tailOff), word);
+      const record = async (rig: TailRig) => (await rig.block(0, [[nw(REC), REC_WORDS]], stock)).words[0]!;
+
+      it('no transfer, no reader: the rows are the engine\'s, byte for byte', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          const first = await record(rig);
+          const second = await record(rig);
+          for (const after of [first, second]) {
+            expect(changed(after, 0).stray, 'no row byte changes').toEqual([]);
+            expect(changed(after, 0).header.filter((k) => !HEADER_OURS.includes(k))).toEqual([]);
+          }
+          expect(second[REPLY_HDR_BEAT], 'the block count').toBe(first[REPLY_HDR_BEAT]! + 1);
+          expect(second[REPLY_HDR_STATE]! & 0xffff, 'no transfer').toBe(REPLY_STATE_MAGIC);
+        } finally {
+          await rig.close();
         }
-        expect(replyWord(ack.words[0]!, 0) & 0xffff).toBe(0xa5d1);
-        expect(replyWord(page.words[0]!, 0) & 0xffff).toBe(STATS_MAGIC);
-      } finally {
-        await rig.close();
-      }
+      });
+
+      it('a frame that asks gets the fault table in our bytes, and the block after it is clean again', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          ask(rig, REPLY_ASK);
+          const asked = await record(rig);
+          expect(changed(asked, REPLY_DIAG + REPLY_DIAG_WORDS).stray).toEqual([]);
+          expect(diagWord(asked, 0), 'the table header').toBe(0x20d1a6);
+          expect(diagWord(asked, 29), 'the address of this record').toBe(REC);
+          ask(rig, 0);
+          expect(changed(await record(rig), 0).stray, 'the request ended').toEqual([]);
+        } finally {
+          await rig.close();
+        }
+      });
+
+      it('a transfer is acknowledged in the header: the rows are the engine\'s', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          rig.chunk({ win: 3, off: 0, payload: [0, 7, 1000], xid: 5 });
+          const after = await record(rig);
+          expect(changed(after, 0).stray).toEqual([]);
+          expect(after[REPLY_HDR_STATE], 'the magic and one chunk taken').toBe(u32(0xa5d1 | (1 << 16)));
+          expect(after[REPLY_HDR_ACK]! & 0xff, 'the transfer id').toBe(5);
+        } finally {
+          await rig.close();
+        }
+      });
+
+      it('with stats on a page is in our bytes, and no other row byte changes', async () => {
+        const rig = await started(on);
+        try {
+          const after = await record(rig);
+          expect(changed(after, REPLY_STATS_WORDS).stray).toEqual([]);
+          expect(replyWord(after, REPLY_STATS) & 0xffff).toBe(STATS_MAGIC);
+        } finally {
+          await rig.close();
+        }
+      });
+
+      it('a service file from before [dsp.reply] gets a scratch area for its records, and a new one the header words', async () => {
+        const rig = await TailRig.open(on);
+        try {
+          await rig.block(0);
+          const scratch = rig.sym('_dk_scratch');
+          for (const table of [DVREC, FXREC]) {
+            expect(await rig.peek(table, 2)).toEqual([scratch, scratch]);
+          }
+          const targets = rig.sym('_dk_crumb_at');
+          expect(await rig.peek(rig.sym('_dl_slots') + 4 * REPLY_CRUMB_SLOT)).toEqual([targets]);
+          const header = REC + 4 * REPLY_HDR_CRUMB;
+          expect(await rig.peek(targets, 3)).toEqual([header, header, rig.sym('_dk_crumb')]);
+        } finally {
+          await rig.close();
+        }
+      });
     });
 
     it('window 3 sets the window pointer and the words the services test, clears the window and stops it again', async () => {
@@ -286,7 +360,8 @@ for (const device of ['dt2', 'dn2'] as const) {
       try {
         rig.chunk({ win: 3, off: 0, payload: [1, 7, 1000], xid: 2 });
         const a = await rig.block(0, [[nw(REC), REC_WORDS]]);
-        expect(replyWord(a.words[0]!, 0) & 0xffff, 'the acknowledgement, not a page').toBe(0xa5d1);
+        expect(a.words[0]![REPLY_HDR_STATE]! & 0xffff, 'the acknowledgement').toBe(0xa5d1);
+        expect(replyWord(a.words[0]!, REPLY_STATS), 'no page').toBe(0);
       } finally {
         await rig.close();
       }

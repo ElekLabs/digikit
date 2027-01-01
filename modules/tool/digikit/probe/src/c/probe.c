@@ -39,7 +39,8 @@ typedef uint8_t u8;
 #define MAGIC 0xB0u
 #define MAX_PAYLOAD 64u
 
-#define DG_MAGIC 0xD1A6u /* low half of diagnostic word 0 */
+#define DG_MAGIC 0xD1A6u  /* low half of diagnostic word 0 */
+#define ACK_MAGIC 0xA5D1u /* low half of the header's state word during a transfer */
 #define W_BEAT 1u
 #define W_STEP 25u
 #define W_CALLS_MASTER 26u
@@ -74,7 +75,7 @@ typedef struct Probe {
 static Probe pr;
 static dk_dsp_link *dsp; /* core/dsp-link, opened in init */
 
-/* Diagnostic word j as a core with [dsp.reply] writes it: four low bytes of samples. */
+/* Diagnostic word j in the rows of a core with [dsp.reply]: four low bytes of samples. */
 static u32 diag_low(const volatile u16 *rec, u32 j)
 {
     const volatile u8 *b = (const volatile u8 *)rec;
@@ -83,20 +84,34 @@ static u32 diag_low(const volatile u16 *rec, u32 j)
            ((u32)b[DK_REPLY_BYTE(w, 2u)] << 16) | ((u32)b[DK_REPLY_BYTE(w, 3u)] << 24);
 }
 
-/* Diagnostic word j. A core from before [dsp.reply] writes whole words; word 0 says which core runs. */
+/* A core with [dsp.reply] says so in the state word of the header. */
+static int new_core(const volatile u16 *rec)
+{
+    u32 state = rec[2u * DK_REPLY_HDR_STATE];
+    return state == DK_REPLY_STATE_MAGIC || state == ACK_MAGIC;
+}
+
+/* Diagnostic word j. A core from before [dsp.reply] writes whole words into every record. */
 static u32 diag(const volatile u16 *rec, u32 j)
 {
     u32 h = DK_REPLY_BEFORE_DIAG_BYTE(j) / 2u;
-    if ((diag_low(rec, 0u) & 0xffffu) == DG_MAGIC)
+    if (new_core(rec))
         return diag_low(rec, j);
     return (u32)rec[h] | ((u32)rec[h + 1u] << 16);
+}
+
+/* Whether the record carries the table. A core with [dsp.reply] sends it only while asked, which this module's callback does: the first
+ * blocks after it is set, and blocks of a transfer, have none. */
+static int has_table(const volatile u16 *rec)
+{
+    return !new_core(rec) || (diag_low(rec, 0u) & 0xffffu) == DG_MAGIC;
 }
 
 /* The per-block callback: interrupt context, no allocation, no logging. */
 static void tick(const volatile u16 *rec)
 {
     u32 beat, calls, gap, n;
-    if (!rec)
+    if (!rec || !has_table(rec))
         return;
     pr.blocks++;
     beat = diag(rec, W_BEAT);

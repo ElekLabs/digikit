@@ -11,13 +11,15 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
 - Speed: about 960 KB/s on the Digitakt II and 72 KB/s on the Digitone II; with no transfer it costs the DSP about 90
   instructions per block (about 0.04 % of a block's cycles: 24 for the link itself, 23 to pin and restore M5, M6, L2 and L3, 43 for
   the diagnostic words below and the record addresses; findings 45 and 48).
-- Diagnostics (the fault table): `int dl_diag(u32 *out, u32 n)` (ColdFire C ABI, optional link) returns the DSP's diagnostic words of the last
-  block, 32 words (24 before runtime 0.5.3, 17 before runtime 5), or a negative number when there are none (-1: no record address in the image;
-  -2: the reply carries no diagnostic block, or the DSP has stopped writing it). The link fills the table in every image, with or without
-  `core/dsp-voice`; the words of a site that is not in the image stay 0. The words travel in the DSP's reply record, two per slot row (rows 1 to 16, bytes
-  +0x44 and +0x48 of the row, the entries 11 and 12 that no DSP code writes); the exact offsets are in `src/dsp/dsp-link.inc`, and
-  `tools/patchkit/pk_ctxprobe.py` reads them in the emulator. The record has 32 rows, so no row is added; on the Digitone II these bytes are samples of
-  the effect buses (finding 31), and rows 13 to 16 add four to the twelve used before. Layout:
+- Our bytes in the reply record (`[dsp.reply]` of `sdk/decl/dsp.toml`; finding 257): every byte of a slot row is audio on USB, so a row takes our
+  words only while asked, in the least significant byte of channels 20 to 27 (at most -90 dBFS). In every block the DSP writes only header words, which
+  are never sent: the block count, the last breadcrumb, the acknowledgement of a transfer (or the fault counts) and the playhead. A page of the stats
+  window goes into the rows while stats are on, and the fault table into the reply of a block whose frame asks: while a tick callback is set, and for 2 s
+  after a guard counted a fault.
+- Diagnostics (the fault table): `int dl_diag(u32 *out, u32 n)` (ColdFire C ABI, optional link) returns 32 words, or a negative number when there are
+  none (-1: no record address in the image; -2: the reply carries nothing of the DSP). The block count and the breadcrumb are the last reply's; the
+  other words are those of the last table the DSP sent, and the module step is 0 unless this reply has the table. The link fills the table in every
+  image, with or without `core/dsp-voice`; the words of a site that is not in the image stay 0. Layout:
 
   | word | content |
   | --- | --- |
@@ -45,7 +47,7 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   Words 3-13 are the registers as the firmware left them at the first voice of the block, before the wrapper pins anything. A frozen heartbeat is a halted
   core. The breadcrumb names the step of a machine's path that `core/dsp-voice` reached last: 1 hook entered (every voice; the type is not known yet and
   the field is 0), 2 type registered, 3 stock path taken for a type of 7 or more that no module registered, 4 routine about to be called, 5 routine returned,
-  6 the odd voice's copy done, 7 epilogue done. The wrapper writes it into the reply record at once (both reply records, header and dispatch count with it),
+  6 the odd voice's copy done, 7 epilogue done. The service writes it at once into the header of both reply records,
   not only at the end of the block, so that it is there when the core stops inside a routine and never reaches the block's end: the DMA that sends the record
   does not need the core (finding 48). The effect site (word 24) is written the same way. On the Digitone II the voice wrapper
   writes only the stages 4 and 5 (the slot is the voice) and words 15 to 23 are 0 (the dispatch counts and the guard belong to the Digitakt II wrapper; the

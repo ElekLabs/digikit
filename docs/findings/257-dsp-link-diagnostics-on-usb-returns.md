@@ -105,11 +105,54 @@ Turn the monitors **down** first: the buzz can be at full scale.
 
 ## The fix
 
-Our bytes are only the least significant byte of channels 20 to 27 of a row (below -138 dBFS), declared once in `[dsp.reply]` of
-`sdk/decl/dsp.toml`: the link's words (acknowledgement or stats page) and the 32 diagnostic words. `patchkit gen` writes the
-layout for the DSP, the ColdFire reader, Rust and TypeScript. `core/dsp-link` sets the marker word of its slot block, and the
-`machines` and `fx` services write their breadcrumbs in the layout of the core that runs: on an older core they write whole
-words as before.
+A row takes our words only while somebody asks. What is needed in every block lies in the header of the record, which is never
+sent. One declaration, `[dsp.reply]` of `sdk/decl/dsp.toml`; `patchkit gen` writes it for the DSP, the ColdFire reader, Rust,
+TypeScript and the Python tools.
+
+| Ours | Where | When |
+| --- | --- | --- |
+| block count, last breadcrumb, acknowledgement or fault counts | header words +0x04, +0x0C, +0x10, +0x18 | every block |
+| the playhead (as before) | header word +0x08 | every block |
+| a page of the stats window | least significant byte of channels 20 to 27, rows 0 and 1 | while stats are on |
+| the fault table (32 words) | the same bytes, rows 2 to 17 | in the reply of a block whose frame asks (`ask`) |
+
+The ColdFire asks while a module's tick callback is set (the probe) and for 2 s after a guard counted a fault. A request is a
+word in the frame, cleared as soon as nobody asks, so it ends by itself.
+
+A low byte goes up to 255 steps of 24 bits: at most -90 dBFS peak, not -138. Measured idle with the table in every block (the
+first form of this fix), both devices: channels 20 to 27 peak -90 dBFS, RMS -99 to -105 dBFS. Now those channels are stock's
+digital silence unless asked, and `usb-rows` compares them byte for byte. While the table is asked for, that noise is there; for
+the probe it is the developer's choice.
+
+### The header words **[D]**
+
+- Stock, emulator, 300 idle and 600 playing blocks, both devices: +0x04, +0x0C, +0x10 and +0x18 were always 0. (+0x00 is the
+  cycle count, +0x14 holds the stock halfword at +0x16.)
+- Main OS, static scan of both images for absolute references: of the copy's header only +0x16 is read. The frame driver has
+  accessor functions for words of the DMA staging copy (DN2 `0x400cfba4` for +0x04, `0x400cfbb8` to `0x400cfbd8` for +0x0C to
+  +0x14, `0x400cfc58` for +0x18); no call of them and no pointer to them was found, only `0x400cfbf4` (+0x16) is called. A call
+  through a computed address is not excluded **[O]**.
+- USB: the packet builder gets the rows' address, so no header byte is sent in any mode. The updater and the bootstrap hold no
+  reference to the record. Test mode is part of the main OS and was scanned with it; none of these was run **[O]**.
+
+### The breadcrumb after a hang
+
+The header's breadcrumb is the last site a service wrote: stage, voice and machine type, or with bit 31 an effect's stage, site
+and row. The context registers, the guard's words and the module step are in the table, so after a hang they are there only if
+somebody was asking (a probe loaded).
+
+### Old and new
+
+| Core | Service files | The rows | Breadcrumbs |
+| --- | --- | --- | --- |
+| new | new | stock's unless asked | header |
+| new | from before | stock's: the core gives the old writers a scratch area in DSP memory in place of the records | not seen |
+| from before | new | buzz, as that core writes them | that core's whole words |
+| from before | from before | buzz | that core's whole words |
+
+The new services tell the cores apart by a word of the slot block, which a new core fills with the address of the header
+targets in every block. The old writers of `main` were run once on the rig with the scratch area in their tables: no record
+byte changed. An old service's breadcrumb is not carried into the header.
 
 ## Older cores, and silencing them from the card (not built)
 
@@ -124,7 +167,10 @@ the cores; `wb info`, the Firmware page and the update would say it).
 
 ## Test
 
-`runtime/platform/dsp-link/tests/dsp-stats.rig.test.ts`: "a block changes nothing of the record but our bytes and the playhead
-word of the header", on both devices.
+- `dsp-link/tests/usb-rows`: on both devices, an image with nothing loaded gives stock's rows byte for byte, and with a note
+  every channel keeps one level over the rows of a block.
+- `dsp-link/tests/dsp-stats.rig.test.ts`: what a block changes, asked and not asked.
+- `dsp-link/tests/dsp-crumb.rig.test.ts`: each service's breadcrumb writer on a new core and on an old one.
+- `dsp-link/tests/test_dsplink.py`: when the ColdFire asks, and what `dl_diag` returns.
 
 Open: a listen on a unit, and the items marked **[O]** above.

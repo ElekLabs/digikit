@@ -101,6 +101,7 @@
         "{workspaceRoot}/sdk/dsp/contract/dk_reply_words.inc",
         "{workspaceRoot}/sdk/include/dk/platform/gen/reply_words.h",
         "{workspaceRoot}/packages/sharc-rig-kit/src/gen_reply.ts",
+        "{workspaceRoot}/tools/patchkit/gen_reply_words.json",
         "{workspaceRoot}/runtime/core/sdk/src/gen_reply.rs",
         "{workspaceRoot}/sdk/dsp/REGISTERS.md",
         "{workspaceRoot}/packages/dksharc/src/rules_table.rs",

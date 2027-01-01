@@ -4,11 +4,23 @@
 #ifndef DK_PLATFORM_GEN_REPLY_WORDS_H
 #define DK_PLATFORM_GEN_REPLY_WORDS_H
 
-/** The first word of the `link` words. */
-#define DK_REPLY_LINK 0u
-/** The first word of the `diag` words. */
+/** The first word of the `stats` words of the rows. */
+#define DK_REPLY_STATS 0u
+/** The first word of the `diag` words of the rows. */
 #define DK_REPLY_DIAG 4u
-/** The record byte that holds byte `i` (0 is the lowest) of word `w`. */
+/** The header word `beat`. */
+#define DK_REPLY_HDR_BEAT 1u
+/** The header word `crumb`. */
+#define DK_REPLY_HDR_CRUMB 3u
+/** The header word `state`. */
+#define DK_REPLY_HDR_STATE 4u
+/** The header word `ack`. */
+#define DK_REPLY_HDR_ACK 6u
+/** The word of the frame tail that asks the DSP for the fault table. */
+#define DK_REPLY_ASK 0xa5c0d1a6u
+/** The low half of the state word when no transfer is acknowledged. */
+#define DK_REPLY_STATE_MAGIC 0xd1a7u
+/** The record byte that holds byte `i` (0 is the lowest) of row word `w`. */
 #define DK_REPLY_BYTE(w, i) (90u + 84u * ((w) / 2u) + 3u * (4u * ((w) % 2u) + (i)))
 /** The record byte of diagnostic word `j` on a core of before this layout. */
 #define DK_REPLY_BEFORE_DIAG_BYTE(j) (28u + 84u * (1u + (j) / 2u) + (((j) & 1u) ? 72u : 68u))

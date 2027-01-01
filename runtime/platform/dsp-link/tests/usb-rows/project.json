@@ -20,7 +20,7 @@
         ],
         "patchSets": ["device"],
         "firmwareOnly": "which bytes of the reply record the firmware's USB builder sends, as the real DSP and every hook of ours leave them (docs/findings/257)",
-        "modules": ["core/dsp-link"],
+        "modules": [],
         "sources": [
           "runtime/platform/dsp-link/module.toml",
           "sdk/decl/dsp.toml"

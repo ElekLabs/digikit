@@ -71,10 +71,10 @@ def record_byte(emu: Any, at: int) -> int:
 
 
 def record_words(emu: Any, rec: int) -> list[int]:
-    """The diagnostic words as dl_diag reads them from the ColdFire's copy of the DSP's reply record."""
+    """The fault table in the rows of the ColdFire's copy of the DSP's reply record (there only in a reply that was asked for it)."""
     return [
-        sum(record_byte(emu, rec + D.reply_byte(w, i)) << (8 * i) for i in range(4))
-        for w in D.reply_words("diag")
+        sum(record_byte(emu, rec + at) << (8 * i) for i, at in enumerate(word))
+        for word in D.reply_layout()["rows"]["diag"]
     ]
 
 

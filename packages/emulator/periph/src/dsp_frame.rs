@@ -4,15 +4,17 @@
 //!
 //! A DSP word crosses the wire as two big-endian halfwords, the low half first (finding 31, "Byte order of the wire
 //! units"). The ColdFire's frame is the *tx* frame (the link tail carries chunks, [`tx_word`]); the DSP's reply is the
-//! *rx* frame, which is the DSP's reply record: word 0 the block's cycle delta, and in our bytes of its rows
-//! (`dkrt_sdk::reply`) the diagnostic words and the acknowledgement of the transfer in progress ([`Record`]).
+//! *rx* frame, which is the DSP's reply record: word 0 the block's cycle delta, our header words (the block count and the
+//! acknowledgement of the transfer in progress), and in our bytes of its rows (`dkrt_sdk::reply`) the fault table of a reply
+//! that was asked for it ([`Record`]).
 
 use crate::dspi::FRAME_BYTES;
 use dkrt_sdk::reply;
 
 /// Offset of record word 0, the stock block cycle delta (rotated by 16 bits). Read by `core/health` only (finding 125).
 pub const CYCLE_OFF: usize = 0;
-/// Low half of the first link word of an acknowledgement: `ACK_MAGIC | cum << 16`; the second is `xid | status << 8 | nerr << 16`.
+/// Low half of the header's state word while a transfer is acknowledged: `ACK_MAGIC | cum << 16`; the ack word is
+/// `xid | status << 8 | nerr << 16`.
 pub const ACK_MAGIC: u32 = 0xA5D1;
 
 /// Words of the diagnostic block (`dl_diag`) and the ones the ColdFire acts on.
@@ -22,10 +24,11 @@ pub const DIAG_MAGIC: u32 = 0xD1A6;
 /// Word 1: blocks that ran the link hook. The runtime's stall watch needs it to grow while the DSP runs.
 pub const DIAG_HEARTBEAT: usize = 1;
 
-/// Whether the record byte at `off` is one of the link words (the acknowledgement or a page of the stats window).
-pub fn link_byte(off: usize) -> bool {
-    (reply::LINK..reply::LINK + reply::LINK_WORDS)
-        .any(|w| (0..4).any(|i| reply::byte_of(w, i) == off))
+/// Whether the record byte at `off` is one of the acknowledgement's.
+pub fn ack_byte(off: usize) -> bool {
+    [reply::HDR_STATE, reply::HDR_ACK]
+        .iter()
+        .any(|w| (4 * w..4 * w + 4).contains(&off))
 }
 
 /// A DSP word as it sits on the wire at `off`: low half first, each half big-endian.
@@ -52,13 +55,23 @@ impl Record {
         // the engine stores the delta rotated by 16 bits
         put_word(&mut self.0, CYCLE_OFF, delta.rotate_left(16));
     }
+    /// What every block carries in the header: the block count, and the state word of a DSP with no transfer and no fault.
+    pub fn set_block(&mut self, beat: u32) {
+        put_word(&mut self.0, 4 * reply::HDR_BEAT, beat);
+        put_word(&mut self.0, 4 * reply::HDR_STATE, reply::STATE_MAGIC);
+    }
+    /// A word of the fault table, in the rows: only in a reply that was asked for it.
     pub fn set_diag(&mut self, j: usize, word: u32) {
         reply::put(&mut self.0, reply::DIAG + j, word);
     }
     /// The acknowledgement the DSP writes while a transfer is active.
     pub fn set_ack(&mut self, cum: u32, xid: u32, status: u32, nerr: u32) {
-        reply::put(&mut self.0, reply::LINK, ACK_MAGIC | cum << 16);
-        reply::put(&mut self.0, reply::LINK + 1, xid | status << 8 | nerr << 16);
+        put_word(&mut self.0, 4 * reply::HDR_STATE, ACK_MAGIC | cum << 16);
+        put_word(
+            &mut self.0,
+            4 * reply::HDR_ACK,
+            xid | status << 8 | nerr << 16,
+        );
     }
     pub fn into_bytes(self) -> Vec<u8> {
         self.0

@@ -1,11 +1,12 @@
-// Our words in the DSP's reply record: the one writer. The layout is [dsp.reply] of sdk/decl (dk_reply_words.inc): a word is the least
-// significant bytes of four 24-bit samples, which nobody hears. Every other bit of the record stays as the firmware wrote it.
+// Our words in the DSP's reply record: the writers. The layout is [dsp.reply] of sdk/decl (dk_reply_words.inc). Every byte of a slot row is audio
+// on USB, so a row takes our words only while somebody asks, in the least significant byte of some 24-bit samples; the rest of the record's bytes
+// stay as the firmware wrote them. What is written in every block lies in the header, which is never sent.
 #ifndef DK_REPLY_INC
 #define DK_REPLY_INC
 #include "dk_reply_words.inc"
 
-// Puts V into the reply word whose first DSP word P points at (the record + DK_REPLY_..._OFF). The word lies in three DSP
-// words: byte 3 of the first, byte 0 of the second, bytes 1 and 2 of the third. Clobbers T and U; V and P keep their values.
+// Puts V into the row word whose first DSP word P points at (the record + DK_REPLY_..._OFF). The word lies in three DSP words: byte 3 of the
+// first, byte 0 of the second, bytes 1 and 2 of the third. Clobbers T and U; V and P keep their values.
 #define DK_REPLY_PUT(P, V, T, U) \
     T = DM(0, P); \
     T = LSHIFT T BY 8; \
@@ -26,4 +27,21 @@
     U = LSHIFT U BY 8; \
     T = T OR U; \
     DM(2, P) = T
+
+// Writes the breadcrumb V on a core with this layout: into the header of both reply records, so that it is there when the DSP stops inside a
+// module, and into the word the block tail copies from then on. Only when the slot word DK_REPLY_SLOT is not 0 (`.EXTERN _dl_slots`): it holds
+// the address of the three targets. Clobbers the DAG register P and T; V keeps its value.
+#define DK_CRUMB_PUT(V, P, T) \
+    P = DM(_dl_slots + DK_REPLY_SLOT); \
+    T = DM(0, P); \
+    P = T; \
+    DM(0, P) = V; \
+    P = DM(_dl_slots + DK_REPLY_SLOT); \
+    T = DM(1, P); \
+    P = T; \
+    DM(0, P) = V; \
+    P = DM(_dl_slots + DK_REPLY_SLOT); \
+    T = DM(2, P); \
+    P = T; \
+    DM(0, P) = V
 #endif
