@@ -11,6 +11,17 @@ mark = "D"
 rule = "fw/sequencer:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.fn.panel_note"
+cpu = "cf"
+kind = "code"
+addr = 0x40104dc6
+src = 0x4002d3ae
+len = 4
+sha256 = "46c2ecb9b2120245f0ef46507a7ffb671221698f7c48c8ffeb2900a50604a7d6"
+mark = "D"
+rule = "fw/sequencer:cf_call"
+
+[[anchor]]
 name = "cf.sequencer.site.grid_trig_led"
 cpu = "cf"
 kind = "code"

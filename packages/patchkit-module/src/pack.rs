@@ -551,6 +551,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         &dsp,
         &opts,
         &crate::dkm::Declared {
+            section_names: cf.first().and_then(|(_, r)| m.names.get(&r.path)),
             service_imports: &m.manifest.service_imports,
             runtime_floor,
             claims: sample_client.as_slice(),

@@ -1,0 +1,245 @@
+# Snapshots
+
+A snapshot keeps the knobs the user chose; a project has 16. **[D]** measured once, **[I]** inferred, **[O]** open.
+
+EDIT, turn knobs, YES: the changed knobs are kept and go back. YES + TRIG 1 to 16 sets a snapshot, the same again puts it off. MORPH moves between two and is not
+built yet. The page is the grid of 16. YES on a saved place opens it: its knobs by track, where RIGHT removes one. YES on an empty place starts EDIT. The menu of
+the page has EDIT, COPY, PASTE and CLEAR; FUNC + REC, STOP and PLAY copy, paste and clear. Screens: the stories `sdk/stories/scenarios/snapshots.c`.
+
+## Rules
+
+These outrank every detail below. Each is one predicate in `src/c/rules/rules.h`; the model test (`tests/model`) checks them after every step of all short and many
+long sequences of operations, by its own look at a fake device.
+
+- **A** We write a knob back only while it holds the value that we wrote last, or that the hand turned in this EDIT.
+- **B** A value of the user's own (one we have not written) is replaced only by what the user asks for now, never by an older one.
+- **C** "Not known" (busy, not decodable, a module not loaded) is never "nothing": then nothing is written and the user reads why.
+- **D** After off, and after YES or NO of EDIT, each knob holds what it would hold had there been no snapshot, unless the hand moved it.
+- **E** A new sound on a track ends EDIT: that track is not written, the turns of the other tracks go back, nothing is saved.
+- **F** No key stays taken when EDIT is over, however it ended.
+
+### No notion of new content
+
+On and off need none. A sound load, a kit load, a paste, a clear or a project load is like any other change of knobs: rule A leaves a knob that holds another value
+than we wrote. So the way back of a kit ends when it is empty, by CLEAR (later), or with a new project, never by a guess, and a project that is loaded again
+while a snapshot is on gives the user's own values back with the same key.
+
+- Accepted, rare and small: new content that holds on a knob exactly the value that we wrote there gets that knob's older value at the next off.
+
+### The sound of a track, for EDIT
+
+`dk_device_knobs_sound_mark` gives one number of the sound of a track: its machine type, filter type, sound name and kit name. EDIT reads the marks of all tracks at
+its begin and at each pass. Another number ends EDIT with `EDIT ENDED: NEW SOUND`. A renamed sound is a new sound.
+
+### States in which a rule is not kept
+
+- **A pattern or kit of the same names and types, loaded during EDIT, is not noticed**: it gives the same marks (FUNC + NO reaches the firmware; on a new project
+  the kits of patterns 1 and 2 give the same mark [D, emulator, DT2 and DN2]). EDIT goes on. YES and NO then write the values from before EDIT over the
+  loaded ones; loading again brings them back. YES also keeps what came as turns.
+- **A knob that goes back refuses its write and the way back has no place for it** (another snapshot's knobs fill the 48): it keeps what it has and has no way
+  back.
+
+## The frame: one interface below, none above
+
+```text
+   shortcuts, MIDI mappings, Workbench, scripts
+                     |  one numbered action of the module (snapshot 1 to 16); MORPH later: a parameter
+          digikit/snapshots  (module: snapshots, EDIT, way back)
+                     |  dk_param_id + track: next, info, get, set
+             parameter directory (system package)
+          /                  |                     \
+   modules' knobs     services/device-knobs     a kind that joins later
+  (machines, fx)      (the device's knobs)
+```
+
+Snapshots know only `dk_param_id`, a track and the directory. The device's knobs, our machines, effects and filters are alike to them.
+
+## The device's knobs: `services/device-knobs`
+
+It owns one concept, the knobs of a sound track that the device itself has. Its `DeviceKnobStore` part joins the directory, which forwards a request by the module part
+of the id: the reserved value "device" goes to the store, every other id as before. The directory does the reading and writing; the store only says which knobs
+there are, what a knob is called, its range, and the firmware's row for it on a track. No store loaded: `DK_E_NOT_FOUND`.
+
+- A knob is `(owner, place)` of the stock parameter rows, 16 bits, the same over the OS versions of a device (finding 249). Of two rows of one knob the wider
+  range is used. Its item number also holds a 12-bit tag of its row (the check that the midi service saves, folded): a later OS that numbers the rows differently
+  answers "no such knob" for a saved id, never another knob. The top 4 bits are the kind of the knob, which gives its scope (0: a sound track); an effect's knob
+  or a parameter without a track takes another kind.
+- A track has the knobs of its machine type, of its filter type (owner: the first filter owner plus the type, DT2 and DN2 [D]) and the ones every sound has. The
+  Syntakt's analog tracks and the FX track are never named.
+- `dk_param_next` from `{0, 0}` gives only the modules' parameters, so a module's list does not grow when the service is loaded. `dk_device_knobs_first(track)` gives the
+  first device knob and `dk_param_next` goes on from it. `dk_device_knobs_live_kit()` gives a number of the active kit, whose Sound objects
+  the parameter calls read: where it lies in the project's data, the same after a restart. The kit, and the Sound of a track, come from the firmware's accessors
+  (ports), not from an address in the device file.
+- A module gets the service by calling one of these two. A saved id alone does not load it.
+- MORPH later needs a parameter that belongs to no track: the directory knows none, a CC maps only to a knob with a firmware row, and the Workbench sets no
+  parameter. The ids and the store have room for it.
+
+## Code: `modules/tool/digikit/snapshots`
+
+The runtime calls sit behind one table (`device/calls.h`) that a host test replaces. A folder for each concept under `src/c`:
+
+| Folder | Owner | Behaviour |
+| --- | --- | --- |
+| `rules` | | the invariants as predicates |
+| `knob` | a list of knobs and its saved bytes | |
+| `way_back` | what is on in one kit: its rules, its saved bytes, and `recall` (what a press writes) | pure |
+| `store` | the snapshots and way backs in the project's settings | |
+| `snapshot` | on and off; `work`, the one set of working lists | |
+| `edit` | the EDIT, the values of knobs as it saw them, its session (keys and passes) and the device view | |
+| `keys` | the key of a snapshot, and the timer between keys (it puts back what waits); `clip_keys`: FUNC + REC, STOP and PLAY never reach the firmware from a screen of the module, press and release | |
+| `opened` | an opened snapshot: its keys, its rows by track, the name and value of a knob | |
+| `menu`, `copy` | the rows of a side panel; what COPY keeps | |
+| `page`, `line` | the page of the 16 (with the rows of its menu), `snapshot_screens` (which screen a key goes to and what follows it) and the line over the firmware's page | |
+
+A file named `*_view.c` or `device_calls.c` meets the device. A `*_screen.c` only draws what it is given (`opened/opened_fill.c` makes that from the state). Every
+other one is pure.
+
+- **A turned knob wins.** Off restores only knobs that still hold the value we wrote. Another snapshot puts the first off and itself on in one pass; a shared knob
+  is written once.
+- **One place writes knobs**: `snapshots_carry_out`. The way back's `target` is the record of what we wrote; a write that fails leaves there what the knob still
+  holds. MORPH, which will write all the time, goes through it.
+- **One way back for each kit** (agreed 31 December). The 16 snapshots belong to the project and can be used in every pattern. Which one is on, and the way back,
+  belong to the pattern's kit, and the page shows what is on in the pattern one is in. So a press in another pattern leaves this one as it is. Example: cutoff 40
+  in pattern A, set snapshot 1; cutoff 70 in B, set snapshot 2; snapshot 1 again in A gives 40, snapshot 2 again in B gives 70, also after a save and a load.
+- A knob that is not there (another machine, a module not loaded) is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A
+  way back holds 48 knobs; when a key needs room, the knobs that are not there give their places up.
+- A way back or a snapshot that cannot be read (busy, bytes of another version) refuses every key that would write, and the page and the line say why.
+- The way back is saved before a knob is written, and a knob that goes back stays in it until it has taken its value: after the writes it only gets smaller. A
+  project that takes no write refuses the press (PROJECT FULL) and no knob moves; so does a full one a press that puts one snapshot off and another on, when
+  both do not fit at once.
+- Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
+- A lock plays on its step; an LFO moves around the new value. We record nothing.
+
+## A change of a saved place
+
+`snapshot/saved_place` owns REMOVE, PASTE and CLEAR. Each names what the screen showed: the project (its slot and name) and the whole place (a stamp of its
+bytes). When either is another now, it is refused and nothing changes. The open view reads again when the pattern, the project or the opened place changes.
+
+- All three decide what the knobs get first, then write the place, then the way back and the knobs: a refused write of the place leaves all as it was. A way back
+  that takes no write after the place was changed is no refusal: the screen says `SNAPSHOT n STILL ON`, no knob is written, and the key gives the values back.
+- **CLEAR and PASTE** of the snapshot that is on in this pattern put it off. Another pattern where that number is on keeps its way back, and off there restores by rule A.
+- **REMOVE** of a knob of the snapshot that is on gives that knob alone its value from before, by the way back's rule. The last knob leaves the place empty and
+  puts the snapshot off. A knob that is not there now stays in the way back and goes back later.
+- A knob's value is shown in knob steps, 0 to 127, also for a knob that the firmware shows around 0. A knob of a module shows its own label: no call gives a
+  module's name from a parameter.
+
+## EDIT
+
+- EDIT puts off the snapshot that is on and sets the saved place in one write, so the screen and the sound show what will be saved; its knobs count as taken.
+  A refusal writes nothing.
+- What changes until YES or NO, by hand or MIDI, however many knobs at once, is the snapshot; NO puts it back as it was.
+- The 49th knob is refused with a note: the 48 stay, and the 49th keeps what the hand gave it and belongs to the user. So does a knob that a full project takes no
+  way back for.
+- A new sound on a track ends EDIT (E). Turned knobs of other tracks go back; nothing is saved.
+- **The way back of the kit is EDIT's from its begin** (a bit in its slot byte), so a project save, an unload or a power cut with a saved project loses
+  nothing. After such a break nothing is put back by itself: the page says `YES: PUT BACK EDIT n`, and YES there (or a snapshot's key) puts the kit's own
+  values back. A break before the first knob leaves nothing to offer.
+- YES saves and NO cancels; both give the kit's own values back and leave nothing on. A YES with no knob saves nothing.
+- Another pattern: the line says `EDIT n: GO TO A01` and nothing is compared or written. Another project: EDIT ends and writes nothing, also from another
+  pattern.
+- While a turn goes into a step (live recording, or a TRIG held in grid recording), what changes is the knob's own and not the snapshot's; in live recording the
+  line says `EDIT n: RECORDING`. EDIT does not begin in live recording. Outside grid recording a turn with a TRIG held changes the sound, so it is the snapshot's
+  [D, emulator, all three devices].
+- The two facts that EDIT asks the firmware, where a turn goes and which pattern is selected, come from `services/device-knobs`.
+
+## One numbered action
+
+"Snapshot 1 to 16" is one action with 16 numbers, not 16 actions: a module has at most 16 actions, all modules together 32, and 16 key bindings. `count` of
+`dk_action_def` (in the place of `reserved_a`) says how many numbers there are: 0 or 1 is a plain action, `n` gives the numbers 0 to `n - 1` in `index` of `on`
+and `off`. One binding, YES + the key group TRIG, serves all of them.
+
+- The packer refuses a key group with more keys than the action has numbers. The package's `fire` refuses a number outside (`DK_E_RANGE`), so a key group that
+  the user chose, or a later source, cannot reach the module with another number.
+- A module with a numbered action needs runtime 0.21.10: an older runtime reads the word as reserved and would refuse the module with `E_FORMAT`.
+- Later, MIDI MAPPINGS shows "SNAPSHOT 1" to "SNAPSHOT 16" as targets (after PR #1674). It needs: `count` in the rows of `CoreApi::actions` (`ActionRow`), so the
+  list can show one line for each number; the number in the track bits of the mapping's target byte, which are 0 for an action today (5 bits: 32 numbers); and
+  the midi service firing the action with that number as `index`. A mapping saved today reads as number 0, the first one.
+
+## EDIT takes YES and NO: a key mode
+
+The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, has a
+**mode** ([README](../../services/shortcuts/README.md)): a module gives it a constant table of keys and calls, and ends it. The keys of a mode are not actions, so no
+list shows them, MIDI cannot operate them and they cost none of the 16 actions. The service takes them only while the firmware's main page is on top and no other key is held,
+so a menu, a popup, a question, every module page, FUNC + YES and TRIG + YES go to the firmware.
+
+A taken YES is still the hold key of YES + TRIG. So that YES + TRIG never saves by accident, **YES acts at its release, and only if no snapshot action came
+while it was down** (`yes_key`, on the page and in EDIT); the snapshot's action does nothing while EDIT is on.
+
+**While the firmware asks a question** (its confirm or choice window), no shortcut that holds or presses YES or NO fires. What is on top is read at the press
+of the hold key, so a YES that answers the question does not then set a snapshot.
+
+Follow-up: LEARN's own handling of NO can move to such a mode.
+
+## Saving while a snapshot is on
+
+The firmware saves what is in the kit, also into its autosave (finding 236). So the kit saves what you hear, and the project saves the way back with it. After a
+load the snapshot shows as on and the same key puts it off. Power off without a project save keeps the values and loses the way back. A copied pattern or a saved
+kit holds the values.
+
+The settings go into the project only (`dk_project_setting_put` of the `project` service), never into the card's settings, from which new projects start. A project that was never saved
+takes no snapshot.
+
+## Memory
+
+One set of working lists (`snapshot/work`) serves every key and pass; the module has about 8.6 KB of static memory. EDIT holds the values of all knobs of all
+tracks in the module arena.
+
+The module file is 37.5 KB, the same on the three devices [D, 1 January]; it was 21.4 KB before the opened snapshot and the changes. Of the 16.1 KB more: code
+12.3 (the SDK's detail list and its parts 4.7, the opened snapshot 3.7, REMOVE, COPY, PASTE and CLEAR with the screens' keys 3.9), relocations 2.7, texts and
+tables 0.8, imports 0.3. Nothing is in it twice. `config/size-budget.json` has no limit for a module, and only who uses the module loads it.
+
+**Follow-up:** the detail list, the scroll text and the key caps (4.7 KB with their parts) are compiled into two modules now, `midi-mappings` and this one. From
+the third user on they are worth a shared home.
+
+## Saved form
+
+Big-endian. One coder for a snapshot and for the way back; it does not ask what kind a knob is.
+
+| Part | Bytes |
+| --- | --- |
+| knobs of one `(track, module number)` | track 1, module 4, count 1, then the knobs |
+| knob | item number as a variable length (a device knob 4, a module's knob 5), value 2 |
+| way back knob | item number, the value from before 2, the value we wrote 2 |
+| `s1` to `s16` | version 1, groups |
+| `w<kit>` | version 1, slot 1, groups; removed when no knob is left in it |
+
+A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has a way back.
+
+### Sizes [I, computed]
+
+All 16 snapshots and the way back of 1, 8 and 32 kits (a snapshot on in that many patterns), with the keys (396 B for the 16, 24 B for each way back). The room
+for all settings with the largest effect data: DT2 and DN2 4,711 B with the project file at 16 KB and 21,095 B at 32 KB; Syntakt (no effects) 16,342 and
+32,726 B.
+
+| Knobs | Kind | Tracks | One snapshot | One way back | 1 kit | 8 kits | 32 kits |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 40 | device | 1 / 4 / 16 | 247 / 265 / 337 | 328 / 346 / 418 | 4,700 / 5,006 / 6,230 | 7,164 / 7,596 / 9,324 | 15,612 / 16,476 / 19,932 |
+| 48 | device | 1 / 4 / 16 | 295 / 313 / 385 | 392 / 410 / 482 | 5,532 / 5,838 / 7,062 | 8,444 / 8,876 / 10,604 | 18,428 / 19,292 / 22,748 |
+| 40 | module | 1 / 4 / 16 | 287 / 305 / 377 | 368 / 386 / 458 | 5,380 / 5,686 / 6,910 | 8,124 / 8,556 / 10,284 | 17,532 / 18,396 / 21,852 |
+| 48 | module | 1 / 4 / 16 | 343 / 361 / 433 | 440 / 458 / 530 | 6,348 / 6,654 / 7,878 | 9,596 / 10,028 / 11,756 | 20,732 / 21,596 / 25,052 |
+
+A project that is full refuses the save of a snapshot and the press that needs a longer way back.
+
+## Measured [D, emulator, finding numbers in the PR]
+
+- Reading a knob (`object_of` and the value): 4.6 µs on DN2; 1,536 knobs about 7 ms of a UI pass of about 31 ms.
+- From YES on EDIT to the line, the UI waits 0.3 s (DT2 0.36 s, DN2 0.48 s, ST 0.30 s): all knobs of all tracks are read once.
+- YES + TRIG with the shortcuts service: on and off are called; stock does nothing with it on the main screen, in grid recording (no trig is set), in the SETTINGS
+  menu, and the TRIG key does not play its track (live recording records no trig).
+
+## Order of work
+
+1. The device's knobs and the directory's forwarding. 2. Slots, EDIT, on and off, way back, grid page. 3. Opened snapshot, REMOVE, COPY, PASTE, CLEAR (done).
+4. MORPH. 5. FX knobs, Syntakt analog tracks: only once the firmware's setter is proven and agreed; never its FX track, FPGA or timers.
+
+## Follow-ups
+
+- The names of the device's knobs are read in `services/device-knobs` and in `services/midi`. midi can ask the directory (`dk_param_info`) instead of `dk_midi_names`.
+- A plain `dk_param_next` list never holds the device's knobs; a pick of a knob for a mapping would start from `dk_device_knobs_first`.
+
+## Open points
+
+- **EDIT under a store that takes one write and refuses the next** (found by the model, not seen on a device): YES saves the snapshot and then cannot write the way
+  back: it says it was refused, though the snapshot is saved; YES again saves and ends.
+- The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
+  module shows such a value there.

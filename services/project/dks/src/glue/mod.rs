@@ -9,6 +9,7 @@ mod exports;
 mod files;
 mod firmware_project;
 mod host;
+mod module_setting;
 mod part;
 mod scope;
 mod sdk_imports;
@@ -20,6 +21,7 @@ pub use exports::{
 };
 pub use files::{io_done, io_step, DK_JOB};
 pub use host::{DkHost, Owner};
+pub use module_setting::dk_project_setting_put;
 pub use part::{
     dk_project_part_bytes, dk_project_part_register, dk_project_part_reserve,
     dk_project_part_splice, tick,

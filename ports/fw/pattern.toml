@@ -16,6 +16,28 @@ users = ["core/services/sequencer"]
 doc = "`Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3."
 
 [[fn]]
+name = "cf.pattern.fn.sequencer_states"
+cpu = "cf"
+sig = "u32 ()"
+rule.dt2 = { kind = "cf_call", hash = "2cbffb70e16a6459e9657de30ece843f", call = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_call", hash = "dffba2232cec42e746b875ab458567cb", call = 0x0, len = 4 }
+rule.st = { kind = "cf_call", hash = "bcb9d7330e3ad20a15d5f760f63b1b94", call = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "The singleton getter of the sequencer states, the first call of `current_pattern`. DT2 1.17 0x4019995c."
+
+[[fn]]
+name = "cf.pattern.fn.selected_index"
+cpu = "cf"
+sig = "i32 (u32 states)"
+rule.dt2 = { kind = "cf_call", hash = "2cbffb70e16a6459e9657de30ece843f", call = 0x8, len = 4 }
+rule.dn2 = { kind = "cf_call", hash = "dffba2232cec42e746b875ab458567cb", call = 0x8, len = 4 }
+rule.st = { kind = "cf_call", hash = "bcb9d7330e3ad20a15d5f760f63b1b94", call = 0x8, len = 4 }
+mark = "D"
+users = ["core/services/device-knobs"]
+doc = "The index of the selected pattern, clamped to 0..127, the second call of `current_pattern`. DT2 1.17 0x400f55e8. Finding 213 section 3."
+
+[[fn]]
 name = "cf.pattern.fn.pattern_track"
 cpu = "cf"
 sig = "u32 (u32 pattern, i32 track)"

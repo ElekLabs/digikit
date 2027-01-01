@@ -17,7 +17,7 @@ fn include_path(name: &str) -> String {
 
 /// The guard of the header of `name`.
 fn guard(name: &str) -> String {
-    format!("DK_GEN_IMPORTS_{}_H", name.to_uppercase())
+    format!("DK_GEN_IMPORTS_{}_H", name.to_uppercase().replace('-', "_"))
 }
 
 /// A header: the banner, the guard and the body.

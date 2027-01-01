@@ -37,4 +37,16 @@ impl KeyState {
     pub fn is_held(&self, key: u32) -> bool {
         self.held & KeyState::bit(key) != 0
     }
+
+    /// Whether `of` is true for one of the held keys.
+    pub fn any(&self, of: impl Fn(u32) -> bool) -> bool {
+        let mut left = self.held;
+        while left != 0 {
+            if of(left.trailing_zeros()) {
+                return true;
+            }
+            left &= left - 1;
+        }
+        false
+    }
 }

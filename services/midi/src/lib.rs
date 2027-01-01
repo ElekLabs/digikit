@@ -3,7 +3,7 @@
 //!
 //! One file for each concept: [`learn`] (LEARN's lifecycle), [`held_keys`] (the keys that LEARN reads), [`control_word`] (the control that the MIDI task catches), [`source`] (message in, control and value out), [`panel`] (what LEARN needs of the device's
 //! front), [`mappings`] (the saved list), [`receive`] (what the MIDI task does with a message), [`route`] (control in, what to do out), [`stock_call`] (the call into the firmware and the count of
-//! calls in flight), [`stock_knob`] (the stock row behind a code) and [`midi`](Midi) (the shell, its tick and the calls for others).
+//! calls in flight), `dkrt-svc-device-knob-rows` (the stock row behind a code) and [`midi`](Midi) (the shell, its tick and the calls for others).
 #![no_std]
 #[cfg(test)]
 extern crate std;
@@ -18,8 +18,8 @@ pub mod receive;
 pub mod route;
 pub mod source;
 pub mod stock_call;
-mod stock_knob;
 
+pub use dkrt_svc_device_knob_rows::{StockNames, StockRow};
 pub use learn::LearnState;
 pub use mappings::Mapping;
 pub use midi::actions::{actions, Action};
@@ -28,7 +28,6 @@ pub use midi::calls::on_ui_task;
 pub use midi::fire::run_actions;
 pub use midi::list::{Row, ABSENT, UNKNOWN, WORKS};
 pub use midi::{Host, Midi};
-pub use stock_knob::{StockNames, StockRow};
 
 #[cfg(test)]
 pub(crate) mod fake;
