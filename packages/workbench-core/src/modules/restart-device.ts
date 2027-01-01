@@ -2,6 +2,7 @@
 import type { DkModule, DkSession } from '@digi/dk-session';
 import type { Emit } from './transfer-types.ts';
 import { DkError, fmtVersion } from '@digi/dk-session';
+import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { requireRuntime } from './card-store.ts';
 
 /** What the caller knows about the image it expects after the restart (each part optional). */
@@ -31,6 +32,11 @@ export async function restartDevice(
 ): Promise<{ loaded: string[]; modules: DkModule[] }> {
   const info = await s.info();
   requireRuntime(info);
+  // a core-only boot loads no module and its next boot reports the same, so the wait below would see no new boot
+  if (info.boot?.reason === BOOT_LEVEL.SAFE_CORE_ONLY)
+    throw new Error(
+      'The device shows CORE ONLY: its system package does not run, so no module can load. It was not restarted. Install the system package.',
+    );
   emit({ event: 'restart' });
   await s.restart();
   emit({ event: 'wait', modules: [] });
