@@ -115,6 +115,21 @@
         ]
       },
       {
+        "files": ["tests/shot-reply-record.device.test.ts"],
+        "patchSets": ["device"],
+        "devices": ["dn2"],
+        "dsp": "sharc",
+        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
         "files": ["tests/shot-dsp-link.device.test.ts"],
         "patchSets": ["device"],
         "devices": ["dn2"],

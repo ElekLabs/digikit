@@ -85,7 +85,7 @@ impl FileRef {
     /// Whole sectors (1 to `BULK_SECTORS`) from `sector` on, in one call. The store asks for `dst` on a 16-byte border.
     pub fn read_into(&self, sector: u32, dst: &mut [u8]) -> Result<(), i32> {
         let count = dst.len() / SECTOR_BYTES;
-        if dst.len() % SECTOR_BYTES != 0 || count == 0 || count > BULK_SECTORS {
+        if !dst.len().is_multiple_of(SECTOR_BYTES) || count == 0 || count > BULK_SECTORS {
             return Err(dkrt_sdk::E_CONTRACT);
         }
         let file = DkrtStoreFile {

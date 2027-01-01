@@ -1,5 +1,5 @@
 use super::*;
-use crate::dsp_frame::{ACK_MAGIC, DIAG_MAGIC, put_word, word_at};
+use crate::dsp_frame::{ACK_MAGIC, DIAG_MAGIC, put_word};
 use crate::dspi::FRAME_BYTES;
 use dkrt_sdk::reply;
 

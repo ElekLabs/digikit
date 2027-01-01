@@ -25,10 +25,10 @@ dn2Tests('DN2 samples service unload and load: while a voice sounds and while a 
   /** Take the modules that need the service down, so that it leaves with them, and load them again. */
   const replace = async (where: string) => {
     expect(await dk.reloadAndWait(servicePath('samples')), `a reload ${where} is refused`).toEqual({ result: E_BOOT_ONLY, unloaded: false });
-    for (const path of [SHOT, SELECT]) expect((await dk.unloadAndWait(path)).result, `unload ${path} ${where}`).toBe(0);
+    for (const store of [SHOT, SELECT]) expect((await dk.unloadAndWait(store)).result, `unload ${store} ${where}`).toBe(0);
     expect(await slot(), `the slot ${where}, the service gone`).toBe(0);
     await expectNoNewFault(`${where}, unloaded`);
-    for (const path of [SHOT, SELECT]) expect((await dk.loadAndWait(path)).result, `load ${path} ${where}`).toBe(0);
+    for (const store of [SHOT, SELECT]) expect((await dk.loadAndWait(store)).result, `load ${store} ${where}`).toBe(0);
     await expect.poll(slot, { interval: 60, timeout: 60_000, message: `the slot ${where}, loaded again` }).not.toBe(0);
     await expectNoNewFault(`${where}, loaded again`);
     expect((await pool()).status, `the receiver ${where}`).toBe(1);

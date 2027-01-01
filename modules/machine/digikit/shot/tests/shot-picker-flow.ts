@@ -38,7 +38,7 @@ export async function pickerFlow(runtime: Parameters<Parameters<typeof runtimeTe
     const artifacts = liveArtifacts(session, 'shot-picker');
     const device = session.options.device as 'dt2' | 'dn2';
     // a device whose pool is the DDR range reads its samples from the digikit store; the other borrows the stock pool
-    const ownPool = deviceProfile(device).capabilities!.sample_pool === 'ddr';
+    const ownPool = deviceProfile(device).capabilities.sample_pool === 'ddr';
     const api = trackApi(runtime);
     const ui = panelKeys(runtime);
     try {
@@ -56,7 +56,7 @@ export async function pickerFlow(runtime: Parameters<Parameters<typeof runtimeTe
         ['K2.wav', 2, [330, 495]],
       ] as const) {
         // K1 of the DDR pool is mono, so that the flow loads one file of each kind
-        const file = prepareUpload(sample, name, wav(seconds, ownPool && name === 'K1.wav' ? [tones[0]!] : [...tones]));
+        const file = prepareUpload(sample, name, wav(seconds, ownPool && name === 'K1.wav' ? [tones[0]] : [...tones]));
         await backend.put(FOLDER, file);
         expect((await backend.verify(FOLDER, file)).ok, `${name} verifies on the card`).toBe(true);
       }

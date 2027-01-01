@@ -203,7 +203,7 @@ Sizes [D]: with the pool in the DN2 `device` set, +1,882 B of image and +4,708 B
 
 ### 9.2 The wire
 
-The acknowledgement is four words in the reply record, in the `pool` words of `[dsp.reply]` (sdk/decl): the least significant bytes of some samples of the slot rows, which also go to USB (finding 257). The DSP writes them only while the sender asks: a frame with tag `0xC…` asks and carries no page, and every frame of the sender keeps the request up for 750 blocks (0.5 s). With no request the record is stock's but for `+0x1a` and `+0x1b`. The wire keeps the stock length.
+The acknowledgement is four words in the reply record, in the `pool` words of `[dsp.reply]` (sdk/decl): the least significant bytes of some samples of the slot rows, which also go to USB (finding 257). The DSP writes them only while the sender asks: a frame with tag `0xC…` asks and carries no page, and every frame of the sender keeps the request up for 750 blocks (0.5 s). With no request the record is stock's but for `+0x1a` and `+0x1b`. The wire keeps the stock length. While a sample loads, core/dsp-link's own acknowledgement (its `ack` words) stands in the same way while the load's track table is written. Proof [D]: `digikit/shot` `shot-reply-record` (loaded, playing and loading) and `core/dsp-link-reply-record-tests` (the service loaded and idle), both against stock.
 
 ### 9.3 Release: unload and reload
 
@@ -253,11 +253,31 @@ Lines of the log: `ddr pass N` (passes read back), `ddr wrong words` (0 is good)
 | --- | --- | --- | --- |
 | 0 | Before any digikit flash: hold FUNC at power-on, TRIG 4, send the stock OS over MIDI DIN | the unit boots stock | recovery does not work: flash nothing |
 | 1 | Flash. Boot. Load one DSP machine or effect from the card | INFO, MODULES ACTIVE, sound | boot hang, no sound |
+| 1b | The Overbridge check below, nothing playing and with a pattern | as there | as there |
 | 2 | Probe: wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | 0 wrong words, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on |
 | 3 | Probe loaded: play each machine, each effect high; save, load, new project, change patterns, menus | the count stays as after step 2 | a new wrong word, halt or noise |
 | 4 | Leave a busy pattern playing for an hour; power off and on; run the probe again | the same; normal boot | a new wrong word, boot problem |
 | 5 | Remove the probe. SHOT on 1 track: one mono and one stereo file; reselect; save and load the project | the right sound, no stall | wrong sound, load error, halt |
-| 6 | SHOT on 16 tracks, all trigging, stereo files; play 10 minutes; listen to the Overbridge effect returns | no dropout, no buzz | any dropout or buzz |
+| 6 | SHOT on 16 tracks, all trigging, stereo files; play 10 minutes. Then the whole Overbridge check | no dropout; as there | any dropout or buzz |
+
+#### Overbridge check (about 5 minutes)
+
+USB is not proven in the emulator: it has no host, so the packets are never built. Only a unit shows what the computer records. Before the flash, set USB CONFIG to Overbridge and check that the computer records the unit.
+
+1. **Turn the monitors and headphones down.** A fault of this kind can be loud.
+2. In Overbridge or a DAW, arm the delay, reverb and chorus returns (host channels 35 to 40) and the track channels.
+3. Record 10 seconds with nothing playing.
+4. Record 10 seconds with a pattern playing that has SHOT and sends to delay, reverb and chorus.
+5. Record 10 seconds while a long sample loads (start the recording, then pick the file in SHOT's slot list).
+6. Look at each recording with a meter or the waveform, then listen with the monitors up a little.
+
+| Recording | Good | Stop |
+| --- | --- | --- |
+| nothing playing | returns and idle tracks silent (no louder than on stock) | a steady high tone (1.5 kHz and its harmonics), or any level above -80 dBFS |
+| pattern playing | the returns hold only the effects, each track only its sound | a tone or a buzz that is not in the main outputs |
+| while a sample loads | at most a floor below -85 dBFS on the returns for the load and half a second after | anything you can hear, a level above -80 dBFS, or anything that stays after the load |
+
+Stop means: stop the recording, save it, restore the stock OS (the way back below).
 
 **Worst case.** The unit does not boot: a DSP image that the SHARC boot ROM or core does not accept hangs the boot, because the ColdFire waits with no timeout. The flash changes the MAIN OS and the DSP image; patchkit never changes the bootstrap, updater or section 8, so the STARTUP menu stays. A wrong DDR assumption corrupts only SHARC memory [inference]; a power cycle clears it.
 

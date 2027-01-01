@@ -27,6 +27,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { cardPortFile, neededServices, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
+import { LEVEL, OURS, RECORD_BYTES, TRAILER, peek, takeRecords } from '@digi/regression/runtime/reply-record.ts';
 import { afterAll, expect, test } from 'vitest';
 import {
   REPLY_HEADER_BYTES,
@@ -39,27 +40,11 @@ import {
 
 usesRealDspFor('the bytes of the reply record are what the DSP and every hook of ours leave there');
 
-const RECORD_BYTES = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES + 32;
 const CHANNELS = REPLY_ROW_BYTES / REPLY_SAMPLE_BYTES;
 const ENCODERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((k) => `ENC ${k}`);
 const [IDLE_BLOCKS, PLAY_BLOCKS] = [16, 48];
 /** The rows that the fault table once lay in (finding 257), against all the others. */
 const LOW_ROWS = (r: number): boolean => r >= 1 && r <= 16;
-/** Where the trailer starts: the meters of the tracks, which stock moves whenever a track sounds. */
-const TRAILER = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES;
-/** Bytes that stock and ours may differ in: word 0 (the DSP's block time) and the two header bytes of ours. */
-const OURS = (at: number): boolean => at < 4 || at === REPLY_BEAT_BYTE || at === REPLY_WHO_BYTE;
-
-const peek = async (session: Session, addr: number): Promise<number> => (await session.client.call<{ value: number }>('mem.cf.peek', { addr })).value >>> 0;
-
-/** The ColdFire's copy of the last reply record. */
-async function readRecord(session: Session, record: number): Promise<number[]> {
-  const words = await Promise.all(Array.from({ length: RECORD_BYTES / 4 }, (_, k) => peek(session, record + 4 * k)));
-  return words.flatMap((value) => [24, 16, 8, 0].map((s) => (value >>> s) & 0xff));
-}
-
-/** +0x16 is a level that the stock DSP measures (it is sent to USB): with sound it differs between two runs as the audio does, so the sounding cases leave it out. */
-const LEVEL = [22, 23];
 /** The bytes of the header that ours must share with stock's while something sounds. */
 const header = (r: number[]) => r.slice(0, REPLY_HEADER_BYTES).filter((_, at) => !OURS(at) && !LEVEL.includes(at));
 /** The bytes of a record that ours must share with stock's when nothing sounds. */
@@ -83,16 +68,6 @@ function expectWholeRows(taken: number[][]) {
   const sounding = Array.from({ length: CHANNELS }, (_, c) => c).filter((c) => level(taken, c, () => true) > 40);
   expect(sounding.length, 'channels that sound').toBeGreaterThan(1);
   for (const c of sounding) expect(Math.abs(level(taken, c, LOW_ROWS) - level(taken, c, (r) => !LOW_ROWS(r))), `channel ${c}`).toBeLessThan(3);
-}
-
-async function takeRecords(session: Session, record: number, blocks: number): Promise<number[][]> {
-  const out: number[][] = [];
-  for (let k = 0; k < blocks; k++) {
-    const now = (await session.client.call<{ dsp_frames: number }>('status')).dsp_frames;
-    await session.client.runUntil({ frames: now + 1 });
-    out.push(await readRecord(session, record));
-  }
-  return out;
 }
 
 /** What one byte does over consecutive blocks: one value, equal steps as a counter, or neither (audio). */
@@ -168,7 +143,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
   const ID = 'test/commit-demo';
   const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
   // Where the sample pool is ours, a fixture with a sample table brings the samples service: its DSP receiver is then loaded and armed with no load to send, and asks for no byte.
-  const pool = deviceProfile(device).capabilities!.sample_pool === 'ddr' ? ['test/sample-table'] : [];
+  const pool = deviceProfile(device).capabilities.sample_pool === 'ddr' ? ['test/sample-table'] : [];
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
