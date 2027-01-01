@@ -318,7 +318,6 @@ pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspL
         window_rows: plan
             .dsp_window_rows()
             .ok_or("the image has no DSP code channel (core/dsp-link)")?,
-        wire_extensions: plan.dsp_wire_extensions(),
         bases: plan
             .dsp_window_bases()
             .map(|b| WindowBases {
@@ -335,8 +334,6 @@ pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspL
 pub struct DspLinkImage {
     /// The row counts of the code channel's windows 1 and 2.
     pub window_rows: [u32; 2],
-    /// The widenings of the DSPI2 wire the image makes (the sample pool's 16-byte reply extension): each is the DSP's own answer.
-    pub wire_extensions: Vec<patchkit_apply::apply::WireExtension>,
     /// Where those windows sit in the DSP's memory.
     pub bases: WindowBases,
 }

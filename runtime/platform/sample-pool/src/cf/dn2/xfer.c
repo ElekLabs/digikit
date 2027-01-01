@@ -3,15 +3,15 @@
  * One load runs at a time, as a job on the stock SampleLoader worker task (the task stock Digitakt II sends its pages from). The job reads the
  * store file in 64 KiB ranges, converts one chunk into one page (mono) or two (stereo), and sends each page with our own bounded sender
  * (`sp_raw_send`, send.c). A page counts as written when the receiver's acknowledgement names it (stop and wait, bounded by wall time in
- * DSP blocks and by a count of sleeps, resent up to three times). The acknowledgement rides in a 16-byte extension of the DSP's reply record;
- * the hook `sp_copy_reply` on the stock reply copy decodes it in the interrupt into a snapshot that the job reads (pool_wire.h has the
- * format). The job sleeps 100 us between looks at the snapshot, so the UI task runs meanwhile.
+ * DSP blocks and by a count of sleeps, resent up to three times). The DSP writes the acknowledgement into its reply record while the job
+ * asks for it; the job reads it from the ColdFire's copy of the record (pool_wire.h has the format) and sleeps 100 us between looks, so the
+ * UI task runs meanwhile. Nothing of ours is in the link's interrupt path.
  *
  * Who runs what: the UI-loop task (sp_xfer_tick, every dkpool_* call) starts a job, sets `cancelled`, and delivers the result (dkrt_pool_done)
- * and all allocator calls; the worker task runs the job and touches only its own buffers, the snapshot and the card read; the interrupt only
- * writes the snapshot. `job.state` hands the job over: the UI task sets RUN last, the job sets DONE last. */
+ * and all allocator calls; the worker task runs the job and touches only its own buffers, the record copy (read) and the card read. `job.state` hands the job over: the UI task sets RUN last, the job sets DONE last. */
 
 #include <stdint.h>
+#include <dk/platform/reply_words.h>
 #include "cf/dn2/xfer.h"
 #include "cf/pool_events.h"
 
@@ -20,11 +20,10 @@ typedef int32_t i32;
 typedef uint8_t u8;
 typedef uint16_t u16;
 
-extern void *sp_stock_copy(void *destination, const void *source, u32 length);
+extern volatile uintptr_t
+    sp_rec_lit; /* the literal of the block handler's first `pea`: the address of the copy of the DSP's reply record */
 extern void sp_stock_sleep(u32 us); /* task context; blocks the task */
 
-#define SP_STOCK_REPLY                                                                             \
-    0xabcu /* the stock reply copy is this long; the extension follows it (the wire is 0xacc bytes long) */
 #define SP_SLEEP_US                                                                                \
     100u /* between two looks at the acknowledgement (stock sleeps 100 after each page) */
 #define SP_WAIT_SLEEPS                                                                             \
@@ -39,8 +38,6 @@ static u8 rbuf[SPW_RBUF_SECTORS * SPW_SECTOR]
 static u8 pages[2][SPA_PAGE_BYTES]
     __attribute__((aligned(16))); /* the converted pages of one chunk */
 
-static spw_snap snap; /* the last good acknowledgement; written by sp_copy_reply in the interrupt */
-
 volatile u32
     sp_stuck_sends; /* pages whose send ended on the port-ready bound (a diagnostic; xfer.h) */
 
@@ -52,35 +49,6 @@ static struct {
     u32 armed; /* the receiver was seen armed and idle (set on READY, kept by an acknowledgement) */
     u32 channels, plane_pages, first_page, frames;
 } job;
-
-/* ---- The two hooks on the stock link ---------------------------------------------------------------------------------------------------- */
-
-/* Boot-only replacement for the wire length getter: the DSP builds all its SPI2 descriptors with this length too (patched in the same
- * op list, `dsp.link.site.boot_wire_size`). */
-u32 sp_wire_size(void)
-{
-    return SP_STOCK_REPLY + 16u;
-}
-
-/* The stock reply copy (0xabc bytes) with the extension read after it. Interrupt context; the only writer of `snap`. */
-void *sp_copy_reply(void *destination, const void *source, u32 length)
-{
-    void *result = sp_stock_copy(destination, source, length);
-    spw_ack a;
-    int ok = 0;
-    if (length == SP_STOCK_REPLY && source && destination)
-        ok = spw_ack_decode((const volatile u16 *)((const u8 *)source + SP_STOCK_REPLY), &a);
-    if (!ok) {
-        if (snap.valid) /* fail closed, once */
-            spw_snap_store(&snap, 0, &a);
-        return result;
-    }
-    if (snap.valid && snap.status == a.status && snap.error == a.error &&
-        snap.errcount == a.errcount && snap.count == a.count && snap.last == a.last)
-        return result; /* the same observation again keeps the sequence */
-    spw_snap_store(&snap, 1, &a);
-    return result;
-}
 
 /* ---- The job, in the worker task ------------------------------------------------------------------------------------------------------- */
 
@@ -96,12 +64,16 @@ static i32 map_error(i32 poll)
     return poll == SPW_E_TAG ? DKPOOL_E_FORMAT : DKPOOL_E_READ;
 }
 
-/* One look at the link. */
+/* One look at the link: the acknowledgement in the copy of the DSP's last reply, if it holds one (a copy that the interrupt rewrites under
+ * us fails the checksum, and the next look reads it whole). */
 static i32 look(void)
 {
+    const volatile void *rec = (const volatile void *)sp_rec_lit;
+    u32 w[4], i;
     spw_ack a;
-    int have = spw_snap_read(&snap, &a);
-    return spw_poll(&job.x, dkrt_blocks(), have ? &a : 0);
+    for (i = 0; i < 4; i++)
+        w[i] = dk_reply_word(rec, DK_REPLY_POOL + i);
+    return spw_poll(&job.x, dkrt_blocks(), spw_ack_decode(w, &a) ? &a : 0);
 }
 
 /* Send one page and wait for its acknowledgement; 0, a DKPOOL_E_* code, or DKPOOL_E_LOST when the load was cancelled before the page went
@@ -114,6 +86,8 @@ static i32 send_page(const u8 *page, u32 index)
         if (cancelled())
             return DKPOOL_E_LOST;
         p = look();
+        if (p == SPW_ASK && sp_raw_send(SPW_TAG_ASK, page))
+            sp_stuck_sends++;
         if (p == SPW_READY)
             job.armed = 1;
         else if (p < 0)

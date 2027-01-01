@@ -5,11 +5,11 @@
 // (the ColdFire reads the byte at DSP address b as its byte b ^ 1); PLAYHEAD_WORD: a record word.
 #ifndef DK_REPLY_WORDS_INC
 #define DK_REPLY_WORDS_INC
-#define DK_REPLY_BYTES 152
+#define DK_REPLY_BYTES 168
 #define DK_REPLY_WORD_STEP 3
 #define DK_REPLY_ROW_STEP 15
 #define DK_REPLY_WORDS_PER_ROW 2
-#define DK_REPLY_WORDS 38
+#define DK_REPLY_WORDS 42
 #define DK_REPLY_WHO_SLOT 60
 #define DK_REPLY_ASK 2780877222
 #define DK_REPLY_WHO_DSP_BYTE 26
@@ -28,4 +28,7 @@
 #define DK_REPLY_ACK_BYTE 144
 #define DK_REPLY_ACK_OFF 1600
 #define DK_REPLY_ACK_ROWS 1
+#define DK_REPLY_POOL_BYTE 152
+#define DK_REPLY_POOL_OFF 1684
+#define DK_REPLY_POOL_ROWS 2
 #endif

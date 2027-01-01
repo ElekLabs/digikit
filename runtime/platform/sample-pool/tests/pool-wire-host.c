@@ -2,6 +2,15 @@
 #include <string.h>
 #include "cf/pool_wire.h"
 
+/* The decoder over eight halves: four words, the low half first. */
+static int decode(const uint16_t *h, spw_ack *a)
+{
+    uint32_t w[4], i;
+    for (i = 0; i < 4; i++)
+        w[i] = h[2 * i] | ((uint32_t)h[2 * i + 1] << 16);
+    return spw_ack_decode(w, a);
+}
+
 static void halves(uint16_t *h, uint16_t st, uint16_t err, uint32_t count, uint16_t last)
 {
     h[0] = SPW_ACK_MAGIC;
@@ -19,7 +28,6 @@ int main(void)
     uint32_t t = spw_tag(0x1ff, 0x1234567), i;
     uint16_t h[8];
     spw_ack a;
-    spw_snap s;
     spw_x x;
     uint8_t hdr[64];
     uint32_t frames, ch;
@@ -32,58 +40,46 @@ int main(void)
            spw_dsp_rule(spw_tag(1, 7), spw_tag(1, 8), 256),
            spw_dsp_rule(spw_tag(1, 7), spw_tag(3, 8), 256),
            spw_dsp_rule(spw_tag(255, 7), spw_tag(0, 8), 256),
-           spw_dsp_rule(spw_tag(1, 7), 0xc0100008u, 256),
+           spw_dsp_rule(spw_tag(1, 7), 0xe0100008u, 256),
            spw_dsp_rule(spw_tag(1, 7), spw_tag(2, 256), 256));
 
     /* the acknowledgement: good, then every kind of wrong */
     halves(h, 1, 0x0305, 0x10002, 0x0402);
     {
-        int d = spw_ack_decode(h, &a);
+        int d = decode(h, &a);
         printf("ack %d %u %u %u %x %x\n", d, a.status, a.error, a.errcount, a.count, a.last);
     }
     halves(h, 1, 0, 0, 0);
     h[0] = 0x5351;
     h[7] = (spw_ack_sum(h) ^ SPW_ACK_XOR) & 0xffff;
-    printf("bad magic %d\n", spw_ack_decode(h, &a));
+    printf("bad magic %d\n", decode(h, &a));
     halves(h, 1, 0, 0, 0);
-    h[1] = 1;
+    h[1] = 2;
     h[7] = (spw_ack_sum(h) ^ SPW_ACK_XOR) & 0xffff;
-    printf("bad version %d\n", spw_ack_decode(h, &a));
+    printf("bad version %d\n", decode(h, &a));
     halves(h, 4, 0, 0, 0);
-    printf("bad status %d\n", spw_ack_decode(h, &a));
+    printf("bad status %d\n", decode(h, &a));
     halves(h, 1, 0, 5, 9);
     for (i = 0; i < 8; i++) {
         uint16_t keep = h[i];
         h[i] ^= 0x0100;
-        if (spw_ack_decode(h, &a))
+        if (decode(h, &a))
             printf("torn %u accepted\n", i);
         h[i] = keep;
     }
     printf("torn done\n");
-    /* the snapshot: odd sequence and a change during the read fail, a stored invalid value reads as nothing */
-    memset(&s, 0, sizeof s);
-    spw_snap_store(&s, 0, &a);
-    printf("snap empty %d\n", spw_snap_read(&s, &a));
-    halves(h, 1, 0, 5, 9);
-    spw_ack_decode(h, &a);
-    spw_snap_store(&s, 1, &a);
-    {
-        int sr = spw_snap_read(&s, &a);
-        printf("snap %d %u\n", sr, a.count);
-    }
-    s.seq++;
-    printf("snap odd %d\n", spw_snap_read(&s, &a));
-    s.seq++;
-
     /* the page state machine */
     {
         spw_ack arm = {1, 0, 0, 10, spw_tag_last(spw_tag(4, 99))}, ok = arm, err = arm, dead = arm;
         int32_t r;
         spw_begin(&x, 100);
         {
+            /* the request goes out at once, and again after each 75 blocks without an answer */
             int w1 = spw_poll(&x, 100, 0);
-            int w2 = spw_poll(&x, 399, 0);
-            printf("wait %d %d\n", w1, w2);
+            int w2 = spw_poll(&x, 174, 0);
+            int w3 = spw_poll(&x, 175, 0);
+            int w4 = spw_poll(&x, 399, 0);
+            printf("wait %d %d %d %d\n", w1, w2, w3, w4);
         }
         printf("armed timeout %d\n", spw_poll(&x, 400, 0));
         spw_begin(&x, 100);

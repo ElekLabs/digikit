@@ -7,7 +7,7 @@
  * dkrt_pool_lost is never called.
  *
  * Tasks: every dkpool_* call and xfer.c's tick run in the runtime's UI-loop task, and so do the allocator and dkrt_pool_done. The job runs in
- * the worker task. Only sp_copy_reply (xfer.c) runs in an interrupt, and it only writes the acknowledgement snapshot. */
+ * the worker task. None runs in an interrupt. */
 
 #include <stdint.h>
 #include "cf/dn2/xfer.h"

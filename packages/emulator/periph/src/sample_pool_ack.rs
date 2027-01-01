@@ -1,53 +1,31 @@
-//! The sample pool's 16-byte reply extension, answered like the DSP that has the pool (`dsp: 'link'`).
+//! The sample pool's receiver, modelled like the DSP that has the pool (`dsp: 'link'`).
 //!
-//! `core/sample-pool` lengthens the DSPI2 wire by 16 bytes (`cf.link.hook.boot_wire_size` on the ColdFire, the size literal at
-//! `dsp.link.site.boot_wire_size` on the DSP) and sends its pages to the DSP's link port 0: a tag word and 1,024 payload words, in
-//! the byte order of the stock word helper (least significant byte first). The DSP checks each tag, copies the page into DDR and
-//! publishes what it did in the extension of every reply record. Only the extension is observable to the ColdFire, so this models
-//! the receiver's counters and nothing of the copy. The rules are `spw_dsp_rule` of `runtime/platform/sample-pool/src/cf/pool_wire.h`
-//! and the receive callback and `_sp_reply` of the DSP source (`services/samples/dks/dsp/pool-dn2.s`), which this follows line by line.
+//! The samples service sends its pages to the DSP's link port 0: a tag word and 1,024 payload words, in the byte order of the stock
+//! word helper (least significant byte first). The DSP checks each tag, copies the page into DDR and, while the sender asks, writes
+//! what it did into the `pool` words of its reply record ([dsp.reply] of sdk/decl). Only those words are observable to the ColdFire, so
+//! this models the receiver's counters and nothing of the copy. The rules are `spw_dsp_rule` of `services/samples` and the receive
+//! callback and block tail of the DSP source (`services/samples/dks/dsp/pool-dn2.s`), which this follows line by line.
 //!
 //! Not modelled: the dead status (3) the DSP enters when its driver is in a state the callback does not expect; the host never makes
 //! one, and a healthy DSP never reports it.
 
-use crate::dsp_frame::put_word;
-use crate::dspi::FRAME_BYTES;
 use crate::snap::{Reader, Writer};
 
-/// Bytes the extension adds to the stock reply record.
-pub const EXTENSION_BYTES: usize = 16;
-/// The one widening this module answers: the retarget of the boot-only size getter, as the plan names its ColdFire site.
-const SITE: &str = "cf.link.site.boot_wire_size";
 /// One page frame on the link port: the tag word and 1,024 payload words.
 const FRAME: usize = 4 + 4096;
 
 const MAGIC: u32 = 0x5350;
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const XOR: u32 = 0x5a5a;
 const TAG_PREFIX: u32 = 0xd;
+/// A frame with this prefix only asks for the acknowledgement.
+const ASK_PREFIX: u32 = 0xc;
+/// Blocks the acknowledgement stays up after the last frame (`SP_REPORT_BLOCKS` of the DSP source).
+const REPORT_BLOCKS: u32 = 750;
 const ERR_TAG: u32 = 4;
 const ERR_SEQ: u32 = 5;
 const ST_ARMED: u32 = 1;
 const ST_ERROR: u32 = 2;
-
-/// How many bytes past the stock record a plan's widenings add when this module answers all of them: nothing for none, or the
-/// extension for exactly one widening that is the boot-only size getter with a wire of stock + extension. `Err(site)` names the
-/// first widening that is not that (another site, an unknown or different size, or a second widening).
-pub fn plan_extra<'a>(
-    widenings: impl IntoIterator<Item = (&'a str, Option<u32>)>,
-) -> Result<usize, &'a str> {
-    let mut widenings = widenings.into_iter();
-    let Some((site, wire_bytes)) = widenings.next() else {
-        return Ok(0);
-    };
-    if site != SITE || wire_bytes != Some((FRAME_BYTES + EXTENSION_BYTES) as u32) {
-        return Err(site);
-    }
-    match widenings.next() {
-        None => Ok(EXTENSION_BYTES),
-        Some((other, _)) => Err(other),
-    }
-}
 
 /// The receiver's counters: what `_sp_status`, `_sp_error`, `_sp_errcount`, `_sp_pages` and `_sp_last` hold.
 pub struct PoolAck {
@@ -60,6 +38,8 @@ pub struct PoolAck {
     errcount: u32,
     count: u32,
     last: u32,
+    /// Blocks left in which the record carries the acknowledgement.
+    report: u32,
 }
 
 impl PoolAck {
@@ -73,6 +53,7 @@ impl PoolAck {
             errcount: 0,
             count: 0,
             last: TAG_PREFIX << 28,
+            report: 0,
         }
     }
 
@@ -87,6 +68,10 @@ impl PoolAck {
     }
 
     fn receive(&mut self, tag: u32) {
+        self.report = REPORT_BLOCKS;
+        if tag >> 28 == ASK_PREFIX {
+            return;
+        }
         let page = tag & 0xf_ffff;
         let seq = |t: u32| (t >> 20) & 0xff;
         if tag >> 28 != TAG_PREFIX || page >= self.pages {
@@ -109,8 +94,14 @@ impl PoolAck {
         self.status = ST_ERROR;
     }
 
-    /// The extension the DSP publishes in its next record: eight halves as four words (`_sp_reply`).
-    pub fn extension(&self) -> [u32; 4] {
+    /// One block of the DSP: the four words it writes into its record while asked, or nothing.
+    pub fn block(&mut self) -> Option<[u32; 4]> {
+        self.report = self.report.checked_sub(1)?;
+        Some(self.words())
+    }
+
+    /// The acknowledgement: eight halves as four words.
+    fn words(&self) -> [u32; 4] {
         let h3 = (self.errcount & 0xff) << 8 | (self.error & 0xff);
         let h6 = ((self.last >> 20) & 0xff) << 8 | (self.last & 0xff);
         let sum =
@@ -124,15 +115,6 @@ impl PoolAck {
         ]
     }
 
-    /// The reply record `reply` (the stock 2,748 bytes) lengthened by the extension.
-    pub fn append_to(&self, reply: &mut Vec<u8>) {
-        debug_assert_eq!(reply.len(), FRAME_BYTES);
-        reply.resize(FRAME_BYTES + EXTENSION_BYTES, 0);
-        for (i, word) in self.extension().into_iter().enumerate() {
-            put_word(reply, FRAME_BYTES + 4 * i, word);
-        }
-    }
-
     pub fn save(&self, w: &mut Writer) {
         for v in [
             self.status,
@@ -140,6 +122,7 @@ impl PoolAck {
             self.errcount,
             self.count,
             self.last,
+            self.report,
         ] {
             w.u32(v);
         }
@@ -153,6 +136,7 @@ impl PoolAck {
             &mut self.errcount,
             &mut self.count,
             &mut self.last,
+            &mut self.report,
         ] {
             *v = r.u32()?;
         }

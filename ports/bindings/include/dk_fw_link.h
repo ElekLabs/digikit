@@ -8,8 +8,6 @@
 
 /* cf.link.fn.block_isr: no sig yet */
 /* cf.link.fn.frame: no sig yet */
-/* Original DN2 reply memcpy, returning destination in D0; retained by the private extension wrapper. */
-uint8_t * dk_fw_link_reply_copy(uint8_t *destination, const uint8_t *source, uint32_t length) __asm__("cf.link.fn.reply_copy");
 /* The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count. */
 extern const uint8_t dk_fw_link_block_isr_counter_lit __asm__("cf.link.site.block_isr.counter_lit");
 /* Entry of the DSP block interrupt handler (vector 191); the hook point for per-block counting and reading the DSP's cycle count. */
@@ -18,9 +16,5 @@ typedef void dk_fw_link_block_isr_hook(void);
 typedef void dk_fw_link_block_isr_frame_call_hook(int32_t len, const uint16_t *src, int32_t reclen, const uint16_t *rec);
 /* Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code. */
 typedef void dk_fw_link_block_isr_pump_hook(void);
-/* Private boot-only replacement for the wire-length getter call. */
-typedef uint32_t dk_fw_link_boot_wire_size_hook(void);
-/* Private wrapper preserves the original copy and return value, then copies the isolated extension before DMA rearming. */
-typedef uint8_t * dk_fw_link_reply_copy_hook(uint8_t *destination, const uint8_t *source, uint32_t length);
 
 #endif

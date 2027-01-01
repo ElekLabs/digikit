@@ -8,11 +8,16 @@
 //   repeat   the tag equals the last accepted tag: copy again, no count
 //   error 4  a bad prefix or a page index outside the range: nothing is written
 //   error 5  any other sequence number: nothing is written
-// The acknowledgement is a 16-byte extension of the reply record. _sp_block is the entry of the tail slot: it saves every register it uses, sets up the
+// A frame with the tag prefix 0xC asks for the acknowledgement and carries no page. Every frame of the sender keeps the request up for
+// SP_REPORT_BLOCKS blocks; while it is up, the block tail writes the acknowledgement into the `pool` words of the reply record
+// ([dsp.reply] of sdk/decl). With no request the record is stock's: a low byte of a row is audio on USB (docs/findings/257). _sp_block is the entry of the tail slot: it saves every register it uses, sets up the
 // LP0 port once and returns through _dl_chain_ret. The port block (_sp_descriptor) and the noncacheable receive window are flashed (core/sample-pool).
 #include "dsp/contract/call.inc"
+#include "dsp/contract/dk_reply.inc"
 #include "dsp/contract/dk_sample_port.inc"
 #include "sample-pool-dsp-dn2.inc"
+// Blocks (1500 a second) that the acknowledgement stays up after the last frame: 0.5 s.
+#define SP_REPORT_BLOCKS 750
 .SECTION/PM seg_pmco;
 .GLOBAL _sp_block;
 .GLOBAL _sp_callback;
@@ -255,15 +260,18 @@ _sp_dead:
     R0 = 1;
     DM(_sp_started) = R0;
 _sp_reply:
-    // Publish the acknowledgement: eight numeric halves, a word is its low half then its high half (src/cf/pool_wire.h).
-    // The snapshot is taken with the callback masked, so it never sees a page half done. The current stock reply record is the one this
-    // block's tail has just built; its extension starts 0xabc bytes in.
+    // Publish the acknowledgement while the sender asks for it: eight numeric halves, a word is its low half then its high half
+    // (src/cf/pool_wire.h). The snapshot is taken with the callback masked, so it never sees a page half done. The record is the one
+    // this block's tail has just built.
     SP_LOCK(R8);
     BIT CLR MODE1 0x200000;               // scalar stores; keep bank selectors
     NOP; NOP;
-    M6 = 1;
     L4 = 0;
-    L0 = 0;
+    R0 = DM(_sp_report);
+    R0 = PASS R0;
+    IF EQ JUMP _sp_unasked;
+    R0 = R0 - 1;
+    DM(_sp_report) = R0;
     R0 = DM(_sp_descriptor + DK_SP_STATUS);                  // h2
     R1 = DM(_sp_descriptor + DK_SP_ERRCOUNT);
     R2 = 255;
@@ -280,7 +288,7 @@ _sp_reply:
     R5 = 255;
     R3 = R3 AND R5;
     R3 = R3 OR R4;                        // h6 = seq8 << 8 | page index & 0xff
-    R4 = 0x5352;                          // h0 + h1
+    R4 = 0x5353;                          // h0 + h1
     R4 = R4 + R0;
     R4 = R4 + R1;
     R5 = 0xffff;
@@ -296,16 +304,22 @@ _sp_reply:
     R0 = R0 OR R5;                        // word 1: status | h3 << 16
     R4 = LSHIFT R4 BY 16;
     R3 = R3 OR R4;                        // word 3: h6 | h7 << 16
-    R7 = 0x00025350;                      // word 0: magic, version 2
-    R1 = DM(_sp_save + 80);               // incoming I4: current reply byte pointer
-    R4 = 0xabc;
+    R7 = 0x00035350;                      // word 0: magic, version 3
+    // The record: incoming I4 (the current reply) + the offset of the `pool` words; two words a row (dk_reply.inc).
+    R1 = DM(_sp_save + 80);
+    R4 = DK_REPLY_POOL_OFF;
     R1 = R1 + R4;
     I4 = R1;
     NOP; NOP; NOP;
-    DM(I4, M6) = R7;
-    DM(I4, M6) = R0;
-    DM(I4, M6) = R2;
-    DM(I4, M6) = R3;
+    DK_REPLY_PUT(I4, R7, R9, R10);
+    MODIFY(I4, DK_REPLY_WORD_STEP) (NW);
+    DK_REPLY_PUT(I4, R0, R9, R10);
+    MODIFY(I4, DK_REPLY_WORD_STEP) (NW);
+    MODIFY(I4, DK_REPLY_ROW_STEP) (NW);
+    DK_REPLY_PUT(I4, R2, R9, R10);
+    MODIFY(I4, DK_REPLY_WORD_STEP) (NW);
+    DK_REPLY_PUT(I4, R3, R9, R10);
+_sp_unasked:
     SP_UNLOCK(R8);
     // A B write also loads its I register: restore all bases before indices.
     R0 = DM(_sp_save + 128);
@@ -519,6 +533,12 @@ _sp_cb_active:
     IF NE JUMP _sp_cb_bad;
     I0 = R0;
     R4 = DM(0, I0);                       // the tag
+    R0 = SP_REPORT_BLOCKS;                // any frame of the sender asks for the acknowledgement
+    DM(_sp_report) = R0;
+    R0 = LSHIFT R4 BY -28;
+    R1 = 12;                              // tag prefix 0xC: only the request, no page
+    COMP(R0, R1);
+    IF EQ JUMP _sp_cb_rearm;
     // The rules of src/cf/pool_wire.h spw_dsp_rule, before any destination is derived.
     R0 = LSHIFT R4 BY -28;
     R1 = 13;
@@ -606,3 +626,4 @@ _sp_cb_done:
 .SECTION/DM seg_dmda;
 .PKDATA _sp_save, 292;
 .VAR _sp_started = 0;
+.VAR _sp_report = 0;

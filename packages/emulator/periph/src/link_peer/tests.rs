@@ -10,7 +10,6 @@ const GEOMETRY: LinkGeometry = LinkGeometry {
     },
     area_bytes: 4096,
     window_rows: [2, 2],
-    wire_extra: 0,
     pool_pages: 0,
     bases: WindowBases {
         slots: 0x1000,
@@ -102,17 +101,7 @@ fn end_stops_the_acknowledgements() {
     assert_eq!(*rx.last().unwrap(), None);
 }
 
-#[test]
-#[should_panic(expected = "dsp link: a frame of")]
-fn a_widened_wire_frame_is_refused_loudly() {
-    let mut peer = LinkPeer::new(GEOMETRY);
-    let mut tx = frame(0, 1, true, &[7]);
-    tx.resize(FRAME_BYTES + 16, 0);
-    peer.exchange(&tx);
-}
-
 const POOL: LinkGeometry = LinkGeometry {
-    wire_extra: 16,
     pool_pages: 65_408,
     ..GEOMETRY
 };
@@ -123,20 +112,22 @@ fn page_frame(tag: u32) -> Vec<u8> {
     bytes
 }
 
+/// The pool words of a reply, as the ColdFire reads them.
+fn pool_words(rx: &[u8]) -> [u32; 4] {
+    std::array::from_fn(|j| reply::get(rx, reply::POOL + j))
+}
+
 #[test]
-fn a_pool_image_gets_the_extension_with_the_pages_the_link_port_took() {
+fn a_pool_device_writes_its_acknowledgement_only_while_the_sender_asks() {
     let mut p = LinkPeer::new(POOL);
-    let mut tx = idle();
-    tx.resize(FRAME_BYTES + 16, 0);
-    let rx = p.exchange(&tx);
-    assert_eq!(rx.len(), FRAME_BYTES + 16);
+    let rx = p.exchange(&idle());
+    assert_eq!(rx.len(), FRAME_BYTES);
+    assert_eq!(pool_words(&rx), [0; 4], "no request");
+    p.link_bytes(&page_frame(0xc000_0000));
     // armed and idle, nothing accepted: word 1 is the status, word 2 the count
-    assert_eq!(word_at(&rx, FRAME_BYTES), 0x0002_5350);
-    assert_eq!(word_at(&rx, FRAME_BYTES + 4), 1);
+    assert_eq!(pool_words(&p.exchange(&idle()))[..3], [0x0003_5350, 1, 0]);
     p.link_bytes(&page_frame(0xd010_0005));
-    let rx = p.exchange(&tx);
-    assert_eq!(word_at(&rx, FRAME_BYTES + 8), 1);
-    assert_eq!(word_at(&rx, FRAME_BYTES + 12), 0x0e03_0105);
+    assert_eq!(pool_words(&p.exchange(&idle()))[2..], [1, 0x0e00_0105]);
 }
 
 #[test]
@@ -145,9 +136,7 @@ fn a_pool_receiver_survives_a_snapshot() {
     a.link_bytes(&page_frame(0xd010_0005));
     let mut b = LinkPeer::new(POOL);
     b.snap_restore(&a.snap_state().unwrap()).unwrap();
-    let mut tx = idle();
-    tx.resize(FRAME_BYTES + 16, 0);
-    assert_eq!(a.exchange(&tx), b.exchange(&tx));
+    assert_eq!(a.exchange(&idle()), b.exchange(&idle()));
 }
 
 /// A frame whose tail carries the chunk `c` with `payload`; `bad_check` flips the check word.

@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RawRig } from '@digi/sharc-rig-kit';
+import { RawRig, REPLY_POOL, REPLY_POOL_WORDS, REPLY_ROW_BYTES, REPLY_ROWS, REPLY_HEADER_BYTES, replyWord, strayBytes } from '@digi/sharc-rig-kit';
 
 const REPO = path.resolve(import.meta.dirname, '../../../..');
 const MOD = path.join(REPO, 'runtime/platform/sample-pool');
@@ -26,6 +26,8 @@ const DDR_PAGES = Number(/#define SP_DDR_PAGES (\d+)/.exec(GEN)![1]);
 const CONSTS = { M5: 0, M6: 1, M7: 0xffffffff, M13: 0, M14: 1, M15: 0xffffffff };
 const REGS: Record<string, number> = { ...CONSTS, I6: STACK, I7: STACK, MODE1: 0x10000, IMASKP: 0 };
 const REPLY = 0x20050000;
+const REPLY_WORDS = (REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES) / 4;
+const STOCK = 0xcafe1234;
 const u32 = (n: number): number => n >>> 0;
 
 const BOOT_DRIVER = `
@@ -107,8 +109,24 @@ class Pool {
     await this.tail({ I4: REPLY });
   }
 
+  /** The record as it was filled, and as it is now. */
+  fillReply(): void {
+    for (let i = 0; i < REPLY_WORDS; i++) this.rig.poke(REPLY / 4 + i, STOCK);
+  }
+
+  async reply(): Promise<(number | null)[]> {
+    return this.rig.peek(REPLY / 4, REPLY_WORDS);
+  }
+
+  /** The four words of the acknowledgement, as the ColdFire reads them from its copy. */
   async replyWords(): Promise<number[]> {
-    return (await this.rig.peek((REPLY + 0xabc) / 4, 4)) as number[];
+    const record = await this.reply();
+    return Array.from({ length: REPLY_POOL_WORDS }, (_, j) => replyWord(record, REPLY_POOL + j));
+  }
+
+  /** The sender's request for the acknowledgement. */
+  async ask(): Promise<void> {
+    await this.sendPage(0xc0000000);
   }
 
   async decodedStatus(): Promise<number> {
@@ -155,9 +173,9 @@ int main(int argc, char **argv)
     if (argv[1][0] == 'r') {   /* rule: last tag page-count */
         printf("%u\\n", spw_dsp_rule((uint32_t)strtoul(argv[2], 0, 16), (uint32_t)strtoul(argv[3], 0, 16), (uint32_t)atoi(argv[4])));
     } else {                   /* decode four words */
-        uint16_t h[8]; spw_ack a; int i;
-        for (i = 0; i < 4; i++) { uint32_t w = (uint32_t)strtoul(argv[2 + i], 0, 16); h[2 * i] = w & 0xffff; h[2 * i + 1] = w >> 16; }
-        if (!spw_ack_decode(h, &a)) { puts("invalid"); return 0; }
+        uint32_t w[4]; spw_ack a; int i;
+        for (i = 0; i < 4; i++) w[i] = (uint32_t)strtoul(argv[2 + i], 0, 16);
+        if (!spw_ack_decode(w, &a)) { puts("invalid"); return 0; }
         printf("%u %u %u %u %x\\n", a.status, a.error, a.errcount, a.count, a.last);
     }
     return 0;
@@ -258,7 +276,6 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
         await p.tail(regs, false); // it stays dead and tries nothing
         c = await p.vals('_test_open_calls', '_test_submit_calls');
         expect(c._test_open_calls).toBe(0);
-        expect(await p.decodedStatus()).toBe(3);
       }),
     );
 
@@ -272,7 +289,7 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
       let submits = 1;
       // new pages (any order), a gap, a repeat, bad index, bad prefix, a stale sequence number, and 270 more pages: the sequence wraps
       const plan = [
-        tag(1, 0), tag(2, 5), tag(3, 5), tag(3, 5), tag(5, 1), tag(4, DDR_PAGES), tag(4, DDR_PAGES - 1), 0xc0500001,
+        tag(1, 0), tag(2, 5), tag(3, 5), tag(3, 5), tag(5, 1), tag(4, DDR_PAGES), tag(4, DDR_PAGES - 1), 0xe0500001,
         tag(5, 0xfffff), tag(5, 9), tag(5, 9), tag(4, 9), tag(6, 7),
       ]; // prettier-ignore
       let seq = 6;
@@ -307,13 +324,32 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
   );
 
   it(
-    'acknowledgement words decode in the CF decoder and keep the stock bytes',
+    'with no request the record is left as it was, and the request stays up for a while after the last frame',
     withPool(async (p) => {
-      for (let i = 0; i < (0xabc + 16) / 4; i++) p.rig.poke(REPLY / 4 + i, 0xcafe1234);
+      p.fillReply();
       await p.init();
-      const kept = await p.rig.peek(REPLY / 4, 0xabc / 4);
-      expect(kept).toEqual(Array.from({ length: 0xabc / 4 }, () => 0xcafe1234));
+      await p.tail({ I4: REPLY });
+      expect((await p.reply()).every((w) => w === STOCK)).toBe(true);
+      await p.ask();
+      await p.tail({ I4: REPLY });
+      const before = Array.from({ length: REPLY_WORDS }, () => STOCK);
+      expect(strayBytes(before, await p.reply(), REPLY_POOL + REPLY_POOL_WORDS), 'only our bytes of the rows').toEqual([]);
       expect(decoded(await p.replyWords())).toEqual([1, 0, 0, 0, 0]);
+      expect(await p.val('_sp_report'), 'one block less').toBe(749);
+      p.rig.poke(p.rig.data._sp_report! / 4, 1);
+      await p.tail({ I4: REPLY });
+      p.fillReply();
+      await p.tail({ I4: REPLY });
+      expect((await p.reply()).every((w) => w === STOCK), 'the request ran out').toBe(true);
+    }),
+  );
+
+  it(
+    'acknowledgement words decode in the CF decoder',
+    withPool(async (p) => {
+      p.fillReply();
+      await p.init();
+      await p.ask();
       await p.sendPage(tag(1, 70000 % DDR_PAGES));
       await p.sendPage(tag(2, 3));
       // the tail runs with other DAG state: the reply still lands, and only after the callback finished
@@ -379,6 +415,7 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
   it(
     'a rearm failure is dead with error 9',
     withPool(async (p) => {
+      p.fillReply();
       await p.init();
       p.rig.poke(p.rig.data._test_submit_result! / 4, 5); // the driver refuses the next submit
       await p.sendPage(tag(1, 2));

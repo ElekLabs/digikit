@@ -67,6 +67,12 @@ impl Record {
         reply::put(&mut self.0, reply::ACK, ACK_MAGIC | cum << 16);
         reply::put(&mut self.0, reply::ACK + 1, xid | status << 8 | nerr << 16);
     }
+    /// The sample pool's acknowledgement, in the `pool` words of the rows: only while its sender asks.
+    pub fn set_pool(&mut self, words: [u32; reply::POOL_WORDS]) {
+        for (j, word) in words.into_iter().enumerate() {
+            reply::put(&mut self.0, reply::POOL + j, word);
+        }
+    }
     pub fn into_bytes(self) -> Vec<u8> {
         self.0
     }

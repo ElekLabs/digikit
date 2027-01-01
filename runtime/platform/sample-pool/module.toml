@@ -25,9 +25,8 @@ requires = ["core/runtime"]
 # DN2 (src/cf/dn2, src/dsp/dn2; docs/design/dn2-sample-pool.md): an allocator over [adapter.sample_pool] ddr_base and ddr_bytes of
 # devices/digitone-ii.toml (4 KiB pages, first fit, identity sharing, released blocks cached, no reset, so no dkrt_pool_lost), and the LP0 page
 # transport of the earlier private proof made permanent: the ColdFire reads the store file in ranges (dkrt_store_stat, dkrt_store_read), sends 4 KiB pages with
-# its own bounded LP0 sender from a job on the stock SampleLoader worker task (design section 2), and the DSP copies each page into DDR in the LP0 callback and acknowledges it in a 16-byte extension of the reply record.
-# The extension needs the wire 16 bytes longer (0xabc to 0xacc), a boot-only change that the proof proved in the emulator; moving the
-# acknowledgement into the dsp-link diagnostic record is a decision for before any hardware step (design section 7).
+# its own bounded LP0 sender from a job on the stock SampleLoader worker task (design section 2), and the DSP copies each page into DDR in the LP0 callback and acknowledges it in the `pool` words of the reply record
+# ([dsp.reply] of sdk/decl), which it writes only while the sender asks.
 # The flashed DSP object is only the boot-time cache window and the port block (src/dsp/dn2/boot-window.s). The receiver is the DSP part of the samples
 # service (services/samples/dks/dsp/pool-dn2.s): loaded from the card, it runs from the tail slot `block_tail` of core/dsp-link and from the LP0 interrupt.
 # The shared logic that does not touch the firmware is src/cf/pool_core.h (the DT2 stock slot model), pool_nw32.h (address helpers),
@@ -55,8 +54,8 @@ sp_dsp_pool_base = "dsp.voice.value.sample.pool_base"
 sp_slot_pool_done = "slot.pool_done"
 sp_slot_pool_lost = "slot.pool_lost"
 
-# The stock reply copy (LP0, DN2 1.12), the stock short sleep and the SampleLoader worker's getter and queue. The pages go out through our own
-# sender (src/cf/dn2/send.c): the stock sender is not used.
+# The copy of the DSP's reply record and the stock short sleep. The pages go out through our own sender (src/cf/dn2/send.c): the stock
+# sender is not used.
 [[object]]
 path = "build/sample-pool-dn2.dko.json"
 sources = ["src/cf/dn2/pool.c", "src/cf/dn2/xfer.c", "src/cf/dn2/send.c", "src/cf/dn2/device.s"]
@@ -64,7 +63,7 @@ place = "cf.expansion"
 devices = ["dn2"]
 
 [object.externs]
-sp_stock_copy = "cf.link.fn.reply_copy"
+sp_rec_lit = "cf.link.site.reply_copy_lit"
 sp_stock_sleep = "cf.rtos.fn.sleep_us"
 sp_slot_pool_done = "slot.pool_done"
 sp_slot_pool_lost = "slot.pool_lost"
@@ -79,43 +78,11 @@ devices = ["dn2"]
 _sp_boot_back = "hook.dsp.cache.site.cache_enable.return"
 _sp_cache_range = "dsp.cache.fn.cache_range"
 
-# Both wire counts change at boot only (0xabc to 0xacc: the extension is 16 bytes). The stock caller's 0xabc copy stays intact; the hook on
-# the reply copy reads the extension after it.
-[[op]]
-op = "hook"
-hook = "cf.link.hook.boot_wire_size"
-to = "sp_wire_size"
-devices = ["dn2"]
-
-[[op]]
-op = "hook"
-hook = "cf.link.hook.reply_copy"
-to = "sp_copy_reply"
-devices = ["dn2"]
-
-[[op]]
-op = "write"
-anchor = "dsp.link.site.boot_wire_size"
-hex = "840fcc0a"
-devices = ["dn2"]
-
 # The boot-only noncacheable window of the receive buffer (finding 95).
 [[op]]
 op = "hook"
 hook = "dsp.cache.hook.cache_enable"
 to = "_sp_boot_hook"
-devices = ["dn2"]
-
-[[claim]]
-resource = "cf.link.site.boot_wire_size"
-devices = ["dn2"]
-
-[[claim]]
-resource = "cf.link.site.reply_copy"
-devices = ["dn2"]
-
-[[claim]]
-resource = "dsp.link.site.boot_wire_size"
 devices = ["dn2"]
 
 [[claim]]

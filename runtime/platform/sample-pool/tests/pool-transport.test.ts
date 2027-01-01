@@ -3,14 +3,14 @@
 // pool_alloc.h and pool_wire.h are firmware-free and compile as they are. The transport (cf/dn2/pool.c, xfer.c and send.c, unchanged) runs
 // against tests/fixtures/sample-pool-dn2/harness.c: stand-ins for the store, the block clock, the SampleLoader worker, the LP0 port and the
 // runtime's completion call, plus a small model of the DSP receiver that decodes the pages from the port halves, writes them into a DDR
-// array and answers through the real reply hook. The harness runs the block interrupt, the UI task and the worker job on one simulated clock.
+// array and answers in the record copy. The harness runs the block interrupt, the UI task and the worker job on one simulated clock.
 // What the emulator must still show (DSP code, firmware calls, timing) is listed in docs/design/dn2-sample-pool.md section 6.
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
 
 const POOL = 'runtime/platform/sample-pool';
 const TESTS = `${POOL}/tests`;
-const BUILD = { includes: [`${POOL}/src`, 'runtime/core/include'], std: null, optimize: '-O1' } as const;
+const BUILD = { includes: [`${POOL}/src`, 'runtime/core/include', 'sdk/include'], std: null, optimize: '-O1' } as const;
 const SLOW = 90_000;
 
 const nw = (phys: number) => 0x10000000 + ((phys - 0x80000000) >> 2);
@@ -74,11 +74,8 @@ test(
       'bad version 0',
       'bad status 0',
       'torn done', // no single changed half passes the checksum (a changed half would print "torn N accepted")
-      'snap empty 0',
-      'snap 1 5',
-      'snap odd 0',
-      // the receiver must be armed within 200 ms (300 blocks) of the start
-      'wait 0 0',
+      // the request goes at once and every 75 blocks; the receiver must answer within 200 ms (300 blocks) of the start
+      'wait 4 0 4 4',
       'armed timeout -1',
       // the next tag follows the last accepted sequence number (4 -> 5), whatever an earlier load did
       'ready 1 next d0500006',
@@ -89,7 +86,7 @@ test(
       'stale 0 new -3 other -4',
       'count same 0 other page 0 unarmed 0',
       'deadline 3 3 3 -1 dead -2',
-      'wrap 0 -1',
+      'wrap 4 -1',
       // pcm 0x10020 bytes stereo = 16392 frames; extra bytes after the PCM, no trailer and reserved bytes pass; a PCM length past the file,
       // flag, rate and partial frame are format errors; mono 0x10022 = 32785
       'hdr 0 16392 2 size 0 notrailer 0 short -5 stereo flag 2 -5 rate -5 reserved 0 frame -5 mono 0 32785 1',
@@ -115,9 +112,7 @@ describe('transport', () => {
   const scenario = (name: string, ...args: (string | number)[]) => {
     built ??= exe();
     const out = built.run({ args: [name, ...args.map(String)] }).lines;
-    // 0xabc + 16: the boot wire length the DSP builds its descriptors with
-    expect(out[0]).toBe('wire 2764');
-    return out.slice(1);
+    return out;
   };
 
   test(
@@ -130,6 +125,8 @@ describe('transport', () => {
         'h id=0 frames=3000 ch=2 rate=48000 l=1014c400 r=1014cc00',
         `planes 3 check 0 free ${FREE_ALL - 4 * 2048}`,
         'tags d0100000 d0200002 d0300001 d0400003',
+        // one request arms the acknowledgement; every page keeps it up
+        'asks 1',
       ]);
       expect(scenario('mono')).toEqual([
         'rc 1 done 1 0 req 7 sends 3',
@@ -174,9 +171,9 @@ describe('transport', () => {
     expect(scenario('dsperr')).toEqual([`a -5 free ${FREE_ALL}`, 'b 0 planes 3']);
     // a dead receiver: E_READ, and so is every later load
     expect(scenario('dead')).toEqual(['a -3 sends 0', 'next -3']);
-    // nothing is acknowledged: the page, three resends, then E_READ at 4 x 75 blocks (the job lasts 301: one block until the first reply);
+    // nothing is acknowledged: the page, three resends, then E_READ at 4 x 75 blocks (the job lasts 302: two blocks until the request is answered);
     // the block is freed
-    expect(scenario('timeout')).toEqual([`a -3 sends 4 job blocks 301 free ${FREE_ALL}`]);
+    expect(scenario('timeout')).toEqual([`a -3 sends 4 job blocks 302 free ${FREE_ALL}`]);
     // a receiver that never arms: E_READ after 200 ms (300 blocks), nothing sent
     expect(scenario('unarmed')).toEqual(['a -3 sends 0 job blocks 299']);
     // an acknowledgement with a bad checksum is no acknowledgement

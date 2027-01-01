@@ -1,12 +1,13 @@
 /* Host harness for runtime/platform/sample-pool/src/cf/dn2 (pool.c, xfer.c and send.c, unchanged): the store, the DSP block clock, the
  * LP0 port, the SampleLoader worker and the runtime's completion call are stand-ins, and a small model of the DSP receiver (spw_dsp_rule)
- * writes the pages it decodes from the port into a DDR array and answers through the real reply hook. runtime/platform/sample-pool/tests/test_sample_pool_dn2.py
+ * writes the pages it decodes from the port into a DDR array and answers in the copy of the DSP's reply record while it is asked. runtime/platform/sample-pool/tests/test_sample_pool_dn2.py
  * runs the scenarios. It tests our logic: the allocator, the page order, the job loop with its resend, error and cancel rules, the raw
  * sender's byte order and bounds, the hand-over between the UI task and the job, and the data that reaches DDR; not the firmware or the DSP
  * code. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dk/platform/reply_words.h>
 #include "cf/dn2/xfer.h"
 
 #define DDR_BASE 0x80531000u
@@ -78,13 +79,11 @@ int32_t dkrt_job_post(uintptr_t step, uintptr_t done, uint8_t *ctx)
 
 /* ---- DSP model ---- */
 static uint32_t d_last = 0xd0000000u, d_count, d_status = 1, d_err, d_errcount;
-static int sends, drop_sends, freeze_frames, force_err_tag, garble;
-static uint32_t sent_tags[2000];
-void *sp_stock_copy(void *d, const void *s, uint32_t n)
-{
-    memcpy(d, s, n);
-    return d;
-}
+static int sends, asks, drop_sends, freeze_frames, force_err_tag, garble;
+static uint32_t sent_tags[2000], report;
+/* the ColdFire's copy of the DSP's last reply record, and the literal that names it */
+static uint8_t rec[0xabc];
+volatile uintptr_t sp_rec_lit = (uintptr_t)rec;
 /* a page that was received completely waits `ack_latency` frames before the DSP's LP0 callback copies it and the reply says so */
 static struct {
     int on;
@@ -110,21 +109,30 @@ static void dsp_apply(void)
     d_status = 1;
     d_err = 0;
 }
+/* One reply: stock's bytes, and our four words in the `pool` rows while the sender asks. */
 static void deliver(void)
 {
-    static uint8_t reply[0xabc + 16 + 16], dest[0xabc + 16];
-    uint16_t *h = (uint16_t *)(reply + 0xabc);
-    h[0] = 0x5350;
-    h[1] = 2;
+    uint32_t w[4], i, j;
+    uint16_t h[8];
+    memset(rec, 0x5a, sizeof rec);
+    if (!report)
+        return;
+    report--;
+    h[0] = SPW_ACK_MAGIC;
+    h[1] = SPW_ACK_VERSION;
     h[2] = d_status;
     h[3] = d_err | (d_errcount << 8);
     h[4] = d_count;
     h[5] = d_count >> 16;
     h[6] = (spw_tag_seq(d_last) << 8) | (d_last & 0xff);
-    h[7] = (spw_ack_sum(h) ^ 0x5a5a) & 0xffff;
+    h[7] = (spw_ack_sum(h) ^ SPW_ACK_XOR) & 0xffff;
     if (garble)
         h[7] ^= 1;
-    sp_copy_reply(dest, reply, 0xabc);
+    for (j = 0; j < 4; j++) {
+        w[j] = h[2 * j] | ((uint32_t)h[2 * j + 1] << 16);
+        for (i = 0; i < 4; i++)
+            rec[DK_REPLY_BYTE(DK_REPLY_POOL + j, i)] = (uint8_t)(w[j] >> (8 * i));
+    }
 }
 static int in_worker, ui_blocked; /* the UI task is inside a card read: its tick waits */
 static void advance(uint32_t us);
@@ -255,6 +263,12 @@ void sp_port_data(uint16_t v)
         return;
     words_got = 0;
     advance(send_us); /* the send took this long; the interrupt and the UI task ran meanwhile */
+    if (d_status != 0)
+        report = 750; /* SP_REPORT_BLOCKS: an armed receiver answers every frame */
+    if (cur_tag == SPW_TAG_ASK) {
+        asks++;
+        return;
+    }
     sent_tags[sends++] = cur_tag;
     if (drop_sends > 0)
         drop_sends--;
@@ -466,7 +480,6 @@ int main(int argc, char **argv)
 {
     const char *s = argc > 1 ? argv[1] : "";
     int32_t rc;
-    printf("wire %u\n", sp_wire_size());
     if (!strcmp(s, "stereo")) {
         make_file("a", 1, 3000, 2, 0);
         rc = load(1, "a", &H[0]);
@@ -476,6 +489,7 @@ int main(int argc, char **argv)
         printf("planes %d check %d free %u\n", planes_ok(&H[0], 1), dkpool_check(&H[0]),
                dkpool_free_frames());
         printf("tags %x %x %x %x\n", sent_tags[0], sent_tags[1], sent_tags[2], sent_tags[3]);
+        printf("asks %d\n", asks);
     } else if (!strcmp(s, "mono")) {
         make_file("a", 2, 5000, 1, 0);
         rc = load(7, "a", &H[0]);

@@ -38,7 +38,7 @@ impl Engine {
 
     /// The stand-in for the DSP a load enables on its runtime, before guest execution or a snapshot restore: on a peer-CPU device the
     /// responder with frames (`zero`, or `link` with the receiver's mailbox answered); otherwise the zero peer's timing, or the link responder with what `link_image` read from the image (the windows' row counts and
-    /// places, the wire extension).
+    /// places).
     pub(super) fn enable_dsp_stand_in(
         &self,
         runtime: &mut Runtime,
@@ -50,15 +50,12 @@ impl Engine {
             return runtime.use_peer_stand_in(mode);
         }
         match (mode, link) {
-            (DspMode::Link, Some(image)) => {
-                runtime.enable_link_dsp(image.window_rows, image.wire_extra, image.bases)
-            }
+            (DspMode::Link, Some(image)) => runtime.enable_link_dsp(image.window_rows, image.bases),
             _ => runtime.enable_zero_dsp_timing(),
         }
     }
 
-    /// What a `dsp: 'link'` load needs from its image; `None` in the other modes. The responder answers the wire extensions that
-    /// `sample_pool_ack::plan_extra` knows and no others: an image that widens the wire in any other way is refused.
+    /// What a `dsp: 'link'` load needs from its image; `None` in the other modes.
     pub(super) fn link_window_rows(
         &self,
         mode: DspMode,
@@ -72,21 +69,8 @@ impl Engine {
         let image = self
             .dsp_link_image(bytes, base, base_sha)
             .map_err(EngineError::rejected)?;
-        let wire_extra = elektron_native_boot::sample_pool_ack::plan_extra(
-            image
-                .wire_extensions
-                .iter()
-                .map(|e| (e.site.as_str(), e.wire_bytes)),
-        )
-        .map_err(|site| {
-            EngineError::rejected(format!(
-                "dsp link: the image widens the DSPI2 wire at {site}, an extension the link responder does not answer \
-                 (it answers the sample pool's 16-byte reply, 0xabc to 0xacc); run this image with `dsp: 'sharc'`"
-            ))
-        })?;
         Ok(Some(LinkImage {
             window_rows: image.window_rows,
-            wire_extra,
             bases: image.bases,
         }))
     }
@@ -97,8 +81,6 @@ impl Engine {
 pub(super) struct LinkImage {
     /// The row counts of the code channel's windows 1 and 2.
     pub(super) window_rows: [u32; 2],
-    /// The bytes the image's plan adds to the stock reply record, all of which the responder answers.
-    pub(super) wire_extra: usize,
     /// Where those windows sit in the DSP's memory, for the words the ColdFire writes there.
     pub(super) bases: elektron_native_boot::WindowBases,
 }

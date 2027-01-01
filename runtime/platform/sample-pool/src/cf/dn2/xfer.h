@@ -46,8 +46,6 @@ extern volatile uint32_t
 int sp_raw_send(uint32_t tag, const uint8_t *page);
 
 /* xfer.c */
-uint32_t sp_wire_size(void);
-void *sp_copy_reply(void *destination, const void *source, uint32_t length);
 void sp_xfer_tick(void);
 void sp_xfer_cancel(SpReq *r);
 /* End the store lease of a request (UI task); no effect when it has none. */

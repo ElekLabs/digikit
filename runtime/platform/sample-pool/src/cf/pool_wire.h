@@ -6,8 +6,11 @@
  * counts 4 KiB pages from the start of the pool's DDR range. seq8 grows by one per accepted page (mod 256); an exact repeat of the last tag
  * is accepted again (a resend is safe). Pages may come in any order.
  *
- * The DSP answers in a 16-byte extension of its reply record, eight numeric halves (a word is its low half, then its high half):
- *   h0 0x5350 (magic)   h1 2 (version)   h2 status: 0 unarmed, 1 armed and idle, 2 armed after an error, 3 dead
+ * A tag with the prefix 0xC asks for the acknowledgement and carries no page.
+ *
+ * The DSP answers in the `pool` words of its reply record ([dsp.reply] of sdk/decl), four words of two halves (the low half first), and only
+ * for a while after a frame of the sender: a byte of a row is audio on USB, so with no request the record is stock's.
+ *   h0 0x5350 (magic)   h1 3 (version)   h2 status: 0 unarmed, 1 armed and idle, 2 armed after an error, 3 dead
  *   h3 error code | error count << 8      h4 h5 pages accepted since boot (low, high)
  *   h6 last accepted tag: seq8 << 8 | page_index & 0xff      h7 (h0 + ... + h6 mod 65536) xor 0x5a5a
  * A page is acknowledged when the status is 1, the count is one more than before the send and h6 names the page. An error is new when the
@@ -19,8 +22,9 @@
 #include "cf/pool_alloc.h"
 
 #define SPW_TAG_MAGIC 0xd0000000u
+#define SPW_TAG_ASK 0xc0000000u
 #define SPW_ACK_MAGIC 0x5350u
-#define SPW_ACK_VERSION 2u
+#define SPW_ACK_VERSION 3u
 #define SPW_ACK_XOR 0x5a5au
 
 #define SPW_ST_UNARMED 0u
@@ -81,13 +85,15 @@ static inline uint32_t spw_ack_sum(const uint16_t *e)
     return ((uint32_t)e[0] + e[1] + e[2] + e[3] + e[4] + e[5] + e[6]) & 0xffffu;
 }
 
-/* Decode the eight halves. 0 for a wrong magic or version, a bad checksum or a status above 3 (fail closed). */
-static inline int spw_ack_decode(const volatile uint16_t *e, spw_ack *a)
+/* Decode the four words. 0 for a wrong magic or version, a bad checksum or a status above 3 (fail closed). */
+static inline int spw_ack_decode(const uint32_t *w, spw_ack *a)
 {
     uint16_t h[8];
     uint32_t i;
-    for (i = 0; i < 8; i++)
-        h[i] = e[i];
+    for (i = 0; i < 4; i++) {
+        h[2 * i] = (uint16_t)w[i];
+        h[2 * i + 1] = (uint16_t)(w[i] >> 16);
+    }
     if (h[0] != SPW_ACK_MAGIC || h[1] != SPW_ACK_VERSION || h[2] > SPW_ST_DEAD ||
         h[7] != ((spw_ack_sum(h) ^ SPW_ACK_XOR) & 0xffffu))
         return 0;
@@ -99,48 +105,13 @@ static inline int spw_ack_decode(const volatile uint16_t *e, spw_ack *a)
     return 1;
 }
 
-/* The ISR's snapshot of the last good decode, with a sequence counter (odd while the writer is inside). One writer: the reply copy hook. */
-typedef struct spw_snap {
-    volatile uint32_t seq, valid, status, error, errcount, count, last;
-} spw_snap;
-
-static inline void spw_snap_store(spw_snap *s, int valid, const spw_ack *a)
-{
-    ++s->seq;
-    s->valid = valid ? 1u : 0u;
-    if (valid) {
-        s->status = a->status;
-        s->error = a->error;
-        s->errcount = a->errcount;
-        s->count = a->count;
-        s->last = a->last;
-    }
-    ++s->seq;
-}
-
-/* One attempt, as the UI task reads it: 0 when the writer is inside or ran during the read, or nothing valid arrived yet. */
-static inline int spw_snap_read(const spw_snap *s, spw_ack *a)
-{
-    uint32_t q = s->seq, valid;
-    if (q & 1u)
-        return 0;
-    valid = s->valid;
-    a->status = s->status;
-    a->error = s->error;
-    a->errcount = s->errcount;
-    a->count = s->count;
-    a->last = s->last;
-    if (q != s->seq || !valid)
-        return 0;
-    return 1;
-}
-
 /* ---- The page state machine of one transfer: stop and wait, bounded --------------------------------------------------------------------- */
 
 #define SPW_WAIT 0
 #define SPW_READY 1  /* the receiver is armed: a new page may go */
 #define SPW_ACKED 2  /* the page in flight is acknowledged */
 #define SPW_RESEND 3 /* the ack is late: send the same page again */
+#define SPW_ASK 4    /* nothing answers yet: send the request (SPW_TAG_ASK) */
 #define SPW_E_TIMEOUT (-1)
 #define SPW_E_DEAD (-2)
 #define SPW_E_TAG (-3) /* the receiver rejected a tag (error 4 or 5) */
@@ -156,6 +127,8 @@ typedef struct spw_x {
     uint32_t
         wait_since; /* block clock of the last progress (the start, an armed receiver, an acknowledgement) */
     uint32_t resends;
+    uint32_t asked;    /* a request was sent in this transfer */
+    uint32_t asked_at; /* block clock of the last request */
 } spw_x;
 
 static inline void spw_begin(spw_x *x, uint32_t now)
@@ -166,6 +139,8 @@ static inline void spw_begin(spw_x *x, uint32_t now)
     x->sent_at = 0;
     x->wait_since = now;
     x->resends = 0;
+    x->asked = 0;
+    x->asked_at = 0;
 }
 
 /* The tag of the next new page: one more than the last accepted sequence number (so a load that gave up after a lost page starts right). */
@@ -202,7 +177,14 @@ static inline int32_t spw_poll(spw_x *x, uint32_t now, const spw_ack *ack)
             x->wait_since = now;
             return SPW_READY;
         }
-        return (now - x->wait_since >= SPW_ARMED_BLOCKS) ? SPW_E_TIMEOUT : SPW_WAIT;
+        if (now - x->wait_since >= SPW_ARMED_BLOCKS)
+            return SPW_E_TIMEOUT;
+        if (!x->asked || now - x->asked_at >= SPW_ACK_BLOCKS) {
+            x->asked = 1;
+            x->asked_at = now;
+            return SPW_ASK;
+        }
+        return SPW_WAIT;
     }
     if (ack) {
         if (ack->status == SPW_ST_ERROR && ack->errcount != x->base_errcount)
