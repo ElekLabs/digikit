@@ -55,7 +55,7 @@ import { NOT_IN_LIBRARY, portLine, unusedServices } from '@digi/workbench-core/t
 import { liveActions } from '@digi/workbench-core/transfer/live-ops.ts';
 import { cardRows, updateStaleModules, type StaleBackend } from '@digi/workbench-core/transfer/stale-update.ts';
 import { staleModules } from '@digi/workbench-core/modules/stale-modules.ts';
-import { conflictText } from '@digi/workbench-core/modules/migration.ts';
+import { conflictText } from '@digi/workbench-core/card/placement.ts';
 import { mergeView } from '@digi/workbench-core/modules/transfer-view.ts';
 import { libraryMarks } from '@digi/workbench-core/target-ops/store.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';

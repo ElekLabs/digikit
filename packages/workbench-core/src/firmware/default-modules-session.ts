@@ -13,7 +13,7 @@ import {
 } from '../modules/dktransfer.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { refusedText } from '../modules/install-plan.ts';
-import { conflictText } from '../modules/migration.ts';
+import { conflictText } from '../card/placement.ts';
 import { addToSelection } from '../transfer/boot-selection.ts';
 import { compilingAfter, compilingText, type Compiling } from '../transfer/transfer-core.ts';
 

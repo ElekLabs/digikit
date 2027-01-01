@@ -9,7 +9,7 @@ import { formatBytes, freeText, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
-import { conflictText, type Migration } from '../modules/migration.ts';
+import { conflictText, type Migration } from '../card/placement.ts';
 import { isOutOfDate } from '../modules/stale-modules.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import {

@@ -18,7 +18,7 @@ import { fitsNow, setFitReader } from '../../packages/workbench-core/src/modules
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { install } from '../../packages/workbench-core/src/modules/install.ts';
 import { refusedText } from '../../packages/workbench-core/src/modules/install-plan.ts';
-import { conflictText, planMigration } from '../../packages/workbench-core/src/modules/migration.ts';
+import { conflictText, planMigration } from '../../packages/workbench-core/src/card/placement.ts';
 import { restartDevice } from '../../packages/workbench-core/src/modules/restart-device.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { currentSelection, mergeSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';

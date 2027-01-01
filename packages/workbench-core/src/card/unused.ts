@@ -1,11 +1,11 @@
 // The services and port files of the card that no module there needs: the delete of them, which comes after the writes of an Install or a card step.
 import { hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
-import type { HeaderReader } from './header-reader.ts';
-import type { Need } from './services.ts';
-import type { Emit, LibraryModule } from './transfer-types.ts';
-import { listModules, listPorts, listServices } from '../card/paths.ts';
-import { cardFacts } from './card-facts.ts';
-import { isCancelled } from './backend.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
+import type { Need } from '../modules/services.ts';
+import type { Emit, LibraryModule } from '../modules/transfer-types.ts';
+import { listModules, listPorts, listServices } from './paths.ts';
+import { cardFacts } from '../modules/card-facts.ts';
+import { isCancelled } from '../modules/backend.ts';
 
 /**
  * A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. It comes

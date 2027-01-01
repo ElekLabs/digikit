@@ -1,14 +1,14 @@
 // The move of module files into their kind folders, with the selection rewritten.
 import { DkError, DkSession, hasCap } from '@digi/dk-session';
-import { modulePath, type Group } from './module-path.ts';
-import { type HeaderReader } from './header-reader.ts';
+import { modulePath, type Group } from '../modules/module-path.ts';
+import { type HeaderReader } from '../modules/header-reader.ts';
 import type { DkInfoFull } from '@digi/dk-session';
-import type { Emit } from './transfer-types.ts';
-import { headerInfo, flatModulePath } from './library-module.ts';
-import { listModules } from '../card/paths.ts';
-import { readCardFile } from '../card/read.ts';
-import { onCardFile } from '../card/contents.ts';
-import { loadsName } from './loads-name.ts';
+import type { Emit } from '../modules/transfer-types.ts';
+import { headerInfo, flatModulePath } from '../modules/library-module.ts';
+import { listModules } from './paths.ts';
+import { readCardFile } from './read.ts';
+import { onCardFile } from './contents.ts';
+import { loadsName } from '../modules/loads-name.ts';
 
 /** What `migrateModuleFolders` did and could not do. */
 export interface Migration {

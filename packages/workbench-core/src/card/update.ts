@@ -14,7 +14,7 @@ import type { RuntimeIdentity } from '../modules/services.ts';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import { freeText } from '../modules/backend.ts';
 import { buildsWanted, planCardUpdate, roomNeeded, type CardWrite, type NotUpdated } from './update-plan.ts';
-import { removeUnusedServices } from '../modules/unused-services.ts';
+import { removeUnusedServices } from './unused.ts';
 
 /** The package that is brought: what the card files must fit. */
 export interface BroughtPackage {

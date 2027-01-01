@@ -20,7 +20,7 @@ import {
   type ServiceFile,
   type ServiceRefusal,
 } from '../modules/services.ts';
-import type { Migration } from '../modules/migration.ts';
+import type { Migration } from '../card/placement.ts';
 import {
   PORT_EXT,
   SERVICE_EXT,
