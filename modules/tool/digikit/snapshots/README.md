@@ -23,6 +23,10 @@ DIGIKIT > Snapshots opens the page of the 16.
 On the screens of the module, FUNC + REC, STOP and PLAY never reach the firmware. YES in a menu acts at its release. Each pattern keeps its own way back. REMOVE, PASTE and CLEAR of a snapshot that is on first give the user's own values back. What COPY keeps is gone when the
 module is unloaded. Not built yet: effect knobs.
 
+When you load, paste or clear a sound on a track, or load another kit, that track leaves the snapshot or MORPH that is on. The new sound plays as it was made, and off
+does not change it. The next snapshot applies to it.
+
 MORPH moves the knobs from snapshot A to snapshot B. A knob that you turn stays yours until you put MORPH off. A control change moves MORPH: LEARN ACTION of MIDI MAPPINGS offers it.
 
-The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts, and the model test over all sequences of two operations, the named ones that once found a fault and 6,000 random ones: a new find is added to `found_once` in `tests/model/model.c`), `tests/model-*.integration.test.ts` (all sequences of three, a file for each start: `pnpm nx:pilot run digikit/snapshots:test-host-integration`), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.
+The design, its rules and the cases that are not covered: [docs/design/snapshots.md](../../../../docs/design/snapshots.md). Tests: `tests/logic.hostc.test.ts` (the pure parts, and the model test over all sequences of two operations, the named ones that once found a fault and 6,000 random ones, and a second time with small setting parts: a new find
+is added to `found_once` in `tests/model/model.c`), `tests/model-*.integration.test.ts` (all sequences of three, a file for each start: `pnpm nx:pilot run digikit/snapshots:test-host-integration`), the stories `sdk/stories/scenarios/snapshots.c` and `tests/snapshots.device.test.ts`.

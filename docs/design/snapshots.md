@@ -15,6 +15,7 @@ long sequences of operations, by its own look at a fake device.
 - **C** "Not known" (busy, not decodable, a module not loaded) is never "nothing": then nothing is written and the user reads why.
 - **D** After off, and after YES or NO of EDIT, each knob holds what it would hold had there been no snapshot, unless the hand moved it.
 - **E** A new sound on a track ends EDIT: that track is not written, the turns of the other tracks go back, nothing is saved.
+- **H** A sound that is replaced as a whole has left what is on: nothing writes its track for it any more, and off leaves it alone.
 - **F** No key stays taken when EDIT is over, however it ended.
 - **G** The saved way back is a whole one. A write that needs more room asks for it before a knob moves, one in two parts has the room of all its later writes,
   and off needs none.
@@ -22,25 +23,27 @@ long sequences of operations, by its own look at a fake device.
 In a full project off always works; a press or a move of MORPH that needs room which is not there moves no knob and says PROJECT FULL, and a MORPH whose way back
 is in two parts goes on moving.
 
-### No notion of new content
+### A sound that is replaced
 
-On and off need none. A sound load, a kit load, a paste, a clear or a project load is like any other change of knobs: rule A leaves a knob that holds another value
-than we wrote. So the way back of a kit ends when it is empty, by CLEAR (later), or with a new project, never by a guess, and a project that is loaded again
-while a snapshot is on gives the user's own values back with the same key.
-
-- Accepted, rare and small: new content that holds on a knob exactly the value that we wrote there gets that knob's older value at the next off.
-
-### A sound that is replaced (decided; the module takes the fact in a later step)
-
-**Decision of the owner.** A sound that is loaded, pasted or cleared on a track, or another kit that is loaded, while a snapshot is on no longer belongs to the
-snapshot. The new sound plays as it was made. Off leaves that track alone and the other tracks go back as before. The next on applies to the new sound. A turned knob,
-a rename, a save and a machine or filter type changed by hand change nothing. After an undo of a paste the track stays let go.
+**Decision of the owner.** A sound that is loaded, pasted or cleared on a track, or another kit that is loaded, while a snapshot or MORPH is on no longer belongs to
+it. The new sound plays as it was made. Off leaves that track alone and the other tracks go back as before. The next on applies to the new sound. A turned knob, a
+rename, a save and a machine or filter type changed by hand change nothing. After an undo of a paste the track stays let go.
 
 **The fact** is `dk_device_knobs_replaced(kit)`: the tracks of a kit whose sound was replaced, as marks that stay until the module takes them
-(`dk_device_knobs_replaced_take`) (finding 258). The module keeps no memory of its own. A load, paste, clear and undo of a sound, a kit load and the paste, clear and
-undo of a pattern's kit mark; nothing else does. A reload (kit, temporary, track sound, page) does not: it brings saved values back, and rule A judges them. A change
-of pattern does not: each kit has its own marks. The marks belong to the project's live stamp, so a loaded or new project has none. A reload of the service keeps
-them; they are gone with the power.
+(`dk_device_knobs_replaced_take`) (finding 258). A load, paste, clear and undo of a sound, a kit load and the paste, clear and undo of a pattern's kit mark;
+nothing else does. A reload (kit, temporary, track sound, page) does not: it brings saved values back, and rule A judges them. A change of pattern does not: each
+kit has its own marks. The marks belong to the project's live stamp, so a loaded or new project has none. A reload of the service keeps them; they are gone with
+the power.
+
+**One place takes them** (`snapshot/current_way_back`). The way back of a kit is read there by everything that may write: on, off, another snapshot, a move of
+MORPH, EDIT, and CLEAR, PASTE and REMOVE of a place. The marked tracks leave the way back, the way back is saved, and only then are the marks taken. A refusal
+writes no knob and keeps the marks; so does a power cut before the take. The timer comes there every 100 ms for the live kit. A look of the page writes nothing.
+
+- A snapshot's way back loses the knobs of such a track. With no knob left, the snapshot is not on.
+- MORPH keeps them as left, like knobs that the hand turned: it writes none of them until it is off. No new saved data.
+
+Nothing else is a sign of new content. A way back ends when it is empty, by CLEAR, or with a new project, never by a guess, and a project that is loaded again
+while a snapshot is on gives the user's own values back with the same key.
 
 **Known limits, accepted.**
 - The user saves a knob at a value, changes it, then sets a snapshot that holds exactly the saved value, and reloads: the knob holds what we wrote, so off writes
@@ -52,13 +55,18 @@ them; they are gone with the power.
 `dk_device_knobs_sound_mark` gives one number of the sound of a track: its machine type, filter type, sound name and kit name. EDIT reads the marks of all tracks at
 its begin and at each pass. Another number ends EDIT with `EDIT ENDED: NEW SOUND`. A renamed sound is a new sound.
 
+EDIT has two facts. The mark above also sees a machine, filter type or name changed by hand, which no replaced mark reports. The replaced marks also see a sound or
+kit of the same names and types. Either one ends EDIT.
+
 ### States in which a rule is not kept
 
-- **A pattern or kit of the same names and types, loaded during EDIT, is not noticed**: it gives the same marks (FUNC + NO reaches the firmware; on a new project
-  the kits of patterns 1 and 2 give the same mark [D, emulator, DT2 and DN2]). EDIT goes on. YES and NO then write the values from before EDIT over the
-  loaded ones; loading again brings them back. YES also keeps what came as turns.
-- **A knob that goes back refuses its write and the way back has no place for it** (another snapshot's knobs fill the 48): it keeps what it has and has no way
-  back.
+- **A knob that goes back refuses its write and the way back has no place for it** (another snapshot's knobs fill the 48, also when that snapshot replaces
+  MORPH): it keeps what it has and has no way back.
+- **A replaced sound that the timer has not seen yet, saved and loaded, or followed by a power cut**: the marks are gone and the way back still names the track.
+  Off can then write the older value over a knob that holds exactly what we wrote. This needs a kit that is written while it is not the live one, or a save within
+  100 ms.
+- **MORPH and a knob that the old sound did not have** (another machine): when A or B holds it for that track, MORPH moves it on the new sound too.
+- **A kit that is written while it is not live** (a pattern pasted onto another one) is marked; the module sees it when that pattern is selected.
 
 ## The frame: one interface below, none above
 
@@ -104,7 +112,7 @@ The runtime calls sit behind one table (`device/calls.h`) that a host test repla
 | `knob` | a list of knobs and its saved bytes | |
 | `way_back` | what is on in one kit: its rules, its saved bytes, and `recall` (what a press writes) | pure |
 | `store` | the snapshots and way backs in the project's settings | |
-| `snapshot` | on and off; `work`, the one set of working lists | |
+| `snapshot` | on and off; `current_way_back`, where a replaced sound leaves the way back; `work`, the one set of working lists | |
 | `edit` | the EDIT, the values of knobs as it saw them, its session (keys and passes) and the device view | |
 | `keys` | the key of a snapshot, and the timer between keys (it puts back what waits); `clip_keys`: FUNC + REC, STOP and PLAY never reach the firmware from a screen of the module, press and release | |
 | `opened` | an opened snapshot: its keys, its rows by track, the name and value of a knob | |
@@ -123,7 +131,8 @@ other one is pure.
   belong to the pattern's kit, and the page shows what is on in the pattern one is in. So a press in another pattern leaves this one as it is. Example: cutoff 40
   in pattern A, set snapshot 1; cutoff 70 in B, set snapshot 2; snapshot 1 again in A gives 40, snapshot 2 again in B gives 70, also after a save and a load.
 - A knob that is not there (another machine, a module not loaded) is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A
-  way back holds 48 knobs; when a key needs room, the knobs that are not there give their places up.
+  way back holds 48 knobs while a snapshot is on, and 96 while MORPH is or nothing is, so that what off could not give back stays whole; when a key needs room,
+  the knobs that are not there give their places up.
 - A way back or a snapshot that cannot be read (busy, bytes of another version) refuses every key that would write, and the page and the line say why.
 - The way back is saved before a knob is written, and a knob that goes back stays in it until it has taken its value: after the writes it only gets smaller. A
   project that takes no write refuses the press (PROJECT FULL) and no knob moves; so does a full one a press that puts one snapshot off and another on, when
@@ -269,9 +278,11 @@ Both keys hold a setting of 432 bytes (the length of the rest, the rest, zeros),
 own size, which a full project takes. A project gives up 914 bytes for it (two of 432 bytes with their keys) [I, computed] for each kit whose way back is in two
 parts. Both go as soon as the way back fits one part or is empty; one whose removal was refused is read by no one, and the next such write of the kit removes it.
 
-Only MORPH reaches two parts. Off keeps at most 48 knobs in the way back, so it is one part and never longer than the saved one.
+Only a way back of MORPH, and what its off could not give back, reaches two parts. What off keeps is never longer than the saved one. The model test builds the store
+with small parts (`SNAPSHOT_STORE_PART`), so that the rules are checked over two parts too.
 
-A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has a way back, or 96 while MORPH is on.
+A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has its way back; that of MORPH, and one
+with nothing on, has at most 96.
 
 ### Sizes [I, computed]
 
