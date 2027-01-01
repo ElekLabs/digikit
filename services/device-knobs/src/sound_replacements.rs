@@ -76,12 +76,12 @@ impl SoundReplacements {
             .kits
             .iter()
             .filter(|c| c.kit != 0)
-            .zip(out.chunks_exact_mut(ENTRY))
+            .zip(out.as_chunks_mut::<ENTRY>().0)
         {
             let (place, tracks) = bytes.split_at_mut(4);
             place.copy_from_slice(&counts.kit.to_be_bytes());
-            for (n, two) in counts.tracks.iter().zip(tracks.chunks_exact_mut(2)) {
-                two.copy_from_slice(&n.to_be_bytes());
+            for (n, two) in counts.tracks.iter().zip(tracks.as_chunks_mut::<2>().0) {
+                *two = n.to_be_bytes();
             }
             len += ENTRY;
         }
@@ -90,11 +90,11 @@ impl SoundReplacements {
 
     /// Take the counts of `bytes`, which [`SoundReplacements::export`] wrote.
     pub fn import(&mut self, bytes: &[u8]) {
-        for (counts, entry) in self.kits.iter_mut().zip(bytes.chunks_exact(ENTRY)) {
+        for (counts, entry) in self.kits.iter_mut().zip(bytes.as_chunks::<ENTRY>().0) {
             let (place, tracks) = entry.split_at(4);
             counts.kit = place.iter().fold(0, |v, b| v << 8 | u32::from(*b));
-            for (n, two) in counts.tracks.iter_mut().zip(tracks.chunks_exact(2)) {
-                *n = two.iter().fold(0, |v, b| v << 8 | u16::from(*b));
+            for (n, two) in counts.tracks.iter_mut().zip(tracks.as_chunks::<2>().0) {
+                *n = u16::from_be_bytes(*two);
             }
         }
     }
