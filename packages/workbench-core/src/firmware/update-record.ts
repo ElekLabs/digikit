@@ -10,15 +10,9 @@ import {
   type DkInfoFull,
   type DkSession,
 } from '@digi/dk-session';
-import {
-  isDamagedRead,
-  listModules,
-  listPorts,
-  listServices,
-  MODULES_FOLDER,
-  readStoreFile,
-} from '../modules/card-store.ts';
-import { freeText } from '../transfer/transfer-core.ts';
+import { listModules, listPorts, listServices, MODULES_FOLDER } from '../card/paths.ts';
+import { isDamagedRead, readStoreFile } from '../card/read.ts';
+import { freeText } from '../modules/backend.ts';
 import { isSaved, type Card, type Move } from './card-moves.ts';
 import {
   ALL_FOLDERS,

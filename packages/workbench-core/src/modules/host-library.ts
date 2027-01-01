@@ -7,7 +7,7 @@ import type { DkNeeds } from './dkneeds.ts';
 import { libraryModule } from './library-module.ts';
 import { nameHash, portFileOf, serviceFileOf } from './services.ts';
 import type { InstallDeps, LibraryModule } from './transfer-types.ts';
-import { PORT_EXT, SERVICE_EXT } from './card-store.ts';
+import { PORT_EXT, SERVICE_EXT } from '../card/paths.ts';
 import { deviceRuntime } from './device-runtime.ts';
 
 export interface HostLibrary {

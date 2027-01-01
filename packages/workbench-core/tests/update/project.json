@@ -24,7 +24,7 @@
         "plusdrive": true,
         "sources": [
           "packages/workbench-core/src/firmware/flash-setup.ts",
-          "packages/workbench-core/src/firmware/card-update.ts",
+          "packages/workbench-core/src/card/update.ts",
           "packages/workbench-core/src/firmware/provisioner.ts",
           "packages/workbench-core/src/transfer/boot-selection.ts",
           "packages/workbench-core/src/node/node-host.ts",
@@ -142,7 +142,7 @@
           "packages/workbench-core/src/firmware/package-remove.ts",
           "packages/workbench-core/src/firmware/package-offer.ts",
           "tools/devtools/wb_update.mjs",
-          "packages/workbench-core/src/firmware/card-update.ts",
+          "packages/workbench-core/src/card/update.ts",
           "packages/workbench-core/src/runtime/activate-system-package.ts",
           "packages/workbench-core/src/node/node-host.ts",
           "packages/patchkit-module/src/syspkg/cores.toml"

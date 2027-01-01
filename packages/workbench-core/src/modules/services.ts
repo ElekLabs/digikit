@@ -83,7 +83,7 @@ export interface ServiceRefusal {
   why?: string;
 }
 
-export type ServiceState = 'not on device' | 'on device' | 'differs';
+export type ServiceState = 'not on device' | 'on device' | 'differs' | 'damaged';
 
 export interface ServiceRef {
   stem: string;

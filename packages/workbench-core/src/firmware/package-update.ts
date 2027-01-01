@@ -1,6 +1,6 @@
 // The update without a flash: one step that can be run again after any stop, by any Workbench. The step of the Transfer page (desktop app and
 // site). This file owns its order: kept files back in their places, the install rule (the planner of the package), the record, the new package
-// staged beside the live one, the card files (card-update.ts), the swap, one restart. When the new package and the selected
+// staged beside the live one, the card files (card/update.ts), the swap, one restart. When the new package and the selected
 // modules work, the update is complete and the old files stay (update-state.ts). The boot selection is not written.
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { fileHashHex, poll, PollTimeout, type DkInfoFull, type DkSession, type ModuleState } from '@digi/dk-session';
@@ -12,7 +12,7 @@ import {
   type SystemPackageAction,
 } from '../runtime/activate-system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
-import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
+import { cardUpdateLines, type CardUpdateResult } from '../card/update.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
 import { didNotStart, hasWayBack, isComplete, upToDate, type Running } from './update-state.ts';

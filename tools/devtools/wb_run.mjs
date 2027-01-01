@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DEBUG_MODULE, PollTimeout, describeSafeBoot, hasCap, poll } from '../../packages/dk-session/src/index.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
-import { requireRuntime } from '../../packages/workbench-core/src/modules/card-store.ts';
+import { requireRuntime } from '../../packages/workbench-core/src/card/apply.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { fitsNow, setFitReader } from '../../packages/workbench-core/src/modules/fit.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';

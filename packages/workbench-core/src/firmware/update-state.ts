@@ -6,7 +6,7 @@
 //   C. An update is complete when the new package runs and the selected modules have loaded. Its old files stay until the next update has its
 //      new files on the card, or the user removes them.
 //   D. The old package is one that has run.
-import { MODULES_FOLDER, PORTS_FOLDER, SERVICES_FOLDER } from '../modules/card-store.ts';
+import { MODULES_FOLDER, PORTS_FOLDER, SERVICES_FOLDER } from '../card/paths.ts';
 import { SYSTEM_PACKAGE_PATH as PACKAGE } from '../runtime/system-package.ts';
 import { createCardMoves, type Card, type Move } from './card-moves.ts';
 

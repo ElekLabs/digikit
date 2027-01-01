@@ -888,6 +888,21 @@ const SCENES = [
     },
   },
   {
+    name: 'transfer-damaged',
+    q: 'mode=modules&card=damaged',
+    size: WIDE,
+    steps: async (p) => {
+      await modulesReady(p);
+      await p.until("document.querySelector('.transfer-page .rtag.warn')", 'No damaged tag');
+      const badge = 'li:has(input[aria-label="Delete shot"]) .dep-badge';
+      await p.eval(`document.querySelector(${JSON.stringify(badge)}).click()`);
+      await p.until(
+        "document.querySelector('.transfer-dependency-tooltip')?.innerText.includes('damaged')",
+        'The popover does not name the damaged service',
+      );
+    },
+  },
+  {
     name: 'transfer-live-incomplete',
     q: 'mode=modules&card=incomplete',
     size: WIDE,

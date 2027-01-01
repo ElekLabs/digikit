@@ -63,7 +63,7 @@ import {
   type BootSelectionResult,
 } from './boot-selection.ts';
 import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
-import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
+import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../card/update.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {

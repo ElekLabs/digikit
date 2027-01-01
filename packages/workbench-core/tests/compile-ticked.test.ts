@@ -148,7 +148,9 @@ test('sizes: a source module has none before a build, and the device row shows t
   const src = { ...uncompiledModule(source('em/a')), path: 'modules/machines/em-a.dkm' };
   assert.equal(src.file_size, 0);
   assert.equal(uncompiledModule({ ...source('em/a'), size: 1500 }).file_size, 1500);
-  const read = { [src.path]: dkm('em/a') };
+  const head = dkm('em/a');
+  headers.derive(head, head, { size: 2724 });
+  const read = { [src.path]: { head } };
   const view = mergeView(headers, [src], [{ path: src.path, size: 2724, hash: 'h' }], [], null, read);
   const row = view.modules[0]!;
   assert.equal(row.file_size, 0);

@@ -846,8 +846,8 @@ test('migration: the new path holds the same file: the flat copy is deleted; ano
   const pluck = dkm('someone/pluck', { machine: 1, size: 900 });
   dev.files.set('modules/pluck.dkm', pluck);
   dev.files.set('modules/machine/someone-pluck.dkm', pluck);
-  const probeA = dkm('digikit/probe', { size: 600 });
-  const probeB = dkm('digikit/probe', { size: 700 });
+  const probeA = dkm('digikit/probe', { size: 600, salt: 1 });
+  const probeB = dkm('digikit/probe', { size: 700, salt: 2 });
   dev.files.set('modules/probe.dkm', probeA);
   dev.files.set('modules/tool/digikit-probe.dkm', probeB);
   const events: TransferEvent[] = [];
@@ -979,7 +979,7 @@ const misfiledModuleFiles = () => {
   const files = [...misfiledDevice().files].filter(([path]) => path.endsWith('.dkm'));
   return {
     card: files.map(([path, b]) => ({ path, size: b.length, hash: fileHashHex(b) })),
-    read: Object.fromEntries(files),
+    read: Object.fromEntries(files.map(([path, head]) => [path, { head }])),
   };
 };
 
@@ -1007,7 +1007,7 @@ test('Transfer on the misfiled card: every module matches its file in modules/to
 test('Transfer: card headers that give no id claim nothing about any library module or card file', async () => {
   const lib = await misfiledLibrary();
   const { card } = misfiledModuleFiles();
-  const failed = Object.fromEntries(card.map((c) => [c.path, null]));
+  const failed = Object.fromEntries(card.map((c) => [c.path, { head: new Uint8Array(0), failed: true as const }]));
   const view = mergeView(headers, lib, card, [], null, failed);
   assert.ok(view.modules.every((r) => localTags(r).length === 0));
   assert.ok(view.card_only.every((r) => !r.not_in_library));
@@ -1294,7 +1294,9 @@ test('buildView with services: a library module lists its services with their st
   const machines = service('machines');
   const dev = new FakeDevice();
   dev.files.set('services/fx.dks', fx.bytes);
-  dev.files.set('services/machines.dks', concat(machines.bytes, [9])); // another file than the workbench's
+  const newer = machines.bytes.slice();
+  newer[0x70] ^= 1;
+  dev.files.set('services/machines.dks', newer); // another whole file than the workbench's
   const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx', 'machines', 'ghost']), needsOf))!;
   const shot = (await libraryModule(headers, needing('someone/shot', ['fx']), needsOf))!;
   dev.files.set(shot.path, shot.bytes);
@@ -1395,7 +1397,8 @@ test('an unread card header lists a service nothing known needs as possibly unus
   const s = session(dev);
   const header = s.header.bind(s);
   s.header = async (path) => {
-    if (path === 'modules/unread.dkm') throw new DkError({ error: 'Unreadable header', kind: 'device' });
+    if (path === 'modules/unread.dkm')
+      throw new DkError({ error: 'Unreadable header', kind: 'device', status: 'E_READ' });
     return header(path);
   };
   const view = await buildView(s, headers, []);

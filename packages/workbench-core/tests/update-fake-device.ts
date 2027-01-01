@@ -5,7 +5,7 @@
 import { DkError, fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CAP } from '@digi/dk-session/gen_proto';
-import { updateCardFiles } from '../src/firmware/card-update.ts';
+import { updateCardFiles } from '../src/card/update.ts';
 import { deviceRuntime } from '../src/modules/device-runtime.ts';
 import { ROLE_MODULE, ROLE_SERVICE, type HeaderReader } from '../src/modules/header-reader.ts';
 import { libraryModule } from '../src/modules/library-module.ts';

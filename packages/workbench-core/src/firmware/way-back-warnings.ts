@@ -1,6 +1,6 @@
 // What the user reads before the way back changes anything: what happened since the update that putting it back would undo or damage. Pure: the record,
 // the card's listing and what runs go in, sentences come out (docs/design/update-without-flash.md, "What happened in between").
-import { MODULES_FOLDER } from '../modules/card-store.ts';
+import { MODULES_FOLDER } from '../card/paths.ts';
 import { cardFiles, isKept, oldPath, type Begun, type Running } from './update-state.ts';
 
 /** An older digikit takes a project file above this size as no file and writes over it (docs/design/digikit-project.md). */

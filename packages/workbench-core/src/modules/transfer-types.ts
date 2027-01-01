@@ -60,8 +60,10 @@ export interface TransferRow {
   fits?: boolean | null;
   warnings?: string[];
   known?: boolean;
-  /** A card-only file whose header is not read or cannot be decoded yet: its name, group and version are not known. */
+  /** A card-only file that is not read (yet): its name, group and version are not known. */
   unread?: boolean;
+  /** The card file is cut short, empty or has a bad sector. Its name, group and version are what its header still says. */
+  damaged?: boolean;
   /** The library services a module needs, with their state on the card. */
   services?: ServiceRef[];
   /** Hard service needs of the copy on the card, including dependencies of its installed services. */
@@ -76,7 +78,8 @@ export interface TransferRow {
 
 export type CardServiceRef =
   | { label: string; state: 'not on device'; path?: never; version?: never; size?: never }
-  | { label: string; state: 'on device'; path: string; version: number; size: number };
+  | { label: string; state: 'on device'; path: string; version: number; size: number }
+  | { label: string; state: 'damaged'; path: string; version?: never; size?: never };
 
 export interface TransferView {
   device: string;

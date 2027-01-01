@@ -3,7 +3,7 @@ import type { DkModule, DkSession } from '@digi/dk-session';
 import type { Emit } from './transfer-types.ts';
 import { DkError, fmtVersion } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
-import { requireRuntime } from './card-store.ts';
+import { requireRuntime } from '../card/apply.ts';
 
 /** What the caller knows about the image it expects after the restart (each part optional). */
 export interface ExpectedImage {

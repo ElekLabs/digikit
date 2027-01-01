@@ -36,7 +36,6 @@ import {
   progressFraction,
   startProgress,
   deviceTags,
-  freeText,
   freeLine,
   localTags,
   MODES,
@@ -44,6 +43,7 @@ import {
   storageLine,
   warningText,
 } from '@digi/workbench-core/transfer/transfer-core.ts';
+import { freeText } from '@digi/workbench-core/modules/backend.ts';
 
 const row = (id: string | null, group: Group, extra: Partial<TransferRow> = {}): TransferRow => ({
   id,

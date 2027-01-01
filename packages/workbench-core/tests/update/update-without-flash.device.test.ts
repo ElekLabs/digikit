@@ -12,7 +12,7 @@ import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-packa
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 import { expect, test, vi } from 'vitest';
 import { updateCommand } from '../../../../tools/devtools/wb_update.mjs';
-import { updateCardFiles } from '../../src/firmware/card-update.ts';
+import { updateCardFiles } from '../../src/card/update.ts';
 import { waitForRuntime } from '../../src/firmware/default-modules-session.ts';
 import { restorePackage } from '../../src/firmware/package-restore.ts';
 import { packageOffer } from '../../src/firmware/package-offer.ts';
