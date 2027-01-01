@@ -2,19 +2,18 @@
 // The Provisioner (provisioner.ts) owns the order: the card files go to the version of the system package, the package is written, then the default
 // modules are installed (ModuleInstaller over `installDefaults`: upload and verify each, add to the selection, one restart). This owner adds the
 // confirmation of the new boot (INFO answers and every module asked for is loaded) and the compare of the boot selection with the one before the flash.
-// A step that fails ends the run with its reason; nothing is retried. A service refresh that fails does not stop the defaults: the workbench logs it
-// and installs them anyway, and so does this run; the result then is `ok: false` at step 'services' and says so.
+// A step that fails ends the run with its reason; nothing is retried. Card files that cannot be written after the package do not stop the defaults: the
+// workbench logs it and installs them anyway, and so does this run; the result then is `ok: false` at step 'card-files' and says so.
 import type { DkSession, DkInfoFull } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { installDefaults } from './default-modules-core.ts';
 import { sessionOps } from './default-modules-session.ts';
-import { cardUpdateLines, updateCardFiles } from '../card/update.ts';
+import { updateCardFiles } from '../card/update.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import type { FirmwareRun } from './env.ts';
 import { createModuleInstaller, type InstallOutcome } from './module-installer.ts';
 import { provision } from './provisioner.ts';
-import { refreshServices } from '../modules/install.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { InstallDeps, LibraryModule, TransferEvent } from '../modules/transfer-types.ts';
 
@@ -44,20 +43,21 @@ export type FlashSetupResult =
       ok: true;
       info: DkInfoFull;
       defaults: InstallOutcome;
-      replacedServices: string[];
+      /** The module, service and port files written by the card file step. */
+      written: string[];
       loaded: string[];
       /** What the card file step did, and the entries that are no longer selected. */
       lines: string[];
       /** The modules asked for that are loaded, `digikit/debug` first when it was asked for. */
       confirmed: string[];
     }
-  | { ok: false; step: 'setup' | 'services' | 'defaults' | 'confirm'; message: string };
+  | { ok: false; step: 'setup' | 'card-files' | 'defaults' | 'confirm'; message: string };
 
 export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetupResult> {
   const { session, device, ids, modules, deps, reader, limits, signal } = input;
   const emit = input.emit ?? (() => {});
-  let servicesError: string | undefined;
-  const replacedServices: string[] = [];
+  let cardError: string | undefined;
+  const written: string[] = [];
   const pkg = input.systemPackage;
   const log = (entry: FirmwareRun) => input.log?.(entry);
   const installer = createModuleInstaller({
@@ -94,28 +94,25 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
         signal,
         progress: (_fraction, text) => input.progress?.(text),
         session: async () => session,
-        refreshServices: async (stop) => {
+        updateCardFiles: async (brought, _progress, restart) => {
           try {
-            const replaced = await refreshServices(session, reader, deps, modules, emit);
-            stop?.throwIfAborted();
-            replacedServices.push(...replaced);
-            return replaced;
-          } catch (e) {
-            servicesError = errorText(e);
-            throw e;
-          }
-        },
-        updateCardFiles: async (brought) =>
-          cardUpdateLines(
-            await updateCardFiles({
+            const result = await updateCardFiles({
               session,
               reader,
               load: async () => ({ library: modules, failed: [], deps }),
               brought,
+              restart,
               check: () => signal?.throwIfAborted(),
               emit,
-            }),
-          ),
+            });
+            written.push(...result.written);
+            return result;
+          } catch (e) {
+            // with nothing brought the run goes on, and says so at the end
+            if (!brought) cardError = errorText(e);
+            throw e;
+          }
+        },
         log,
       },
       installer,
@@ -138,16 +135,16 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
     const confirmed = ids
       .filter((id) => loaded.includes(id))
       .toSorted((a, b) => Number(b === 'digikit/debug') - Number(a === 'digikit/debug'));
-    if (servicesError !== undefined)
+    if (cardError !== undefined)
       return {
         ok: false,
-        step: 'services',
-        message: `the services on the card were not replaced (${servicesError}); the default modules were installed and the device restarted anyway`,
+        step: 'card-files',
+        message: `the card files were not updated (${cardError}); the default modules were installed and the device restarted anyway`,
       };
     const lost = input.before && selectionLostText(input.before, await readBootSelection(session));
     const failed = notLoadedText(await session.loadStates());
     const lines = [...cardLines, ...warnings, ...[failed, lost].filter((l) => l !== undefined)];
-    return { ok: true, info, defaults, replacedServices, loaded, confirmed, lines };
+    return { ok: true, info, defaults, written, loaded, confirmed, lines };
   } catch (e) {
     return { ok: false, step: 'setup', message: errorText(e) };
   }

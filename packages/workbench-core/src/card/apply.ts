@@ -5,7 +5,7 @@ import { isWholeFile, type HeaderReader } from '../modules/header-reader.ts';
 import type { Emit } from '../modules/transfer-types.ts';
 import { isProvider } from './paths.ts';
 import { isDamagedRead } from './read.ts';
-import type { CardWrite } from './update-plan.ts';
+import type { CardWrite } from './providers.ts';
 
 /** The runtime must answer with the upload protocol of runtime 4 (SELECT, RESTART) and write the card. */
 export function requireRuntime(info: DkInfoFull): void {
@@ -103,19 +103,25 @@ export const keepsBytes = async (
 export async function writeCardFiles(input: {
   session: DkSession;
   reader: HeaderReader;
-  writes: readonly { id: string; path: string; bytes: Uint8Array }[];
+  writes: readonly { id: string; path: string; bytes: Uint8Array; kind?: 'service' }[];
+  /** Called after each upload, before its read back. */
+  wrote?: () => void;
   check?: () => void;
   emit?: Emit;
 }): Promise<string[]> {
-  const { session: s, reader, writes, check = () => {}, emit = () => {} } = input;
+  const { session: s, reader, writes, wrote, check = () => {}, emit = () => {} } = input;
+  if (!writes.length) return [];
   for (const w of writes) requireCardFile(reader, w.path, w.bytes);
   const info = await s.info();
   const written: string[] = [];
   for (const w of writes) {
     check();
-    emit({ event: 'upload', id: w.id, path: w.path, bytes: w.bytes.length });
-    await putCardFile(s, reader, w.path, w.bytes, uploadProgress(emit, w.id, w.bytes.length));
-    await verifyStored(s, info, { id: w.id, path: w.path, hash: fileHashHex(w.bytes) }, emit);
+    const { id, path, bytes, kind } = w;
+    const service = kind ? { kind } : {};
+    emit({ event: 'upload', id, path, bytes: bytes.length, ...service });
+    await putCardFile(s, reader, path, bytes, uploadProgress(emit, id, bytes.length, kind));
+    wrote?.();
+    await verifyStored(s, info, { id, path, hash: fileHashHex(bytes), ...service }, emit);
     written.push(w.path);
   }
   return written;

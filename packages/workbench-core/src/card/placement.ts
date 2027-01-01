@@ -1,14 +1,14 @@
 // The move of module files into their kind folders, with the selection rewritten.
 import { DkError, DkSession, hasCap } from '@digi/dk-session';
-import { modulePath, type Group } from './module-path.ts';
-import { type HeaderReader } from './header-reader.ts';
+import { modulePath, type Group } from '../modules/module-path.ts';
+import { type HeaderReader } from '../modules/header-reader.ts';
 import type { DkInfoFull } from '@digi/dk-session';
-import type { Emit } from './transfer-types.ts';
-import { headerInfo, flatModulePath } from './library-module.ts';
-import { listModules } from '../card/paths.ts';
-import { readCardFile } from '../card/read.ts';
-import { onCardFile } from '../card/contents.ts';
-import { loadsName } from './loads-name.ts';
+import type { Emit } from '../modules/transfer-types.ts';
+import { headerInfo, flatModulePath } from '../modules/library-module.ts';
+import { listModules } from './paths.ts';
+import { readCardFile } from './read.ts';
+import { onCardFile } from './contents.ts';
+import { loadsName } from '../modules/loads-name.ts';
 
 /** What `migrateModuleFolders` did and could not do. */
 export interface Migration {
@@ -18,7 +18,14 @@ export interface Migration {
    * Files whose new path holds another file, or (`files`) whose move needs the selection written again while a name of the last boot fits more than one of `files`: nothing
    * was changed for them.
    */
-  conflicts: { id: string; path: string; to: string; files?: string[] }[];
+  conflicts: {
+    id: string;
+    path: string;
+    to: string;
+    files?: string[];
+    /** The module's own path holds no file, so nothing is written for the module; else only the misplaced file is left. */
+    blocks?: true;
+  }[];
 }
 
 /** What `planMigration` found by reading the card, for `applyMigration` to write. */
@@ -40,11 +47,17 @@ const canMigrate = (info: DkInfoFull): boolean => hasCap(info, 'RENAME') && hasC
 const isModuleFile = (path: string): boolean => /^modules\/([^/]+\/)?[^/]+\.dkm$/.test(path);
 const isFlat = (path: string): boolean => /^modules\/[^/]+\.dkm$/.test(path);
 
+/** Whether a module file may not be where it belongs: from paths and ids that are read already, so that a card in order costs no request. */
+export const anyMisplaced = (
+  files: readonly { path: string; id?: string }[],
+  want: ReadonlyMap<string, string>,
+): boolean => files.some((f) => isFlat(f.path) || (want.get(f.id ?? '') ?? f.path) !== f.path);
+
 /**
  * The moves of module files to their module paths (docs/design/taxonomy.md, "Card layout"), from reads alone. Only two kinds of file move: one of the old flat layout
  * `modules/<name>.dkm` whose type is known, and one of a module of `want` (module id to store path) wherever it is. No other file moves between folders.
  * The module is identified by the id in the file's header, read from the card, never by its file name. When the new path holds another file the pair is in
- * `conflicts` (and a `conflict` event), and no file of a `want` module in conflict moves.
+ * `conflicts` (and a `conflict` event): that file stays where it is.
  */
 export async function planMigration(
   s: DkSession,
@@ -102,8 +115,6 @@ export async function planMigration(
     if (!there) at.set(to, { ...e, path: to });
     plan.moves.push({ id, from: e.path, to, duplicate });
   }
-  const refused = new Set(plan.conflicts.map((c) => c.id).filter((id) => want.has(id)));
-  plan.moves = plan.moves.filter((m) => !refused.has(m.id));
   await planSelection(
     s,
     info,
@@ -181,8 +192,9 @@ async function planSelection(
   if (unsure.length) {
     const blocked = plan.moves.filter((m) => needed(m.to));
     plan.moves = plan.moves.filter((m) => !needed(m.to));
-    for (const { id, from, to } of blocked) {
-      const conflict = { id, path: from, to, files: [...unsureFiles].toSorted() };
+    for (const { id, from, to, duplicate } of blocked) {
+      const blocks = duplicate ? {} : { blocks: true as const };
+      const conflict = { id, path: from, to, files: [...unsureFiles].toSorted(), ...blocks };
       emit({ event: 'conflict', ...conflict });
       plan.conflicts.push(conflict);
     }
@@ -243,9 +255,11 @@ export async function migrateModuleFolders(
 /** What to tell a person about files `migrateModuleFolders` could not move. */
 export const conflictText = (conflicts: Migration['conflicts']): string =>
   conflicts
-    .map((c) =>
-      c.files
-        ? `${c.id}: ${c.path} should be ${c.to}, but the selection cannot be written again: a selected file name fits ${c.files.join(' and ')}; nothing was uploaded for it (delete one of them)`
-        : `${c.id}: ${c.path} should be ${c.to}, which holds another file; nothing was uploaded for it (delete one of the two)`,
-    )
+    .map(({ id, path, to, files, blocks }) => {
+      const why = files
+        ? `but the selection cannot be written again: a selected file name fits ${files.join(' and ')}`
+        : 'which holds another file';
+      const then = blocks ? 'nothing was uploaded for it' : `${path} is left as it is`;
+      return `${id}: ${path} should be ${to}, ${why}; ${then} (delete one of ${files ? 'them' : 'the two'})`;
+    })
     .join('; ');

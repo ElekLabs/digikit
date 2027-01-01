@@ -71,10 +71,7 @@ async function afterBoot(inputs: CardInputs, ids: string[]) {
     build: async () => inputs.failures,
     pathOf: (id) => inputs.library.find((m) => m.id === id)?.path,
     waitForRuntime: async () => {},
-    upload: async (id) =>
-      (await install(s, headers, [id], inputs.library, undefined, inputs.deps)).uploaded.includes(id)
-        ? 'uploaded'
-        : 'same',
+    install: async (wanted) => (await install(s, headers, wanted, inputs.library, undefined, inputs.deps)).uploaded,
     loaded: async () => [],
     addToSelection: async (paths) => {
       await addToSelection(s, paths);
@@ -91,7 +88,7 @@ test('the prepared card holds the files and the selection the after-boot install
   const ids = installer.ticked();
   const dev = await afterBoot(inputs, ids);
   const card = await planCard(plan, installer, inputs);
-  // the after-boot install puts the files module by module, so its order is its own: the card is the same set
+  // the after-boot install puts the files in its own order: the card is the same set
   assert.deepEqual(card.files.map((f) => f.path).toSorted(), [...dev.files.keys()].toSorted(), 'the same files');
   for (const f of card.files) assert.deepEqual(f.bytes, dev.files.get(f.path), f.path);
   assert.deepEqual(card.selection, dev.selection);

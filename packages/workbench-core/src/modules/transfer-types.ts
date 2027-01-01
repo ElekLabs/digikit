@@ -94,6 +94,8 @@ export interface TransferView {
   coreOnly?: boolean;
   modules: TransferRow[];
   card_only: TransferRow[];
+  /** What Replace on the Transfer page writes (`cardReplaces`): module ids, and the paths of service and port files. */
+  replaces?: { modules: string[]; services: string[] };
   /** The store by kind (modules, services, data, samples, other) with its free space: the storage bar of the page. Absent when the card could not be listed. */
   usage?: StoreUsage;
   /** Keep service files selectable when incomplete card reads prevent automatic service cleanup. */

@@ -89,6 +89,24 @@ These lines are shown before the way back writes anything, and the user can stop
 
 **The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; rename the old package away and the new one to its place; remove the files of `before`; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the update is complete. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files, and for the files of a complete update until the new ones are on the card; a new update asks this before its first write, and names Remove Old Files when that would make room. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
 
+**With nothing to bring** (after a flash, at the emulator's start, and after an update) the same card step (`card/update.ts`) brings the card to the package on it: digikit's modules go to their paths (`card/placement.ts`, as Install does), every service and port file of ours that differs from this Workbench's build is replaced when the build fits that package (`card/providers.ts`, also the rule of Install and live Load), and the services that no module needs are deleted (none while old files of an update are kept). A second copy of a module with other content is left and named `copy`; the file at the module's own path is brought like any other. A package that cannot say what it is gets nothing; each file is named `needs the update`. The Transfer page's line "N modules are out of date. M service files are out of date." takes its count from the same plan (`planCardUpdate`), and Replace runs this step at once. A module is tagged out of date when the runtime refuses it, or when it is digikit's and differs from the build; one of another author that loads is tagged differs, and is not counted or written. A module that is out of date and the step cannot write stays counted; its row says why. A module in source is not compiled to count it: one with the same version and other bytes is not counted, and is written when the step runs.
+
+**Three states** (`card/kept-update.ts` reads the record for every operation, and `firmware/update-state.ts` uses the same reading): no update, an open one, a complete one. A way back that has begun counts as open. A newer update that has changed nothing yet leaves the complete one standing.
+
+**While an update is open**:
+
+- An operation that brings a package (an update's step, a flash, the emulator's start with a new package) writes the card files with it. The record and the kept files are not touched. Only an update's own step records what it writes.
+- The card step with no package brought changes nothing and says that the update is not complete. It names every way out (Install System Package, Put Old System Package Back, Remove Old Files; `wb` adds its commands): with a module that never loads, updating again does not close the update.
+- Nothing is moved or deleted on its own: no move to a module's path, no delete of a second copy. Install refuses a module that would have to move first.
+- Install writes the modules the user chose and the services and port files that are missing; it replaces no other service. Delete removes the files the user chose.
+- What the way back does over these: at a path that the record names, the file that Install or a flash wrote moves to `digikit/saved/` and the old file comes back. Any other path stays as it was written; when the old package refuses such a module, the Transfer page shows it.
+
+**While old files are kept** (an open or a complete update) no service that no module needs is deleted, by the card step, Install or Delete: the way back may put back a module that needs it. A service that stays does no harm.
+
+**After a complete update** Install, Delete and the card step work otherwise as with no update, and leave `digikit/update*` and `digikit/saved/` alone. The update runs the card step once more after its own (`settleCardFiles`), for what its own step does not do (moves). Not covered: a module that the card step moves after a complete update (its path changed with the release) counts as deleted at its old path, so the way back does not put the old file there.
+
+**A restart is due** (`card/restart.ts`) when the run wrote a file, or when a loaded service (by its content hash) or a loaded module (by its version) is not the card's file. Not noticed after a run that stopped before its restart: a loaded module with the same version and other bytes, a port file, and a module that the last boot refused and that was rewritten.
+
 **Active** is what the device runs: the package reports the content hash of the file it was started from (MODULES, bit 3 of the flags). A package on the card that does not run gets its restart.
 
 **RETRY** comes before every restart. It clears the core's crash counter, which an upload of the package clears on its own and a rename does not.
@@ -107,7 +125,7 @@ These lines are shown before the way back writes anything, and the user can stop
 
 - **A package too old to report its hash** (every package before this update) is never taken for the new one, so no old file goes while it runs, and Remove Old Files is not offered. For the way back it counts as running the file on the card. When another package was copied over it, the device was not restarted and no old file is kept, that copy is taken for the old one: the way back brings a package that never ran, and the copy is removed after the update. Nothing on the card can tell the two apart.
 - When a Workbench installs such an older package over an open update, only Install System Package ends the update.
-- **B** is done by the update, the way back and Remove Old Files, not by a module install or a flash. Those can fill an empty place first; the kept file is then saved, not lost.
+- **B** is done by the update, the way back and Remove Old Files, not by a module install. It can fill an empty place first; the kept file is then saved, not lost.
 - A stop between the card files and the record of what was written leaves new files that the record does not know. The way back saves them instead of deleting them.
 
 **Not covered.** A package that needs a new function of the core still needs a flash.

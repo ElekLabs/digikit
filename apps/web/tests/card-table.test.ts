@@ -3,7 +3,7 @@
 // and, after a stop at each change, again.
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { BUSY_WAIT_MS } from '@digi/dk-session';
-import { OPERATIONS, ONE, ROWS, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
+import { OPERATIONS, ONE, ROWS, counted, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
 import { needing, service } from './support/dkm.ts';
 
 // a busy answer is asked again after a real wait (2 s in all per request): shortened, the record is the same
@@ -15,7 +15,10 @@ beforeAll(() => {
 });
 afterAll(() => vi.restoreAllMocks());
 
-test('the record of each operation over each card', async () => {
+/** Each test runs an operation over the whole table: some seconds of work, more on a loaded machine. A hang guard. */
+const WHOLE_TABLE = { timeout: 60_000 };
+
+test('the record of each operation over each card', WHOLE_TABLE, async () => {
   const lines: string[] = [];
   for (const row of ROWS) {
     lines.push(`# ${row.name}`, '## listing', ...(await listing(deviceOf(row), row)));
@@ -25,6 +28,24 @@ test('the record of each operation over each card', async () => {
     }
   }
   await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('card-table.log');
+});
+
+test('the out-of-date line counts what the card step writes, and counts nothing after it', WHOLE_TABLE, async () => {
+  const wrong: string[] = [];
+  for (const row of ROWS) {
+    const dev = deviceOf(row);
+    // a file that the device does not give now leaves the card unread: the page counts nothing until it has it
+    if (row.busy) continue;
+    const line = await counted(dev, row);
+    const out = await run(dev, row, 'current package');
+    // a run that failed or waits for an open update says so itself
+    const result = out.at(-1)!;
+    if (result.startsWith('error') || result.includes('"waiting"')) continue;
+    const written = (JSON.parse(result.slice('result '.length)) as { written: string[] }).written.length;
+    const after = await counted(dev, row);
+    if (line !== written || after !== 0) wrong.push(`${row.name}: line ${line}, written ${written}, after ${after}`);
+  }
+  expect(wrong).toEqual([]);
 });
 
 test('a delete that stopped leaves its service, and the next Install removes it', async () => {
@@ -43,10 +64,7 @@ test('a delete that stopped leaves its service, and the next Install removes it'
 });
 
 /** Where an operation today does not end as one run does. Each is a known fault, and the line says which. */
-const KNOWN: Record<string, string> = {
-  // the rerun refuses the path that is gone; the services that nothing needs any more stay until the next Install
-  'delete: kept files before an install': 'fault of delete, not of the card reading',
-};
+const KNOWN: Record<string, string> = {};
 
 /** What is wrong with running `operation` twice, or with a stop after any change and then again. */
 async function unsteady(row: CardRow, operation: string): Promise<string[]> {
@@ -70,6 +88,7 @@ async function unsteady(row: CardRow, operation: string): Promise<string[]> {
 
 test.each(Object.keys(OPERATIONS))(
   '%s: a second run changes nothing; a run stopped after any change ends the same',
+  WHOLE_TABLE,
   async (operation) => {
     const found: Record<string, string[]> = {};
     for (const row of ROWS) {

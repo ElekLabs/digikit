@@ -8,51 +8,21 @@
 //   D. The old package is one that has run.
 import { MODULES_FOLDER, PORTS_FOLDER, SERVICES_FOLDER } from '../card/paths.ts';
 import { SYSTEM_PACKAGE_PATH as PACKAGE } from '../runtime/system-package.ts';
+import { isKept, OLD_FOLDERS, oldFolder, STAGED_PACKAGE, type Begun } from '../card/kept-update.ts';
 import { createCardMoves, type Card, type Move } from './card-moves.ts';
 
-/** One path of the card that an update changes. */
-export interface Entry {
-  /** The file that was there before. It is kept until the new one works. */
-  old?: string;
-  /** The files that an update wrote or brought there. */
-  ours: string[];
-  /** The file that stood there when the card step ended, or when the user said to remove the old ones: it takes the place of `old`. */
-  placed?: string;
-}
-
-/** The record of an update that has begun. The system package is the entry at its path; its `old` is the way back. */
-export interface Begun {
-  /** The content hash (as LIST gives it) of the system package that the update brings. */
-  to: string;
-  /** The last package that a restart was asked for. */
-  tried?: string;
-  files: Record<string, Entry>;
-  /** The update is complete: the old files are kept for the way back. Else it is open. */
-  complete?: true;
-  /** The old files are in the second folder: the update before this one has the first. */
-  second?: true;
-  /** The complete update that this one takes the place of, while its old files are on the card. It is kept in a record of its own (`BEFORE_PATH`). */
-  before?: Begun;
-  /** The core of the device when the old package ran on it (`Running.core`). */
-  core?: string;
-  /** The modules, services and port files as the card step left them (`cardFiles`). */
-  left?: Record<string, string>;
-  /** The way back of this complete update has begun. Not written: the record says it by its name (`BACK_PATH`). */
-  back?: true;
-}
-
-export const RECORD_PATH = 'digikit/update';
-/** The record of `Begun.before`. A way back takes the newer record away by a delete and a rename, which a full card allows. */
-export const BEFORE_PATH = 'digikit/update-before';
-/** The record of a complete update once its way back has begun: renamed before the first step, which a full card allows. */
-export const BACK_PATH = 'digikit/update-back';
-
-/** The record as it was read: from `BACK_PATH` or not, with the record of `BEFORE_PATH`. */
-export function recordOf(held: Begun, before: Begun | undefined, back: boolean): Begun {
-  if (back) return { ...held, back };
-  // the same folder: a copy from a stop before the newer record was written
-  return before && !held.complete && !before.second !== !held.second ? { ...held, before } : held;
-}
+// the record and what it says are card/'s, which every card operation asks; the update's rules give them on to their callers here
+export {
+  BACK_PATH,
+  BEFORE_PATH,
+  isKept,
+  oldFolder,
+  RECORD_PATH,
+  recordOf,
+  STAGED_PACKAGE,
+  standing,
+} from '../card/kept-update.ts';
+export type { Begun, Entry } from '../card/kept-update.ts';
 
 /** The modules, services and port files of the card: what the user, or anyone else, can change between an update and the way back. */
 export const cardFiles = (card: Card): Map<string, string> =>
@@ -67,17 +37,12 @@ export const givesBack = (begun: Begun, card: Card): boolean =>
 /** Whether the step of an update to `to` has nothing to finish: the package runs and no open update is to another one. */
 export const upToDate = (held: Begun | undefined, to: string, running: Running): boolean =>
   running.hash === to && (!held || isKept(held) || held.to === to);
-/** The new system package, until it takes the live path. */
-export const STAGED_PACKAGE = 'digikit/update-new/system.dksp';
-const OLD_FOLDERS = ['digikit/update-old/', 'digikit/update-old-2/'] as const;
 export const STAGED_FOLDER = 'digikit/update-new/';
 const NEW = STAGED_FOLDER;
 /** Whether a folder is one of an update's: nothing stays of them when it has ended. */
 export const isUpdateFolder = (path: string): boolean => path.startsWith('digikit/update-');
 const name = (path: string): string => (path === PACKAGE ? 'system.dksp' : path);
 const placeOf = (kept: string): string => (kept === 'system.dksp' ? PACKAGE : kept);
-/** The folder of the old files of an update. */
-export const oldFolder = (begun: Begun | undefined): string => OLD_FOLDERS[begun?.second ? 1 : 0];
 /** Where the old file of `path` is kept. */
 export const oldPath = (begun: Begun | undefined, path: string): string => `${oldFolder(begun)}${name(path)}`;
 const newPath = (path: string): string => `${NEW}${name(path)}`;
@@ -95,21 +60,6 @@ const runningHash = (card: Card, running: Running): string | undefined =>
   running.hash ?? (running.support ? card.get(PACKAGE) : undefined);
 
 const oldPackage = (begun: Begun | undefined): string | undefined => begun?.files[PACKAGE]?.old;
-
-/** Whether the old files of a complete update are still kept as it left them: a way back of it that has begun says so in the record. */
-export const isKept = (begun: Begun): boolean => !!begun.complete && !begun.back;
-
-/**
- * The update that the user sees, without a step that has changed nothing yet:
- * - a way back takes the package first: while the new one is in its place and was never moved aside, the complete update is as it was;
- * - a new update over a complete one that has not yet kept a file or brought its package leaves the complete one standing.
- */
-export function standing(begun: Begun | undefined, card: Card): Begun | undefined {
-  if (begun?.back && card.get(PACKAGE) === begun.to && card.get(STAGED_PACKAGE) !== begun.to)
-    return { ...begun, back: undefined };
-  if (!begun?.before || card.get(PACKAGE) === begun.to) return begun;
-  return [...card.keys()].some((p) => p.startsWith(oldFolder(begun))) ? begun : begun.before;
-}
 
 const onCard = (begun: Begun, card: Card, hash: string | undefined): boolean =>
   hash !== undefined && (card.get(PACKAGE) === hash || card.get(oldPath(begun, PACKAGE)) === hash);
