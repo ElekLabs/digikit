@@ -30,8 +30,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 532752,
-      "reason": "2026-12-31: the parameter directory forwards a knob of the device to the service that owns it, so every module reads and sets such a knob by the same calls (+1,296 B)"
+      "limit": 534528,
+      "reason": "2027-01-01: the parameter directory reads and sets a setting that names its word, on no track, and says of a module knob whether it is a choice (+464 B)."
     },
     "service/fx": {
       "limit": 96256,
