@@ -1,3 +1,15 @@
+// The Digitone II end of the sample pool's page transport, loaded from the card with the samples service (docs/design/dn2-sample-pool.md).
+//
+// The ColdFire sends 4,100-byte LP0 frames: a tag word and 1,024 payload words, one 4 KiB page of one plane of a sample. The stock LP0 driver fills the
+// armed receive descriptor and calls _sp_callback in interrupt context. The callback checks the tag, copies the page into DDR through the NW32 alias and
+// arms the descriptor again. Tag, rules and acknowledgement are in runtime/platform/sample-pool/src/cf/pool_wire.h (the C reference: spw_dsp_rule).
+//   tag = 0xD0000000 | seq8 << 20 | page_index20        the page index counts 4 KiB pages from the start of the pool range
+//   accept   prefix 0xD, page index < SP_DDR_PAGES, seq == last seq + 1 (mod 256): copy, count, remember the tag
+//   repeat   the tag equals the last accepted tag: copy again, no count
+//   error 4  a bad prefix or a page index outside the range: nothing is written
+//   error 5  any other sequence number: nothing is written
+// The acknowledgement is a 16-byte extension of the reply record. _sp_block is the entry of the tail slot: it saves every register it uses, sets up the
+// LP0 port once and returns through _dl_chain_ret. The port block (_sp_descriptor) and the noncacheable receive window are flashed (core/sample-pool).
 #include "dsp/contract/call.inc"
 #include "dsp/contract/dk_sample_port.inc"
 #include "sample-pool-dsp-dn2.inc"

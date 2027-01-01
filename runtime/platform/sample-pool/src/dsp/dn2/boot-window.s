@@ -3,7 +3,7 @@
 // Unchanged from the private proof (core/dsp-lp0-proof, finding 95) except for the names (_lp_ -> _sp_): it runs at boot, before the stock cache
 // enable, and puts one 4,352-byte window around the LP0 descriptor, driver state and receive buffer into the noncacheable range RR4
 // (selector 0x604). Keep the existing startup stack and DAG context: no replacement stack, no L or B reset. A refused or failed boot leaves
-// _sp_boot_status at 0 or 2, which the receiver reads as a dead link (sample-pool.s).
+// _sp_boot_status at 0 or 2, which the receiver reads as a dead link (services/samples/dks/dsp/pool-dn2.s).
 .SECTION/PM seg_pmco;
 .GLOBAL _sp_boot_hook;
 .EXTERN _sp_boot_back;

@@ -1,0 +1,7 @@
+{
+  "machines": [],
+  "module": "test/ddr-probe",
+  "params": {
+    "dn2": []
+  }
+}

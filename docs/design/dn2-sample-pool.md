@@ -302,3 +302,17 @@ A flash of its own, soon. The one flash of the [architecture plan](../plans/exte
 The same single flash can carry this whole plan: the pool stays inert until asked, so steps 1 to 6 run before sample loading is used at all.
 
 Work for one agent [m]: spike 1 day; acknowledgement and control word 0.5 day; pool ColdFire code to the card 1 to 1.5 days; probe module 0.5 day; host, assembly and emulator device tests, size raises, core declaration 1 day. About 4 to 5 days, plus the owner's 2.5 hours at the unit and one fix round.
+
+### 9.7 Built so far (2027-01-01)
+
+- **The spike holds.** The DSP receiver is the DSP part of the samples service (`services/samples/dks/dsp/pool-dn2.s`). It runs from a
+  new tail slot of core/dsp-link (`block_tail`) and from the LP0 interrupt, and reaches the LP0 driver through the DSP imports of
+  core/dyndsp. Flashed: the boot window, the port words and the slot. The DN2 pool-planes device test passes with it.
+- **The probe** of 9.5 is `test/ddr-probe` (`tests/fixtures/modules/ddr-probe`): an effect that fills the range, reads it back and logs
+  `ddr pass`, `ddr wrong words` and `ddr first wrong`. Its DSP routine is tested on the rig. It was not run as a whole on the emulator
+  or on a unit, and it was not tried on the core a unit has today.
+- **Overbridge** (finding 244): recommended place of the acknowledgement is the least significant bytes of channels 20 to 27 of rows
+  17 and 18, written only while a load asks for it (a control frame over LP0, tag `0xC…`, needs no new channel).
+- **Not built:** that acknowledgement (the wire is still 16 bytes longer), the ColdFire side on the card (it is still flashed with
+  core/sample-pool; the home is the samples service, which already owns the pools and loads only when a module needs samples), the
+  size limits and the core declaration.

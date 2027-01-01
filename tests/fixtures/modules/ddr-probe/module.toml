@@ -1,0 +1,45 @@
+[module]
+id = "test/ddr-probe"
+version = "0.1.0"
+name = "DDR probe"
+category = "test"
+type = "fx"
+author = "digikit"
+status = "experimental"
+summary = "Fills the DDR range of the Digitone II sample pool with an address pattern, reads it back in small slices and logs the count and the first wrong address; audio passes unchanged."
+dynamic = true
+ports = ["dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dn2-1.12" = "experimental"
+
+# A measurement of docs/design/dn2-sample-pool.md 9.5, not part of the product. It writes all of the sample range while it runs: run it only where
+# nothing else uses the range.
+[[fx]]
+id = "ddr"
+dsp = "dp"
+
+# The range of [adapter.sample_pool] of the device file.
+[[gen]]
+kind = "sharc-sample-pool"
+path = "build/gen/range-{dev}.inc"
+
+[[object]]
+path = "build/ddr-probe-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/ddr-probe-dsp.dko.json"
+sources = ["src/dsp/ddr_probe.s"]
+place = "dsp.l2"
+devices = ["dn2"]
+
+[uses.dn2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 600
+"fx.param_rows" = 1
+"fx.send_rows" = 0

@@ -47,7 +47,8 @@ _sp_cache_range:
 .VAR _test_cache_calls = 0; .VAR _test_cache_result = 0;
 `;
 
-const SOURCES = ['src/dsp/dn2/boot-window.s', 'src/dsp/dn2/sample-pool.s', null];
+// The flashed boot window and port block, and the receiver that the samples service loads from the card.
+const SOURCES = ['src/dsp/dn2/boot-window.s', '../../../services/samples/dks/dsp/pool-dn2.s', null];
 const INCLUDES = [path.join(REPO, 'sdk/dsp/contract'), path.join(REPO, 'sdk'), path.join(MOD, 'build/gen')];
 
 /** A fresh core with the three objects placed (the receiver, its boot window and the driver stand-ins), data at 0x20080000. */
@@ -65,7 +66,7 @@ class Pool {
         includes: INCLUDES,
         base: bases[i]!,
       })),
-      externs: { _sp_boot_back: BACK, _sp_back: BACK, _test_return: BACK, _sp_port_record: PORT },
+      externs: { _sp_boot_back: BACK, _dl_chain_ret: BACK, _test_return: BACK, _sp_port_record: PORT },
       returnSw: BACK,
       dataBase: 0x20080000,
     });
@@ -95,7 +96,7 @@ class Pool {
   async tail(extra: Record<string, number> = {}, bootFirst = true): Promise<void> {
     if (bootFirst && (await this.val('_sp_boot_status')) === 0) await this.boot();
     const regs = { ...REGS, ...extra };
-    const r = await this.rig.call('_dl_tail_chain', regs, { maxSteps: 30000, readRegs: Object.keys(regs) });
+    const r = await this.rig.call('_sp_block', regs, { maxSteps: 30000, readRegs: Object.keys(regs) });
     expect(r.halt).toBe('breakpoint');
     // every register comes back as it went in
     const changed = Object.entries(regs).filter(([k, v]) => r.regs[k] == null || u32(r.regs[k]) !== u32(v));
