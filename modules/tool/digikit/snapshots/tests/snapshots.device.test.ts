@@ -20,7 +20,7 @@ import { expect, test } from 'vitest';
 
 /**
  * Snapshots on the device: EDIT from the page makes two snapshots, YES + TRIG sets and puts off each in its own pattern, also after a project save and load, and a new project
- * has none; FUNC + REC, STOP and PLAY and REMOVE reach the page. What the knobs, the lines and the refusals do are host tests, the model test and stories. What the firmware shows here: the knobs in the Sound of each
+ * has none; FUNC + REC, STOP and PLAY and REMOVE reach the page. A pasted sound leaves the snapshot that is on; a reload does not. What the knobs, the lines and the refusals do are host tests, the model test and stories. What the firmware shows here: the knobs in the Sound of each
  * pattern's kit, that YES + TRIG reaches the module over the firmware's page and not over a question of the firmware, that a reload of a pattern keeps the way
  * back, and the empty page of a new project.
  */
@@ -34,15 +34,20 @@ const PLACE = { dt2: 36, dn2: 67, st: 28 } as const;
 const WITHIN = { withinMs: 20_000, intervalMs: 20 } as const;
 
 /**
- * The stored filter frequency of track 1. Read as two bytes: the sounds of the Digitone II's kits lie at odd addresses, where a read of a halfword by words is off by one.
+ * The stored filter frequency of a track (from 1). Read as two bytes: the sounds of the Digitone II's kits lie at odd addresses, where a read of a halfword by words is off by one.
  */
-async function frequency(rt: TestRuntime, device: keyof typeof PLACE): Promise<number> {
-  const at = (await soundObjectAddress(rt, device, 1)) + 0x14 + 2 * PLACE[device];
+async function frequency(rt: TestRuntime, device: keyof typeof PLACE, track = 1): Promise<number> {
+  const at = (await soundObjectAddress(rt, device, track)) + 0x14 + 2 * PLACE[device];
   const [high, low] = await emulatorRead(rt.session)(at, 2);
   return (high! << 8) | low!;
 }
 
 const until = <T>(state: () => Promise<T>, what: string, done: (now: T) => boolean) => ({ state, done, what, withinMs: WITHIN.withinMs });
+
+/** The name of the sound of a track, at +4 of its record. */
+async function soundName(rt: TestRuntime, device: keyof typeof PLACE, track: number): Promise<string> {
+  return Buffer.from(await emulatorRead(rt.session)((await soundObjectAddress(rt, device, track)) + 4, 16)).toString('hex');
+}
 
 /** The steps of a run: the filter frequency of track 1 and the module's keys. */
 function steps(run: CardRig, rt: TestRuntime) {
@@ -54,9 +59,9 @@ function steps(run: CardRig, rt: TestRuntime) {
     await rt.ui.wait(reads(value, `the knob is ${value}`));
   };
   /** A key that opens or closes a view. */
-  const viewKey = async (key: string, what: string) => {
+  const viewKey = async (key: string, what: string, held?: number) => {
     const before = stackKey(await rt.ui.stack());
-    await rt.ui.tap(key, { until: { stack: (now) => stackKey(now) !== before, what } });
+    await rt.ui.tap(key, { until: { stack: (now) => stackKey(now) !== before, what }, ...(held === undefined ? {} : { held }) });
   };
   /** The first `w` columns of the title rows are those of a story. */
   const header = (name: string, w: number) => {
@@ -102,7 +107,7 @@ function steps(run: CardRig, rt: TestRuntime) {
     await viewKey('PTN', 'the pattern keys');
     await rt.ui.tap(`TRIG ${n}`, { until: until(knob, `pattern ${n}`, (w) => w !== before) });
   };
-  return { knob, reads, turn, viewKey, pageKey, make, set, pattern, newPattern, openPage };
+  return { knob, reads, turn, viewKey, pageKey, header, make, set, pattern, newPattern, openPage };
 }
 
 cardRigs(
@@ -279,6 +284,58 @@ cardRigs(
       await shot('morph-a');
       await rt.ui.tap('YES', { until: reads(40, 'MORPH off gives the user’s value back') });
       expect(await analog(), 'the sounds of the analog tracks').toEqual(untouched);
+
+      await rt.session.expectNoFault('snapshots');
+    });
+
+    test('a pasted sound leaves the snapshot that is on, and a reload does not', async () => {
+      const modules = [DEBUG, MODULE];
+      const rt: TestRuntime = await run.load('snapshots-replaced', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
+      const { turn, viewKey, pageKey, header, set, openPage } = steps(run, rt);
+      const knobs = async () => [await frequency(rt, run.device, 1), await frequency(rt, run.device, 2)];
+      const both = (one: number, two: number, what: string) => until(knobs, what, ([a, b]) => a === one << 8 && b === two << 8);
+      /* track 2 has channel 2 */
+      const turnTwo = async (one: number, two: number) => {
+        const before = await frequency(rt, run.device, 1);
+        await sendCc(rt, 2, CC[run.device], two);
+        await rt.ui.wait(both(before >> 8, two, `the knob of track 2 is ${two}`));
+        await turn(one);
+      };
+      await savePanelProject(rt);
+      await viewKey('FLTR', 'the FILTER page');
+      await turnTwo(40, 70);
+
+      /* snapshot 1 holds the same value on both tracks */
+      await openPage();
+      await pageKey('RIGHT', 'the menu');
+      await viewKey('YES', 'the page closes');
+      await header('snapshots-edit-turn', 13);
+      await turnTwo(100, 100);
+      await rt.ui.tap('YES', { until: both(40, 70, 'the kit’s own values are back') });
+      await set(1, 100);
+      await rt.ui.wait(both(100, 100, 'snapshot 1 is on'));
+
+      /* TEMP SAVE and the reload of the pattern keep the way back of both tracks */
+      const hash = await rt.session.frameHash();
+      await rt.ui.tap('YES', { held: rt.session.key('FUNC'), until: until(() => rt.session.frameHash(), 'the pattern is saved', (now) => now !== hash) });
+      await turnTwo(55, 55);
+      await rt.ui.tap('NO', { held: rt.session.key('FUNC'), until: both(100, 100, 'the pattern is reloaded') });
+      await set(1, 40);
+      await rt.ui.wait(both(40, 70, 'off gives both own values back'));
+
+      /* the sound of track 1, with the snapshot's value, is pasted to track 2 */
+      await set(1, 100);
+      await rt.ui.wait(both(100, 100, 'snapshot 1 is on again'));
+      await viewKey('RECORD', 'the sound of track 1 is copied', rt.session.key('TRK'));
+      const selected = await rt.session.frameHash();
+      await rt.ui.tap('TRIG 2', { held: rt.session.key('TRK'), until: until(() => rt.session.frameHash(), 'track 2 is selected', (now) => now !== selected) });
+      const first = await soundName(rt, run.device, 1);
+      expect(await soundName(rt, run.device, 2), 'the two tracks start with different sounds').not.toBe(first);
+      await rt.ui.tap('STOP', { held: rt.session.key('TRK'), until: until(() => soundName(rt, run.device, 2), 'the sound is pasted', (name) => name === first) });
+      await set(1, 40);
+      /* the module takes the keys in order: with the page up, the off is done */
+      await openPage();
+      expect(await knobs(), 'off leaves the pasted sound and gives track 1 its own value').toEqual([40 << 8, 100 << 8]);
 
       await rt.session.expectNoFault('snapshots');
     });
