@@ -71,7 +71,7 @@ entry = "dkn_kit_pasted"
 name = "cf.project.hook.kit_restored"
 entry = "dkn_kit_restored"
 
-# The owners of the sound's knobs and where a track's filter type lies, from the device files ([sound_knobs]).
+# The owners of the sound's knobs ([[part]]) and where a track's filter type lies ([sound_knobs]), from the device files.
 [[gen]]
 kind = "rust-device-knob-facts"
 path = "src/device/tables.rs"

@@ -2,12 +2,12 @@
 #include "opened_fill.h"
 
 #include <dk/core/text.h>
+#include <dk/core/track_name.h>
 #include <dk/design/screen_icons.h>
 
 #include "knob_text.h"
 #include "opened_screen.h"
 
-#define TRACK_BYTES 12
 #define HEADING_BYTES SNAPSHOT_LINE_BYTES
 
 /* What the list asks for: one row at a time, so one set of texts. */
@@ -16,29 +16,22 @@ typedef struct rows_source {
     const snapshots_calls *calls;
     const knob_rows *rows;
     knob_text text;
-    char track[TRACK_BYTES];
+    char track[DK_TRACK_NAME_BYTES];
 } rows_source;
-
-static void knob_track_name(char out[TRACK_BYTES], uint32_t track)
-{
-    char number[12];
-    dk_text_utoa(number, track + 1u);
-    dk_text_cat(out, TRACK_BYTES, "TRACK ", number);
-}
 
 static void knob_item(void *arg, uint32_t index, dk_detail_list_item *out)
 {
     rows_source *source = arg;
     const int at = knob_rows_knob(source->rows, index);
     if (at < 0) {
-        knob_track_name(source->track, knob_rows_heading(source->rows, index));
+        dk_track_name(source->track, DK_TRACK_NAME_BYTES, knob_rows_heading(source->rows, index));
         out->name = source->track;
         out->header = 1;
         return;
     }
     const knob *k = &source->opened->knobs.knobs[at];
     knob_text_of(source->calls, k, &source->text);
-    knob_track_name(source->track, k->track);
+    dk_track_name(source->track, DK_TRACK_NAME_BYTES, k->track);
     out->name = source->text.name;
     out->value = source->text.value;
     out->left = source->track;
@@ -58,8 +51,8 @@ static void heading_of(char out[HEADING_BYTES], const opened_snapshot *opened,
     n = dk_text_append(out, HEADING_BYTES, n, ": ");
     if (at < 0)
         return;
-    char track[TRACK_BYTES];
-    knob_track_name(track, opened->knobs.knobs[at].track);
+    char track[DK_TRACK_NAME_BYTES];
+    dk_track_name(track, DK_TRACK_NAME_BYTES, opened->knobs.knobs[at].track);
     dk_text_append(out, HEADING_BYTES, n, track);
 }
 
@@ -97,14 +90,14 @@ static dk_side_panel_view panel_of(const panel_menu *menu, dk_panel_side side,
 }
 
 /* ALL and the tracks, in the texts that the caller holds. */
-static void track_items(const panel_menu *filter, char names[PANEL_MENU_MAX][TRACK_BYTES],
+static void track_items(const panel_menu *filter, char names[PANEL_MENU_MAX][DK_TRACK_NAME_BYTES],
                         const char *items[PANEL_MENU_MAX])
 {
     for (uint32_t i = 0; i < filter->count; i++) {
         if (filter->item[i])
-            knob_track_name(names[i], filter->item[i] - 1u);
+            dk_track_name(names[i], DK_TRACK_NAME_BYTES, filter->item[i] - 1u);
         else
-            dk_text_copy(names[i], TRACK_BYTES, "ALL");
+            dk_text_copy(names[i], DK_TRACK_NAME_BYTES, "ALL");
         items[i] = names[i];
     }
 }
@@ -113,7 +106,7 @@ void opened_fill_draw(const dk_canvas *c, opened_snapshot *opened, const snapsho
                       dk_scroll_text *scroll)
 {
     static const char *const menu_items[] = {[OPENED_MENU_REMOVE] = "REMOVE"};
-    char names[PANEL_MENU_MAX][TRACK_BYTES], heading[HEADING_BYTES];
+    char names[PANEL_MENU_MAX][DK_TRACK_NAME_BYTES], heading[HEADING_BYTES];
     const char *items[PANEL_MENU_MAX];
     opened_screen screen = {0};
     dk_side_panel_view menu, filter;

@@ -169,10 +169,6 @@ dsp_blocks_per_second = 1500
 [digikit]
 id = 2
 name = "dn2"
-# The tracks of the device: what a module that draws or counts tracks reads through `dk_device_track_count()` (a Syntakt file gives its own number later; absent: 0).
-tracks = 16
-# The track the firmware's parameter functions take for an effect knob (finding 238 section 7.3). A device file without it has no effect value that a parameter call may touch.
-fx_track = 16
 # The panel key held at power-on for safe mode: RECORD (a code of [[panel.group]] "transport", tools/patchkit/pk_harness.py BUTTONS).
 safe_key = 19
 # The longest sample path the runtime accepts for a `select` or a SysEx sample transfer, in bytes, relative to the samples root: the device's own
@@ -742,11 +738,61 @@ ddr_base   = 0x80531000
 ddr_bytes  = 0x0ff80000
 ring_r_base = 0x904b1000
 
-# The knobs of a sound track, by the owner word of their stock parameter rows (services/device-knobs; finding 148 for the filter type).
+# The tracks of the device and their parts (packages/device-model). Tracks are numbered in the order of the entries; the number is the one the
+# firmware's parameter functions take. `writes`: whether digikit writes the FX track here (a digital track is written, an analog track never).
+# A part's owners are the owner word of the knobs' stock parameter rows (finding 259); `by`: the track's machine or filter type picks one.
+[[track]]
+kind = "digital"
+count = 16
+name = "Track {n}"
+
+[[track]]
+kind = "fx"
+name = "FX"
+writes = true  # finding 238 section 7.3
+
+[[part]]
+id = "track.machine"
+tracks = ["digital"]
+owners = [{ first = 0, count = 4, by = "machine" }]
+
+[[part]]
+id = "track.filter"
+tracks = ["digital"]
+owners = [{ first = 5, count = 6, by = "filter" }, { first = 13 }]
+
+[[part]]
+id = "track.amp"
+tracks = ["digital"]
+owners = [{ first = 11 }]
+
+[[part]]
+id = "track.portamento"
+tracks = ["digital"]
+owners = [{ first = 14 }]
+
+# the stock FX page of a track: the send amounts, and the overdrive, bit and sample rate reduction
+[[part]]
+id = "track.sends"
+tracks = ["digital"]
+owners = [{ first = 15 }]
+
+[[part]]
+id = "track.lfo1"
+tracks = ["digital"]
+owners = [{ first = 26 }]
+
+[[part]]
+id = "track.lfo2"
+tracks = ["digital"]
+owners = [{ first = 27 }]
+
+[[part]]
+id = "track.lfo3"
+tracks = ["digital"]
+owners = [{ first = 28 }]
+
+# What the device-knobs service reads besides the parts.
 [sound_knobs]
 sounds_off = 0x34  # where the first sound's record lies in a kit's record (finding 258)
-machine_owners = 4  # one below the stock machine types: the fifth is MIDI, whose rows are no knobs of a sound
-filter_owner_first = 5
-filter_types = 6
-common = [11, 13, 14, 15, 26, 27, 28]  # amp, base-width filter, portamento, FX sends, LFO 1 to 3
-filter_type_off = 0xdf
+filter_type_off = 0xdf  # where the filter type lies in a sound (finding 148)

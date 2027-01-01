@@ -1,6 +1,6 @@
 # The device model
 
-Status: design, 2027-01-02, waits for Em. No code. Facts from a reading of `origin/main`; nothing was run.
+Status: Em agreed to steps 1 and 2 (2027-01-02); both are built in `packages/device-model`. Steps 3 and 4 are open.
 
 ## What it is
 
@@ -38,11 +38,12 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
 
 ## Steps
 
-1. **Tracks.** Each track has a kind (digital, analog, FX) and a name, in the device files. `TrackLimits` is generated from the kinds.
-   Readers: `TrackLimits`, the names in MIDI MAPPINGS (device and Workbench side) and snapshots. Goes away: three copies of the names,
-   the FX number by hand, "the first N are digital".
-2. **Parts of a track.** Machine, filter, amp and LFOs become stages, and `[sound_knobs]` names the stage of each knob. Readers:
-   `device-knobs` (which knob belongs to what), the new filters (which stock knobs does a filter take over?). Goes away: "common".
+1. **Tracks.** Done. Each track has a kind (digital, analog, FX) and a name in the device files (`[[track]]`). Analog tracks are never
+   written; the FX track says `writes`. `TrackLimits` is generated from them, and refuses digital tracks that are not first. The names in
+   MIDI MAPPINGS (device and Workbench side) and snapshots come from the same entries.
+2. **Parts of a track.** Done. `[[part]]` lists each part with a stable id (`track.amp`), its kinds of track and the owners of its knobs
+   ([finding 259](../findings/259-parts-of-a-track.md)). `device-knobs` is generated from the parts of a digital track. The new filters
+   are the next reader. A part is not a stage of the chain: a later cost or holder joins them by id.
 3. **The picture in the Workbench.** The signal path of the connected device, what of ours sits where, the knobs of a stage. First
    thing that a user sees of it. Reader of stages, sites and step 2. No firmware change.
 4. **Routes from the data.** `fx` takes its routes from the chain data instead of its own list, if it costs no memory worth naming.
@@ -55,6 +56,5 @@ The sequencer's numbers, long parameter lists, the stock knobs' names (they stay
 
 ## Open
 
-- Bytes of steps 1 and 2 on the device: to be measured before they are built. Expected: no growth of the always loaded part, since
-  they replace tables that exist.
-- The Digitone II's and the Syntakt's parts of a track need a check against the firmware ([D] today).
+- The Syntakt's analog tracks: whether they have the machine, portamento and LFO owners was not read.
+- The owners of finding 259 are read once; a second check against the images is open before [V].

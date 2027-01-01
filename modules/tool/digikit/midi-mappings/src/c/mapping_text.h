@@ -3,12 +3,13 @@
 #define MIDI_MAPPING_TEXT_H
 #include "action_list.h"
 #include "mapping_info.h"
+#include <dk/shared/tracks.h>
 
 #define MAPPING_TEXT_BYTES DK_MIDI_MODULE_BYTES
 
-/* The group of a mapping in the list: for a knob its track from 0 (16 is the FX track); for an action the id of its module, which is no track number; or
+/* The group of a mapping in the list: for a knob its track from 0 (MAPPING_GROUP_FX is the FX track); for an action the id of its module, which is no track number; or
  * MAPPING_GROUP_UNKNOWN for a record that cannot be used. The groups come in this order: tracks, FX, modules, unknown. */
-#define MAPPING_GROUP_FX 16u
+#define MAPPING_GROUP_FX DK_TRACK_FX
 #define MAPPING_GROUP_UNKNOWN 0xfffffffeu
 uint32_t mapping_group(const dk_midi_row *row);
 

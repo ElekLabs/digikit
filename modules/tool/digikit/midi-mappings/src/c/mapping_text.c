@@ -2,6 +2,7 @@
 #include "mapping_text.h"
 
 #include <dk/core/text.h>
+#include <dk/core/track_name.h>
 #include <dk/platform/parameters.h>
 
 /* `word`, a space and `number`. */
@@ -28,13 +29,12 @@ uint32_t mapping_group(const dk_midi_row *row)
 
 void mapping_text_group(char out[MAPPING_TEXT_BYTES], uint32_t group, const action_list *actions)
 {
-    if (group < MAPPING_GROUP_FX) {
-        numbered(out, "TRACK ", group + 1);
+    if (group <= MAPPING_GROUP_FX) {
+        dk_track_name(out, MAPPING_TEXT_BYTES, group);
         return;
     }
-    const char *name = group == MAPPING_GROUP_FX        ? "FX"
-                       : group == MAPPING_GROUP_UNKNOWN ? "UNKNOWN"
-                                                        : action_list_module(actions, group);
+    const char *name =
+        group == MAPPING_GROUP_UNKNOWN ? "UNKNOWN" : action_list_module(actions, group);
     dk_text_copy(out, MAPPING_TEXT_BYTES, name ? name : "NOT LOADED");
 }
 

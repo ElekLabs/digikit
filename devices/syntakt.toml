@@ -248,8 +248,6 @@ esdhc_base = 0xFC0CC000
 [digikit]
 id = 3
 name = "st"
-# The tracks of the device: 12 (finding 175: the commit wrapper clamps a track to 0..11). The debug SETUP command takes a track below this.
-tracks = 12
 # The key held at power-on for safe mode. The runtime asks the firmware's `key_down(k)` with a FIRMWARE key index, not a panel code. On the
 # Syntakt the two differ (finding 138 "Safe key"): trig 16 (panel code 16) is key index 39 (trigs 1..16 are 24..39). Unproven at power-on **[O]**.
 safe_key = 39
@@ -428,7 +426,6 @@ bank_frames = 750000
 tune_slot = 0
 tune_center = 0x4000
 renderer_slot_bytes = 1024
-digital_tracks = 8
 knob_invert_word = 5
 knob_invert_top = 0x7f00
 knob_invert_skip = [0x25, 0x2c]
@@ -722,8 +719,68 @@ kind = "encoder"
 codes = [9]
 layout = "single"
 
-# The knobs of a sound track, by the owner word of their stock parameter rows (services/device-knobs; finding 148 for the filter type).
+# The tracks of the device and their parts (packages/device-model). Tracks are numbered in the order of the entries; the number is the one the
+# firmware's parameter functions take. `writes`: whether digikit writes the FX track here (a digital track is written, an analog track never).
+# A part's owners are the owner word of the knobs' stock parameter rows (finding 259); `by`: the track's machine or filter type picks one.
+[[track]]
+kind = "digital"
+count = 8
+name = "Track {n}"
+
+[[track]]
+kind = "analog"
+count = 4
+name = "Track {n}"
+
+[[track]]
+kind = "fx"
+name = "FX"
+# no value of its effects may be read or written: nothing of digikit has been proven on it, and its effects are partly analog
+writes = false
+
+# 45 machine types; 34 and 35 have no rows
+[[part]]
+id = "track.machine"
+tracks = ["digital"]
+owners = [{ first = 0, count = 45, by = "machine" }]
+
+# one owner for every filter type
+[[part]]
+id = "track.filter"
+tracks = ["digital"]
+owners = [{ first = 47 }]
+
+# holds the delay and reverb sends: no `track.sends` of its own
+[[part]]
+id = "track.amp"
+tracks = ["digital"]
+owners = [{ first = 45 }]
+
+[[part]]
+id = "track.portamento"
+tracks = ["digital"]
+owners = [{ first = 48 }]
+
+[[part]]
+id = "track.lfo1"
+tracks = ["digital"]
+owners = [{ first = 59 }]
+
+[[part]]
+id = "track.lfo2"
+tracks = ["digital"]
+owners = [{ first = 60 }]
+
+[[part]]
+id = "analog.filter"
+tracks = ["analog"]
+owners = [{ first = 53 }]
+
+[[part]]
+id = "analog.amp"
+tracks = ["analog"]
+owners = [{ first = 54 }]
+
+# What the device-knobs service reads besides the parts.
 [sound_knobs]
 sounds_off = 0x2a  # where the first sound's record lies in a kit's record (finding 258)
-machine_owners = 45
-common = [45, 47, 48, 59, 60]  # amp, filter, portamento, LFO 1 and 2 of a digital track; 53 and 54 are the analog tracks'

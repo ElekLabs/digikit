@@ -1,10 +1,6 @@
 // The page's words: the groups of the list, what a mapping is, the steps of LEARN and why something was not done.
-import { queryErrorText, type QueryError, type QueryOutcome } from '@digi/module-ui';
+import { queryErrorText, trackName, type QueryError, type QueryOutcome } from '@digi/module-ui';
 import { Refusal, Stage, State, type LearnReply, type Mapping, type Record as SavedRecord, type WriteReply } from './gen/midi_mappings_pb.js';
-
-const FX_TRACK = 16;
-
-export const trackName = (track: number) => (track === FX_TRACK ? 'FX' : `Track ${track + 1}`);
 
 // the record's fields hold two values each (dk_midi_mapping)
 export const trackOf = (record: Pick<SavedRecord, 'target'> | undefined) => (record?.target ?? 0) & 0x1f;

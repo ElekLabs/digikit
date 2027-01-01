@@ -15,7 +15,7 @@ apps/
 packages/
   emulator/         ColdFire/SHARC engines and control daemon
   patchkit/         Firmware patching and module packaging
-  device-model/     What a device is: its signal path and the pure decision of where an effect goes (crate dkdevice-model)
+  device-model/     What a device is: tracks, parts, signal path, and the decision of where an effect goes (crate dkdevice-model)
   control-client/   TypeScript daemon socket client
   devices/          TypeScript registry of devices/*.toml
   dkcontrols/       How a knob turns: curves and per-knob motion state
