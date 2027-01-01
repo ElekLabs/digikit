@@ -110,13 +110,13 @@ Turn the monitors **down** first: the buzz can be at full scale.
 ## The fix
 
 A row takes our words only while somebody asks. What is needed in every block lies in the header of the record, which is never
-sent. One declaration, `[dsp.reply]` of `sdk/decl/dsp.toml`; `patchkit gen` writes it for the DSP, the ColdFire reader, Rust,
+sent. **[C]** Not true for the Digitakt II, see the two sections below. One declaration, `[dsp.reply]` of `sdk/decl/dsp.toml`; `patchkit gen` writes it for the DSP, the ColdFire reader, Rust,
 TypeScript and the Python tools.
 
 | Ours | Where | When |
 | --- | --- | --- |
 | block count, last breadcrumb, acknowledgement or else fault counts and module step | header words +0x04, +0x0C, +0x10, +0x18 | every block |
-| the playhead (as before) | header word +0x08 | every block |
+| the playhead (as before; **[C]** a fault, see below) | header word +0x08 | every block |
 | a page of the stats window | least significant byte of channels 20 to 27, rows 0 and 1 | while stats are on |
 | the fault table (32 words) | the same bytes, rows 2 to 17 | in the reply of a block whose frame asks (`ask`) |
 
@@ -161,10 +161,65 @@ Emulator, DT2, `dsp: 'sharc'`, SAMPLING then YES (record) and YES (stop), stock 
 - Fix: +0x04 holds the block count (the halves swapped, `0x1cb80000` and up), +0x10 holds `state` (`0xd1a70000`). The screen
   shows 9966:93 and 10581:33, and the recording is drawn wrong after the stop.
 
-Not examined: whether the playhead at +0x08, which `main` already writes while a track is selected, disturbs the recorder's
-use of that word. **[O]**
+The playhead at +0x08 is a second fault, older than this fix: the next section.
 
 The Digitakt II needs another place for the words of every block. Not decided.
+
+## The playhead at +0x08 disturbs the sampler on `main` **[D]** 2027-01-01
+
+On the Digitakt II, header word +0x08 is the stock play position of the preview in the recorder's trim screen. The link's block
+tail writes it in **every** block, with 0 when no voice publishes, and stock's value is lost. Since `032d7bc9c4` (16 December
+2026: the word) and `41c3029a49` (17 December: the selection generation). The Digitone II has no reader.
+
+Emulator, `dsp: 'sharc'`, stock image against the image of `main` (base `4662fd5498`):
+
+| state | +0x08 as the ColdFire reads it | trim screen preview (FUNC+YES) |
+| --- | --- | --- |
+| stock | the position, from 0 | the cursor moves |
+| `main`, no SHOT, no wave page ever open | 0 | the cursor stays at the left edge |
+| `main`, after one visit of a SHOT wave page | 0x2000 (generation 1) | the cursor stays at sample 8192 |
+| the same, after a second visit | 0x4000 | stays at 16384 (read; one screen) |
+
+Generation 3 (0x6000) was not run. The recorder itself is not disturbed: lengths are right, and a resample of track 1 gives a
+preview that is bit-identical to stock's (134,400 samples), with the same trim screen. With a SHOT voice sounding while the
+recorder is opened, the word carries bit 31, the slot and the frame for about 0.1 s after the key, until the page follower
+(`services/machines/src/native_page/follow.rs`, one pass in 50 ms) clears the selection; then it holds the generation alone for
+the whole recording. Stock's DSP writes the position at PC `0x1c3167` (the same store as the record position at +0x04).
+
+No value that the ColdFire can send cures this in a flashed core: with no selection and generation 0 the tail still writes 0.
+
+## The whole record: who writes and who reads it **[D]**
+
+2,748 bytes; ColdFire offsets. "Copy" is the memcpy of the DMA staging copy (DT2 `0x80001000`, DN2 `0x80001a20`) into the
+frame handler's copy (`0x8000488c`, `0x800053a4`) by the driver (`0x400cd420`, `0x400cf922`): it reads every byte, and is not
+counted as a reader below.
+
+Method: every 16-bit position of the main OS scanned for absolute references into both copies and for branches, calls and
+pointers to each accessor; a read watch (`DIGI_READ_WATCH`) on both copies of each stock image over a tour (DT2: track pages,
+sequencer, song, pattern, settings, record, trim, preview, save, assign, sample list, SLICE machine and its slice editor; DN2:
+track pages, sequencer, song, pattern, settings); a DSP write watch on the header and trailer of both rings (changes only).
+
+| bytes | DSP writer (DT2; DN2) | ColdFire reader, DT2 | ColdFire reader, DN2 |
+| --- | --- | --- | --- |
+| +0x00 | block cycles, `0x1c75ad`; `0x1c9e4b` | accessor `0x400cd806` (load), no caller found | `0x400cfb78`, none |
+| +0x04 | record position, `0x1c3167`; none seen | `SamplerView` and helpers, 15 call sites | none |
+| +0x08 | preview position, `0x1c3167`; none seen | `SamplerView` (`0x40022c26`, `0x40022f86`) | none |
+| +0x0c to +0x13 | record peaks (seen in the record, writer not watched); none seen | `SamplerView::vfunc_4` | none |
+| +0x14 | recorder state, `0x1c0e91`, `0x1c3167`; `0x1c0d9f` | `SamplerView` and helpers | none |
+| +0x16 | with +0x14 | `0x40075d06`; copy read every block and **sent to USB** | `0x400703f2`; copy sent to USB |
+| +0x18 | none seen | flag, `0x40030b3a` (`SampleManager`) | `0x400cfc58`, none |
+| +0x1a, +0x1b | none seen (written with +0x18 if stock stores the word) | **none** | none |
+| rows, +0x1c to +0xa9b | `0x1c291d` and the packing loop | USB packet builder (all bytes); pair accessor `0x4002d36c` | the same, `0x400253d0` |
+| trailer, +0xa9c to +0xabb | `0xb88efd` (some words stay 0); none seen | meters and slice playhead (`SourcePageView`, `ManualSliceEditorView`); **all 32 bytes sent to USB** | none |
+
+- **[C]** Header and trailer bytes do reach the USB host. The builder's third argument is an array of 32-bit words (DT2
+  `0x40966798`, DN2 `0x4058f7f4`) that it appends to the packet headers. The frame handler copies +0x16 into it (both), and on
+  DT2 the trailer, 16 bytes each block in turn (`0x4002f0e6`, `0x4002f10e`). "No header byte is sent in any mode" below is wrong.
+- The read watch agrees: the only readers it saw besides the copy are the accessors of +0x04 to +0x14 and of the trailer, and
+  the frame handler's reads of +0x16 and the trailer (DT2). On DN2 it saw the copy alone.
+- Not proven: calls through computed addresses; the Overbridge and USB audio paths at run time (the emulator has no USB host,
+  so no row was read by the builder or the pair accessor); test mode, the updater, the bootstrap, a firmware update; DSP writes
+  that do not change a value; DSP readers of the record (none was looked for).
 
 ### The breadcrumb after a hang
 
