@@ -31,7 +31,8 @@ requires = ["core/runtime", "core/dsp-link"]
 kind = "gas-sample-pool"
 path = "build/gen/sample-pool-{dev}.inc"
 
-# The same range as the DSP receiver sees it (NW32 base and page count); written for devices that own a range only.
+# The range as the DSP sees it (NW32 base and page count), for the words of the flashed port block, from which the receiver on the card reads
+# it; written for devices that own a range only.
 [[gen]]
 kind = "sharc-sample-pool"
 path = "build/gen/sample-pool-dsp-{dev}.inc"

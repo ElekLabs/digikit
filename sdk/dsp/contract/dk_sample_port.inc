@@ -17,4 +17,7 @@
 #define DK_SP_OPENED 40
 // 1 while a receive is submitted: a receiver that starts submits one only when none is.
 #define DK_SP_ARMED 44
+// The range of this core, fixed at its build: its first NW32 word address and its 4 KiB pages.
+#define DK_SP_BASE 48
+#define DK_SP_LIMIT 52
 #endif

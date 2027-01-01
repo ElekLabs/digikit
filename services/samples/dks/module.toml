@@ -58,10 +58,6 @@ entry = "_sp_callback"
 space = "dsp"
 devices = ["dn2"]
 
-[[gen]]
-kind = "sharc-sample-pool"
-path = "build/gen/sample-pool-dsp-{dev}.inc"
-
 [[object]]
 path = "build/samples-dsp-dn2.dko.json"
 sources = ["dsp/pool-dn2.s"]

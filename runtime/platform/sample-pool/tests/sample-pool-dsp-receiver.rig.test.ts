@@ -4,7 +4,7 @@
  * Port of test_sample_pool_dsp_dn2.py (T1g phase 5).
  *
  * The stand-ins (tests/fixtures/sample-pool-dn2/driver.s) only record what we pass to the driver; they assert nothing about the driver
- * itself. What is tested is our code: the set-up order and refusals, the page rules of wire.rs, where a page lands in DDR, the rearm after every callback, and the acknowledgement words, which are decoded as the
+ * itself. What is tested is our code: the set-up order and refusals, the page rules of wire.rs, where a page lands in the range that the flashed port block gives, the rearm after every callback, and the acknowledgement words, which are decoded as the
  * ColdFire decodes them. The real driver, the DMA, the cache and the timing are for the emulator test.
  */
 import { readFileSync } from 'node:fs';
@@ -318,6 +318,21 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
       }
       // 6 + 270 new pages (the sequence number wraps past 255); the gap, the stale number, two bad indexes and the bad prefix are the 5 errors
       expect([accepted, errors]).toEqual([276, 5]);
+    }),
+  );
+
+  it(
+    'the range is the one of the flashed port block, not of the receiver on the card',
+    withPool(async (p) => {
+      await p.init();
+      // a core built with another range, under the same receiver
+      p.rig.poke(p.rig.data._sp_base! / 4, DDR_BASE_NW32 + 2048);
+      p.rig.poke(p.rig.data._sp_limit! / 4, 4);
+      const payload = await p.sendPage(tag(1, 3));
+      expect(await p.rig.peek(DDR_BASE_NW32 + 2048 + 3 * 1024, 1024)).toEqual(payload);
+      await p.sendPage(tag(2, 4)); // past the end of that range
+      const v = await p.vals('_sp_pages', '_sp_error');
+      expect([v._sp_pages, v._sp_error]).toEqual([1, 4]);
     }),
   );
 

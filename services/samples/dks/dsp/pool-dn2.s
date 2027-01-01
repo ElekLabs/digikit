@@ -2,9 +2,9 @@
 //
 // The ColdFire sends 4,100-byte LP0 frames: a tag word and 1,024 payload words, one 4 KiB page of one plane of a sample. The stock LP0 driver fills the
 // armed receive descriptor and calls _sp_callback in interrupt context. The callback checks the tag, copies the page into DDR through the NW32 alias and
-// arms the descriptor again. Tag, rules and acknowledgement are in runtime/platform/sample-pool/src/cf/pool_wire.h (the C reference: spw_dsp_rule).
+// arms the descriptor again. Tag, rules and acknowledgement are in services/samples/src/pool/ddr/wire.rs. The range comes from the flashed port block.
 //   tag = 0xD0000000 | seq8 << 20 | page_index20        the page index counts 4 KiB pages from the start of the pool range
-//   accept   prefix 0xD, page index < SP_DDR_PAGES, seq == last seq + 1 (mod 256): copy, count, remember the tag
+//   accept   prefix 0xD, page index < the pages of the range, seq == last seq + 1 (mod 256): copy, count, remember the tag
 //   repeat   the tag equals the last accepted tag: copy again, no count
 //   error 4  a bad prefix or a page index outside the range: nothing is written
 //   error 5  any other sequence number: nothing is written
@@ -17,7 +17,6 @@
 #include "dsp/contract/call.inc"
 #include "dsp/contract/dk_reply.inc"
 #include "dsp/contract/dk_sample_port.inc"
-#include "sample-pool-dsp-dn2.inc"
 // Blocks (1500 a second) that the acknowledgement stays up after the last frame: 0.5 s.
 #define SP_REPORT_BLOCKS 750
 .SECTION/PM seg_pmco;
@@ -291,7 +290,7 @@ _sp_dead:
     DM(_sp_started) = R0;
 _sp_reply:
     // Publish the acknowledgement while the sender asks for it: eight numeric halves, a word is its low half then its high half
-    // (src/cf/pool_wire.h). The snapshot is taken with the callback masked, so it never sees a page half done. The record is the one
+    // (src/pool/ddr/wire.rs). The snapshot is taken with the callback masked, so it never sees a page half done. The record is the one
     // this block's tail has just built.
     SP_LOCK(R8);
     BIT CLR MODE1 0x200000;               // scalar stores; keep bank selectors
@@ -574,13 +573,13 @@ _sp_cb_active:
     R1 = 12;                              // tag prefix 0xC: only the request, no page
     COMP(R0, R1);
     IF EQ JUMP _sp_cb_rearm;
-    // The rules of src/cf/pool_wire.h spw_dsp_rule, before any destination is derived.
+    // The rules of the tag (src/pool/ddr/wire.rs), before any destination is derived.
     R0 = LSHIFT R4 BY -28;
     R1 = 13;
     COMP(R0, R1);
     IF NE JUMP _sp_cb_tagerr;
     R5 = FEXT R4 BY 0:20;                 // the page index
-    R0 = SP_DDR_PAGES;
+    R0 = DM(_sp_descriptor + DK_SP_LIMIT);
     COMP(R5, R0);
     IF GE JUMP _sp_cb_tagerr;
     R0 = DM(_sp_descriptor + DK_SP_LAST);
@@ -599,7 +598,7 @@ _sp_cb_repeat:
     R6 = 0;
 _sp_cb_copy:
     R0 = LSHIFT R5 BY 10;                 // page * 1,024 words
-    R1 = SP_DDR_BASE_NW32;
+    R1 = DM(_sp_descriptor + DK_SP_BASE);
     R0 = R0 + R1;
     I1 = R0;
     MODIFY(I0, 4);

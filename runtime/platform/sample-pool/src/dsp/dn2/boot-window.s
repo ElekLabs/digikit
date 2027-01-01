@@ -1,6 +1,7 @@
 #include "dsp/contract/call.inc"
 #include "dsp/contract/dk_image_slots.inc"
 #include "dsp/contract/dk_sample_port.inc"
+#include "sample-pool-dsp-dn2.inc"
 // core/sample-pool on the Digitone II 1.12: the boot-time cache window for the LP0 receive buffer.
 // Unchanged from the private proof (core/dsp-lp0-proof, finding 95) except for the names (_lp_ -> _sp_): it runs at boot, before the stock cache
 // enable, and puts one 4,352-byte window around the LP0 descriptor, driver state and receive buffer into the noncacheable range RR4
@@ -372,7 +373,7 @@ _sp_rx_leave:
 .GLOBAL _sp_dma_limit; .VAR _sp_dma_limit = 0;
 .GLOBAL _sp_boot_error; .VAR _sp_boot_error = 0;
 // The port block (dsp/contract/dk_sample_port.inc): these words are consecutive and in this order. The receiver (samples service) writes all but the
-// first four. _sp_status: 0 not armed, 1 armed and idle, 2 armed after an error, 3 dead; also the callback's context word. _sp_error: 1, 2, 3, 8
+// first four and the last two, which are the range as this core was built for it: the receiver has no range of its own. _sp_status: 0 not armed, 1 armed and idle, 2 armed after an error, 3 dead; also the callback's context word. _sp_error: 1, 2, 3, 8
 // set-up failures; 4, 5 a rejected page; 9 the rearm failed. _sp_errcount counts rejected pages, _sp_pages accepted pages since boot, _sp_last is
 // the last accepted tag.
 .GLOBAL _sp_descriptor; .VAR _sp_descriptor = 0;
@@ -387,3 +388,5 @@ _sp_rx_leave:
 .GLOBAL _sp_handle; .VAR _sp_handle = 0;
 .GLOBAL _sp_opened; .VAR _sp_opened = 0;
 .GLOBAL _sp_armed; .VAR _sp_armed = 0;
+.GLOBAL _sp_base; .VAR _sp_base = SP_DDR_BASE_NW32;
+.GLOBAL _sp_limit; .VAR _sp_limit = SP_DDR_PAGES;

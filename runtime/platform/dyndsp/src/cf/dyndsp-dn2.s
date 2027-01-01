@@ -33,7 +33,8 @@ dyndsp_info:
     .long   _dd_vfirst
     .long   DYN_TYPES
     .long   _dd_vcount
-    .long   71
+    .long   (.Limports_end - .Limports) / 32     | the count of the entries below
+.Limports:
     DSP_IMPORT _dv_exp2
     DSP_IMPORT _dv_frame_hw
     DSP_IMPORT _dv_frame_sw
@@ -105,3 +106,4 @@ dyndsp_info:
     DSP_IMPORT _sp_set_callback
     DSP_IMPORT _sp_submit
     DSP_IMPORT _sp_port_record
+.Limports_end:
