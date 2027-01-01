@@ -38,8 +38,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/device-knobs": {
-      "limit": 14848,
-      "reason": "2027-01-01: new: the device's own knobs of a sound track, which track holds which sound and where a turn goes; loaded only while a module needs it."
+      "limit": 20736,
+      "reason": "2027-01-02: marks of replaced sounds, their nine hooks and the quick knob lookup of MORPH, in a service that loads only while a module needs it."
     },
     "service/lfo": {
       "limit": 23552,
