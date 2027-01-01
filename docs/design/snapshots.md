@@ -183,8 +183,9 @@ MORPH, and the control change that it takes moves it (the MIDI task keeps the la
 
 - A module's knob: the row template on/off, play or sample slot, or a glyph with one picture for each state (`runtime/core/parameters/src/choice.rs`). PR
   #1668 brings this rule to `dkrt_sdk::choice`, which also knows offered options: then `choice.rs` only calls it.
-- **A knob of the device is not told apart yet**: MORPH moves every one of them as a number, also lists such as PLAY, the filter type or an LFO's wave. The
-  stock row has no field that says it for certain, and no rule by its range is used. Open: a classification by the painter of the row.
+- A knob of the device: the firmware's own feel of its encoder. A knob that holds after each step (a list, a picker, on or off), one whose range is at
+  most one unit, and one that the firmware holds no feel for, is a choice (`services/device-knobs` `choice.rs`, [finding 253](../findings/253-stock-knob-choice-feel.md)).
+  One rule for the three devices. A few ordered numbers turn in steps too (slice grid, bars, algorithm): they switch once, and do not move in a line.
 
 ## EDIT takes YES and NO: a key mode
 
@@ -273,7 +274,7 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 - **Not measured**: the longest pass that writes 96 knobs on each device, and whether the sequencer's timing changes then. The Syntakt was late at 392 calls
   of the parameter setter and not at 49 (a probe before MORPH); 96 knobs and the save of the way back in the same pass have not been run.
-- A knob of the device that is a list or a picker moves as a number (see "Choices").
+- A stock knob that turns in steps switches once under MORPH, also when its values are numbers (see "Choices").
 - One event of an encoder carries at most 30 detents in the emulator [D]: a fast turn on the page of MORPH moves in steps of that size.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
   module shows such a value there.

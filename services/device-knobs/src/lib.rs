@@ -1,5 +1,6 @@
 //! The device-knobs service: the knobs of a sound track that the device itself has, as the parameter directory knows any other parameter.
 //!
+//! - `choice`: whether a knob is a choice and not a number.
 //! - `knob`: [`Knob`], the name of a device knob.
 //! - `knob_index`: [`KnobIndex`], from a knob to the code of its stock row.
 //! - `track_knobs`: [`TrackKnobs`] and [`KnobFacts`], which knobs a track has now.
@@ -10,6 +11,7 @@
 //! - `device_knobs`: [`DeviceKnobs`], the service's owner and its `DeviceKnobStore` part.
 #![cfg_attr(not(test), no_std)]
 
+mod choice;
 mod device_knobs;
 mod host;
 mod knob;

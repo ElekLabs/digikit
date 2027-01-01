@@ -18,6 +18,14 @@ const CUTOFF = {
   dn2: { item: (5 << 8) | 67, place: 67 },
   st: { item: (47 << 8) | 28, place: 28 },
 } as const;
+/** The destination and the waveform of each LFO of a track, by the names of the knobs as `CUTOFF` gives one: the Syntakt's digital tracks have two LFOs. */
+const LFO_CHOICES = {
+  dt2: [[28, 4, 5], [29, 12, 13], [30, 20, 21]],
+  dn2: [[26, 4, 5], [27, 12, 13], [28, 20, 21]],
+  st: [[59, 4, 5], [60, 12, 13]],
+} as const;
+/** `DK_PARAM_INFO_CHOICE` (`dk/platform/parameters.h`). */
+const CHOICE = 4;
 /** The knob value times 256 that the test sets. */
 const SET = 33 << 8;
 /** The value of a dark LED. */
@@ -34,7 +42,7 @@ interface Answer {
 }
 
 /** One request of the fixture, served in the UI task. */
-function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'n' | 'm', track: number, item = 0, value = 0): Promise<Answer> {
+function ask(run: CardRig, rt: TestRuntime, op: 'f' | 'l' | 'r' | 's' | 'i' | 'n' | 'm', track: number, item = 0, value = 0): Promise<Answer> {
   return run.usb(rt, async (dk) => {
     const read = async (): Promise<Answer> => {
       const b = Buffer.from((await dk.request(0x0e, Buffer.from('q'))).body);
@@ -88,6 +96,22 @@ cardRigs(
       const analog = run.device === 'st' ? (await ask(run, rt, 'f', 8)).result : -1;
       expect(analog, 'an analog track').toBeLessThan(0);
       expect((await ask(run, rt, 'n', 0)).value, 'knobs of the device in the list of the modules').toBe(0);
+      await rt.session.expectNoFault('device-knobs');
+    });
+
+    test('every LFO destination and waveform is a choice, and the filter frequency is a number', async () => {
+      const rt = await run.load('device-knobs-choices', spec());
+      const info = async (name: number) => {
+        const { item } = await ask(run, rt, 'l', 0, name);
+        const answer = await ask(run, rt, 'i', 0, item);
+        expect(answer.result, `knob ${name.toString(16)}`).toBe(0);
+        return { label: answer.label, choice: (answer.value & CHOICE) !== 0 };
+      };
+      for (const [lfo, [owner, destination, waveform]] of LFO_CHOICES[run.device].entries()) {
+        expect(await info((owner << 8) | destination)).toEqual({ label: `LFO${lfo + 1} Destination`, choice: true });
+        expect(await info((owner << 8) | waveform)).toEqual({ label: `LFO${lfo + 1} Waveform`, choice: true });
+      }
+      expect(await info(CUTOFF[run.device].item)).toEqual({ label: 'Filter Frequency', choice: false });
       await rt.session.expectNoFault('device-knobs');
     });
 

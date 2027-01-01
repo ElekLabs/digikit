@@ -25,6 +25,8 @@ pub struct FakeHost {
     pub named: Cell<(u8, u8)>,
     /// The firmware's id of the key that is held, 0 for none.
     pub held: Cell<u32>,
+    /// The codes that the encoder steps as a list.
+    pub stepped: Vec<u32>,
 }
 
 fn row(owner: u32, place: u32, range: [u32; 3], texts: [u32; 3]) -> StockRow {
@@ -52,6 +54,7 @@ impl FakeHost {
             grid: Cell::new(false),
             named: Cell::new((b'A', b'K')),
             held: Cell::new(0),
+            stepped: vec![2],
         }
     }
 }
@@ -69,6 +72,10 @@ impl Host for FakeHost {
 
     fn row<C: CoreApi>(&self, _: &C, code: u32) -> Option<&StockRow> {
         self.rows.get(code as usize).filter(|_| code != 0)
+    }
+
+    fn turns_in_steps(&self, code: u32) -> Option<bool> {
+        Some(self.stepped.contains(&code))
     }
 
     fn text(&self, address: u32, out: &mut [u8]) -> usize {

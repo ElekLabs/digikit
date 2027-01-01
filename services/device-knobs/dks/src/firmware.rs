@@ -16,12 +16,17 @@ extern "C" {
     fn device_knobs_live_rec(ui_states: u32) -> u32;
     fn device_knobs_grid_rec(ui_states: u32) -> u32;
     fn device_knobs_key_down(key: u32) -> u32;
+    fn device_knobs_value_class(code: u32) -> u32;
 }
 
 /// The data block of the project, in which its kits lie: `*(project + 0x10)` (finding 236).
 const PROJECT_DATA: u32 = 0x10;
 /// The Sound's record in the Sound value object of a track.
 const SOUND_RECORD: u32 = 0x10;
+
+/// The encoder's config in the record that the firmware holds of each parameter code; its first byte is set for a knob that never holds after a step
+/// (finding 201).
+const VALUE_CLASS_FEEL: u32 = 0x10;
 
 /// The name in a sound's record; a kit's record begins with its own.
 const SOUND_NAME: u32 = 4;
@@ -88,6 +93,20 @@ impl Host for Fw {
     fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
         // SAFETY: the UI task; `core` is the bound core API
         unsafe { dkrt_svc_device_knob_rows::row_of(core, code) }
+    }
+
+    fn turns_in_steps(&self, code: u32) -> Option<bool> {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the stock accessor of the record of a code, which clamps the code; the records are filled at boot and not written after it
+        unsafe {
+            let feel = word(device_knobs_value_class(code) + VALUE_CLASS_FEEL);
+            (feel != 0).then(|| core::ptr::read_volatile(DevAddr::new(feel).ptr::<u8>()) == 0)
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = code;
+            None
+        }
     }
 
     fn text(&self, address: u32, out: &mut [u8]) -> usize {

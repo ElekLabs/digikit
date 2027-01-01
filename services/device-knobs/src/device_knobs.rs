@@ -1,4 +1,5 @@
 //! [`DeviceKnobs`]: the device's own knobs of a sound track, as the parameter directory asks for them (`DeviceKnobStore`). It reads; the directory writes.
+use crate::choice::is_choice;
 use crate::host::Host;
 use crate::knob::{tag, Knob};
 use crate::knob_index::{KnobIndex, Rows};
@@ -6,7 +7,9 @@ use crate::label::label;
 use crate::track_knobs::{KnobFacts, TrackKnobs};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::parameter::{ParameterInfo, ParameterRange, RowCode, Track, SCOPE_TRACK};
+use dkrt_abi::parameter::{
+    ParameterInfo, ParameterRange, RowCode, Track, PARAMETER_CHOICE, SCOPE_TRACK,
+};
 use dkrt_abi::provider::{ConsumerId, DeviceKnobStore, Provider, Status};
 use dkrt_sdk::proto::E_SET_NO_PROJECT;
 use dkrt_sdk::{E_MISSING, E_NOT_FOUND};
@@ -167,6 +170,9 @@ impl<C: CoreApi, H: Host> DeviceKnobStore<C> for DeviceKnobs<H> {
             }
         }
         self.describe(row, info);
+        if is_choice(self.host.turns_in_steps(code), &info.range) {
+            info.flags |= PARAMETER_CHOICE;
+        }
         Ok(RowCode(code))
     }
 }

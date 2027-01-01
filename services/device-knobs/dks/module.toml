@@ -46,3 +46,5 @@ device_knobs_ui_states = "cf.window.fn.ui_states"
 device_knobs_live_rec = "cf.project.fn.live_rec"
 device_knobs_grid_rec = "cf.project.fn.grid_rec"
 device_knobs_key_down = "cf.input.fn.key_down"
+# The record of each parameter code, which holds the feel of its encoder (finding 201): a list is a choice.
+device_knobs_value_class = "cf.param.fn.value_class"

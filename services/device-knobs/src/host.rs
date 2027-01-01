@@ -11,6 +11,8 @@ pub trait Host {
     fn facts(id: u32) -> Option<KnobFacts>;
     /// The stock row of `code`; `None` past the last one.
     fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
+    /// Whether the firmware's encoder turns the knob of `code` in steps, as a list; `None` when the firmware holds no feel for it.
+    fn turns_in_steps(&self, code: u32) -> Option<bool>;
     /// Copy the firmware's text at `address` into `out`, up to its NUL; the bytes copied.
     fn text(&self, address: u32, out: &mut [u8]) -> usize;
     /// The filter type of the sound of `track` in the active kit of the device `device`; `None` before there is a kit.

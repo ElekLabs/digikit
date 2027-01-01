@@ -12956,7 +12956,8 @@
       },
       "subsystem": "param",
       "users": [
-        "core/rows"
+        "core/rows",
+        "core/services/device-knobs"
       ],
       "was": [
         "cf.param.fn.t2",
