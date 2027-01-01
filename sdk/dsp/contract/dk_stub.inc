@@ -13,4 +13,5 @@
 #define DK_SLOT_VOICE_UNPACK 4
 #define DK_SLOT_FX_ENTRY 8
 #define DK_SLOT_FX_SEND 12
+#define DK_SLOT_BLOCK_TAIL 16
 #endif

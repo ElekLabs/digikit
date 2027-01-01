@@ -1,36 +1,15 @@
 #include "dsp/contract/call.inc"
+#include "dsp/contract/dk_sample_port.inc"
 #include "sample-pool-dsp-dn2.inc"
-// core/sample-pool on the Digitone II 1.12: the DSP end of the page transport (docs/design/dn2-sample-pool.md section 2).
-//
-// The ColdFire sends 4,100-byte LP0 frames: a tag word and 1,024 payload words, one 4 KiB page of one plane of a sample. The LP0 driver
-// (stock) fills an armed receive descriptor and calls _sp_callback in interrupt context. The callback checks the tag, copies the page into
-// DDR through the NW32 alias (physical 0x80000000 + 4 * (w - 0x10000000)) and arms the descriptor again. Tag, rules and acknowledgement are in
-// src/cf/pool_wire.h (the C reference of the rules is spw_dsp_rule):
-//   tag = 0xD0000000 | seq8 << 20 | page_index20        the page index counts 4 KiB pages from the start of the pool range
-//   accept   prefix 0xD, page index < SP_DDR_PAGES, seq == last seq + 1 (mod 256): copy, count, remember the tag
-//   repeat   the tag equals the last accepted tag: copy again (the same data), no count
-//   error 4  a bad prefix or a page index outside the range: nothing is written
-//   error 5  any other sequence number: nothing is written
-// An error leaves the receiver armed; the next good page clears it.
-//
-// The acknowledgement is a 16-byte extension of the reply record, written by _dl_tail_chain in every block (the ColdFire wire is 0xabc + 16
-// bytes, patched at boot). _dl_tail_chain is called by core/dsp-link at the end of its block tail (dsp-link has the one claim on the tail); it
-// saves every register itself, sets up the LP0 port once and returns to the tail.
-//
-// Not here, by design: any cache maintenance (the receive window is noncacheable through boot-window.s; PCM in DDR has one user, the core, which
-// reads it through the cache it writes it with, finding 95 and docs/design/dn2-sample-pool.md section 3).
 .SECTION/PM seg_pmco;
-.GLOBAL _dl_tail_chain;
+.GLOBAL _sp_block;
 .GLOBAL _sp_callback;
-.EXTERN _sp_back;
+.EXTERN _dl_chain_ret;
 .EXTERN _sp_open;
 .EXTERN _sp_set_callback;
 .EXTERN _sp_submit;
 .EXTERN _sp_port_record;
 .EXTERN _sp_descriptor;
-.EXTERN _sp_state;
-.EXTERN _sp_rx;
-.EXTERN _sp_boot_status;
 
 // Interrupts off around a snapshot or the callback's rearm: the local mask of the SDK, exclusion between the callback and the block tail.
 #define SP_LOCK(SAVED) \
@@ -43,7 +22,7 @@
     NOP; \
     NOP
 
-_dl_tail_chain:
+_sp_block:
     DM(_sp_save + 0) = R0;
     DM(_sp_save + 4) = R1;
     DM(_sp_save + 8) = R2;
@@ -182,7 +161,7 @@ _dl_tail_chain:
     R0 = DM(_sp_started);
     R0 = PASS R0;
     IF NE JUMP _sp_reply;
-    R0 = DM(_sp_boot_status);
+    R0 = DM(_sp_descriptor + DK_SP_BOOT_STATUS);
     R1 = 1; COMP(R0, R1); IF NE JUMP _sp_bad_boot;
     R0 = IMASKP;
     R0 = PASS R0;
@@ -220,10 +199,10 @@ _dl_tail_chain:
     IF NE JUMP _sp_bad_owned;
     R0 = 1;
     DM(_sp_started) = R0;
-    R12 = DM(_sp_state);
+    R12 = DM(_sp_descriptor + DK_SP_STATE);
     R4 = 0;
     R8 = 1;
-    R0 = _sp_handle;
+    R0 = _sp_descriptor + DK_SP_HANDLE;
     DM(I7, M7) = R0;
     R0 = 128;
     DM(I7, M7) = R0;
@@ -231,20 +210,20 @@ _dl_tail_chain:
     MODIFY(I7, 2) (NW);
     R0 = PASS R0;
     IF NE JUMP _sp_bad_driver;
-    R4 = DM(_sp_handle);
+    R4 = DM(_sp_descriptor + DK_SP_HANDLE);
     R0 = _sp_port_record;
     COMP(R4, R0);
     IF NE JUMP _sp_bad_driver;
     R8 = _sp_callback;
-    R12 = _sp_status;
+    R12 = _sp_descriptor + DK_SP_STATUS;
     DK_CALL(_sp_set_callback, _sp_after_callback);
     DK_CALL(_sp_arm, _sp_after_arm);
     // armed: the ColdFire may send from here on. A failed submit has set the status to dead.
-    R0 = DM(_sp_status);
+    R0 = DM(_sp_descriptor + DK_SP_STATUS);
     R0 = PASS R0;
     IF NE JUMP _sp_reply;
     R0 = 1;
-    DM(_sp_status) = R0;
+    DM(_sp_descriptor + DK_SP_STATUS) = R0;
     JUMP _sp_reply;
 _sp_bad_boot:
     R0 = 8;
@@ -258,9 +237,9 @@ _sp_bad_owned:
 _sp_bad_driver:
     R0 = 3;
 _sp_dead:
-    DM(_sp_error) = R0;
+    DM(_sp_descriptor + DK_SP_ERROR) = R0;
     R0 = 3;
-    DM(_sp_status) = R0;
+    DM(_sp_descriptor + DK_SP_STATUS) = R0;
     R0 = 1;
     DM(_sp_started) = R0;
 _sp_reply:
@@ -273,17 +252,17 @@ _sp_reply:
     M6 = 1;
     L4 = 0;
     L0 = 0;
-    R0 = DM(_sp_status);                  // h2
-    R1 = DM(_sp_errcount);
+    R0 = DM(_sp_descriptor + DK_SP_STATUS);                  // h2
+    R1 = DM(_sp_descriptor + DK_SP_ERRCOUNT);
     R2 = 255;
     R1 = R1 AND R2;
     R1 = LSHIFT R1 BY 8;
-    R2 = DM(_sp_error);
+    R2 = DM(_sp_descriptor + DK_SP_ERROR);
     R3 = 255;
     R2 = R2 AND R3;
     R1 = R1 OR R2;                        // h3 = error | errcount << 8
-    R2 = DM(_sp_pages);                   // h4, h5 = the count
-    R3 = DM(_sp_last);
+    R2 = DM(_sp_descriptor + DK_SP_PAGES);                   // h4, h5 = the count
+    R3 = DM(_sp_descriptor + DK_SP_LAST);
     R4 = FEXT R3 BY 20:8;
     R4 = LSHIFT R4 BY 8;
     R5 = 255;
@@ -448,7 +427,7 @@ _sp_reply:
     R13 = DM(_sp_save + 52);
     R14 = DM(_sp_save + 56);
     R15 = DM(_sp_save + 60);
-    JUMP _sp_back;
+    JUMP _dl_chain_ret;
 
 // Normal stock calling convention. Rebuild all seven words before each submit.
 _sp_arm:
@@ -457,7 +436,7 @@ _sp_arm:
     I4 = DM(_sp_descriptor);
     R0 = 0;
     DM(0, I4) = R0;
-    R0 = DM(_sp_rx);
+    R0 = DM(_sp_descriptor + DK_SP_RX);
     DM(1, I4) = R0;
     R0 = 0x00100000;
     DM(2, I4) = R0;
@@ -468,7 +447,7 @@ _sp_arm:
     R0 = 0;
     DM(5, I4) = R0;
     DM(6, I4) = R0;
-    R4 = DM(_sp_handle);
+    R4 = DM(_sp_descriptor + DK_SP_HANDLE);
     R8 = DM(_sp_descriptor);
     R12 = 1;
     DM(I7, M7) = R0;
@@ -477,9 +456,9 @@ _sp_arm:
     R0 = PASS R0;
     IF EQ JUMP _sp_arm_done;
     R0 = 9;
-    DM(_sp_error) = R0;
+    DM(_sp_descriptor + DK_SP_ERROR) = R0;
     R0 = 3;
-    DM(_sp_status) = R0;
+    DM(_sp_descriptor + DK_SP_STATUS) = R0;
 _sp_arm_done:
     DK_RETADDR;
     NOP; NOP; NOP;
@@ -505,7 +484,7 @@ _sp_callback:
     DK_SAVE(11, R0);
     BIT CLR MODE1 0x200000;
     NOP; NOP;
-    R0 = DM(_sp_status);
+    R0 = DM(_sp_descriptor + DK_SP_STATUS);
     R1 = 1;
     COMP(R0, R1);
     IF EQ JUMP _sp_cb_active;
@@ -517,13 +496,13 @@ _sp_callback:
     IF EQ JUMP _sp_cb_done;               // dead: ignore, no rearm
     JUMP _sp_cb_bad;                      // not armed yet: this callback should not exist
 _sp_cb_active:
-    R0 = _sp_status;
+    R0 = _sp_descriptor + DK_SP_STATUS;
     COMP(R4, R0);
     IF NE JUMP _sp_cb_bad;
     R0 = 4;
     COMP(R8, R0);
     IF NE JUMP _sp_cb_bad;
-    R0 = DM(_sp_rx);
+    R0 = DM(_sp_descriptor + DK_SP_RX);
     COMP(R12, R0);
     IF NE JUMP _sp_cb_bad;
     I0 = R0;
@@ -537,7 +516,7 @@ _sp_cb_active:
     R0 = SP_DDR_PAGES;
     COMP(R5, R0);
     IF GE JUMP _sp_cb_tagerr;
-    R0 = DM(_sp_last);
+    R0 = DM(_sp_descriptor + DK_SP_LAST);
     COMP(R4, R0);
     IF EQ JUMP _sp_cb_repeat;
     R1 = FEXT R0 BY 20:8;
@@ -563,15 +542,15 @@ _sp_cb_copy:
 _sp_copy: DM(I1, M6) = R0 (NW);
     R6 = PASS R6;
     IF EQ JUMP _sp_cb_noted;
-    R0 = DM(_sp_pages);
+    R0 = DM(_sp_descriptor + DK_SP_PAGES);
     R0 = R0 + 1;
-    DM(_sp_pages) = R0;
-    DM(_sp_last) = R4;
+    DM(_sp_descriptor + DK_SP_PAGES) = R0;
+    DM(_sp_descriptor + DK_SP_LAST) = R4;
 _sp_cb_noted:
     R0 = 0;
-    DM(_sp_error) = R0;
+    DM(_sp_descriptor + DK_SP_ERROR) = R0;
     R0 = 1;
-    DM(_sp_status) = R0;
+    DM(_sp_descriptor + DK_SP_STATUS) = R0;
     JUMP _sp_cb_rearm;
 _sp_cb_seqerr:
     R0 = 5;
@@ -579,20 +558,20 @@ _sp_cb_seqerr:
 _sp_cb_tagerr:
     R0 = 4;
 _sp_cb_err:
-    DM(_sp_error) = R0;
-    R0 = DM(_sp_errcount);
+    DM(_sp_descriptor + DK_SP_ERROR) = R0;
+    R0 = DM(_sp_descriptor + DK_SP_ERRCOUNT);
     R0 = R0 + 1;
-    DM(_sp_errcount) = R0;
+    DM(_sp_descriptor + DK_SP_ERRCOUNT) = R0;
     R0 = 2;
-    DM(_sp_status) = R0;
+    DM(_sp_descriptor + DK_SP_STATUS) = R0;
 _sp_cb_rearm:
     DK_CALL(_sp_arm, _sp_after_rearm);
     JUMP _sp_cb_done;
 _sp_cb_bad:
     R0 = 4;
-    DM(_sp_error) = R0;
+    DM(_sp_descriptor + DK_SP_ERROR) = R0;
     R0 = 3;
-    DM(_sp_status) = R0;
+    DM(_sp_descriptor + DK_SP_STATUS) = R0;
 _sp_cb_done:
     DK_RETADDR;
     DK_RESTORE(R5, 3);
@@ -614,13 +593,4 @@ _sp_cb_done:
 
 .SECTION/DM seg_dmda;
 .PKDATA _sp_save, 292;
-// _sp_status is the acknowledgement's status and the callback's context word: 0 not armed, 1 armed and idle, 2 armed after an error, 3 dead.
-// _sp_error is the error code (1, 2, 3, 8: set-up failures with status 3; 4, 5: a rejected page; 9: the rearm failed). _sp_errcount counts rejected
-// pages. _sp_pages counts accepted pages since boot, _sp_last is the last accepted tag. They are the oracles of the host tests as well.
-.GLOBAL _sp_started; .VAR _sp_started = 0;
-.GLOBAL _sp_status; .VAR _sp_status = 0;
-.GLOBAL _sp_error; .VAR _sp_error = 0;
-.GLOBAL _sp_errcount; .VAR _sp_errcount = 0;
-.GLOBAL _sp_pages; .VAR _sp_pages = 0;
-.GLOBAL _sp_last; .VAR _sp_last = 0xd0000000;
-.GLOBAL _sp_handle; .VAR _sp_handle = 0;
+.VAR _sp_started = 0;

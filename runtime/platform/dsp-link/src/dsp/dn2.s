@@ -6,8 +6,8 @@
 // to 686 of the ring, 15 words.
 //
 // The reserved area (window 0): see the Digitakt II file.
-// The tail also calls `_dl_tail_chain` when an object that defines it is in the image (docs/design/dn2-sample-pool.md 2.5).
-#define DL_CHAIN_SP
+// The tail ends in the block work of a service when the slot `block_tail` is filled (docs/design/dn2-sample-pool.md).
+#define DL_CHAIN_SLOT
 #include "device-dn2.inc"
 #include "dk_stub.inc"
 #include "dsp-link.inc"

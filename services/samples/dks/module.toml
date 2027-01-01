@@ -41,6 +41,24 @@ slot = "pool_lost"
 entry = "pool_lost_fill"
 when = { dsp = "sharc" }
 
+# The DSP end of the sample pool on a device that owns a DDR range (docs/design/dn2-sample-pool.md): the page receiver, loaded from the card. It runs
+# from the tail slot of core/dsp-link and from the LP0 interrupt; the boot-time cache window and the port block are flashed (core/sample-pool).
+[[fill]]
+slot = "block_tail"
+entry = "_sp_block"
+space = "dsp"
+devices = ["dn2"]
+
+[[gen]]
+kind = "sharc-sample-pool"
+path = "build/gen/sample-pool-dsp-{dev}.inc"
+
+[[object]]
+path = "build/samples-dsp-dn2.dko.json"
+sources = ["dsp/pool-dn2.s"]
+place = "dsp.l2"
+devices = ["dn2"]
+
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/samples`): the file is `samples.dks`.
 [[object]]
 path = "build/samples.dko.json"

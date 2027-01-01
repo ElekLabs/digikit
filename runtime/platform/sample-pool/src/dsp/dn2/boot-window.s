@@ -328,8 +328,18 @@ _sp_boot_refuse_simd:
 .PKDATA _sp_dma_storage, 4416;
 .GLOBAL _sp_dma_base; .VAR _sp_dma_base = 0;
 .GLOBAL _sp_dma_limit; .VAR _sp_dma_limit = 0;
-.GLOBAL _sp_descriptor; .VAR _sp_descriptor = 0;
-.GLOBAL _sp_boot_status; .VAR _sp_boot_status = 0;
 .GLOBAL _sp_boot_error; .VAR _sp_boot_error = 0;
+// The port block (dsp/contract/dk_sample_port.inc): these words are consecutive and in this order. The receiver (samples service) writes all but the
+// first four. _sp_status: 0 not armed, 1 armed and idle, 2 armed after an error, 3 dead; also the callback's context word. _sp_error: 1, 2, 3, 8
+// set-up failures; 4, 5 a rejected page; 9 the rearm failed. _sp_errcount counts rejected pages, _sp_pages accepted pages since boot, _sp_last is
+// the last accepted tag.
+.GLOBAL _sp_descriptor; .VAR _sp_descriptor = 0;
 .GLOBAL _sp_state; .VAR _sp_state = 0;
 .GLOBAL _sp_rx; .VAR _sp_rx = 0;
+.GLOBAL _sp_boot_status; .VAR _sp_boot_status = 0;
+.GLOBAL _sp_status; .VAR _sp_status = 0;
+.GLOBAL _sp_error; .VAR _sp_error = 0;
+.GLOBAL _sp_errcount; .VAR _sp_errcount = 0;
+.GLOBAL _sp_pages; .VAR _sp_pages = 0;
+.GLOBAL _sp_last; .VAR _sp_last = 0xd0000000;
+.GLOBAL _sp_handle; .VAR _sp_handle = 0;

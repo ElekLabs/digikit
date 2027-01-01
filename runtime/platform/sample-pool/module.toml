@@ -71,18 +71,13 @@ sp_slot_pool_lost = "slot.pool_lost"
 
 [[object]]
 path = "build/sample-pool-dsp-dn2.dko.json"
-sources = ["src/dsp/dn2/boot-window.s", "src/dsp/dn2/sample-pool.s"]
+sources = ["src/dsp/dn2/boot-window.s"]
 place = "dsp.l2"
 devices = ["dn2"]
 
 [object.externs]
 _sp_boot_back = "hook.dsp.cache.site.cache_enable.return"
 _sp_cache_range = "dsp.cache.fn.cache_range"
-_sp_back = "hook.dsp.link.site.block_tail.tail"
-_sp_open = "dsp.link.fn.lp0_open"
-_sp_set_callback = "dsp.link.fn.lp0_set_callback"
-_sp_submit = "dsp.link.fn.lp0_submit"
-_sp_port_record = "dsp.link.value.lp0_record"
 
 # Both wire counts change at boot only (0xabc to 0xacc: the extension is 16 bytes). The stock caller's 0xabc copy stays intact; the hook on
 # the reply copy reads the extension after it.
