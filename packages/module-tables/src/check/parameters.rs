@@ -103,8 +103,6 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
     // of a setting `arg` is the word that holds its value
     if kind == Kind::Effect {
         unused(p.arg().is_some(), "arg")?;
-    } else if kind == Kind::Setting && p.arg().is_some_and(|at| at & 3 != 0) {
-        return Err(Rule::BadPointer("arg"));
     }
     if kind == Kind::Effect {
         unused(
