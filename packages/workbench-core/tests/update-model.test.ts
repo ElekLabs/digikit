@@ -78,6 +78,10 @@ interface Earlier {
   to?: string;
   at: string;
   held: ReadonlySet<string>;
+  /** The files of the user that were not lost when the newer update began. */
+  mine: ReadonlySet<string>;
+  /** Its old files by path: all of them are there for its way back. */
+  files: ReadonlyMap<string, string>;
   left?: Map<string, string>;
   deleted: ReadonlySet<string>;
 }
@@ -192,13 +196,18 @@ function world(hashlessA: boolean): World {
         w.dev.card.has(livePath(path)),
         'A: the only copy of a file is deleted and nothing takes its place',
       );
-    // by the user; by the next update, once its files are there; or when there is nothing to go back to
+    // The old files of the complete update before are needed while its new package is live and the newer update has kept nothing; they go only
+    // once the newer package is live with its card files, the old package first: while that one is there, all its files are.
+    const isPackage = OLD_PACKAGES.includes(path);
+    const packageStays =
+      !isPackage && isOld(path) && w.dev.card.has(`${path.slice(0, path.indexOf('/', 'digikit/'.length))}/system.dksp`);
+    const stale = w.stale.has(hash) && !packageStays && (w.dropping || newThere(w));
+    if (stale) w.dropping = true;
     must(
       w,
       'an old file goes only when it may',
-      w.confirming
-        ? keptRuns(w)
-        : (w.stale.has(hash) && (w.dropping ||= newThere(w))) || (w.noWayBack && newRuns(w) && w.dev.loads()),
+      // by the user; by the next update; or when there is nothing to go back to
+      !packageStays && (w.confirming ? keptRuns(w) : stale || (w.noWayBack && newRuns(w) && w.dev.loads())),
       'C: an old file is deleted although the way back still needs it',
     );
   });
@@ -215,17 +224,14 @@ const packageAt = ({ dev }: World, hash: string | undefined) =>
   !!hash && [SYSTEM_PACKAGE_PATH, ...OLD_PACKAGES].some((p) => hashAt(dev, p) === hash);
 const oldOnCard = (w: World) => packageAt(w, w.old);
 
-/** The new package and the card files of its build are on the card. */
-const newThere = (w: World) =>
-  [SYSTEM_PACKAGE_PATH, 'digikit/update-new/system.dksp'].some((p) => {
-    const bytes = w.dev.card.get(p);
-    if (!bytes || hashOf(bytes) !== w.to) return false;
-    // the card step brings no service where the user removed it
-    const service = hashAt(w.dev, SERVICE);
-    return (
-      bytes[0] === BUILD.P || (service ? service === hashOf(serviceOf(bytes[0] as Build)) : w.removed.has(SERVICE))
-    );
-  });
+/** The new package is live, not only staged, and the card files of its build are on the card. */
+const newThere = (w: World) => {
+  const bytes = w.dev.card.get(SYSTEM_PACKAGE_PATH);
+  if (!bytes || hashOf(bytes) !== w.to) return false;
+  // the card step brings no service where the user removed it
+  const service = hashAt(w.dev, SERVICE);
+  return bytes[0] === BUILD.P || (service ? service === hashOf(serviceOf(bytes[0] as Build)) : w.removed.has(SERVICE));
+};
 
 /** What the record says: which state the update is in, which folder it keeps in and which package it names as the old one. */
 const record = ({ dev }: World) => {
@@ -336,6 +342,14 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   const at = OLD_PACKAGES.find((p) => !!old && hashAt(w.dev, p) === old);
   const files = () => JSON.stringify([hashAt(w.dev, SYSTEM_PACKAGE_PATH), [...cardFilesOf(w.dev)].toSorted()]);
   const was = files();
+  const mine = new Set(w.mine);
+  const kept_files = new Map(
+    at
+      ? [...w.dev.card.keys()]
+          .filter((p) => p.startsWith(at.slice(0, -'system.dksp'.length)))
+          .map((p) => [p, hashAt(w.dev, p)!] as const)
+      : [],
+  );
   w.stale = new Set([...w.dev.card.keys()].filter(isOld).map((p) => hashAt(w.dev, p)!));
   const stale = w.stale;
   fresh(w);
@@ -343,7 +357,8 @@ function begin(w: World, brings: string): (() => unknown) | undefined {
   w.dropping = !at;
   w.held = new Set([...w.held, ...stale]);
   w.complete = false;
-  w.prev = old && at ? { old, to, at, held: before.held, left, deleted: kept_.deleted } : undefined;
+  w.prev =
+    old && at ? { old, to, at, held: before.held, mine, files: kept_files, left, deleted: kept_.deleted } : undefined;
   return () => {
     if (files() !== was) {
       w.backBegun = false;
@@ -392,6 +407,8 @@ function restore(w: World, prev: Earlier) {
   w.to = prev.to;
   w.brought = new Set([prev.to!]);
   w.held = new Set(prev.held);
+  // a file of the user that the cut update had taken is the user's again
+  w.mine = new Set([...w.mine, ...prev.mine]);
   w.stale = new Set();
   w.complete = true;
   w.left = prev.left && new Map(prev.left);
@@ -554,7 +571,8 @@ const backJob: Job = {
     const held = record(w);
     if (!prev) return held || leftOver(w.dev) ? 'a way back ended with something left' : undefined;
     // the complete update that the one taken back had taken the place of is the state again
-    if (!held || hashAt(w.dev, prev.at) !== prev.old) return 'a way back lost the complete update before it';
+    if (!held || [...prev.files].some(([p, hash]) => hashAt(w.dev, p) !== hash))
+      return 'a way back lost the complete update before it';
     count('a way back to a complete update');
     restore(w, prev);
     return undefined;
