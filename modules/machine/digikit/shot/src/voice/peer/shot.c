@@ -11,6 +11,7 @@
 #include <dk/peer/loop_piece.h>
 #include <dk/peer/pcm16_reader.h>
 #include "voice/shot_voice.h"
+#include "voice/peer/reading.h"
 #include "shot_piece.h"
 
 #define INLINE static inline __attribute__((always_inline)) SHOT_TEXT
@@ -68,9 +69,10 @@ INLINE uint32_t frame_of(int32_t word, uint32_t frames)
 }
 
 /* The frames a note plays, [start, end) (src/shot_piece.h). */
-INLINE void region_of(const int32_t *params, uint32_t frames, uint32_t *start, uint32_t *end)
+INLINE void region_of(const int32_t *params, int32_t start_word, uint32_t frames, uint32_t *start,
+                      uint32_t *end)
 {
-    *start = frame_of(params[SHOT_P_START], frames);
+    *start = frame_of(start_word, frames);
     *end = frame_of(params[SHOT_P_END], frames);
     shot_piece(start, end, frames);
 }
@@ -175,12 +177,26 @@ SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t
     frames = e->frames;
     s->token = e->token;
     s->entry = index;
-    region_of(params, frames, &start, &end);
+    s->start_word = params[SHOT_P_START];
+    region_of(params, s->start_word, frames, &start, &end);
     mode = play_of(params[SHOT_P_PLAY]);
+    s->mode = mode;
+    s->played.region.hi = (int32_t)end;
     s->index = (int32_t)(shot_play_reverses(mode) ? end - 1 : start);
     s->frac = 0;
     s->done = 0;
     return 0;
+}
+
+/* Keeps the reading of the last block, from where the cursor is, to fade out over the next blocks. Nothing when such a fade already runs. */
+INLINE void leave(shot_state *s)
+{
+    if (s->tail_left)
+        return;
+    shot_reading_copy(&s->tail, &s->played);
+    s->tail.cursor.index = s->index;
+    s->tail.cursor.frac = s->frac;
+    s->tail_left = SHOT_FADE_BLOCKS;
 }
 
 INLINE void silence(uint32_t *out)
@@ -195,12 +211,11 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     uint32_t *out = (uint32_t *)in->out;
     const volatile dk_sample_pool_entry *e = &s->pool[s->entry & (SHOT_POOL_ENTRIES - 1)];
     int32_t (*v)[DK_BLOCK] = s->block;
-    uint32_t mode, frames, rate, base, done = 0, forced = 0, reverse, loop, first, last, fade,
-                                       reads = 1;
-    int32_t lo, hi, start, end, bottom, travel;
-    dk_pcm16_cursor c, at[2];
-    dk_pcm16_region region[2];
+    uint32_t mode, frames, rate, base, done, forced = 0, reverse, loop, first, last, halved, gain,
+                                             step;
+    int32_t lo, hi, bottom, travel, index;
     dk_loop_piece piece;
+    shot_reading now;
     const int16_t *pcm;
     s->playhead = 0; /* set again below while the voice sounds */
     if (s->done || !s->token) {
@@ -217,73 +232,117 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
         goto stale;
     pcm = SHOT_PCM(base);
 
-    mode = play_of(params[SHOT_P_PLAY]);
+    /* A change of PLAY keeps the old reading for the short fade; while one runs, the next change waits. */
+    mode = s->ending ? s->mode : play_of(params[SHOT_P_PLAY]);
+    if (mode != s->mode) {
+        if (s->tail_left) {
+            mode = s->mode;
+        } else {
+            leave(s);
+            s->mode = mode;
+            s->markers = (dk_loop_markers){0, 0, 0};
+            s->in_force = (dk_loop_in_force){0, 0, 0};
+        }
+    }
     reverse = shot_play_reverses(mode);
-    loop = shot_play_loops(mode);
-    region_of(params, frames, &first, &last);
-    start = (int32_t)first;
-    end = (int32_t)last;
+    loop = shot_play_loops(mode) && !s->ending;
     rate = rate_held(&s->held, in->pitch, params[SHOT_P_PITCH], rate);
-    piece = loop_of(params, mode, frames, first, last);
-    lo = reverse || loop ? start : 0;
-    hi = end;
-    bottom = loop ? (int32_t)piece.first : lo; /* where a loop goes back to */
-    c.index = s->index;
-    c.frac = s->frac;
     travel = dk_loop_travel(rate);
+    index = s->index;
+    region_of(params, loop ? params[SHOT_P_START] : s->start_word, frames, &first, &last);
+    piece = loop_of(params, mode, frames, first, last);
+    if (loop) {
+        const dk_loop_markers_block block = dk_loop_markers_take(&s->markers, &piece, frames, index,
+                                                                 rate, reverse, s->in_force.fade);
+        piece = block.piece;
+        if (block.jump) { /* the loop moved out of the pass: by the short fade to it */
+            leave(s);
+            index = (int32_t)(reverse ? piece.end - 1 : piece.first);
+        }
+        /* the range begins where the loop does; forwards with loop points, at START when that is before it */
+        lo = (int32_t)(!reverse && shot_play_uses_loop_points(mode) && first < piece.first
+                           ? first
+                           : piece.first);
+        hi = (int32_t)piece.end;
+    } else {
+        s->markers.end = 0;
+        lo = reverse ? (int32_t)first : 0;
+        hi = (int32_t)last;
+    }
+    bottom = loop ? (int32_t)piece.first : lo; /* where a loop goes back to */
     /* In a loop a cursor behind the piece (below it forward, above it in reverse) plays on into it, so that an edge that moves faster than the
        sound cannot restart it in every block. Not when the block can reach the far end: there the cursor goes into the region, as a wrap does. */
     if (loop) {
         if (!reverse) {
             /* one frame more: the interpolation reads the next frame too, and past `hi` it would wrap to the cursor's own start */
-            if (c.index < lo && c.index + travel + 1 < hi)
-                lo = c.index;
-        } else if (c.index >= hi && c.index - travel >= bottom) {
+            if (index < lo && index + travel + 1 < hi)
+                lo = index;
+        } else if (index >= hi && index - travel >= bottom) {
             /* one frame above the cursor, the neighbour of the interpolation, inside the sample */
-            hi = c.index + 2 < (int32_t)frames ? c.index + 2 : (int32_t)frames;
+            hi = index + 2 < (int32_t)frames ? index + 2 : (int32_t)frames;
         }
     }
-    /* a cursor outside the range: a loop goes into the region, anything else renders this block over the whole sample and ends the voice */
-    if (c.index < lo || c.index >= hi) {
-        if (loop && lo < hi) {
-            c.index = reverse ? hi - 1 : bottom;
-        } else {
-            lo = 0;
-            hi = (int32_t)frames;
-            forced = 1;
+    /* A loop takes a cursor outside its range into the region. A one-shot that a marker ends reads on over the whole sample for the short fade: the cursor is
+       outside the range, or END has come down and the block reaches it. */
+    if (loop) {
+        if (index < lo || index >= hi) {
+            if (lo < hi) {
+                leave(s);
+                index = reverse ? hi - 1 : bottom;
+            } else {
+                forced = 1;
+            }
         }
+    } else if (!s->ending && (index < lo || index >= hi ||
+                              (!reverse && hi < s->played.region.hi && index + travel + 3 >= hi))) {
+        s->ending = SHOT_FADE_BLOCKS;
     }
-    region[0].lo = lo;
-    region[0].hi = hi;
-    region[0].loop = loop && !forced;
-    region[0].first = region[0].loop ? bottom : lo;
-    at[0] = c;
-    fade = region[0].loop
-               ? dk_loop_in_force_take(&s->in_force, &piece, frames, c.index, rate, reverse)
-               : 0;
-    if (dk_loop_fade_reaches(c.index, travel, bottom, hi, fade, reverse)) {
-        const dk_loop_fade_read second = dk_loop_fade_second(&c, &region[0], fade, reverse);
-        at[1] = second.cursor;
-        region[1] = second.region;
-        reads = 2;
+    if (s->ending || forced) {
+        lo = 0;
+        hi = (int32_t)frames;
+        loop = 0;
     }
-    for (uint32_t k = 0; k < reads; ++k)
-        done |= dk_pcm16_read(pcm, frames, &at[k], &region[k], rate, reverse, v[k]) & (k == 0);
-    if (reads == 2)
-        dk_loop_fade_mix(v[0], v[1], c, &region[0], rate, reverse, fade);
-    c = at[0];
-    done |= forced;
-    s->index = c.index;
-    s->frac = c.frac;
+    now.cursor.index = index;
+    now.cursor.frac = s->frac;
+    now.region.lo = lo;
+    now.region.hi = hi;
+    now.region.loop = loop;
+    now.region.first = loop ? bottom : lo;
+    now.rate = rate;
+    now.reverse = reverse;
+    now.fade = loop ? dk_loop_in_force_take(&s->in_force, &piece, frames, index, rate, reverse) : 0;
+    shot_reading_copy(&s->played, &now);
+    done = shot_read(pcm, frames, &now, v[0], v[1], &halved) | forced;
+    if (s->tail_left) { /* the two readings are mixed at half level */
+        uint32_t tail_halved;
+        if (!halved)
+            for (uint32_t i = 0; i < DK_BLOCK; ++i)
+                v[0][i] >>= 1;
+        shot_read(pcm, frames, &s->tail, v[1], v[2], &tail_halved);
+        if (!tail_halved)
+            for (uint32_t i = 0; i < DK_BLOCK; ++i)
+                v[1][i] >>= 1;
+        shot_crossfade(v[0], v[1], s->tail_left--);
+        halved = 1;
+    }
+    /* A note that ends by itself falls from G to 0 in the block where it ends (step G / 31); one that a marker ended over the blocks of the short fade. */
+    gain = gain_q32(SHOT_GAIN_BITS);
+    step = done ? gain_q32(SHOT_RAMP_STEP_BITS) : 0;
+    if (s->ending) {
+        gain = gain / SHOT_FADE_BLOCKS * s->ending;
+        step = done ? gain / 31 : gain_q32(SHOT_GAIN_BITS) / SHOT_FADE_SAMPLES;
+        done |= !--s->ending;
+    }
+    s->index = now.cursor.index;
+    s->frac = now.cursor.frac;
     s->done = done;
     if (!done)
         s->playhead = dk_playhead_pack(
             s->entry & (SHOT_POOL_ENTRIES - 1),
-            (uint32_t)c
+            (uint32_t)now.cursor
                 .index); /* the entry this voice plays and the cursor, as the SHARC voice publishes them */
-    dk_q31_gain_to_floats(out, v[0], gain_q32(SHOT_GAIN_BITS),
-                          done ? gain_q32(SHOT_RAMP_STEP_BITS) : 0);
-    if (reads == 2) /* the mix is at half level: one step of the exponent */
+    dk_q31_gain_to_floats(out, v[0], gain, step);
+    if (halved) /* one step of the exponent */
         for (uint32_t i = 0; i < DK_BLOCK; ++i)
             if (out[i] & 0x7fffffffu)
                 out[i] += 1u << 23;

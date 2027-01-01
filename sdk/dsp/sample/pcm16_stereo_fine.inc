@@ -8,6 +8,10 @@
 //         then DK_SAMPLE_FINE_STATE_WORDS words of the reader's own state.
 //   Loop, reverse, done and the cursor after the block are those of the linear reader, bit for bit.
 //
+// _dk_sample_pcm16_stereo_fine_plain.  The same arguments: one block of the cursor as it stands, by the direct way (frame by
+//   frame with the linear reader; six points with the fade for a loop of its own), whatever its rate. No history is read or
+//   written, so the reads of a copy of a cursor give the end of what it played, to mix with what it plays now.
+//
 // _dk_sample_pcm16_stereo_fine_reset / dk_sample_pcm16_stereo_fine_reset.: R12 = the fine cursor. Clears the reader's state,
 //   for a note-on; the cursor's six words stay. No machine needs to know the state's size beyond reserving it.
 //
@@ -144,8 +148,15 @@ _dk_fine_reset_end: DM(I4, M6) = R0;
 
 .GLOBAL _dk_sample_pcm16_stereo_fine;
 .GLOBAL dk_sample_pcm16_stereo_fine.;
+.GLOBAL _dk_sample_pcm16_stereo_fine_plain;
+_dk_sample_pcm16_stereo_fine_plain:
+    R0 = 1;
+    JUMP _dk_fine_enter;
 _dk_sample_pcm16_stereo_fine:
 dk_sample_pcm16_stereo_fine.:
+    R0 = 0;
+_dk_fine_enter:
+    DM(_dk_fine_plain) = R0;
     DK_ENTER(33);
     DK_SAVE(2, R3);
     DK_SAVE(3, R5);
@@ -209,6 +220,12 @@ dk_sample_pcm16_stereo_fine.:
     DM(DK_FINE_L_LAST_RATE, I5) = R13;
     CALL _dk_fine_bounds;
     CALL _dk_fine_take_loop;
+    R0 = DM(_dk_fine_plain);
+    R0 = PASS R0;
+    IF EQ JUMP _dk_fine_read;
+    CALL _dk_fine_direct;
+    JUMP _dk_fine_exit;
+_dk_fine_read:
     R9 = DM(3, I1);
     R14 = DM(DK_FINE_L_RATE, I5);
     R15 = DM(DK_FINE_L_MODE, I5);
@@ -521,3 +538,4 @@ _dk_fine_fades:
 .VAR _dk_fine_local[18];
 .VAR _dk_fine_held_cursor;
 .VAR _dk_fine_held_outputs;
+.VAR _dk_fine_plain;

@@ -158,11 +158,11 @@ def generate(check: bool) -> None:
     )
     pair("loop-to-fwd", wl, wr)
     live(
-        "a live end moved behind the cursor fades the block and ends the voice",
+        "a live end moved behind the cursor ends the voice with the short fade",
         {},
         3,
         {"end": w(50)},
-        4,
+        6,
         {0: (False, 0, n), 3: (False, 0, 50)},
     )
     live(
@@ -179,23 +179,23 @@ def generate(check: bool) -> None:
         3,
         {"start": w(150)},
         5,
-        {0: (False, 0, n), 3: (False, w(150), n)},
+        {0: (False, 0, n)},
     )
     live(
-        "a live start above the cursor ends reverse play with the ramp",
+        "a live start above the cursor counts from the next note in reverse",
         {"play": t.REV},
         2,
         {"start": w(150)},
         3,
-        {0: (True, 0, n), 2: (True, w(150), n)},
+        {0: (True, 0, n)},
     )
     live(
         "a live end at or below start in reverse ends the voice with the ramp",
         {"play": t.REV, "start": w(20)},
         2,
         {"start": w(120), "end": w(100)},
-        3,
-        {0: (True, 20, n), 2: (True, 120, 100)},
+        5,
+        {0: (True, 20, n), 2: (True, 20, 100)},
     )
     # an END at or before START plays the piece between them (src/shot_piece.h), at least the closest knobs' (2 frames of the 200)
     between = {"start": w(100), "end": w(40)}
@@ -258,16 +258,16 @@ def generate(check: bool) -> None:
         {},
         3,
         {"start": w(60), "end": w(20)},
-        3,
-        {0: (False, 0, n), 3: (False, 20, 60)},
+        5,
+        {0: (False, 0, n), 3: (False, 0, 20)},
     )
     live(
-        "a live crossing ahead of the cursor plays on to the later marker",
+        "a live crossing ahead of the cursor plays on to the new end",
         {},
         1,
         {"start": w(150), "end": w(100)},
         6,
-        {0: (False, 0, n), 1: (False, 100, 150)},
+        {0: (False, 0, n), 1: (False, 0, 100)},
     )
     # in a loop END sweeps down past START and back: the region shrinks to the shortest and grows on the other side
     s = t.Shot(PAIRED[0])
