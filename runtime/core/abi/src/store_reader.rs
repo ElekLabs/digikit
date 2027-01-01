@@ -59,6 +59,47 @@ impl Run {
     }
 }
 
+/// A leased file as a value: what another task reads while the `Lease` is held, and the identity the store found it by (first sector,
+/// size, content hash).
+#[derive(Clone, Copy)]
+pub struct FileRef {
+    reader: StoreReader,
+    first: u32,
+    size: u32,
+    sha: [u8; 32],
+}
+
+/// Most sectors one `FileRef::read_into` takes (64 KiB, the store's limit). The store lock is held for the whole read.
+pub const BULK_SECTORS: usize = 128;
+
+impl FileRef {
+    pub fn size(&self) -> u32 {
+        self.size
+    }
+
+    /// Is this the same committed file: its place, size and content hash?
+    pub fn same(&self, other: &FileRef) -> bool {
+        self.first == other.first && self.size == other.size && self.sha == other.sha
+    }
+
+    /// Whole sectors (1 to `BULK_SECTORS`) from `sector` on, in one call. The store asks for `dst` on a 16-byte border.
+    pub fn read_into(&self, sector: u32, dst: &mut [u8]) -> Result<(), i32> {
+        let count = dst.len() / SECTOR_BYTES;
+        if dst.len() % SECTOR_BYTES != 0 || count == 0 || count > BULK_SECTORS {
+            return Err(dkrt_sdk::E_CONTRACT);
+        }
+        let file = DkrtStoreFile {
+            first: self.first,
+            size: self.size,
+            sha: self.sha,
+        };
+        match unsafe { (self.reader.read)(&file, sector, count as u32, dst.as_mut_ptr()) } {
+            0 => Ok(()),
+            error => Err(error),
+        }
+    }
+}
+
 pub struct Lease {
     reader: StoreReader,
     id: i32,
@@ -116,6 +157,16 @@ impl StoreReader {
 impl Lease {
     pub fn size(&self) -> u32 {
         self.file.size
+    }
+
+    /// The leased file as a value; valid while this lease is held.
+    pub fn file(&self) -> FileRef {
+        FileRef {
+            reader: self.reader,
+            first: self.file.first,
+            size: self.file.size,
+            sha: self.file.sha,
+        }
     }
 
     /// The content hash of the file the store keeps in its table (the first four bytes of the hash slot): another file at the same path has another one.

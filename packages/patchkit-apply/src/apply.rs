@@ -109,7 +109,6 @@ impl Plan {
             rows: ["window1.rows", "window2.rows"].map(|n| find(n).unwrap_or(0)),
         })
     }
-
 }
 
 /// Where the DSP link's windows sit in the DSP's memory, as [`Plan::dsp_window_bases`] gives them.

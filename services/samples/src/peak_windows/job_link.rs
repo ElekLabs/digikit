@@ -1,4 +1,4 @@
-//! `JobLink`: what the service file gives the peak windows at its start, and `JobFile`: the trait it gives it through.
+//! `JobLink`: what the service file gives the peak windows at its start (`ServiceFile::job_link`).
 
 use crate::peak_windows::PeakJobs;
 use dkrt_sdk::api::JobDoneFn;
@@ -22,9 +22,4 @@ impl JobLink {
     pub(crate) const fn done(&self) -> JobDoneFn {
         self.done
     }
-}
-
-/// The service file, as the owner knows it at its start.
-pub trait JobFile {
-    fn job_link() -> JobLink;
 }

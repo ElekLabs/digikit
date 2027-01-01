@@ -3,7 +3,7 @@
 //! The samples service sends its pages to the DSP's link port 0: a tag word and 1,024 payload words, in the byte order of the stock
 //! word helper (least significant byte first). The DSP checks each tag, copies the page into DDR and, while the sender asks, writes
 //! what it did into the `pool` words of its reply record ([dsp.reply] of sdk/decl). Only those words are observable to the ColdFire, so
-//! this models the receiver's counters and nothing of the copy. The rules are `spw_dsp_rule` of `services/samples` and the receive
+//! this models the receiver's counters and nothing of the copy. The rules are `services/samples/src/pool/ddr/wire.rs` and the receive
 //! callback and block tail of the DSP source (`services/samples/dks/dsp/pool-dn2.s`), which this follows line by line.
 //!
 //! Not modelled: the dead status (3) the DSP enters when its driver is in a state the callback does not expect; the host never makes

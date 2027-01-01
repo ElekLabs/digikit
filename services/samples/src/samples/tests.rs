@@ -1,7 +1,7 @@
 use super::*;
 use crate::events::PoolEvent;
 use crate::extrema::tests::brute;
-use crate::peak_windows::job_link::{JobFile, JobLink};
+use crate::peak_windows::job_link::JobLink;
 use crate::peak_windows::{PeakJob, PeakJobs};
 use crate::pool::answer::Answer;
 use crate::pool::store_pool::tests::{add_file, know_no_owner, leases, native, rig, Rig, HOST};
@@ -9,6 +9,7 @@ use crate::pool::table::{pool_clear, pool_status, PoolTable};
 use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
 use crate::pool::WindowStepFn;
+use crate::service_file::ServiceFile;
 use dkrt_abi::provider::ConsumerId;
 use dkrt_sdk::sample_tracks::{Handle, PATH, READY};
 use dkrt_sdk::{E_BUSY, E_LOST};
@@ -24,7 +25,7 @@ fn table() -> &'static PoolCell {
 /// The file of the tests: jobs of its own, whose ends `done` keeps for the test.
 struct TestFile;
 
-impl JobFile for TestFile {
+impl ServiceFile for TestFile {
     fn job_link() -> JobLink {
         JobLink::new(Box::leak(Box::new(PeakJobs::new())), done)
     }

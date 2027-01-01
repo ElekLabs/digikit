@@ -116,36 +116,35 @@ fn the_state_survives_a_snapshot_with_a_frame_in_progress() {
     assert_eq!(b.block().unwrap()[2], 2);
 }
 
-/// The Rust constants are the ColdFire header's: `pool_wire.h` is the one source of the protocol's numbers.
+/// The stand-in's constants are the sender's: `services/samples/src/pool/ddr/wire.rs` is the one source of the protocol's numbers.
 #[test]
-fn the_constants_are_the_ones_of_the_c_header() {
-    const WIRE_H: &str =
-        include_str!("../../../../../runtime/platform/sample-pool/src/cf/pool_wire.h");
-    const ALLOC_H: &str =
-        include_str!("../../../../../runtime/platform/sample-pool/src/cf/pool_alloc.h");
-    let define = |text: &str, name: &str| -> u32 {
-        let value = text
+fn the_constants_are_the_ones_of_the_sender() {
+    const WIRE_RS: &str = include_str!("../../../../../services/samples/src/pool/ddr/wire.rs");
+    let constant = |name: &str| -> u32 {
+        let value = WIRE_RS
             .lines()
             .find_map(|l| {
-                let mut w = l.strip_prefix("#define ")?.split_whitespace();
-                (w.next()? == name).then(|| w.next().map(str::to_owned))?
+                let rest = l.strip_prefix("pub const ")?.strip_prefix(name)?;
+                rest.strip_prefix(':')?
+                    .split_once("= ")?
+                    .1
+                    .strip_suffix(';')
             })
-            .unwrap_or_else(|| panic!("{name} is not defined"));
-        let value = value.trim_end_matches('u');
+            .unwrap_or_else(|| panic!("{name} is not defined"))
+            .replace('_', "");
         match value.strip_prefix("0x") {
             Some(hex) => u32::from_str_radix(hex, 16),
             None => value.parse(),
         }
         .unwrap()
     };
-    assert_eq!(MAGIC, define(WIRE_H, "SPW_ACK_MAGIC"));
-    assert_eq!(VERSION, define(WIRE_H, "SPW_ACK_VERSION"));
-    assert_eq!(XOR, define(WIRE_H, "SPW_ACK_XOR"));
-    assert_eq!(TAG_PREFIX, define(WIRE_H, "SPW_TAG_MAGIC") >> 28);
-    assert_eq!(ASK_PREFIX, define(WIRE_H, "SPW_TAG_ASK") >> 28);
-    assert_eq!(ST_ARMED, define(WIRE_H, "SPW_ST_ARMED"));
-    assert_eq!(ST_ERROR, define(WIRE_H, "SPW_ST_ERROR"));
-    assert_eq!(ERR_TAG, define(WIRE_H, "SPW_ERR_TAG"));
-    assert_eq!(ERR_SEQ, define(WIRE_H, "SPW_ERR_SEQ"));
-    assert_eq!(FRAME, 4 + define(ALLOC_H, "SPA_PAGE_BYTES") as usize);
+    assert_eq!(MAGIC, constant("ACK_MAGIC"));
+    assert_eq!(VERSION, constant("ACK_VERSION"));
+    assert_eq!(XOR, constant("ACK_XOR"));
+    assert_eq!(TAG_PREFIX, constant("TAG_PAGE") >> 28);
+    assert_eq!(ASK_PREFIX, constant("TAG_ASK") >> 28);
+    assert_eq!(ST_ARMED, constant("STATUS_ARMED"));
+    assert_eq!(ST_ERROR, constant("STATUS_ERROR"));
+    assert_eq!(ERR_TAG, constant("ERR_TAG"));
+    assert_eq!(ERR_SEQ, constant("ERR_SEQ"));
 }

@@ -82,7 +82,7 @@ cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x56, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "f44b8037b4b199d47efc3899eb659b74", offset = 0x56, len = 4 }
 mark = "D"
-users = ["core/dsp-link", "core/health", "core/sample-pool"]
+users = ["core/dsp-link", "core/health", "core/services/samples"]
 doc = "The literal of the handler's first `pea`: the address of the record copy (the DSP's last reply). dl_diag reads the diagnostic words there; the same site core/health reads."
 
 [[site]]

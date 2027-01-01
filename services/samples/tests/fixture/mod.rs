@@ -14,8 +14,8 @@ use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture,
 };
-use dkrt_svc_samples::peak_windows::job_link::JobFile;
 use dkrt_svc_samples::pool::table::{self, PoolTable, POOL_TABLE};
+use dkrt_svc_samples::service_file::ServiceFile;
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();

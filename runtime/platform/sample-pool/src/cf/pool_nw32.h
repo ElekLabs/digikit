@@ -1,5 +1,5 @@
-/* Address helpers of the sample pool that every device shares (no firmware access, no device model). pool_core.h (DT2) and pool_alloc.h
- * (DN2) include it; tests/patchkit/test_sample_pool_core.py and test_sample_pool_dn2.py compile them on the host. */
+/* Address helpers of the DT2 sample pool (no firmware access). pool_core.h
+ * includes it; runtime/platform/sample-pool/tests/pool-core.test.ts compiles it on the host. */
 #ifndef SP_NW32_H
 #define SP_NW32_H
 #include <stdint.h>

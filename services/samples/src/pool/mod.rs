@@ -2,6 +2,7 @@
 mod adapter;
 pub mod answer;
 pub(crate) mod backing;
+pub mod ddr;
 pub mod entry;
 pub(crate) mod store_pool;
 pub mod table;

@@ -7,8 +7,7 @@
   ],
   "namedInputs": {
     "reads": [
-      "{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h",
-      "{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h"
+      "{workspaceRoot}/services/samples/src/pool/ddr/wire.rs"
     ]
   }
 }

@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The sample backing behind the runtime's per-track samples (dkrt_pool.h, version 1): DT2 borrows the stock sample pool; DN2 owns a DDR range and streams samples into it over LP0"
+summary = "The flashed part of the sample backing: DT2 borrows the stock sample pool (dkrt_pool.h, version 1); DN2 carries what the samples service needs for its own DDR range (the DSP boot window and port, the range and the store reader)"
 ports = ["dt2-1.17", "dn2-1.12"]
 requires = ["core/runtime"]
 
@@ -15,23 +15,16 @@ requires = ["core/runtime"]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
-# One adapter, one object per device (docs/design/sample-api-1.5.md 2.3 and recommendation 9). Both export the same symbols of
-# src/dkrt_pool.h: dkpool_version, dkpool_load, dkpool_release, dkpool_check, dkpool_free_frames and dkpool_tick, and the optional dkpool_cancel. The runtime lists them as
-# optional imports; without this module they resolve to 0 and `sample_pool_add` returns E_CONTRACT.
+# Per device (docs/design/dn2-sample-pool.md):
 #
-# DT2 (src/cf/dt2): borrows the stock pool through the stock loader, queued on the SampleLoaderBgWorker (finding 109). No hook: the runtime
-# calls dkpool_tick from its UI loop pass, which delivers the completions and finds a stock reset.
+# DT2 (src/cf/dt2): the adapter. It borrows the stock pool through the stock loader, queued on the SampleLoaderBgWorker (finding 109), and
+# exports the calls of dkrt_pool.h through `sample_pool_info`. No hook: the samples service calls dkpool_tick from its UI pass.
 #
-# DN2 (src/cf/dn2, src/dsp/dn2; docs/design/dn2-sample-pool.md): an allocator over [adapter.sample_pool] ddr_base and ddr_bytes of
-# devices/digitone-ii.toml (4 KiB pages, first fit, identity sharing, released blocks cached, no reset, so no dkrt_pool_lost), and the LP0 page
-# transport of the earlier private proof made permanent: the ColdFire reads the store file in ranges (dkrt_store_stat, dkrt_store_read), sends 4 KiB pages with
-# its own bounded LP0 sender from a job on the stock SampleLoader worker task (design section 2), and the DSP copies each page into DDR in the LP0 callback and acknowledges it in the `pool` words of the reply record
-# ([dsp.reply] of sdk/decl), which it writes only while the sender asks.
-# The flashed DSP object is only the boot-time cache window and the port block (src/dsp/dn2/boot-window.s). The receiver is the DSP part of the samples
-# service (services/samples/dks/dsp/pool-dn2.s): loaded from the card, it runs from the tail slot `block_tail` of core/dsp-link and from the LP0 interrupt.
-# The shared logic that does not touch the firmware is src/cf/pool_core.h (the DT2 stock slot model), pool_nw32.h (address helpers),
-# pool_alloc.h (the DN2 allocator) and pool_wire.h (page tag, acknowledgement and the page state machine); tests/patchkit/test_sample_pool_*.py
-# compile them on the host.
+# DN2: no adapter here. The pool that owns a DDR range, its transfer over LP0 and its DSP receiver are in the samples service
+# (services/samples, loaded from the card). Flashed is only what must be in the image before that: the DSP boot window (the noncacheable
+# window of the receive buffer, which exists before the stock cache enable) with the port block, the tail slot of core/dsp-link, the range
+# and the store reader. The shared logic that does not touch the firmware is src/cf/pool_core.h (the DT2 stock slot model) and
+# pool_nw32.h (address helpers).
 
 # The device's slot floor and reserved DDR range, from [adapter.sample_pool] of the device files (`patchkit gen`).
 [[gen]]
@@ -54,19 +47,11 @@ sp_dsp_pool_base = "dsp.voice.value.sample.pool_base"
 sp_slot_pool_done = "slot.pool_done"
 sp_slot_pool_lost = "slot.pool_lost"
 
-# The copy of the DSP's reply record and the stock short sleep. The pages go out through our own sender (src/cf/dn2/send.c): the stock
-# sender is not used.
 [[object]]
 path = "build/sample-pool-dn2.dko.json"
-sources = ["src/cf/dn2/pool.c", "src/cf/dn2/xfer.c", "src/cf/dn2/send.c", "src/cf/dn2/device.s"]
+sources = ["src/cf/dn2/device.s", "src/cf/dn2/store_reader.c"]
 place = "cf.expansion"
 devices = ["dn2"]
-
-[object.externs]
-sp_rec_lit = "cf.link.site.reply_copy_lit"
-sp_stock_sleep = "cf.rtos.fn.sleep_us"
-sp_slot_pool_done = "slot.pool_done"
-sp_slot_pool_lost = "slot.pool_lost"
 
 [[object]]
 path = "build/sample-pool-dsp-dn2.dko.json"
@@ -93,15 +78,28 @@ devices = ["dn2"]
 resource = "dsp.cache.rr4"
 devices = ["dn2"]
 
-# The data table of this adapter (the calls of dkrt_pool.h) and the two pointer slots of its events, exported to the image's info table (`dkrt_info_table`): the samples
-# service file finds the table by the hash of its name (`CoreApi::info`) and fills the slots with its routines. See src/cf/pool_events.h.
+# The tables exported to the image's info table (`dkrt_info_table`), which the samples service file finds by the hash of their names
+# (`CoreApi::info`): DT2 the calls of dkrt_pool.h with the two pointer slots of their events (src/cf/pool_events.h); DN2 the range of the
+# pool and the store reader.
 [[info]]
 name = "sample_pool_info"
 symbol = "sample_pool_info"
-devices = ["dt2", "dn2"]
+devices = ["dt2"]
+
+[[info]]
+name = "sample_port_info"
+symbol = "sample_port_info"
+devices = ["dn2"]
+
+[[info]]
+name = "store_reader_info"
+symbol = "store_reader_info"
+devices = ["dn2"]
 
 [[slot]]
 name = "pool_done"
+devices = ["dt2"]
 
 [[slot]]
 name = "pool_lost"
+devices = ["dt2"]

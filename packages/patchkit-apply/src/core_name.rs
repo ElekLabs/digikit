@@ -43,7 +43,9 @@ pub fn of(stock: &[u8], reg: &Registry, lib: &Library) -> Result<CoreName> {
     let ids = closure(lib, info, info.patch_set("device")?)
         .map_err(|e| err!("the core's name: {dev}'s `device` patch set: {e}"))?;
     if !ids.iter().any(|id| id == "core/runtime") {
-        return Err(err!("the core's name: {dev}'s `device` patch set holds no core/runtime"));
+        return Err(err!(
+            "the core's name: {dev}'s `device` patch set holds no core/runtime"
+        ));
     }
     let options = Options {
         record: false,
@@ -90,7 +92,8 @@ fn written(applied: &apply::Applied, stock_len: usize) -> Result<Vec<Vec<u8>>> {
         .main()
         .ok_or_else(|| err!("the image has no MAIN OS"))?;
     let base = u64::from(main.dest);
-    let segments = dkpatchrecord::chain::read_segments(&main.data, base).map_err(|e| err!("{e}"))?;
+    let segments =
+        dkpatchrecord::chain::read_segments(&main.data, base).map_err(|e| err!("{e}"))?;
     let bytes_at = |addr: u64, len: usize| -> Option<&[u8]> {
         if let Some(at) = addr.checked_sub(base).map(|at| at as usize)
             && at < stock_len

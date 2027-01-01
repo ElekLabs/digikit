@@ -1,17 +1,15 @@
 /**
- * core/sample-pool, Digitone II DSP object on the SHARC-only rig: our assembled receiver against stand-ins of the stock LP0 driver.
+ * core/sample-pool, Digitone II DSP object on the SHARC-only rig: our assembled receiver (the samples service's, with the flashed boot window) against
+ * stand-ins of the stock LP0 driver.
  * Port of test_sample_pool_dsp_dn2.py (T1g phase 5).
  *
  * The stand-ins (tests/fixtures/sample-pool-dn2/driver.s) only record what we pass to the driver; they assert nothing about the driver
- * itself. What is tested is our code: the set-up order and refusals, the page rules against the C reference (spw_dsp_rule in
- * pool_wire.h), where a page lands in DDR, the rearm after every callback, and the acknowledgement words, which are decoded by the C
- * decoder of the ColdFire side. The real driver, the DMA, the cache and the timing are for the emulator test.
+ * itself. What is tested is our code: the set-up order and refusals, the page rules of wire.rs, where a page lands in DDR, the rearm after every callback, and the acknowledgement words, which are decoded as the
+ * ColdFire decodes them. The real driver, the DMA, the cache and the timing are for the emulator test.
  */
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { RawRig, REPLY_POOL, REPLY_POOL_WORDS, REPLY_ROW_BYTES, REPLY_ROWS, REPLY_HEADER_BYTES, replyWord, strayBytes } from '@digi/sharc-rig-kit';
 
 const REPO = path.resolve(import.meta.dirname, '../../../..');
@@ -162,47 +160,21 @@ class Pool {
 
 const tag = (seq: number, page: number): number => u32(0xd0000000 | (seq << 20) | page);
 
-// ---- the C reference and the C decoder of the ColdFire side ----
+// ---- the protocol as the sender has it (services/samples/src/pool/ddr/wire.rs) ----
 
-const REF_C = `
-#include <stdio.h>
-#include <stdlib.h>
-#include "cf/pool_wire.h"
-int main(int argc, char **argv)
-{
-    if (argv[1][0] == 'r') {   /* rule: last tag page-count */
-        printf("%u\\n", spw_dsp_rule((uint32_t)strtoul(argv[2], 0, 16), (uint32_t)strtoul(argv[3], 0, 16), (uint32_t)atoi(argv[4])));
-    } else {                   /* decode four words */
-        uint32_t w[4]; spw_ack a; int i;
-        for (i = 0; i < 4; i++) w[i] = (uint32_t)strtoul(argv[2 + i], 0, 16);
-        if (!spw_ack_decode(w, &a)) { puts("invalid"); return 0; }
-        printf("%u %u %u %u %x\\n", a.status, a.error, a.errcount, a.count, a.last);
-    }
-    return 0;
+/** The receiver's decision on a page tag: 0 accept, 1 repeat of the last one, 4 bad tag, 5 bad sequence number. */
+function rule(last: number, t: number): number {
+  if (t >>> 28 !== 0xd || (t & 0xfffff) >= DDR_PAGES) return 4;
+  if (t === last) return 1;
+  return ((t >>> 20) & 0xff) === ((((last >>> 20) & 0xff) + 1) & 0xff) ? 0 : 5;
 }
-`;
 
-let tmp = '';
-let exe = '';
-const ref = (...args: (string | number)[]): string =>
-  execFileSync(exe, args.map(String), { encoding: 'utf8' }).trim();
-
-beforeAll(() => {
-  tmp = mkdtempSync(path.join(tmpdir(), 'sp-ref-'));
-  const src = path.join(tmp, 'ref.c');
-  exe = path.join(tmp, 'ref');
-  execFileSync('sh', ['-c', `cat > ${src}`], { input: REF_C });
-  execFileSync(
-    'cc',
-    ['-Wall', '-Werror', `-I${path.join(MOD, 'src')}`, `-I${path.join(REPO, 'runtime/core/include')}`, src, '-o', exe],
-    { timeout: 25_000 },
-  );
-});
-afterAll(() => rmSync(tmp, { recursive: true, force: true }));
-
+/** Status, error, error count, page count and last tag of the four words; `invalid` for a wrong magic, version or checksum. */
 function decoded(words: number[]): 'invalid' | number[] {
-  const out = ref('d', ...words.map((w) => u32(w).toString(16)));
-  return out === 'invalid' ? out : out.split(' ').map((x, i) => (i === 4 ? parseInt(x, 16) : Number(x)));
+  const h = words.flatMap((w) => [w & 0xffff, w >>> 16]);
+  const sum = h.slice(0, 7).reduce((a, x) => (a + x) & 0xffff, 0);
+  if (h[0] !== 0x5350 || h[1] !== 3 || h[7] !== (sum ^ 0x5a5a)) return 'invalid';
+  return [h[2]!, h[3]! & 0xff, h[3]! >> 8, u32(h[4]! + h[5]! * 0x10000), h[6]!];
 }
 
 const withPool = (fn: (p: Pool) => Promise<void>) => async () => {
@@ -218,7 +190,7 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
   it(
     'setup once in the stock order and every register returns',
     withPool(async (p) => {
-      expect(DDR_BASE_NW32).toBe(0x1014c400); // stock DDR 0x80531000, as test_sample_pool_dsp_dn2.py pins
+      expect(DDR_BASE_NW32).toBe(0x1014c400); // DDR 0x80531000, the start of the range
       expect(await p.val('_sp_status')).toBe(0);
       await p.init();
       expect(await p.val('_sp_status')).toBe(1);
@@ -300,7 +272,7 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
       for (const t of plan) {
         const page = t & 0xfffff;
         const before = t >>> 28 === 0xd && page < DDR_PAGES ? await p.dest(page) : null;
-        const verdict = Number(ref('r', last.toString(16), t.toString(16), DDR_PAGES));
+        const verdict = rule(last, t);
         const payload = await p.sendPage(t);
         submits += 1; // every callback arms again
         if (verdict === 0 || verdict === 1) expect(await p.dest(page), `0x${t.toString(16)}`).toEqual(payload);

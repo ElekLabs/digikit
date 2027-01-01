@@ -2773,7 +2773,7 @@
       "users": [
         "core/dsp-link",
         "core/health",
-        "core/sample-pool"
+        "core/services/samples"
       ],
       "was": [
         "cf.link.site.rec_lit",
@@ -20026,7 +20026,8 @@
       "subsystem": "rtos",
       "users": [
         "core/sample-pool",
-        "core/runtime"
+        "core/runtime",
+        "core/services/samples"
       ],
       "was": []
     },

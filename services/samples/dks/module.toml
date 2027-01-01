@@ -30,16 +30,17 @@ limit_kind = "budget"   # device memory: a table of 16 entries for each client
 label = "SMPL"
 unit = "modules"
 
-# The pointer slots of the sample-pool adapter (`[[slot]]` of its module.toml), for the devices with the SHARC DSP (a peer-backed device has none): the adapter calls a slot only when it is set; the file writes the address of its routine.
+# The pointer slots of the stock sample-pool adapter (`[[slot]]` of its module.toml): the adapter calls a slot only when it is set; the file writes the address of its
+# routine. A device with a DDR pool has no such adapter: the pool is in the file (`src/ddr.rs`).
 [[fill]]
 slot = "pool_done"
 entry = "pool_done_fill"
-when = { dsp = "sharc" }
+when = { sample_pool = "stock" }
 
 [[fill]]
 slot = "pool_lost"
 entry = "pool_lost_fill"
-when = { dsp = "sharc" }
+when = { sample_pool = "stock" }
 
 # The DSP end of the sample pool on a device that owns a DDR range (docs/design/dn2-sample-pool.md): the page receiver, loaded from the card. It runs
 # from the tail slot of core/dsp-link and from the LP0 interrupt; the boot-time cache window and the port block are flashed (core/sample-pool).
@@ -64,3 +65,21 @@ devices = ["dn2"]
 path = "build/samples.dko.json"
 sources = ["Cargo.toml"]
 place = "cf.expansion"
+devices = ["dt2", "st"]
+
+[[object]]
+path = "build/samples-ddr.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"
+features = ["ddr-pool"]
+devices = ["dn2"]
+
+[object.externs]
+sp_rec_lit = "cf.link.site.reply_copy_lit"
+sp_stock_sleep = "cf.rtos.fn.sleep_us"
+
+# a name of the DDR pool's object that not every port of the module has
+[[firmware]]
+name = "cf.link.site.reply_copy_lit"
+devices = ["dn2"]
+

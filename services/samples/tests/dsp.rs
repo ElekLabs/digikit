@@ -7,11 +7,12 @@ use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::*;
 use dkrt_svc_rt::{Events, Owner, Post};
 use dkrt_svc_samples::events::PoolEvent;
-use dkrt_svc_samples::peak_windows::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::job_link::JobLink;
 use dkrt_svc_samples::peak_windows::PeakJobs;
 use dkrt_svc_samples::pool::table::{PoolCell, PoolTable};
 use dkrt_svc_samples::pool::{self, Pool};
 use dkrt_svc_samples::samples::Samples;
+use dkrt_svc_samples::service_file::ServiceFile;
 use dkrt_test_support::FakeCore;
 
 /// The file of the test: jobs of its own, whose end does nothing (no window is asked for here).
@@ -19,7 +20,7 @@ struct TestFile;
 
 unsafe extern "C" fn ignore_end(_: *mut u8, _: i32) {}
 
-impl JobFile for TestFile {
+impl ServiceFile for TestFile {
     fn job_link() -> JobLink {
         JobLink::new(Box::leak(Box::new(PeakJobs::new())), ignore_end)
     }

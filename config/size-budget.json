@@ -58,8 +58,8 @@
       "reason": "2026-12-31: a save never writes over a project file that the project has not seen: unreadable files are put aside or kept"
     },
     "service/samples": {
-      "limit": 60416,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 75776,
+      "reason": "2027-01-02: the Digitone II sample pool (allocator, transfer, windows) moved from the flashed core into the service, which loads only while a module needs samples."
     },
     "service/sequencer": {
       "limit": 30720,

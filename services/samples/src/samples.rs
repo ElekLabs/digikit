@@ -7,7 +7,7 @@
 mod reentry;
 
 use crate::dsp;
-use crate::peak_windows::job_link::{JobFile, JobLink};
+use crate::peak_windows::job_link::JobLink;
 use crate::peak_windows::window_ask::WindowAsk;
 use crate::peak_windows::PeakWindows;
 use crate::pool::answer::Answer;
@@ -17,6 +17,7 @@ use crate::pool::store_pool::{Overviews, StorePool};
 use crate::pool::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::pool::tracks::Tracks;
 use crate::pool::Pool;
+use crate::service_file::ServiceFile;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -28,7 +29,7 @@ use dkrt_abi::store_reader::StoreReader;
 use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::E_CHANGED;
 
-/// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`JobFile`); a test that makes the owner with `new` passes them itself.
+/// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`ServiceFile`); a test that makes the owner with `new` passes them itself.
 pub struct Samples<F = ()> {
     tracks: Tracks,
     pool: Pool,
@@ -154,7 +155,7 @@ impl<F> Samples<F> {
     }
 }
 
-impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
+impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
     /// Discover the backing and initialize the tracks in place, without copying 35 kB through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Self>) -> Result<(), Status> {
         let p = slot.as_mut_ptr();
@@ -165,7 +166,7 @@ impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
                 &mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>),
                 F::job_link(),
             );
-            let pool = Pool::from_info(core);
+            let pool = F::adapter(core);
             Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
             addr_of_mut!((*p).pool).write(pool);
             addr_of_mut!((*p).table).write(&POOL_TABLE);
@@ -253,12 +254,11 @@ impl<F> Samples<F> {
     }
 }
 
-impl<C: CoreApi, F: JobFile> Ticker<C> for Samples<F> {
+impl<C: CoreApi, F: ServiceFile> Ticker<C> for Samples<F> {
     /// The adapter's tick runs before the owner is entered (the table's tick function calls this first, outside the guard), so its events run at once, with the owner idle, and apply
-    /// before the writes pump and the track step of this pass, as before the owner had a guard. The adapter comes from the image's table (`sample_pool_info`), as at `start`.
+    /// before the writes pump and the track step of this pass, as before the owner had a guard. The adapter is the file's (`ServiceFile::adapter`), as at `start`.
     fn pre_tick(core: &C, phase: u32) {
-        // SAFETY: the table of the image holds the addresses of the adapter's functions
-        Self::pre_tick_with(&unsafe { Pool::from_info(core) }, phase)
+        Self::pre_tick_with(&F::adapter(core), phase)
     }
 
     fn tick(&mut self, core: &C, phase: u32) {

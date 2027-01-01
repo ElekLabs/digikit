@@ -1,19 +1,21 @@
-//! The C entry points of the samples service file: the nine imports a module calls (`dk_sample_pool_*`, the handle first) and the two slots the sample-pool
+//! The C entry points of the samples service file: the nine imports a module calls (`dk_sample_pool_*`, the handle first) and the two slots the stock sample-pool
 //! adapter calls. The handle a module holds is its client number, as a pointer (never null: a client is 1 or more); each call resolves it inside the service.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
 use dkrt_svc_samples::events::PoolEvent;
-use dkrt_svc_samples::peak_windows::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::job_link::JobLink;
 use dkrt_svc_samples::peak_windows::window_ask::WindowAsk;
 use dkrt_svc_samples::peak_windows::{PeakJob, PeakJobs};
 use dkrt_svc_samples::pool::answer::Answer;
 use dkrt_svc_samples::pool::entry::Entry;
 use dkrt_svc_samples::pool::table::{self, POOL_TABLE};
+use dkrt_svc_samples::pool::Pool;
 use dkrt_svc_samples::samples::Samples;
+use dkrt_svc_samples::service_file::ServiceFile;
 
-const CORE: ImportCore = ImportCore;
+pub(crate) const CORE: ImportCore = ImportCore;
 
 /// The data of the peak-window jobs: the worker task works on it while the UI task may be inside the owner, so it is a static of the file and not a field of the owner (`PeakJob`: a
 /// phase word hands each cell between the tasks).
@@ -32,9 +34,15 @@ pub struct File;
 /// The owner, told which file it is in.
 pub type Owner = Samples<File>;
 
-impl JobFile for File {
+impl ServiceFile for File {
     fn job_link() -> JobLink {
         JobLink::new(&DK_PEAK_JOBS, peak_done)
+    }
+
+    /// The stock adapter's table, else the DDR pool of the file (`ddr.rs`) on an image with its flashed part.
+    #[cfg(feature = "ddr-pool")]
+    fn adapter<C: CoreApi>(core: &C) -> Pool {
+        Pool::new(crate::ddr::connect(core))
     }
 }
 
@@ -147,6 +155,7 @@ pub unsafe extern "C" fn dk_sample_pool_peaks_window(
 }
 
 /// The slot `pool_done` of the sample-pool adapter: load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).
+#[cfg(not(feature = "ddr-pool"))]
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn pool_done_fill(req: u32, result: i32) {
     // no owner (after `fini`): the event is dropped, as the adapter does for an empty slot; inside a call of the owner it is queued and runs after it
@@ -154,6 +163,7 @@ pub unsafe extern "C" fn pool_done_fill(req: u32, result: i32) {
 }
 
 /// The slot `pool_lost`: the backing was lost, all handles are invalid.
+#[cfg(not(feature = "ddr-pool"))]
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn pool_lost_fill() {
     let _ = crate::DK_SVC_OWNER.post(PoolEvent::Lost);
