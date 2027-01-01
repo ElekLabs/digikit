@@ -11,6 +11,7 @@ use dkrt_svc_samples::peak_windows::{PeakJob, PeakJobs};
 use dkrt_svc_samples::pool::answer::Answer;
 use dkrt_svc_samples::pool::entry::Entry;
 use dkrt_svc_samples::pool::table::{self, POOL_TABLE};
+#[cfg(feature = "ddr-pool")]
 use dkrt_svc_samples::pool::Pool;
 use dkrt_svc_samples::samples::Samples;
 use dkrt_svc_samples::service_file::ServiceFile;

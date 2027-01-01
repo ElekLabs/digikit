@@ -9,6 +9,12 @@ pub struct Overview {
     frames: u32,
 }
 
+impl Default for Overview {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Overview {
     pub const fn new() -> Self {
         Overview {

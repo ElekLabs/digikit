@@ -21,6 +21,12 @@ pub struct LoadedFiles {
 // Written by the UI task, read by the worker task; see the module doc.
 unsafe impl Sync for LoadedFiles {}
 
+impl Default for LoadedFiles {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LoadedFiles {
     pub const fn new() -> Self {
         LoadedFiles {

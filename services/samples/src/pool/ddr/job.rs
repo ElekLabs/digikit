@@ -56,6 +56,12 @@ pub struct TransferJob<D> {
 // The phase word hands the data between the tasks (see the module doc); `cancelled` is one byte, written by one side.
 unsafe impl<D> Sync for TransferJob<D> {}
 
+impl<D: Dsp> Default for TransferJob<D> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<D: Dsp> TransferJob<D> {
     pub const fn new() -> Self {
         TransferJob {

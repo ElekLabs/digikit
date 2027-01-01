@@ -160,7 +160,7 @@ impl<D: Dsp + 'static> DdrPool<D> {
         if columns.is_empty() || out.len() < 4 * columns.len() {
             return E_CONTRACT;
         }
-        for (to, pair) in out.chunks_exact_mut(4).zip(columns) {
+        for (to, pair) in out.as_chunks_mut::<4>().0.iter_mut().zip(columns) {
             to[..2].copy_from_slice(&pair[0].to_ne_bytes());
             to[2..].copy_from_slice(&pair[1].to_ne_bytes());
         }

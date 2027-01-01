@@ -36,9 +36,7 @@ fn send_word(port: &mut impl Lp0Port, word: [u8; 4]) -> bool {
 pub fn send_frame(port: &mut impl Lp0Port, tag: u32, page: &[u8]) -> bool {
     // in the ColdFire's memory a word is most significant byte first; the DSP gets its least significant byte first
     send_word(port, tag.to_be_bytes())
-        && page
-            .chunks_exact(4)
-            .all(|w| send_word(port, [w[0], w[1], w[2], w[3]]))
+        && page.as_chunks::<4>().0.iter().all(|&w| send_word(port, w))
 }
 
 #[cfg(test)]

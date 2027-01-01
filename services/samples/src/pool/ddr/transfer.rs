@@ -48,6 +48,12 @@ pub struct Buffers {
     page: [u8; PAGE_BYTES],
 }
 
+impl Default for Buffers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Buffers {
     pub const fn new() -> Self {
         Buffers {

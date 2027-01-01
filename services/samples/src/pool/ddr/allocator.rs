@@ -114,7 +114,8 @@ impl Allocator {
         let Some(end) = base.checked_add(bytes) else {
             return false;
         };
-        let aligned = base % PAGE_BYTES as u32 == 0 && bytes % PAGE_BYTES as u32 == 0;
+        let page = PAGE_BYTES as u32;
+        let aligned = base.is_multiple_of(page) && bytes.is_multiple_of(page);
         if bytes == 0 || !aligned || base < STOCK_END || end > PHYS_END {
             return false;
         }

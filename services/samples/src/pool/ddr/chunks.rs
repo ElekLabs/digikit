@@ -44,7 +44,12 @@ pub fn fill_page(page: &mut [u8; PAGE_BYTES], pcm: &[u8], channels: u32, plane: 
     let stride = 2 * channels as usize;
     let half = 2 * plane as usize;
     let mut n = 0;
-    for (to, frame) in page.chunks_exact_mut(2).zip(pcm.chunks_exact(stride)) {
+    for (to, frame) in page
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(pcm.chunks_exact(stride))
+    {
         to.copy_from_slice(&frame[half..half + 2]);
         n += 2;
     }
