@@ -2,6 +2,7 @@
 #include "mapping_text.h"
 
 #include <dk/core/text.h>
+#include <dk/platform/parameters.h>
 
 /* `word`, a space and `number`. */
 static void numbered(char out[MAPPING_TEXT_BYTES], const char *word, uint32_t number)
@@ -15,8 +16,14 @@ uint32_t mapping_group(const dk_midi_row *row)
 {
     if (row->state == DK_MIDI_UNKNOWN)
         return MAPPING_GROUP_UNKNOWN;
-    return dk_midi_target_kind(&row->mapping) == DK_MIDI_ACTION ? row->mapping.param.module
-                                                                : dk_midi_track(&row->mapping);
+    const uint32_t kind = dk_midi_target_kind(&row->mapping);
+    /* a setting of a module is on no track: it stands with the actions of its module */
+    dk_param_info_t info;
+    if (kind == DK_MIDI_ACTION ||
+        (kind == DK_MIDI_MODULE && dk_param_info(row->mapping.param, &info) == 0 &&
+         info.scope == DK_PARAM_SCOPE_MODULE))
+        return row->mapping.param.module;
+    return dk_midi_track(&row->mapping);
 }
 
 void mapping_text_group(char out[MAPPING_TEXT_BYTES], uint32_t group, const action_list *actions)

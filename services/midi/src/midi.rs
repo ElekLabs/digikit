@@ -11,6 +11,7 @@ use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
 use dkrt_svc_device_knob_rows::StockRow;
 
@@ -36,6 +37,8 @@ pub trait Host: Firmware + Panel + Default {
     fn key_routine(&self) -> u32;
     /// The module parameter after `p` (all zero: the first); false after the last.
     fn next_parameter(&self, p: &mut TargetId) -> bool;
+    /// For a setting of a module (a parameter on no track) its label in `label`, and true; `label` may be changed also on false.
+    fn setting(&self, p: TargetId, label: &mut [u8; ACTION_LABEL_BYTES]) -> bool;
     /// The stock parameter row of `code`, `None` for no stock row, or an image without the parameter table.
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
 }

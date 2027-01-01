@@ -29,6 +29,9 @@ version) stays in its slot, does nothing, and can be deleted.
 The calls `dk_midi_actions`, `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision` (`<dk/platform/midi.h>`). The mappings are saved for all projects.
 
 - A mapping sets a stock knob (its code) or the knob of a module (its `dk_param_id`). The range `from` to `to` can be inverted.
+- A mapping can move a setting of a module, a parameter on no track such as MORPH of `digikit/snapshots`. Its target is a module knob with track 0. The MIDI
+  task keeps the latest value of each mapping and the file's tick gives it to `dk_param_receive`. `dk_midi_actions` lists these settings after the actions, so
+  LEARN ACTION offers them, and `dk_midi_learn_action` of one makes a knob mapping that a control change or an NRPN moves.
 - A mapping can run an action of a module (its `dk_param_id` is the hash of the module id and of the action id). A note on, or a control change or NRPN that goes to
   the upper half, runs it as a press and a release, in the UI task. The file's tick runs it (`dks/src/tick.rs`), outside the service's owner, so the action can call
   the service. More than one hit before the next UI pass runs it once. A hit is dropped when its mapping changes, is deleted or loses its action before that pass. While the module of the action is not

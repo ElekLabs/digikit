@@ -3,10 +3,11 @@ use super::calls::on_ui_task;
 use super::{Host, Midi};
 use crate::held_keys::Press;
 use crate::learn::{LearnState, Stage, BLINK_TICKS};
-use crate::mappings::{Mapping, ACTION};
+use crate::mappings::{Mapping, ACTION, MODULE};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
 impl<H: Host> Midi<H> {
     /// Turn LEARN on; while it is on this changes nothing.
@@ -21,12 +22,14 @@ impl<H: Host> Midi<H> {
         Ok(())
     }
 
-    /// Turn LEARN on, if it is off, with the action `target` selected: the next control or note is for it. The save judges it, as any mapping.
+    /// Turn LEARN on, if it is off, with the action or setting `target` selected: the next control (or note, for an action) is for it. The save judges it, as any mapping.
     pub fn learn_action<C: CoreApi>(&mut self, core: &C, target: TargetId) -> Result<(), Status> {
         self.learn_start(core)?;
-        self.host.word().arm(true);
+        let mut label = [0; ACTION_LABEL_BYTES];
+        let setting = self.host.setting(target, &mut label);
+        self.host.word().arm(!setting);
         let action = Mapping {
-            target: ACTION << 5,
+            target: if setting { MODULE } else { ACTION } << 5,
             to: 127,
             param: target,
             ..Mapping::NONE
