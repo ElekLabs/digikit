@@ -258,7 +258,7 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page, scripts o
   versions of spiral and gravity).
 - Workbench page: `mantra-store.page.test.ts` and `mantra.page.test.ts`.
 - A script with `ctx.previous` gives the same passes on the device and on the page
-  (`generator/saved-scripts.integration.test.ts`).
+  (`script-previous.integration.test.ts`).
 - Script tab: `script-completions.test.ts`, `script-diagnostics.test.ts`,
   `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
   (the editor with a fake interpreter), `script-preview.integration.test.ts` (the examples on the

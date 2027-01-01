@@ -230,5 +230,7 @@ export default function previewQueries(): MemoryQueryService {
       };
     },
     getTrigs: () => ({ tracks: tracks.map((t) => ({ steps: fakeTrigs(t), length: t.length })) }),
+    loadScripts: () => ({}),
+    preview: () => ({}),
   });
 }
