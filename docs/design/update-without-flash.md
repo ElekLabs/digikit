@@ -55,6 +55,8 @@ Everything that an update needs to go on, or to go back, is on the card. So any 
 
 **The order** (`firmware/package-update.ts`): write the record; upload the new package beside the live one and verify it; rename the old card files away and write the new ones; record what was written; rename the old package away and the new one to its place; RETRY; one restart. The running package reports the hash of its file; when it is `to` and the modules have loaded, the old files and the record are removed, the package first. The boot selection is not written. A stop anywhere is completed by the same step. The card needs room for the old and the new files; a new update asks this before its first write. While an update to another package is open, the step runs for this one too, also when it is the one that runs.
 
+**With nothing to bring** (after a flash, at the emulator's start, and on the Transfer page when the package is active already) the same card step (`card/update.ts`) brings the card files to the package on the card: a file of ours that differs from this Workbench's build is replaced when the build fits that package, else it stays and the answer says `needs the update`. Then the services that no module on the card needs are deleted. The Transfer page does not run it while old files are kept.
+
 **Active** is what the device runs: the package reports the content hash of the file it was started from (MODULES, bit 3 of the flags). A package on the card that does not run gets its restart.
 
 **RETRY** comes before every restart. It clears the core's crash counter, which an upload of the package clears on its own and a rename does not.
