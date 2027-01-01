@@ -5,8 +5,8 @@
 
 #include "work.h"
 
-/* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it only gets smaller, which a full project takes. One with no
-   place among the 48 is let go. */
+/* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it does not grow, and the store has the room for it (G). One
+   with no place among the 48 is let go. */
 static void hold_put_backs(recall *plan)
 {
     for (int i = 0; i < plan->count; i++)

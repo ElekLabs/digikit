@@ -36,6 +36,8 @@ static struct {
     int32_t refuse_way_back; /* what a save or removal of a way back answers */
     int full;                /* a full project: no save that takes more room */
     int refuse_in;           /* the save or removal that this counts down to is refused, once */
+    int cut_in;              /* the power goes at the save or removal that this counts down to */
+    int cut;                 /* it has gone: nothing is written any more */
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
@@ -96,7 +98,9 @@ static int32_t fake_load(const char *key, void *out, uint32_t cap)
 
 static int refused_now(void)
 {
-    return fake.refuse_in && !--fake.refuse_in;
+    if (fake.cut_in && !--fake.cut_in)
+        fake.cut = 1;
+    return fake.cut || (fake.refuse_in && !--fake.refuse_in);
 }
 
 static int32_t fake_save(const char *key, const void *value, uint32_t len)

@@ -48,7 +48,8 @@ typedef struct world {
     int busy_place;  /* the save or removal of a snapshot answers busy */
     int fail_second; /* the second write of a setting answers busy, once */
     int writes;      /* of settings, while `fail_second` is set */
-    int full;        /* saves are refused */
+    int full;        /* saves that take more room are refused, for one operation */
+    int packed;      /* the same while other data fills the project to its last byte */
     int no_memory;
     int blocks;
     /* every write of a knob goes to the oracle first */

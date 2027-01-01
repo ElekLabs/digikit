@@ -6,7 +6,9 @@
      D  After off, and after YES or NO of EDIT, each knob holds what it would hold with no snapshot, unless the hand moved it.
      E  A new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved.
      F  No key stays taken when EDIT is over.
-   D follows from A, B and C. F belongs to the owner of the keys (edit/edit_session.h). */
+     G  The saved way back is a whole one. A write that needs more room asks for it before a knob moves, one in two parts has the room of all its later
+        writes, and off needs none: in a full project off works, and what is refused changes no knob and says so.
+   D follows from A, B and C. F belongs to the owner of the keys (edit/edit_session.h), G to the store (store/snapshot_store.h). */
 #ifndef DK_SNAPSHOTS_RULES_H
 #define DK_SNAPSHOTS_RULES_H
 #include <dk/core/status.h>

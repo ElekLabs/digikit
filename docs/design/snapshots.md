@@ -16,6 +16,11 @@ long sequences of operations, by its own look at a fake device.
 - **D** After off, and after YES or NO of EDIT, each knob holds what it would hold had there been no snapshot, unless the hand moved it.
 - **E** A new sound on a track ends EDIT: that track is not written, the turns of the other tracks go back, nothing is saved.
 - **F** No key stays taken when EDIT is over, however it ended.
+- **G** The saved way back is a whole one. A write that needs more room asks for it before a knob moves, one in two parts has the room of all its later writes,
+  and off needs none.
+
+In a full project off always works; a press or a move of MORPH that needs room which is not there moves no knob and says PROJECT FULL, and a MORPH whose way back
+is in two parts goes on moving.
 
 ### No notion of new content
 
@@ -105,7 +110,7 @@ other one is pure.
 - A way back or a snapshot that cannot be read (busy, bytes of another version) refuses every key that would write, and the page and the line say why.
 - The way back is saved before a knob is written, and a knob that goes back stays in it until it has taken its value: after the writes it only gets smaller. A
   project that takes no write refuses the press (PROJECT FULL) and no knob moves; so does a full one a press that puts one snapshot off and another on, when
-  both do not fit at once.
+  both do not fit at once. A full project takes every off: it needs no more room than is there.
 - Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
 
@@ -164,7 +169,8 @@ position (0 is A, 127 is B), YES puts MORPH off and the user's own values come b
 - **A choice** (a list or a picker) is at A or at B and switches at the middle, with a dead zone of two steps to either side, so that a controller that
   trembles there switches it once (`morph/morph_blend.c`). What is a choice is the directory's word, `DK_PARAM_INFO_CHOICE`.
 - **One thing is on in a kit**: a snapshot or MORPH. Setting one replaces the other in one pass, and a knob of both is written once. The way back of a kit
-  with MORPH on holds up to 96 knobs (A and B together) and a mark for each knob that was left; past 1,024 bytes it takes two settings, `w<kit>` and `x<kit>`.
+  with MORPH on holds up to 96 knobs (A and B together) and a mark for each knob that was left; past 1,024 bytes it takes two settings, the second under `x<kit>` or `y<kit>`
+  (see "Two parts").
 - SET A or B, and CLEAR, PASTE, REMOVE or EDIT of an end, put MORPH off first in the live kit. Another pattern with MORPH on keeps its way back, and its next
   move brings it to the ends as they are then.
 - A, B and the position belong to the project (setting `ab`). The position of MORPH is written to the knobs once in a UI pass, only when it moved, and only
@@ -235,6 +241,18 @@ Big-endian. One coder for a snapshot and for the way back; it does not ask what 
 | `s1` to `s16` | version 1, groups |
 | `ab` | version 1, A, B, position 2 |
 | `w<kit>` | version 1, slot 1 (17: MORPH), for MORPH 12 bytes of left marks, groups; removed when no knob is left in it |
+
+### Two parts
+
+A setting holds 1,024 bytes; the longest way back has 1,454 (96 knobs, each in a group of its own, with the longest item numbers; a compile-time check holds the
+two settings to it). Then `w<kit>` holds the first 1,024 and `x<kit>` or `y<kit>` the rest. A new rest goes under the key that `w<kit>` does not name, so one
+write, of `w<kit>`, takes the old pair to the new one.
+
+Both keys hold a setting of 432 bytes (the length of the rest, the rest, zeros), asked for before the first knob moves: every later write is over a setting of its
+own size, which a full project takes. A project gives up 914 bytes for it (two of 432 bytes with their keys) [I, computed] for each kit whose way back is in two
+parts. Both go as soon as the way back fits one part or is empty; one whose removal was refused is read by no one, and the next such write of the kit removes it.
+
+Only MORPH reaches two parts. Off keeps at most 48 knobs in the way back, so it is one part and never longer than the saved one.
 
 A value that does not decode is an empty snapshot that says so; it never writes a knob. A snapshot has at most 48 knobs, and so has a way back, or 96 while MORPH is on.
 

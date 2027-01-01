@@ -27,7 +27,8 @@ int32_t snapshot_store_ends(const snapshots_calls *calls, snapshot_ends *ends);
 int32_t snapshot_store_keep_ends(const snapshots_calls *calls, const snapshot_ends *ends);
 /* The way back of the kit `kit`, clear when there is none. As `snapshot_store_load`. */
 int32_t snapshot_store_way_back(const snapshots_calls *calls, uint32_t kit, way_back *back);
-/* Keeps the way back of the kit; an empty one is removed. 0 or the status of the refused write. */
+/* Keeps the way back of the kit; an empty one is removed. 0, or the status of the refused write with the saved one as it was. A way back that goes into two
+   parts takes the room for all its later writes here: while it stays in two parts, a full project refuses none of them (G of rules/rules.h). */
 int32_t snapshot_store_keep_way_back(const snapshots_calls *calls, uint32_t kit,
                                      const way_back *back);
 /* A number of the content of `back`: the same for the same saved bytes. */

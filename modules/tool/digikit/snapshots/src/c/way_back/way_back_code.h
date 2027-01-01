@@ -5,8 +5,8 @@
 #include "../knob/knob_code.h"
 #include "way_back.h"
 
-#define WAY_BACK_HEAD 2u                   /* version, slot */
-#define WAY_BACK_LEFT (KNOB_LIST_MAX / 8u) /* the bytes of the left knobs, for MORPH */
+#define WAY_BACK_HEAD 2u                          /* version, slot */
+#define WAY_BACK_LEFT ((KNOB_LIST_MAX + 7u) / 8u) /* the bytes of the left knobs, for MORPH */
 #define WAY_BACK_MAX (WAY_BACK_HEAD + WAY_BACK_LEFT + KNOB_CODE_MAX)
 
 /* Writes the way back to `out`, which holds WAY_BACK_MAX; the bytes written. */

@@ -5,7 +5,8 @@
      C     while something is not known, a refusal writes nothing;
      D     after off, YES and NO each knob holds what it would hold with no snapshot, unless the hand moved it;
      E     a new sound ends EDIT: its track is not written, the turns of the other tracks go back, nothing is saved;
-     F     no key stays taken when EDIT is over.
+     F     no key stays taken when EDIT is over;
+     G     in a full project every off works, and what is refused there changes no knob and says PROJECT FULL.
    MORPH: a knob of A or B is where the position puts it between the two, or between the one and the user's own value; a choice switches at the middle with its
    dead zone; a knob that the hand turned is written no more until MORPH is off; one thing is on in a kit.
    Set, off, EDIT, YES, NO, put back, SET A and B, a move and the off of MORPH and the REMOVE, COPY, PASTE and CLEAR of the page each have their effect stated here. "Nothing happened" passes only where `press`, `finish_edit` and `put_back` name it.
@@ -172,6 +173,11 @@ static void mine(int kit, uint32_t track, uint32_t item, int16_t value)
     now.own[kit][track][item] = ours(kit, track, item) ? now.under[kit][track][item] : value;
 }
 
+static int full_project(void)
+{
+    return w.full || w.packed;
+}
+
 /* Whether the way back of `kit` has its 48 places taken: by what we wrote and what EDIT holds. */
 static int way_back_full(int kit)
 {
@@ -207,7 +213,7 @@ static void hand(int kit, uint32_t track, uint32_t item, int16_t value)
         mine(kit, track, item, value);
         return;
     }
-    int refused_by_project = w.full && !edit.held[track][item];
+    int refused_by_project = full_project() && !edit.held[track][item];
     /* with the 48 places taken, a knob that is not there gives its place to a new one, also in a full project: then either end is right */
     for (uint32_t t = 0; refused_by_project && way_back_full(kit) && t < WORLD_TRACKS; t++)
         for (uint32_t i = 1; i < WORLD_ITEMS; i++)
@@ -324,6 +330,8 @@ enum op {
     REC_OFF,
     GRID_ON,
     GRID_OFF,
+    FILL,
+    EMPTY_OUT,
     TRIG_TURN,
     TRIG_CC,
     SET_A1,
@@ -388,6 +396,8 @@ static const char *const names[OPS] = {
     "recording off",
     "grid rec on",
     "grid rec off",
+    "project filled",
+    "room again",
     "trig held, turn",
     "trig held, MIDI",
     "set A 1",
@@ -421,10 +431,16 @@ static const char *const met_names[METS] = {
 static long met_count[CHANGES][METS], last_knob_count, still_on_count;
 
 /* What the moves of MORPH met: counted in a move that the device carried out, and a refused write under any. */
-enum { MOVE_LEFT, MOVE_SWITCHED, MOVE_ONE_END, MOVE_REFUSED, MOVES };
-static const char *const move_names[MOVES] = {"a knob left to the user", "a choice that switched",
-                                              "a knob that A or B has not", "a refused write"};
+enum { MOVE_LEFT, MOVE_SWITCHED, MOVE_ONE_END, MOVE_MISSING, MOVE_REFUSED, MOVES };
+static const char *const move_names[MOVES] = {
+    "a knob left to the user", "a choice that switched", "a knob that A or B has not",
+    "a knob that is missing from the track", "a refused write"};
 static long move_count[MOVES], move_met[MOVES]; /* of all, and of the move at hand */
+
+/* In a full project: the offs that worked and what was refused, of a snapshot and of MORPH. */
+enum { FULL_SNAPSHOT, FULL_MORPH, FULLS };
+static const char *const full_names[FULLS] = {"a snapshot", "MORPH"};
+static long full_offs[FULLS], full_refusals[FULLS];
 
 /* Whether the knob may be judged now: it is there, no write of it failed, and no way back gave way for it. */
 static int judged(uint32_t track, uint32_t item)
@@ -655,18 +671,22 @@ static void give_way(uint8_t slot)
                 now.excused[w.kit][t][item] = 1;
 }
 
-/* Set or off. Nothing happens during EDIT, and for an empty snapshot that is not on. */
+/* Set or off. Nothing happens during EDIT, and for an empty snapshot that is not on. A full project disturbs only the set (G). */
 static void press(enum op op, uint8_t slot, int disturbed, const world_project *before)
 {
     const int k = w.kit;
     const int off = now.on[k] == slot;
+    disturbed |= !off && full_project();
     requested = edit.slot || off ? 0 : slot;
     if (requested)
         give_way(slot);
     const subject_answer a = subject_press(slot);
     requested = 0;
-    if (refused(op, a, disturbed, before))
+    if (refused(op, a, disturbed, before)) {
+        full_refusals[FULL_SNAPSHOT] += full_project() && a.status == DK_E_SET_FULL;
         return;
+    }
+    full_offs[FULL_SNAPSHOT] += full_project() && a.said == SUBJECT_OFF;
     if (edit.slot || (!off && !has_knobs(slot, 0))) {
         if (a.said != SUBJECT_NOTHING)
             fail("a key that has nothing to do did something");
@@ -947,6 +967,7 @@ static void morph_effect(truth *to, int32_t position)
                 continue;
             }
             if (!world_has(k, i, t)) {
+                move_met[MOVE_MISSING] += a != NONE || b != NONE || held != NONE;
                 /* a knob that is not there keeps its way back, that of a snapshot too */
                 if (held == NONE && now.wrote[k][t][i])
                     to->morphed[k][t][i] = now.written[k][t][i];
@@ -1012,8 +1033,13 @@ static void morph_to(enum op op, int32_t position, int disturbed, const world_pr
         morph_effect(&moved, position);
     const subject_answer a = subject_morph(position);
     memset(asked_of_morph, 0xff, sizeof asked_of_morph);
-    if (refused(op, a, disturbed, before)) {
+    if (refused(op, a, disturbed || full_project(), before)) {
         move_count[MOVE_REFUSED] += !nothing;
+        if (full_project() && !disturbed) {
+            full_refusals[FULL_MORPH]++;
+            if (a.status != DK_E_SET_FULL)
+                fail("G: a move refused in a full project does not say so");
+        }
         return;
     }
     if (nothing) {
@@ -1047,6 +1073,7 @@ static void morph_off_op(enum op op, int disturbed, const world_project *before)
     const subject_answer a = subject_morph_off();
     if (refused(op, a, disturbed, before))
         return;
+    full_offs[FULL_MORPH] += on && full_project();
     if ((a.said == SUBJECT_DONE) != on) {
         fail(on ? "MORPH was not put off" : "the off of MORPH did something with MORPH off");
         return;
@@ -1059,7 +1086,8 @@ static void set_end(enum op op, int is_b, uint8_t slot, int disturbed, const wor
 {
     const int on = now.on[w.kit] == MORPH;
     const subject_answer a = subject_set_end(is_b, slot);
-    if (refused(op, a, disturbed, before))
+    /* with MORPH on, the ends are saved already: a full project takes the change */
+    if (refused(op, a, disturbed || (!on && full_project()), before))
         return;
     if (edit.slot) {
         if (a.said != SUBJECT_NOTHING)
@@ -1151,6 +1179,7 @@ static void new_project(void)
     edit.slot = 0;
     static uint32_t made = 1;
     w.live.number = ++made;
+    w.packed = 0; /* a new project is empty */
     memset(w.live.settings, 0, sizeof w.live.settings);
     memset(w.live.machine, 0, sizeof w.live.machine);
     for (int kit = 0; kit < WORLD_KITS; kit++)
@@ -1173,8 +1202,10 @@ static void apply(enum op op)
     const int k = w.kit;
     const int fault = w.busy_store || w.busy_knobs || w.bad_store || w.fail_write || w.busy_place ||
                       w.fail_second;
-    const int key_fault = w.busy_store || w.busy_knobs || w.bad_store || w.full || w.no_memory ||
-                          w.busy_place || w.fail_second;
+    /* what may refuse any key; a full project refuses only what takes room */
+    const int hard =
+        w.busy_store || w.busy_knobs || w.bad_store || w.no_memory || w.busy_place || w.fail_second;
+    const int key_fault = hard || full_project();
     trail[trail_n++] = names[op];
     ran_count[op]++;
     if (tracing)
@@ -1188,7 +1219,7 @@ static void apply(enum op op)
     case PRESS1:
     case PRESS2:
     case PRESS3:
-        press(op, (uint8_t)(op - PRESS1 + 1), key_fault, &before);
+        press(op, (uint8_t)(op - PRESS1 + 1), hard, &before);
         break;
     case EDIT1:
     case EDIT3:
@@ -1196,10 +1227,10 @@ static void apply(enum op op)
         break;
     case YES:
     case NO:
-        finish_edit(op, fault || w.full, &before);
+        finish_edit(op, fault || (op == YES && full_project()), &before);
         break;
     case PUT_BACK:
-        put_back(op, fault || w.full, &before);
+        put_back(op, fault, &before);
         break;
     case OPEN_PAGE:
         subject_open();
@@ -1244,7 +1275,7 @@ static void apply(enum op op)
         break;
     case REMOVE1:
     case REMOVE3:
-        remove_knob(op, op == REMOVE1 ? 1 : 3, key_fault, &before);
+        remove_knob(op, op == REMOVE1 ? 1 : 3, hard, &before);
         break;
     case SNAP_COPY1:
     case SNAP_COPY3:
@@ -1256,7 +1287,7 @@ static void apply(enum op op)
         break;
     case SNAP_CLEAR1:
     case SNAP_CLEAR3:
-        change_place(op, CHANGE_CLEAR, op == SNAP_CLEAR1 ? 1 : 3, key_fault, &before);
+        change_place(op, CHANGE_CLEAR, op == SNAP_CLEAR1 ? 1 : 3, hard, &before);
         break;
     case PATTERN:
         w.kit = 1 - w.kit;
@@ -1334,6 +1365,12 @@ static void apply(enum op op)
     case GRID_OFF:
         w.grid = 0;
         break;
+    case FILL:
+        w.packed = 1;
+        break;
+    case EMPTY_OUT:
+        w.packed = 0;
+        break;
     case TRIG_TURN:
     case TRIG_CC:
         /* a turn by hand goes into the step in grid recording and the sound keeps its value; MIDI changes the sound */
@@ -1349,29 +1386,29 @@ static void apply(enum op op)
     case SET_A1:
     case SET_B2:
     case SET_B3:
-        set_end(op, op != SET_A1, op == SET_A1 ? 1 : op == SET_B2 ? 2 : 3, key_fault, &before);
+        set_end(op, op != SET_A1, op == SET_A1 ? 1 : op == SET_B2 ? 2 : 3, hard, &before);
         break;
     case MORPH_A:
     case MORPH_B:
-        morph_to(op, op == MORPH_A ? 0 : END, key_fault, &before);
+        morph_to(op, op == MORPH_A ? 0 : END, hard, &before);
         break;
     case MORPH_MID:
         /* a controller that trembles around the middle */
-        morph_to(op, (int32_t)(61 + rnd(7)) * 256, key_fault, &before);
+        morph_to(op, (int32_t)(61 + rnd(7)) * 256, hard, &before);
         break;
     case MORPH_ANY:
-        morph_to(op, (int32_t)rnd(128) * 256, key_fault, &before);
+        morph_to(op, (int32_t)rnd(128) * 256, hard, &before);
         break;
     case MORPH_SWEEP:
         /* an LFO or a CC that moves it at every pass, also in small and fast steps */
         for (int n = 0; n < 12 && !broken_run; n++) {
             before = w.live;
-            morph_to(op, (int32_t)rnd(128) * 256, fault || key_fault, &before);
+            morph_to(op, (int32_t)rnd(128) * 256, fault || hard, &before);
             w.failed_item = 0;
         }
         break;
     case MORPH_OFF_OP:
-        morph_off_op(op, key_fault, &before);
+        morph_off_op(op, hard, &before);
         break;
     default:
         break;
@@ -1513,10 +1550,12 @@ static void finish(void)
         } else if (subject_on() == MORPH) {
             if (subject_morph_off().said != SUBJECT_DONE)
                 fail("refused, undisturbed: off of MORPH at the end");
+            full_offs[FULL_MORPH] += w.packed;
         } else if (subject_on()) {
             const uint8_t slot = subject_on();
             if (subject_press(slot).said != SUBJECT_OFF)
                 fail("refused, undisturbed: off at the end");
+            full_offs[FULL_SNAPSHOT] += w.packed;
         }
         subject_open();
         passes(PASSES);
@@ -1579,6 +1618,11 @@ static const char *const found_once[][8] = {
     {"set A 1", "set B 2", "morph near the middle", "a write fails", "morph to B"},
     {"set A 1", "set B 2", "morph near the middle", "a write fails", "morph all the time"},
     {"edit 3", "a second write fails", "yes"},
+    {"set 1", "project filled", "set 1"},
+    {"set 1", "project filled", "set 2"},
+    {"project filled", "set 1"},
+    {"set A 1", "set B 2", "morph to A", "project filled", "morph to B", "morph off"},
+    {"set A 1", "set B 2", "project filled", "morph to B"},
 };
 
 static enum op op_named(const char *name)
@@ -1685,6 +1729,11 @@ int main(int argc, char **argv)
     for (int m = 0; m < MOVES; m++) {
         printf("  MORPH met %-46s %ld\n", move_names[m], move_count[m]);
         never += !move_count[m];
+    }
+    for (int f = 0; f < FULLS; f++) {
+        printf("  full project, %-10s off %ld, refused %ld\n", full_names[f], full_offs[f],
+               full_refusals[f]);
+        never += !full_offs[f] + !full_refusals[f];
     }
     printf("  YES saved and EDIT went on %ld\n", saved_in_edit);
     never += !saved_in_edit;

@@ -106,7 +106,7 @@ int32_t world_save(const char *key, const void *value, uint32_t len)
         return DK_E_BUSY;
     world_setting *s = find(key);
     /* a full project still takes what does not make it larger */
-    if (w.full && (!s || len > s->len))
+    if ((w.full || w.packed) && (!s || len > s->len))
         return DK_E_SET_FULL;
     if (!s)
         s = find("");

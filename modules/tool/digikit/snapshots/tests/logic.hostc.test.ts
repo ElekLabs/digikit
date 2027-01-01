@@ -50,8 +50,12 @@ test('the key of a snapshot: on, off, a turned knob, another snapshot, another k
   run('press-driver.c', [...sources(...CORE), TEXT]);
 }, 120_000);
 
-test('MORPH: the blend and a choice, a move and its off, one thing on, the pass of the parameter, a long way back', () => {
+test('MORPH: the blend and a choice, a move and its off, one thing on, the pass of the parameter', () => {
   run('morph-driver.c', [...sources(...CORE), TEXT]);
+}, 120_000);
+
+test('the way back in the project: one part and two, each write refused or cut off, a full project', () => {
+  run('store-driver.c', [...sources(...CORE), TEXT]);
 }, 120_000);
 
 test('the page of the 16: the cursor, what each place holds, YES, the menu and the line', () => {
