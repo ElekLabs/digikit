@@ -92,18 +92,31 @@ impl Declarations for One {
     fn set_word(&self, _: u32, _: i32) {}
 }
 
+/// The knobs that MORPH must switch and not move: a sample slot and a play mode by their row templates (`DK_ROW_SLOT`, `DK_ROW_PLAY`), a list by its offered
+/// options. An effect's knob holds `dsp_min` where a machine's holds the options.
 #[test]
-fn a_machines_list_of_offered_options_is_a_choice_and_an_effects_range_is_none() {
-    for (unit_kind, choice) in [(MACHINE, PARAMETER_CHOICE), (EFFECT, 0)] {
+fn the_directory_says_which_knob_is_a_choice() {
+    for (unit_kind, feel, offered, choice) in [
+        (MACHINE, 6, 0, PARAMETER_CHOICE),
+        (MACHINE, 5, 0x8741, PARAMETER_CHOICE),
+        (MACHINE, 0, 0x8741, PARAMETER_CHOICE),
+        (MACHINE, 0, 0, 0),
+        (EFFECT, 0, 0x8741, 0),
+    ] {
         let one = One(DeclaredParameter {
             id: 10,
             unit_kind,
             unit: 0,
-            dsp: [0x8741, 0, 0],
+            feel,
+            dsp: [offered, 0, 0],
             ..DeclaredParameter::EMPTY
         });
         let mut info = ParameterInfo::EMPTY;
         let _ = locate(&one, TargetId::new(7, 10), &mut info);
-        assert_eq!(info.flags & PARAMETER_CHOICE, choice);
+        assert_eq!(
+            info.flags & PARAMETER_CHOICE,
+            choice,
+            "row {feel}, options {offered:#x}"
+        );
     }
 }

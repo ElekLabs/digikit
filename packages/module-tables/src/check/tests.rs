@@ -116,7 +116,7 @@ fn values_and_ranges_are_ones_the_fields_hold() {
     let e = || effect_knob("ascend", "a");
     assert_eq!(rule(Param { feel: 7, ..k() }), Rule::BadValue("feel"));
     assert_eq!(rule(Param { role: 2, ..k() }), Rule::BadValue("role"));
-    assert_eq!(rule(Param { flags: 8, ..k() }), Rule::BadValue("flags"));
+    assert_eq!(rule(Param { flags: 16, ..k() }), Rule::BadValue("flags"));
     assert_eq!(rule(Param { display: 3, ..e() }), Rule::BadValue("display"));
     // one value only, as the builder calls allow
     let fixed = Param {
