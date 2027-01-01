@@ -12,14 +12,15 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   instructions per block (about 0.04 % of a block's cycles: 24 for the link itself, 23 to pin and restore M5, M6, L2 and L3, 43 for
   the diagnostic words below and the record addresses; findings 45 and 48).
 - Our bytes in the reply record (`[dsp.reply]` of `sdk/decl/dsp.toml`; finding 257): the firmware reads or sends to USB every byte of it but the two at
-  `+0x1a`. In every block only those are ours: **who runs now** (the services write the number of the machine or effect row they call, 0 on return, into
-  both records, so that it is there when the core stops inside a module) and the **status** byte of the block tail (the block count in 4 bits, the
-  guards' fault count in 4 bits, which stays at 15). Everything else goes into the least significant byte of channels 20 to 27 of the rows, at most
-  -90 dBFS, and only while asked: the acknowledgement while a transfer is active, a page of the stats window while stats are on, and the fault table
-  in the reply of a block whose frame asks (while a tick callback is set, and for 2 s after a guard counted a fault). The playhead is header word 2
-  (`+0x08`), which is the stock sampler's preview position on the Digitakt II: the tail writes it only while a track is selected.
+  `+0x1a` and `+0x1b`. In every block only those are ours: **who runs now** (`+0x1b` as the ColdFire counts: the services write the number of the
+  machine or effect row they call, 0 on return, into both records, so that it is there when the core stops inside a module) and, written by the block
+  tail at `+0x1a`, the block count in 4 bits and the guards' fault count in 4 bits, which wraps. Everything else goes into the least significant byte
+  of channels 20 to 27 of the rows, at most -90 dBFS, and only while asked: the acknowledgement while a transfer is active, a page of the stats
+  window while stats are on, and the fault table in the reply of a block whose frame asks (while a tick callback is set, and for 2 s after the fault
+  count changed). The playhead is header word 2 (`+0x08`), which is the stock sampler's preview position on the Digitakt II: the tail writes it
+  only while a track is selected.
 - ColdFire owners: `src/cf/beat.c` (the block count rebuilt from its 4 bits), `table.c` (the last fault table, not known once it stops coming),
-  `ask.c` (when to ask); `dsp-link.c` carries the transfers and calls them.
+  `ask.c` (when to ask), `reply.c` (a word of the rows); `dsp-link.c` carries the transfers and calls them.
 - Diagnostics: `int dl_diag(u32 *out, u32 n)` (ColdFire C ABI, optional link) returns 32 words, or a negative number when there are none (-1: no record
   address in the image; -2: no reply carried anything of the DSP). Word 1 (the block count) and word 30 (who runs now) are in every reply; every other
   word is `DK_REPLY_UNKNOWN` (`0xffffffff`) while no current table is there. A reader shows that as "not known", never as a number. The link fills the
@@ -28,7 +29,7 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   | word | content |
   | --- | --- |
   | 0 | `0xD1A6` in the low half, the word count (32) in the high half |
-  | 1 | blocks that ran the link's hook (a heartbeat of the block handler), rebuilt by the ColdFire from the status byte |
+  | 1 | blocks that ran the link's hook (a heartbeat of the block handler), rebuilt by the ColdFire from the byte at `+0x1a` |
   | 2 | blocks that reached `core/dsp-voice`'s hook (its heartbeat) |
   | 3-8 | M5, M6, M7, M13, M14, M15 |
   | 9-13 | I6, I7, B7, L7, MODE1 |

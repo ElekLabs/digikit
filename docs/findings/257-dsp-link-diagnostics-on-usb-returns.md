@@ -106,21 +106,24 @@ Turn the monitors **down** first: the buzz can be at full scale.
 ## The fix
 
 The stock firmware reads or sends to USB every byte of the reply record but two, `+0x1a` and `+0x1b`, on both devices (the map
-below). Only those two are written in every block. One declaration, `[dsp.reply]` of `sdk/decl/dsp.toml`; `patchkit gen` writes
+below). Only those two are written in every block (ColdFire byte `+0x1a` the block and fault count, `+0x1b` who runs now; the DSP
+addresses the same two bytes the other way round). One declaration, `[dsp.reply]` of `sdk/decl/dsp.toml`; `patchkit gen` writes
 it for the DSP, the ColdFire reader, Rust, TypeScript and the Python tools.
 
 | Ours | Where | When |
 | --- | --- | --- |
-| who runs now: 1 + the machine registry row, 17 + 2 x effect row + route, else 0 | byte `+0x1a`, both records | the services write it at a module call and 0 on return |
-| block count (4 bits) and the guards' fault count (4 bits, stays at 15) | byte `+0x1b` | every block, the block tail |
+| who runs now: 1 + the machine registry row, 17 + 2 x effect row + route, else 0 | byte `+0x1b`, both records | the services write it at a module call and 0 on return |
+| block count (4 bits) and the guards' fault count (4 bits, wraps) | byte `+0x1a` | every block, the block tail |
 | the playhead | header word `+0x08`, stock's | while a track is selected, and 0 in the two blocks after |
 | acknowledgement of a transfer | least significant byte of channels 20 to 27 of the rows | while a transfer is active |
 | a page of the stats window | the same bytes | while stats are on |
 | the fault table (32 words), with the full breadcrumbs and the module step | the same bytes | in the reply of a block whose frame asks |
 
 - The ColdFire rebuilds the 32-bit block count from the 4 bits, so the stop watch reads it as before (`src/cf/beat.c`).
-- It asks for the table while a module's tick callback is set and for 2 s after a fault count rose, counted on the frames that
-  ask (`ask.c`). A word of a table that has not come is "not known" in the log, the crash record and `dklog`, never 0
+- It asks for the table while a module's tick callback is set and for 2 s after the fault count changed, counted on the frames
+  that ask (`ask.c`). The count is four bits that wrap. The ColdFire looks in every frame, so 16 faults (or a multiple) between
+  two looks, which read as none, need more guards faulting inside one block than a block has calls in practice, or a ColdFire
+  that missed 16 blocks; the next fault is seen. A word of a table that has not come is "not known" in the log, the crash record and `dklog`, never 0
   (`table.c`, `DK_REPLY_UNKNOWN`).
 - After a DSP hang the who byte names the module, with no request. The stage, the voice and the module step are there only if
   somebody was asking.
@@ -129,6 +132,9 @@ it for the DSP, the ColdFire reader, Rust, TypeScript and the Python tools.
   (within about 0.1 s) and when another track's page is drawn. It does **not** end on another parameter page of the same track
   (AMP, FLTR): the follower (`services/machines/src/native_page/follow.rs`) still finds the same top view. No stock code reads
   the word there. Open: a follower that also ends on a page change (a card service, no flash).
+- **[D]** The trim screen reads stock's word all the same, also when the recorder is opened from the wave page or from another
+  page of the track while a SHOT voice sounds and publishes (`wave-trim-preview`). Stock keeps where its last preview ended and
+  writes it into `+0x08` again on the next trim screen (0 before any preview), so our word does not stay there.
 - The playhead answer is read only after the DSP has taken the selection (`Link::playhead_applied`): until then the word is
   stock's. With nothing selected, any applied answer releases the selection's generations (`Selection::observe`).
 
@@ -137,7 +143,7 @@ it for the DSP, the ColdFire reader, Rust, TypeScript and the Python tools.
 | Core | Service files | The record | Who or breadcrumb |
 | --- | --- | --- | --- |
 | new | new | the two bytes | the who byte |
-| new | from before | the two bytes: the core gives the old writers a scratch area in DSP memory in place of the records | who is 0: not known |
+| new | from before | the two bytes: the core leaves the old writers' record pointers 0, and they write nothing | who is 0: not known |
 | from before | new | as that core writes it (buzz, playhead) | that core's whole words |
 | from before | from before | the same | that core's whole words |
 
@@ -157,16 +163,21 @@ track pages, sequencer, song, pattern, settings); a DSP write watch on the heade
 | bytes | DSP writer (DT2; DN2) | ColdFire reader, DT2 | ColdFire reader, DN2 |
 | --- | --- | --- | --- |
 | +0x00 | block cycles, `0x1c75ad`; `0x1c9e4b` | accessor `0x400cd806` (load), no caller found | `0x400cfb78`, none |
-| +0x04 | record position, `0x1c3167`; none seen | `SamplerView` and helpers, 15 call sites | none |
+| +0x04 | record position, `0x1c3167`; none seen | `SamplerView` and helpers, 18 call sites **[C]** | none |
 | +0x08 | preview position, `0x1c3167`; none seen | `SamplerView` (`0x40022c26`, `0x40022f86`) | none |
 | +0x0c to +0x13 | record peaks (seen in the record, writer not watched); none seen | `SamplerView::vfunc_4` | none |
 | +0x14 | recorder state, `0x1c0e91`, `0x1c3167`; `0x1c0d9f` | `SamplerView` and helpers | none |
 | +0x16 | with +0x14 | `0x40075d06`; copy read every block and **sent to USB** | `0x400703f2`; copy sent to USB |
-| +0x18 | none seen | flag, `0x40030b3a` (`SampleManager`) | `0x400cfc58`, none |
-| +0x1a, +0x1b | none seen (written with +0x18 if stock stores the word) | **none** | none |
+| +0x18 | with +0x16, `0x1c324b` (DT2) **[C]**; none seen (DN2) | flag, as a word (`tst.w` `0x400cd8e6`, called from `0x40030b3c`) | `0x400cfc58`, none |
+| +0x1a, +0x1b | none seen | **none** | none |
 | rows, +0x1c to +0xa9b | `0x1c291d` and the packing loop | USB packet builder (all bytes); pair accessor `0x4002d36c` | the same, `0x400253d0` |
 | trailer, +0xa9c to +0xabb | `0xb88efd` (some words stay 0); none seen | meters and slice playhead (`SourcePageView`, `ManualSliceEditorView`); **all 32 bytes sent to USB** | none |
 
+- **[C]** `+0x18` has a DSP writer on the DT2 **[D]** (read in the SHARC database, once): at `0x1c3208` `I5 = I3 + 0x16`, and
+  `0x1c324b` stores 32 bits there, the byte at `0x2528e8` in the upper half, so stock writes up to `+0x19`, directly beside our
+  bytes. The write watch saw no change there. Our stores are byte stores at `+0x1a` and `+0x1b`, disjoint from it, so the order
+  of the two writers does not matter (the rig tests check that a block and a module call change no other header byte).
+- **[C]** An earlier form counted 15 call sites of the `+0x04` accessor (`0x400cd832`): there are 18, in 9 functions.
 - **[C]** Header and trailer bytes do reach the USB host. The builder's third argument is an array of 32-bit words (DT2
   `0x40966798`, DN2 `0x4058f7f4`) that it appends to the packet headers. The frame handler copies +0x16 into it (both), and on
   DT2 the trailer, 16 bytes each block in turn (`0x4002f0e6`, `0x4002f10e`). An earlier form of this finding said that no header byte is sent.
@@ -176,7 +187,7 @@ track pages, sequencer, song, pattern, settings); a DSP write watch on the heade
   so no row was read by the builder or the pair accessor); test mode, the updater, the bootstrap, a firmware update; DSP writes
   that do not change a value; DSP readers of the record (none was looked for).
 
-### Proof that +0x1a and +0x1b are free **[D]** 2027-01-01
+### Proof that +0x1a and +0x1b are free **[V]** static part, **[D]** the emulator runs, 2027-01-01
 
 Probe images: stock with `core/dsp-link` alone, its block tail replaced by two byte stores into `+0x1a` and `+0x1b` of a
 counter that changes every bit (not committed). Each was run beside the stock image, both booted cold, `dsp: 'sharc'`, same
@@ -193,6 +204,14 @@ keys; the screens were compared as images.
   those and for test mode: no absolute address of `+0x1a` or `+0x1b` of either copy (DT2 `0x8000101a`, `0x800048a6`; DN2
   `0x80001a3a`, `0x800053be`) is in any section of either image; the accessor beside them reads only `+0x18` (DT2 `0x400cd8e6`,
   DN2 `0x400cfc58`).
+- A second, independent check against the image bytes (2027-01-02) did not refute the place **[V]**: on DT2 1.17 and DN2 1.12 no
+  stock read covers `+0x1a` or `+0x1b`, apart from the copy of the whole record (`0x400cd420`, `0x400cf922`). Its bases were
+  the DMA buffer (`0x80001000`, `0x80001a20`) and one copy (`0x8000488c`, `0x800053a4`); the USB builder gets the rows from
+  `+0x1c` on; `+0x18` is read as a word only, with no long read there. What no static check sees: computed or stored pointers
+  into the record, and a dump or checksum of the SRAM.
+- The DT2 UPDATER holds the bytes `80 00 10 00` twice (file offsets `0x5d27`, `0x5f03`), at odd offsets, so they are no operand
+  of an instruction, and a scan finds no reference. It is loaded at `0x80000400` to `0x80008400`, over the DMA buffer and the
+  copy, so no reply record is there while it runs **[D]**.
 - **[O]** On silicon: that a byte the DSP stores into the record is what the DMA sends when the core has stopped (the emulator
   has no cache model).
 
@@ -232,11 +251,16 @@ the cores; `wb info`, the Firmware page and the update would say it).
 
 ## Test
 
-- `dsp-link/tests/reply-record`: on both devices the whole record is stock's but for the two bytes (and word 0, the DSP's block
-  time) with nothing of ours asked; on the Digitakt II the trim screen's preview cursor is stock's. With a fixture machine on a
-  track and a fixture effect loaded, the header and the rows are stock's at rest. Sounding cases leave out `+0x16`, a level
-  that stock's DSP measures.
+- `dsp-link/tests/reply-record`: on both devices, with nothing of ours asked for, every byte of the record but `+0x1a`, `+0x1b` and
+  word 0 (the DSP's block time) is stock's, idle and with a note. With a note two runs cannot be compared sample for sample, so
+  there: the header but `+0x16` (a level that the DSP measures), each channel's level over all rows, the least significant byte of
+  every sample of every row (no constant or counter unless stock's is the same one: a word of ours would be), and the trailer only
+  in the bytes that stock holds at zero (the rest are meters). With a fixture machine on a track and a fixture effect loaded, the
+  header and the rows are stock's at rest, byte for byte but `+0x16`. On the Digitakt II the trim screen's preview cursor is
+  stock's.
 - `digikit/shot` `wave-playhead`: the line follows the voice, and the word is stock's again after another track's page.
+  `wave-trim-preview` (DT2): the trim screen after the wave page, with a voice sounding, and after another parameter page of the
+  track. Its reference is the preview of the same image before any wave page was drawn, which `reply-record` holds to stock's.
 - `dsp-link/tests/dsp-stats.rig.test.ts`: what a block changes, for each of the cases of the table above.
 - `dsp-link/tests/dsp-crumb.rig.test.ts`: each service's writer on a new core and on an old one.
 - `dsp-link/tests/reply-state.hostc.test.ts` and `test_dsplink.py`: the ColdFire owners and `dl_diag`.

@@ -5,21 +5,22 @@
  *
  * What can be compared byte for byte is compared so: idle, everything but the status halfword and word 0, which is the DSP's own measure of the
  * time its block took and so differs with any code added. With sound the two images cannot be compared sample for sample (the effects' modulation
- * runs free, and a note lands on another block): there the header is held to stock's values and each channel of the rows to one level over all rows
- * of a block, which a write into some rows would break. The track of our machine reaches the computer on another way than the rows, so with it
+ * runs free, and a note lands on another block): there the header is held to stock's values (but +0x16), each channel of the rows to one level over
+ * all rows of a block, which a write into some rows would break, every low byte to not looking like a word of ours, and the trailer only to stock's
+ * zeros. The track of our machine reaches the computer on another way than the rows, so with it
  * loaded the header and the rows are stock's at rest, byte for byte. The recorder's trim screen is held to stock's by what it shows: the preview's cursor.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { trackSetup, type RuntimeEvents } from '@digi/dk-session';
-import { encoder, MS, repoRoot } from '@digi/test-support';
+import { encoder, repoRoot } from '@digi/test-support';
 import { Session, usesRealDspFor } from '@digi/test-support/device';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { daemonBinary, describeOn } from '@digi/regression/runtime/devices.ts';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
-import { grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { expectCursorAsStock, hold, tap, trimPreview, wait } from '@digi/regression/runtime/trim-preview.ts';
 import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { cardPortFile, neededServices, servicePath } from '@digi/regression/runtime/service-files.ts';
@@ -43,9 +44,9 @@ const ENCODERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((k) => `ENC ${k}`)
 const [IDLE_BLOCKS, PLAY_BLOCKS] = [16, 48];
 /** The rows that the fault table once lay in (finding 257), against all the others. */
 const LOW_ROWS = (r: number): boolean => r >= 1 && r <= 16;
-/** Bytes that stock and ours may differ in: word 0 (the DSP's block time) and the status halfword. */
 /** Where the trailer starts: the meters of the tracks, which stock moves whenever a track sounds. */
 const TRAILER = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES;
+/** Bytes that stock and ours may differ in: word 0 (the DSP's block time) and the two header bytes of ours. */
 const OURS = (at: number): boolean => at < 4 || at === REPLY_BEAT_BYTE || at === REPLY_WHO_BYTE;
 
 const peek = async (session: Session, addr: number): Promise<number> => (await session.client.call<{ value: number }>('mem.cf.peek', { addr })).value >>> 0;
@@ -83,17 +84,6 @@ function expectWholeRows(taken: number[][]) {
   for (const c of sounding) expect(Math.abs(level(taken, c, LOW_ROWS) - level(taken, c, (r) => !LOW_ROWS(r))), `channel ${c}`).toBeLessThan(3);
 }
 
-/** A stepped session driven by the panel: the guest takes input while the emulator steps. */
-const wait = (session: Session, ms: number) => session.client.step(ms * MS);
-async function tap(session: Session, key: string, ms = 500) {
-  await session.client.inputTap(session.key(key), 50 * MS);
-  await wait(session, ms);
-}
-async function hold(session: Session, key: string, down: boolean, ms = 50) {
-  await session.client.inputButton(session.key(key), down);
-  await wait(session, ms);
-}
-
 async function takeRecords(session: Session, record: number, blocks: number): Promise<number[][]> {
   const out: number[][] = [];
   for (let k = 0; k < blocks; k++) {
@@ -102,6 +92,30 @@ async function takeRecords(session: Session, record: number, blocks: number): Pr
     out.push(await readRecord(session, record));
   }
   return out;
+}
+
+/** What one byte does over consecutive blocks: one value, equal steps as a counter, or neither (audio). */
+function pattern(values: number[]): string {
+  if (values.every((v) => v === values[0])) return `constant ${values[0]}`;
+  const step = (values[1]! - values[0]!) & 0xff;
+  return values.every((v, k) => k === 0 || ((v - values[k - 1]!) & 0xff) === step) ? `counting by ${step}` : 'audio';
+}
+
+/** The least significant byte of every sample of the rows: where our words go when they are asked for, and where only they could hide in audio. */
+const LOW_BYTES = Array.from({ length: REPLY_ROWS * CHANNELS }, (_, k) => REPLY_HEADER_BYTES + REPLY_SAMPLE_BYTES * k + REPLY_SAMPLE_BYTES - 1);
+
+/**
+ * With sound the level of a channel does not show a write into low bytes (at most -90 dBFS). A word of ours there is a constant (a tag, a fault
+ * count of 0) or a counter (the block count), so no low byte of ours may be either unless stock's is the same one. The trailer is meters, which move
+ * with the sound: only its bytes that stock holds at zero are held to zero.
+ */
+function expectNoWordsInSound(ours: number[][], stock: number[][]) {
+  const at = (taken: number[][], byte: number) => pattern(taken.map((r) => r[byte]!));
+  const differing = LOW_BYTES.filter((byte) => at(ours, byte) !== 'audio' && at(ours, byte) !== at(stock, byte));
+  expect(differing.map((byte) => `byte ${byte}: ${at(ours, byte)}, stock ${at(stock, byte)}`), 'low bytes that look written').toEqual([]);
+  const zero = (taken: number[][], byte: number) => taken.every((r) => r[byte] === 0);
+  const trailer = Array.from({ length: RECORD_BYTES - TRAILER }, (_, k) => TRAILER + k);
+  expect(trailer.filter((byte) => zero(stock, byte) && !zero(ours, byte)), 'trailer bytes that stock holds at zero').toEqual([]);
 }
 
 /** Every parameter of the FX page full up and a note held; then some records of it. */
@@ -118,47 +132,6 @@ async function play(session: Session, record: number): Promise<number[][]> {
   await hold(session, 'TRIG 1', false);
   await tap(session, 'NO', 300);
   return out;
-}
-
-/** The columns of a screen that differ from `quiet`, in the plot of the trim screen: the preview's cursor and nothing else. */
-const cursor = (screen: boolean[][], quiet: boolean[][]): number[] =>
-  Array.from({ length: screen[0]!.length }, (_, x) => x).filter((x) => screen.slice(12, 52).filter((row, y) => row[x] !== quiet[12 + y]![x]).length > 20);
-
-/**
- * Records with the recorder, plays the recording in the trim screen and reads where the cursor is at three moments: one column per moment, which is
- * what shows the DSP's play position. The same keys give the same columns, within the few columns that the emulator's key timing moves them; a position that is not
- * the DSP's stays put or jumps by tens of columns.
- */
-async function previewCursor(session: Session): Promise<number[]> {
-  await tap(session, 'SAMPLING', 600);
-  await tap(session, 'YES', 100);
-  await wait(session, 1200);
-  await tap(session, 'YES', 2000);
-  const quiet = await grid(session);
-  await hold(session, 'FUNC', true, 20);
-  await hold(session, 'YES', true, 10);
-  const out: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    await wait(session, i === 0 ? 150 : 250);
-    const columns = cursor(await grid(session), quiet);
-    out.push(columns.at(-1) ?? 0);
-  }
-  await hold(session, 'YES', false);
-  await hold(session, 'FUNC', false, 300);
-  // discard the recording and leave the recorder
-  await hold(session, 'FUNC', true, 100);
-  await tap(session, 'NO', 800);
-  await hold(session, 'FUNC', false, 300);
-  await tap(session, 'NO', 800);
-  return out;
-}
-
-/** Columns the cursor may differ by: one column is about 10 ms of the recording, and the cursor moves about 24 columns between two moments. */
-const CURSOR_SLACK = 5;
-
-function expectCursorAsStock(ours: number[], stock: number[]) {
-  expect(stock[2]! - stock[0]!, 'stock\'s cursor moves').toBeGreaterThan(10);
-  ours.forEach((column, i) => expect(Math.abs(column - stock[i]!), `cursor at moment ${i}: ${ours.join()} against stock's ${stock.join()}`).toBeLessThanOrEqual(CURSOR_SLACK));
 }
 
 interface Seen {
@@ -184,7 +157,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
       await session.client.call('run.mode', { mode: 'paused' });
       const idle = await takeRecords(session, record, IDLE_BLOCKS);
       const playing = await play(session, record);
-      return { idle, playing, cursor: sampler ? await previewCursor(session) : undefined };
+      return { idle, playing, cursor: sampler ? (await trimPreview(session, record)).cursor : undefined };
     } finally {
       await session.close();
     }
@@ -249,6 +222,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     expect(ours.idle.map(shared)).toEqual(stock.idle.map(shared));
     expect(ours.playing.map(header)).toEqual(stock.playing.map(header));
     expectWholeRows(ours.playing);
+    expectNoWordsInSound(ours.playing, stock.playing);
     if (sampler) expectCursorAsStock(ours.cursor!, stock.cursor!);
   });
 }

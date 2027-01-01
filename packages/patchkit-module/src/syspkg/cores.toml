@@ -5,13 +5,13 @@
 # the command line give the id of a device (`wb info`, field image_id).
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "5c03561e24f1f431"]
-hash = "675c8d529068f4fa"
+cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "1897d93e1a9ee32a"]
+hash = "98529d9fdc22acc6"
 reason = "2027-01-01: an older core keeps its own record reader and writer, and the services write as it reads."
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "eb657ccdaea1e91c"]
-hash = "4376eaf8e2a61056"
+cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "5174b91a630144b7"]
+hash = "0f4cec8023990102"
 reason = "2027-01-01: an older core keeps its own record reader and writer, and the services write as it reads."
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"

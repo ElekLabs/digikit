@@ -527,7 +527,7 @@ _dl_phdone:
     R0 = I4;
     DM(29, I2) = R0;                      // word 29: this block's record
     DM(_dk_rec) = R0;
-    // ---- the status byte: the only byte of the record that every block writes ----
+    // ---- the beat byte (block and fault count): the only byte of the record that every block writes ----
     R0 = DM(_dl_beat);
     R4 = DK_REPLY_BEAT_MASK;
     R0 = R0 AND R4;
