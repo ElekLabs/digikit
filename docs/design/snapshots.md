@@ -26,6 +26,22 @@ while a snapshot is on gives the user's own values back with the same key.
 
 - Accepted, rare and small: new content that holds on a knob exactly the value that we wrote there gets that knob's older value at the next off.
 
+### A sound that is replaced (decided; the module takes the fact in a later step)
+
+**Decision of the owner.** A sound that is loaded, pasted or cleared on a track, or another kit that is loaded, while a snapshot is on no longer belongs to the
+snapshot. The new sound plays as it was made. Off leaves that track alone and the other tracks go back as before. The next on applies to the new sound. A turned knob,
+a rename, a save and a machine or filter type changed by hand change nothing. After an undo of a paste the track stays let go.
+
+**The fact** is `dk_device_knobs_replacements(track)`, a number of a track of the live kit (finding 258). The module keeps the number it saw at on and compares it. It
+changes by a load, paste, clear and undo of a sound, by a kit load, by the paste, clear and undo of a pattern's kit, and by nothing else. A reload (kit, temporary,
+track sound, page) does not change it: it brings saved values back, and rule A judges them. A pattern or project change does not change it: each kit has its own
+numbers. A reload of the service keeps the numbers; the service starts fresh only when the modules that use it do.
+
+**Known limits, accepted.**
+- The user saves a knob at a value, changes it, then sets a snapshot that holds exactly the saved value, and reloads: the knob holds what we wrote, so off writes
+  the value from before the snapshot over the reloaded one.
+- The undo of a cleared sequence writes the kit from before the clear back. It counts only when that kit differs from the kit of now (a knob was turned in between).
+
 ### The sound of a track, for EDIT
 
 `dk_device_knobs_sound_mark` gives one number of the sound of a track: its machine type, filter type, sound name and kit name. EDIT reads the marks of all tracks at

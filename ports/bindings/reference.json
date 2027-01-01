@@ -18308,7 +18308,23 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031d12"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d12"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036c38"
+          }
+        ]
+      },
       "cpu": "cf",
       "devices": [
         "dt2",
@@ -18334,7 +18350,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40032b68"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40032b68"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40037a0c"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000f1be"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "A kit is cleared. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18356,7 +18393,23 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4008482a"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4008482a"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4008eb36"
+          }
+        ]
+      },
       "cpu": "cf",
       "devices": [
         "dt2",
@@ -18382,7 +18435,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004687c"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004687c"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4004a700"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001fb9c"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "A pasted pattern brings its kit. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18404,7 +18478,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400407de"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400407de"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400443cc"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001ae4c"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "The undo writes a kept kit back; the hook sees the kit before and the copy. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18597,7 +18692,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d6e2"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d6e2"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005203c"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025b42"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "A cleared sound is on a track. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18617,7 +18733,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031cac"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031cac"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036bd0"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000ecb4"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "A sound from the library is on a track. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18637,7 +18774,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d860"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d860"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400521ba"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025924"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "A pasted sound is on a track. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18657,7 +18815,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d0ea"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d0ea"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40051f16"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025a4a"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "The undo brought the earlier sound of a track back. The routine keeps every register and the flags.",
       "file": "devices/fw/project.toml",
@@ -18818,7 +18997,26 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031d12",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d12",
+            "len": 8
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036c38",
+            "len": 8
+          }
+        ]
+      },
       "cpu": "cf",
       "devices": [
         "dt2",
@@ -18848,7 +19046,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40032b68",
+            "len": 10
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40032b68",
+            "len": 10
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40037a0c",
+            "len": 10
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000f1be",
+            "len": 8
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the clear of one kit (Clear kit data, Clear whole pattern), `move.l D3,-(SP); move.l D0,-(SP); jsr init` (10 bytes; DT2 0x40037a0c, DN2 0x40032b68); ST 0x4000f1be `move.l D0,-(SP); jsr init` (8 bytes). D0 = the kit record that is made new.",
       "file": "devices/fw/project.toml",
@@ -18879,7 +19102,26 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4008482a",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4008482a",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4008eb36",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "devices": [
         "dt2",
@@ -18965,7 +19207,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004687c",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004687c",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4004a700",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001fb9c",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the paste of patterns, the copy of the kit: `move.l D1,-(SP); move.l D0,-(SP); jsr (A5)` (6 bytes; DT2 0x4004a700, DN2 0x4004687c, ST 0x4001fb9c). D0 = the kit record written.",
       "file": "devices/fw/project.toml",
@@ -18996,7 +19263,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400407de",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400407de",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400443cc",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001ae4c",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the undo of a pattern paste or clear, the copy of the kit back: `move.l A0,-(SP); move.l D0,-(SP); jsr (A4)` (6 bytes; DT2 0x400443cc, DN2 0x400407de, ST 0x4001ae4c). D0 = the kit record, A0 = the copy it gets, 0(SP) = the bytes of a kit.",
       "file": "devices/fw/project.toml",
@@ -19195,7 +19487,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d6e2",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d6e2",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005203c",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025b42",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the clear and redo of clear of a track's sound, the `movea.l (0x10,A0),A0; jsr (A0)` of the notify call (6 bytes; DT2 0x4005203c, DN2 0x4004d6e2, ST 0x40025b42). 0(SP) = the Sound object.",
       "file": "devices/fw/project.toml",
@@ -19226,7 +19543,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031cac",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031cac",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036bd0",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000ecb4",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the library load of a sound (`KitActive::vfunc_30`), the `movea.l (0x10,A0),A0; jsr (A0)` that tells the track's Sound object it changed (6 bytes; DT2 0x40036bd0, DN2 0x40031cac, ST 0x4000ecb4). The record is written; 0(SP) = the Sound object. Only a load that succeeded reaches it.",
       "file": "devices/fw/project.toml",
@@ -19257,7 +19599,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d860",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d860",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400521ba",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025924",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the paste and redo of paste of a track's sound, `lea (-0x4,A6),A2; jsr (A0)` (ST `lea (-0x10,A6),A2`), the notify call after the copy (6 bytes; DT2 0x400521ba, DN2 0x4004d860, ST 0x40025924). 0(SP) = the Sound object.",
       "file": "devices/fw/project.toml",
@@ -19288,7 +19655,32 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4004d0ea",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4004d0ea",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40051f16",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40025a4a",
+            "len": 6
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "Finding 258: in the undo of a sound paste or clear, the `movea.l (0x10,A0),A0; jsr (A0)` of the notify call after the copy back (6 bytes; DT2 0x40051f16, DN2 0x4004d0ea, ST 0x40025a4a). 0(SP) = the Sound object.",
       "file": "devices/fw/project.toml",

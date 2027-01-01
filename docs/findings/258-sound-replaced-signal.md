@@ -98,3 +98,26 @@ service needs the fact, move the hooks to the runtime core (L2) with one SDK cal
 - A panel turn of a continuous knob: on DN2 and ST no value moved in this session (cause not known); MIDI CC is the measured knob path there.
 - A hand edit of a velocity or mod amount: its nested value notifies the Sound through the same caller as a kit switch. The list above does not
   count it, whatever its info is.
+
+## The sites that device-knobs hooks **[D]**
+
+The service does not watch `Sound::notify` or return addresses. It hooks the routines themselves (`ports/fw/project.toml`, `cf.project.site.*`), and counts for each
+kit and track. Addresses are the sites.
+
+| Write | Routine (DT2, DN2, ST) | Site: DT2, DN2, ST |
+| --- | --- | --- |
+| Library load of a sound | `KitActive::vfunc_30` | `0x40036bd0`, `0x40031cac`, `0x4000ecb4` |
+| Paste of a sound | `FUN_40052122`, `FUN_4004d7c8`, ST copy | `0x400521ba`, `0x4004d860`, `0x40025924` |
+| Clear of a sound | `SoundCopy` | `0x4005203c`, `0x4004d6e2`, `0x40025b42` |
+| Undo of paste or clear of a sound | `FUN_40051e42`, `FUN_4004d016`, `FUN_40025976` | `0x40051f16`, `0x4004d0ea`, `0x40025a4a` |
+| Kit assigned to the live kit | `FUN_40036bfc`, `FUN_40031cd6` | `0x40036c38`, `0x40031d12`, none |
+| Kit copied to an empty pattern | `FUN_4008e9ea`, `FUN_4008474c` | `0x4008eb36`, `0x4008482a`, none |
+| Kit cleared | `FUN_400379dc`, `FUN_40032b38`, `FUN_4000f1a6` | `0x40037a0c`, `0x40032b68`, `0x4000f1be` |
+| Pattern pasted (its kit) | `FUN_4004a572`, `FUN_400466ee`, `FUN_4001fa0e` | `0x4004a700`, `0x4004687c`, `0x4001fb9c` |
+| Undo of a pattern paste or clear | `FUN_400442f0`, `FUN_40040702`, `FUN_4001ad70` | `0x400443cc`, `0x400407de`, `0x4001ae4c` |
+
+- The Syntakt has no kit library: its strings and classes name no Load Kit and no `KitLibrary`.
+- Kit load and kit reload are two routines. Load assigns a kit object (`FUN_40036bfc`); reload decodes the saved kit over the kit (DT2 `0x40044536`, DN2
+  `0x40040948`, ST `0x4001b070`). The track sound reload is DT2 `0x400484dc`, DN2 `0x400446c2`, ST `0x4001e412`. No reload is hooked.
+- The undo of a cleared sequence also writes the kit back (the same undo routine), so that hook compares the two kits first.
+- A change of pattern re-points the sounds to another kit record and runs none of these routines.
