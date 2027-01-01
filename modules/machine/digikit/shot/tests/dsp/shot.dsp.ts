@@ -26,7 +26,7 @@ export default dspTest('Shot', ({ module }) => {
   const PLANE = pcm('ref/sine-plane.i16', { frames: 1600 });
   const claimed = module.voiceCost;
   /** The ceiling of the note-on block of the dear case, per device. */
-  const firstBlock: Record<string, number> = { dt2: 7048, dn2: 7391 };
+  const firstBlock: Record<string, number> = { dt2: 7065, dn2: 7391 };
   const NOT_PLAYABLE = ['not ready', 'closed', 'bad format', 'empty'] as const;
   /** An END or START word of each block, as the table generator computes it. */
   const lfo = (from: number, to: number, cycle: number, blocks: number) =>
@@ -307,6 +307,20 @@ export default dspTest('Shot', ({ module }) => {
       .for('2 blocks')
       .expect(readFrame(48).at('3 blocks'), readFrame(40).at('4 blocks'))
       .named('the last of several moves within one pass counts'),
+    // While a short fade runs a loop keeps its markers, and the reading that fades out keeps its rate.
+    voice(PAIR, { knobs: { START: 1301 / 256, END: 17557 / 256, PLAY: 2 } })
+      .for('3 blocks')
+      .next()
+      .set({ START: 17882 / 256, END: 32512 / 256 })
+      .for('1 blocks')
+      .next()
+      .set({ PITCH: semitones(12) })
+      .for('1 blocks')
+      .next()
+      .set({ START: 1301 / 256, END: 17557 / 256 })
+      .for('4 blocks')
+      .expect(whole('a-loop-moved-again-while-a-fade-runs'))
+      .named('a loop moved again while a fade runs is taken after it'),
     voice(TONE, { knobs: {} })
       .for('10 blocks')
       .next()

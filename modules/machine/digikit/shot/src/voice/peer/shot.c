@@ -11,7 +11,9 @@
 #include <dk/peer/loop_piece.h>
 #include <dk/peer/pcm16_reader.h>
 #include "voice/shot_voice.h"
+#include "voice/peer/ending.h"
 #include "voice/peer/reading.h"
+#include "voice/peer/turn.h"
 #include "shot_piece.h"
 
 #define INLINE static inline __attribute__((always_inline)) SHOT_TEXT
@@ -217,6 +219,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     dk_loop_piece piece;
     shot_reading now;
     const int16_t *pcm;
+    shot_turned turned;
     s->playhead = 0; /* set again below while the voice sounds */
     if (s->done || !s->token) {
         silence(out);
@@ -232,26 +235,32 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
         goto stale;
     pcm = SHOT_PCM(base);
 
-    /* A change of PLAY keeps the old reading for the short fade; while one runs, the next change waits. */
-    mode = s->ending ? s->mode : play_of(params[SHOT_P_PLAY]);
-    if (mode != s->mode) {
-        if (s->tail_left) {
-            mode = s->mode;
-        } else {
-            leave(s);
-            s->mode = mode;
-            s->markers = (dk_loop_markers){0, 0, 0};
-            s->in_force = (dk_loop_in_force){0, 0, 0};
-        }
+    turned = shot_turn(play_of(params[SHOT_P_PLAY]), s->mode, s->done, s->ending, s->tail_left);
+    mode = turned.mode;
+    if (turned.leaves) {
+        leave(s);
+        s->markers = (dk_loop_markers){0, 0, 0};
+        s->in_force = (dk_loop_in_force){0, 0, 0};
     }
+    s->mode = mode;
     reverse = shot_play_reverses(mode);
     loop = shot_play_loops(mode) && !s->ending;
     rate = rate_held(&s->held, in->pitch, params[SHOT_P_PITCH], rate);
     travel = dk_loop_travel(rate);
     index = s->index;
-    region_of(params, loop ? params[SHOT_P_START] : s->start_word, frames, &first, &last);
-    piece = loop_of(params, mode, frames, first, last);
+    /* While a short fade runs, a loop keeps the markers in force, so that no moved one takes the cursor out of its pass: they are read again when
+       the fade has ended. (A turn leaves nothing in force.) */
+    if (loop && s->tail_left && s->markers.end) {
+        first = s->lead;
+        piece = (dk_loop_piece){
+            .first = s->markers.first, .end = s->markers.end, .fade = s->in_force.fade};
+        last = piece.end;
+    } else {
+        region_of(params, loop ? params[SHOT_P_START] : s->start_word, frames, &first, &last);
+        piece = loop_of(params, mode, frames, first, last);
+    }
     if (loop) {
+        s->lead = first;
         const dk_loop_markers_block block = dk_loop_markers_take(&s->markers, &piece, frames, index,
                                                                  rate, reverse, s->in_force.fade);
         piece = block.piece;
@@ -293,8 +302,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
                 forced = 1;
             }
         }
-    } else if (!s->ending && (index < lo || index >= hi ||
-                              (!reverse && hi < s->played.region.hi && index + travel + 3 >= hi))) {
+    } else if (!s->ending && shot_ends(reverse, index, lo, hi, s->played.region.hi, travel)) {
         s->ending = SHOT_FADE_BLOCKS;
     }
     if (s->ending || forced) {

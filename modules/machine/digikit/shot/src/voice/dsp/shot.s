@@ -59,6 +59,9 @@
 #include "dsp/contract/dk_playhead.inc"
 #include "shot_params.h"
 #include "voice/shot_fade.h"
+#include "voice/dsp/play.inc"
+#include "voice/dsp/turn.inc"
+#include "voice/dsp/ending.inc"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
 #define SHOT_ST_START 0
@@ -89,8 +92,11 @@
 #define SHOT_ST_FIRST (SHOT_ST_EPOCH + 15)
 #define SHOT_ST_FADE (SHOT_ST_EPOCH + 16)
 #define SHOT_ST_MARKERS (SHOT_ST_EPOCH + 17)
+// A loop's markers in force have the frame of START beside them; the rate of the last block, for a reading that is left.
+#define SHOT_ST_LEAD (SHOT_ST_MARKERS + DK_LOOP_MARKERS_WORDS)
+#define SHOT_ST_LAST_RATE (SHOT_ST_LEAD + 1)
 // The blocks left of the two short fades (voice/shot_fade.h): of the reading that a turn left, and of a note that a marker ended.
-#define SHOT_ST_OUTGOING (SHOT_ST_MARKERS + DK_LOOP_MARKERS_WORDS)
+#define SHOT_ST_OUTGOING (SHOT_ST_LAST_RATE + 1)
 #define SHOT_ST_ENDING (SHOT_ST_OUTGOING + 1)
 // The loop bit of the reading that fades out: the reader takes it off the done word in every block.
 #define SHOT_ST_TAIL_LOOP (SHOT_ST_ENDING + 1)
@@ -219,42 +225,20 @@ _shot_render:
     F0 = MAX(F0, F1);
     R0 = FIX F0;
     R3 = DM(SHOT_P_PLAY, I4);             // PLAY, read every block: a change of direction flips at the current cursor
-    R3 = LSHIFT R3 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 and 5 play as FWD, 6 and 7 the loops with loop points
-    R9 = 7;
-    R3 = MIN(R3, R9);
-    R1 = 0;
-    R9 = 6;
-    COMP(R3, R9);
-    IF LT JUMP _shot_render_no_points;
-    R1 = 1;                               // REV.L and FWD.L that begin at LOOP and fade by XFD: modes 1 and 2 from here on
-    R9 = 5;
-    R3 = R3 - R9;
-    JUMP _shot_render_mode;
-_shot_render_no_points:
-    R9 = 3;
-    R3 = MIN(R3, R9);                     // 4 and 5: FWD
-_shot_render_mode:
-    // A note that a marker ended plays on as it was. A change of PLAY under a note keeps the old reading for the short fade;
-    // while one runs, the next change waits.
-    R9 = DM(SHOT_ST_ENDING, I3);
-    R9 = PASS R9;
-    IF NE JUMP _shot_render_keep;
-    R9 = DM(SHOT_ST_MODE, I3);
-    COMP(R3, R9);
-    IF EQ JUMP _shot_render_turned;
-    R9 = DM(SHOT_ST_DONE, I3);
-    R9 = PASS R9;
-    IF NE JUMP _shot_render_turned;
+    CALL _shot_play_of;                   // R3 = the mode, R1 = with loop points
+    R9 = DM(SHOT_ST_RATE, I3);
+    DM(SHOT_ST_LAST_RATE, I3) = R9;       // the last block's, which a reading that is left keeps
+    R5 = DM(SHOT_ST_MODE, I3);
+    R6 = DM(SHOT_ST_POINTS, I3);
+    R7 = DM(SHOT_ST_DONE, I3);
+    R8 = DM(SHOT_ST_ENDING, I3);
     R9 = DM(SHOT_ST_OUTGOING, I3);
-    R9 = PASS R9;
-    IF NE JUMP _shot_render_keep;
+    CALL _shot_turn;                      // R3, R1 = what plays; R4 = 1: the reading of the last block is left
+    R4 = PASS R4;
+    IF EQ JUMP _shot_render_turned;
     CALL _shot_leave;
     R9 = 0;
     DM(SHOT_ST_MARKERS + 1, I3) = R9;     // nothing in force
-    JUMP _shot_render_turned;
-_shot_render_keep:
-    R3 = DM(SHOT_ST_MODE, I3);
-    R1 = DM(SHOT_ST_POINTS, I3);
 _shot_render_turned:
     DM(SHOT_ST_POINTS, I3) = R1;
     DM(SHOT_ST_MODE, I3) = R3;
@@ -292,6 +276,20 @@ _shot_render_turned:
     R1 = DM(SHOT_ST_ENDING, I3);
     R1 = PASS R1;
     IF NE JUMP _shot_render_range_set;    // a note that a marker ended reads on over the whole sample
+    // While a short fade runs, a loop keeps the markers in force, so that no moved one takes the cursor out of its pass: they
+    // are read again when the fade has ended. (A turn leaves nothing in force.)
+    R1 = DM(SHOT_ST_OUTGOING, I3);
+    R1 = PASS R1;
+    IF EQ JUMP _shot_render_knobs;
+    R1 = DM(SHOT_ST_MARKERS + 1, I3);
+    R1 = PASS R1;
+    IF EQ JUMP _shot_render_knobs;
+    R2 = DM(SHOT_ST_LEAD, I3);
+    R3 = PASS R1;
+    R4 = DM(SHOT_ST_MARKERS, I3);
+    R5 = DM(SHOT_READER_FADE_SOUNDING, I3);
+    JUMP _shot_render_piece;
+_shot_render_knobs:
     // START: a loop reads the knob, a one-shot the word of note-on.
     R9 = DM(SHOT_P_START, I4);
     R10 = DM(SHOT_ST_START_WORD, I3);
@@ -336,6 +334,7 @@ _shot_render_piece:
     COMP(R1, R9);
     IF GT JUMP _shot_render_one_shot;
     R13 = PASS R2;                        // the start of the range
+    DM(SHOT_ST_LEAD, I3) = R13;
     R9 = PASS R0;                         // frames
     R0 = PASS R4;
     R2 = PASS R5;
@@ -444,23 +443,11 @@ _shot_render_bounded:
     IF EQ JUMP _shot_render_looped;
     COMP(R1, R11);
     IF EQ JUMP _shot_render_looped;
-    // A one-shot that a marker ends reads on for the short fade: the cursor is outside the range, or END has come down and
-    // the block reaches it (R12 = the frames the block can move, rounded up).
-    COMP(R4, R2);
-    IF LT JUMP _shot_render_end;
-    COMP(R4, R3);
-    IF GE JUMP _shot_render_end;
-    R5 = PASS R1;
-    IF EQ JUMP _shot_render_range_set;    // REV reads away from END
+    // A one-shot that a marker ends reads on for the short fade.
     R5 = DM(SHOT_ST_END, I3);
-    COMP(R3, R5);
-    IF GE JUMP _shot_render_range_set;
-    R5 = R4 + R12;
-    R12 = DK_SAMPLE_FINE_FRAMES_AHEAD;
-    R5 = R5 + R12;
-    COMP(R5, R3);
-    IF LT JUMP _shot_render_range_set;
-_shot_render_end:
+    CALL _shot_ends;
+    R6 = PASS R6;
+    IF EQ JUMP _shot_render_range_set;
     R5 = SHOT_FADE_BLOCKS;
     DM(SHOT_ST_ENDING, I3) = R5;
     R2 = 0;
@@ -740,6 +727,8 @@ _shot_leave:
     LCNTR = SHOT_ST_TAIL_WORDS, DO _shot_leave_copy UNTIL LCE;
         R8 = DM(I0, M6);
 _shot_leave_copy: DM(I4, M6) = R8;
+    R8 = DM(SHOT_ST_LAST_RATE, I3);       // this block's is written already
+    DM(SHOT_ST_TAIL + SHOT_ST_RATE, I3) = R8;
     I4 = R14;
     R8 = R8 - R8;                         // what plays now has no history, and has not been round a loop
     DM(SHOT_READER_MODE, I3) = R8;
@@ -829,32 +818,15 @@ _shot_note_frames:
     COMP(R2, R3);
     IF GE JUMP _shot_note_release;       // no frames: stay done
     DM(SHOT_ST_INDEX, I3) = R2;           // forward: the first frame is START
-    R0 = DM(SHOT_P_PLAY, I4);             // PLAY word
-    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 and 5 FWD, 6 REV.L and 7 FWD.L with loop points
-    // the mode and the loop points, as render reads them: a first block with the same PLAY is no turn
-    R2 = PASS R0;
-    R1 = 7;
-    R2 = MIN(R2, R1);
-    R4 = 0;
-    R1 = 6;
-    COMP(R2, R1);
-    IF LT JUMP _shot_note_no_points;
-    R4 = 1;
-    R1 = 5;
-    R2 = R2 - R1;
-_shot_note_no_points:
-    R1 = 3;
-    R2 = MIN(R2, R1);
-    DM(SHOT_ST_MODE, I3) = R2;
-    DM(SHOT_ST_POINTS, I3) = R4;
-    R1 = 6;
-    COMP(R0, R1);
-    IF EQ JUMP _shot_note_reverse;
+    R3 = DM(SHOT_P_PLAY, I4);             // PLAY word
+    CALL _shot_play_of;                   // the mode and the loop points, as render reads them: a first block is no turn
+    DM(SHOT_ST_MODE, I3) = R3;
+    DM(SHOT_ST_POINTS, I3) = R1;
     R1 = 1;
-    COMP(R0, R1);
+    COMP(R3, R1);
     IF GT JUMP _shot_note_forward;
-_shot_note_reverse:
-    R0 = R3 - 1;
+    R0 = DM(SHOT_ST_END, I3);
+    R0 = R0 - 1;
     DM(SHOT_ST_INDEX, I3) = R0;           // reverse (REV, REV.L): the first frame is END - 1
 _shot_note_forward:
     R0 = 0;

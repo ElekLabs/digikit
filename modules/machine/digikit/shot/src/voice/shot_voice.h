@@ -13,7 +13,8 @@
             the direction at the cursor, and the old reading fades out under the new one. A change during that fade waits for its end.
      LOOP, XFD  the frame where the loop of REV.L+ and FWD.L+ begins (rounded as START), and the length of its fade (<dk/sample/loop_piece.h>,
             <dk/peer/loop_in_force.h>). Read every block.
-     Moved markers  in a loop, START, LOOP, END and XFD count from the next pass (<dk/peer/loop_markers_in_force.h>).
+     Moved markers  in a loop, START, LOOP, END and XFD count from the next pass (<dk/peer/loop_markers_in_force.h>). While a short fade runs they are not
+            read: nothing moves the cursor under a fade.
      Loops  a cursor behind [START, END) (below it forward, above it in reverse) is not moved: it plays on into the piece. One past the far end
             wraps into it. When the block (32 frames of travel) can reach the far end, a cursor behind the piece goes into it at once.
      PITCH  SHOT_PITCH_NEUTRAL plays the note unchanged, each unit is 3/8 semitone.
@@ -86,6 +87,7 @@ typedef struct shot_state {
     shot_rate held;            /* cleared at note-on, so the first block computes it */
     dk_loop_in_force in_force; /* the loop and the fade that play; cleared at note-on */
     dk_loop_markers markers;   /* the markers of the pass that plays; cleared at note-on */
+    uint32_t lead;             /* the frame of START beside them */
     uint32_t mode;             /* the PLAY mode that plays */
     int32_t start_word;        /* the START word of note-on, which a one-shot reads */
     shot_reading played;       /* the reading of the last block, its cursor not kept */

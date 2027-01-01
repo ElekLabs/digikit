@@ -126,35 +126,65 @@ class Shot:
 FADE_BLOCKS = 4  # src/voice/shot_fade.h
 FADE_STEP = np.uint32(0x3B4F1AA0).view(np.float32)  # G / 128
 ONE_31ST = np.uint32(0x3D042108).view(np.float32)
+END_AHEAD = 3  # src/voice/peer/ending.h
+
+
+def play_of(value):
+    """The mode a PLAY value (the word's units) plays (src/shot_play.h)."""
+    if value >= 7:
+        return 7
+    return value if value == 6 or value <= 3 else 3
+
+
+def turn(asked, playing, done, ending, fading):
+    """(the mode that plays, 1 when the reading of the last block is left): src/voice/peer/turn.h."""
+    if ending or (asked != playing and not done and fading):
+        return playing, 0
+    return asked, int(asked != playing and not done)
+
+
+def ends(reverse, index, lo, hi, last, travel):
+    """A marker ends a one-shot: src/voice/peer/ending.h."""
+    return not lo <= index < hi or (
+        not reverse and hi < last and index + travel + END_AHEAD >= hi
+    )
 
 
 class Markers:
-    """The markers in force of a loop with no fade: <dk/peer/loop_markers_in_force.h>."""
+    """The markers in force of a loop: <dk/peer/loop_markers_in_force.h>."""
 
     def __init__(self):
         self.first = self.end = self.at = 0
+        self.jump = False
 
-    def take(self, first, end, index, mag, reverse):
+    def take(
+        self, asked, index, mag, reverse, sounding=0, frames=0
+    ):  # asked = (first, end, fade); returns the same
+        first, end, fade = asked
         travel = (mag >> 11) + 1
         whole = not self.end or travel + 8 >= self.end - self.first
         gone_round = index > self.at if reverse else index < self.at
         self.at = index
-        out = (first, end)
-        apart = gone_round and (first + 2 > self.end or end < self.first + 2)
+        out = asked
+        apart = (
+            not whole and gone_round and (first + 2 > self.end or end < self.first + 2)
+        )
         if not whole and not apart:
             lo, hi = self.first, self.end
+            zone = max(sounding, fade)
             reach = travel + (travel >> 2) + 8
             if gone_round:
                 lo, hi = (first, hi) if reverse else (lo, end)
             if reverse:
-                if (gone_round or index - reach > lo) and end >= lo + 2:
+                if (gone_round or index - reach > lo + zone) and end >= lo + 2:
                     hi = end
-            elif (gone_round or index + reach < hi) and first + 2 <= hi:
+            elif (gone_round or index + reach < hi - zone) and first + 2 <= hi:
                 lo = first
             if hi >= lo + 2:
-                out = (lo, hi)
-        self.first, self.end = out
-        self.jump = bool(apart and not whole)
+                beside = frames - hi if reverse else lo
+                out = (lo, hi, min(fade, (hi - lo) // 2, beside))
+        self.first, self.end = out[:2]
+        self.jump = apart
         return out
 
 
@@ -175,6 +205,11 @@ def crossfade(new, old, left):
     return (np.asarray(new, np.float32) - old) * weight + old
 
 
+def mode_of(reverse, loop):
+    """The PLAY mode of the model's direction and looping."""
+    return (1 if loop else 0) if reverse else (2 if loop else 3)
+
+
 def model(
     plane,
     start,
@@ -190,8 +225,9 @@ def model(
     pitch, else the fine way) over the range that holds in each block, a zero tail after the end.
     Every block is multiplied by the stock gain G; the block in which the cursor passes the end by the running float32 gain G - k * G / 31.
     When looping, a cursor behind the region (below it forward, above it in reverse) plays on into it, unless the block can reach the far end.
-    `schedule` maps a block index to the (reverse, start, end), with loop after it, in frames that hold from that block on; the
-    cursor continues. A one-shot's `start` is the one of note-on. In a loop moved markers are taken as `Markers` says. A change of
+    A turn goes by `turn` and the end of a one-shot by `ends`; while a short fade runs, a loop keeps its markers in force.
+    `schedule` maps a block index to the (reverse, start, end), with loop after it and then the rate's magnitude when it
+    changes, in frames that hold from that block on; the cursor continues. A one-shot's `start` is the one of note-on. In a loop moved markers are taken as `Markers` says. A change of
     direction or of looping fades the old reading out over FADE_BLOCKS blocks under the new one. A one-shot that a marker ends (the cursor
     outside, or END come down to it) reads on over the whole sample and fades to its end over FADE_BLOCKS blocks. The range is [0, end) forward and [start, end) in reverse and when looping. A cursor outside it renders the block over
     the whole sample and ends the voice; when looping it moves into the region (START forward, END - 1 in reverse) instead, by the
@@ -210,22 +246,32 @@ def model(
     if done:
         ramps[0] = (STOCK_GAIN, STOCK_STEP)
     last_lo, last_hi = start, end  # the range of the block before
+    asked = (reverse, loop)
     for blk in range(blocks):
-        if schedule and blk in schedule and not ends_left:
-            was = (reverse, loop)
-            reverse, start, end, *rest = schedule[blk]
-            loop = bool(rest and rest[0])
-            if read and not done and (reverse, loop) != was and not tail_left:
+        if schedule and blk in schedule:
+            turned_to, start, end, *rest = schedule[blk]
+            asked = (turned_to, bool(rest and rest[0]))
+            mag = rest[1] if len(rest) > 1 else mag
+        mode, leaves = turn(
+            mode_of(*asked), mode_of(reverse, loop), done, ends_left, tail_left
+        )
+        reverse, loop = mode <= 1, mode in (1, 2)
+        if leaves:
+            if read:
                 tail, tail_left = [*read, pos], FADE_BLOCKS
-                markers = Markers()
                 state = fine_reader_ref.State()
+            markers = Markers()
         if done:
             continue
         step = -mag if reverse else mag
         lo, hi = (start, end) if reverse or loop else (0, end)
         travel = (mag >> 11) + 1
         if loop:
-            lo, hi = markers.take(start, end, pos // 65536, mag, reverse)
+            held = tail_left and markers.end
+            want = (markers.first, markers.end) if held else (start, end)
+            lo, hi, _ = markers.take(
+                (*want, 0), pos // 65536, mag, reverse, frames=len(plane)
+            )
             if markers.jump:
                 if read and not tail_left:
                     tail, tail_left = [*read, pos], FADE_BLOCKS
@@ -245,14 +291,11 @@ def model(
                 near = hi - ahead if hi < last_hi else hi
                 if index >= near and index - travel >= lo:
                     hi = min(index + 1 + ahead, len(plane))
-        forced = not ends_left and not lo <= pos // 65536 < hi
-        came_down = (
-            not (loop or reverse or ends_left)
-            and hi < last_hi
-            and pos // 65536 + travel + 3 >= hi
-        )
-        if not loop and (forced or came_down):
-            ends_left, forced = FADE_BLOCKS, False
+        forced = loop and not ends_left and not lo <= pos // 65536 < hi
+        if not (loop or ends_left) and ends(
+            reverse, pos // 65536, lo, hi, last_hi, travel
+        ):
+            ends_left = FADE_BLOCKS
             lo, hi = 0, len(plane)
         if forced and loop and lo < hi:
             if moved is not None:

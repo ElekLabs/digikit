@@ -298,6 +298,38 @@ def generate(check: bool) -> None:
         np.concatenate(rights), wr
     )
     pair("crossed-live-sweep", wl, wr)
+    # a loop moved out of its pass: in the block where it goes there the pitch goes up an octave, and the loop is moved back
+    # while the fade runs. That waits for the end of the fade, and the reading that fades out keeps its rate. Every block is
+    # read the direct way, so that the peer voice has the same values.
+    s = t.Shot(PAIRED[0])
+    first, second, third = (8, 108), (110, 200), (8, 108)
+    s.start(params={"start": w(first[0]), "end": w(first[1]), "play": t.FWD_L})
+    parts = [
+        s.step(3),
+        s.step(1, {"start": w(second[0]), "end": w(second[1])}),
+        s.step(1, {"pitch": 0x6000}),
+        s.step(4, {"start": w(third[0]), "end": w(third[1])}),
+    ]
+    octave = t.expected_rate(60, 0x6000)
+    wl, wr = (
+        t.model(
+            plane,
+            *first,
+            65536,
+            False,
+            9,
+            schedule={
+                3: (False, *second, True),
+                4: (False, *second, True, octave),
+                5: (False, *third, True, octave),
+            },
+            loop=True,
+        )
+        for plane in (s.left, s.right)
+    )
+    gl, gr = (np.concatenate(side) for side in zip(*parts, strict=True))
+    assert np.array_equal(gl, wl) and np.array_equal(gr, wr)
+    pair("a-loop-moved-again-while-a-fade-runs", wl, wr)
     # an LFO on one edge of a loop, a block at a time, on a ramp sample. Two octaves down, so that the edge moves much faster than the sound
     frames = 1600
     ramp = np.rint(np.linspace(-16000, 16000, frames)).astype(np.int16)

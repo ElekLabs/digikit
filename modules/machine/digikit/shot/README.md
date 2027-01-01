@@ -42,7 +42,7 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   frames per sample. As in the stock one-shot, SMP is read at note-on; END, PLAY, PITCH and the note follow every block. A one-shot reads the START
   of note-on, so a moved START counts from the next note. FWD reads from the cursor to END; REV reads down to START.
 - A PLAY change under a note turns at the current cursor (or switches between loop and one-shot): the old reading fades out under the new one over
-  about 3 ms (`src/voice/shot_fade.h`). A change during that fade waits for its end. On a SHARC device both readings are read the direct way
+  about 3 ms (`src/voice/shot_fade.h`). A change during that fade waits for its end, and a loop keeps its markers until then: a marker that moves during the fade is read when it has ended, so that nothing moves the cursor under it. On a SHARC device both readings are read the direct way
   (exact frames or six points, no half-band filter) during the fade, and the fine reading takes its history in the block after it.
 - A one-shot whose END comes down to the cursor (or behind it) ends by the same fade: it reads on while it falls silent. A note that reaches END by
   itself ends as the stock one-shot does, in one block.
@@ -97,6 +97,8 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 
 
 - `tests/sweep.rig.test.ts` (both SHARC devices) and the last case of `tests/shot-peer-voice.hostc.test.ts` (peer): the settings of `tests/sweep-cases.ts`, which are the ends of START, LOOP, END, XFD, PLAY and TUNE plus 300 seeded random settings with knobs that move under the note, on samples of 1 to 48,000 frames. No load or read is outside the sample, no value is one that nothing set, and the output is within full scale. A failure names the case by its number and settings.
+- `tests/turn_ending_cases.txt`: what a turn of PLAY does and when a marker ends a one-shot. The peer voice (`tests/turn-ending.hostc.test.ts`), the SHARC voice and the model of the reference tables (`tests/test_shot_turn_ending.py`) are tested against it; the model's markers against the SDK's table (`tests/test_shot_markers_model.py`).
+- `tests/jump-cases.ts`: markers moved again while a short fade runs must not step the output, on both SHARC devices (`tests/jumps.rig.test.ts`) and the peer voice (`tests/shot-peer-voice.hostc.test.ts`).
 - `tests/play.hostc.test.ts`: what each PLAY value plays. `tests/loop-{words,play,load,long}.device.test.ts`: the switch from an old loop, the loops and fades on the emulator, the SHARC load and a long looped note.
 - `tests/pages.hostc.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
 - `tests/dsp/shot.dsp.ts` and `playback.dsp.ts`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter (`digikit/shot:test-dsp`), against reference tables of a float32 model (SMP picks the record). Where the two voices' readers differ, the peer's table is in `tests/dsp/ref/peer/`.

@@ -56,6 +56,7 @@
 // worst, 10,280 in a note's first block.
 
 #include "dsp/filter/halfband_pair.inc"
+#include "dsp/sample/fine_frames.inc"
 #include "dsp/sample/sinc6_stream.inc"
 #include "dsp/sample/loop_fade.inc"
 #include "dsp/sample/loop_reads.inc"
@@ -71,10 +72,6 @@
 // The history lies first, then the mode.
 #define DK_FINE_S_MODE 44
 #define DK_FINE_S_RATE 45
-// The frames around the cursor that a read's six-frame window takes: a caller that moves a piece's edge onto the cursor
-// leaves this room (see EDGES above).
-#define DK_SAMPLE_FINE_FRAMES_BEHIND 2
-#define DK_SAMPLE_FINE_FRAMES_AHEAD 3
 // mode
 #define DK_FINE_FRESH 0
 #define DK_FINE_DIRECT 1
