@@ -87,7 +87,8 @@ jobs:
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           if docker manifest inspect "$image" > /dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"
           else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::toolchain image $image was not found (.github/workflows/toolchain-image.yml)"; fi
-          # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`)
+          # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`);
+          # always true in a weekly or manual run, whose base is the root commit
           changed=0
           # shellcheck disable=SC2046
           git diff --quiet "$base" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
