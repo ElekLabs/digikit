@@ -6,7 +6,8 @@
  * What can be compared byte for byte is compared so: idle, everything but the status halfword and word 0, which is the DSP's own measure of the
  * time its block took and so differs with any code added. With sound the two images cannot be compared sample for sample (the effects' modulation
  * runs free, and a note lands on another block): there the header is held to stock's values and each channel of the rows to one level over all rows
- * of a block, which a write into some rows would break. The recorder's trim screen is held to stock's by what it shows: the preview's cursor.
+ * of a block, which a write into some rows would break. The track of our machine reaches the computer on another way than the rows, so with it
+ * playing the header and the rows are stock's at rest, byte for byte (the trailer holds the track meters). The recorder's trim screen is held to stock's by what it shows: the preview's cursor.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,6 +45,8 @@ const [IDLE_BLOCKS, PLAY_BLOCKS] = [16, 48];
 /** The rows that the fault table once lay in (finding 257), against all the others. */
 const LOW_ROWS = (r: number): boolean => r >= 1 && r <= 16;
 /** Bytes that stock and ours may differ in: word 0 (the DSP's block time) and the status halfword. */
+/** Where the trailer starts: the meters of the tracks, which stock moves whenever a track sounds. */
+const TRAILER = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES;
 const OURS = (at: number): boolean => at < 4 || at === REPLY_STATUS_BYTE || at === REPLY_STATUS_BYTE + 1;
 
 const peek = async (session: Session, addr: number): Promise<number> => (await session.client.call<{ value: number }>('mem.cf.peek', { addr })).value >>> 0;
@@ -54,8 +57,10 @@ async function readRecord(session: Session, record: number): Promise<number[]> {
   return words.flatMap((value) => [24, 16, 8, 0].map((s) => (value >>> s) & 0xff));
 }
 
-/** The bytes of the header that are stock's in both images. */
-const header = (r: number[]) => r.slice(0, REPLY_HEADER_BYTES).filter((_, at) => !OURS(at));
+/** +0x16 is a level that the stock DSP measures (it is sent to USB): with sound it differs between two runs as the audio does, so the sounding cases leave it out. */
+const LEVEL = [22, 23];
+/** The bytes of the header that ours must share with stock's while something sounds. */
+const header = (r: number[]) => r.slice(0, REPLY_HEADER_BYTES).filter((_, at) => !OURS(at) && !LEVEL.includes(at));
 /** The bytes of a record that ours must share with stock's when nothing sounds. */
 const shared = (r: number[]) => r.filter((_, at) => !OURS(at));
 
@@ -122,7 +127,8 @@ const cursor = (screen: boolean[][], quiet: boolean[][]): number[] =>
 
 /**
  * Records with the recorder, plays the recording in the trim screen and reads where the cursor is at three moments: one column per moment, which is
- * what shows the DSP's play position. The same keys give the same columns, within the block the note lands on.
+ * what shows the DSP's play position. The same keys give the same columns, within the few columns that the emulator's key timing moves them; a position that is not
+ * the DSP's stays put or jumps by tens of columns.
  */
 async function previewCursor(session: Session): Promise<number[]> {
   await tap(session, 'SAMPLING', 600);
@@ -148,9 +154,12 @@ async function previewCursor(session: Session): Promise<number[]> {
   return out;
 }
 
+/** Columns the cursor may differ by: one column is about 10 ms of the recording, and the cursor moves about 24 columns between two moments. */
+const CURSOR_SLACK = 5;
+
 function expectCursorAsStock(ours: number[], stock: number[]) {
   expect(stock[2]! - stock[0]!, 'stock\'s cursor moves').toBeGreaterThan(10);
-  ours.forEach((column, i) => expect(Math.abs(column - stock[i]!), `cursor at moment ${i}: ${ours.join()} against stock's ${stock.join()}`).toBeLessThanOrEqual(2));
+  ours.forEach((column, i) => expect(Math.abs(column - stock[i]!), `cursor at moment ${i}: ${ours.join()} against stock's ${stock.join()}`).toBeLessThanOrEqual(CURSOR_SLACK));
 }
 
 interface Seen {
@@ -222,7 +231,7 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     },
   }).fresh();
 
-  test('with a machine and an effect of ours playing: the same, and the playhead word is ours only while the wave page is open', async () => {
+  test('with a machine and an effect of ours playing: the same, and the playhead word is ours only while a track is selected', async () => {
     const rt = handle.runtime;
     const { dk, session, ui } = rt;
     await expectRuntimeBoot(rt);
@@ -244,15 +253,19 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     await tap(session, `TRIG ${SHOT_TRACK}`, 100);
     const open = await records(session, record, PLAY_BLOCKS);
     expect(open.every((r) => (playhead(r)[2]! & 0x80) !== 0), 'the voice publishes in the playhead word').toBe(true);
-    // stock's header but for that word, and the rows whole
-    expectWholeRows(open);
+    // track 3 reaches the computer on another way and sends nothing to the effects: every other byte of the record is what stock has at rest
+    const atRest = stock!.idle[0]!;
+    const notOurs = (at: number) => !OURS(at) && !LEVEL.includes(at) && !(at >= REPLY_PLAYHEAD_BYTE && at < REPLY_PLAYHEAD_BYTE + 4) && at < TRAILER;
+    const differs = (r: number[]) => r.flatMap((byte, at) => (notOurs(at) && byte !== atRest[at] ? [at] : []));
+    expect(open.map(differs), 'record bytes that differ from stock\'s at rest').toEqual(Array(PLAY_BLOCKS).fill([]));
     expect(open.map((r) => r[REPLY_STATUS_BYTE + 1]), 'every module has returned at the end of a block').toEqual(Array(PLAY_BLOCKS).fill(0));
 
-    // another page: the word is stock's again (nothing previewed yet, so 0), with the machine still sounding
-    await tap(session, 'AMP', 500);
+    // another track's page: the word is stock's again (nothing previewed yet, so 0), with the machine still sounding. Another parameter page of the same
+    // track does not end the selection (finding 257), and no stock code reads the word there
+    await tap(session, 'TRIG 1', 500);
     const closed = await records(session, record, IDLE_BLOCKS);
     expect(closed.map(playhead)).toEqual(Array(IDLE_BLOCKS).fill([0, 0, 0, 0]));
-    expectWholeRows(closed);
+    expect(closed.map(differs)).toEqual(Array(IDLE_BLOCKS).fill([]));
     // the fault of before: after a visit of the wave page the preview's cursor stuck
     if (sampler) {
       await wait(session, 3000);

@@ -125,6 +125,10 @@ it for the DSP, the ColdFire reader, Rust, TypeScript and the Python tools.
 - After a DSP hang the who byte names the module, with no request. The stage, the voice and the module step are there only if
   somebody was asking.
 - A low byte goes up to 255 steps of 24 bits: at most -90 dBFS peak. While nobody asks, the rows are stock's.
+- **[D]** "While a track is selected" is longer than "while the wave page shows". The selection ends when the recorder opens
+  (within about 0.1 s) and when another track's page is drawn. It does **not** end on another parameter page of the same track
+  (AMP, FLTR): the follower (`services/machines/src/native_page/follow.rs`) still finds the same top view. No stock code reads
+  the word there. Open: a follower that also ends on a page change (a card service, no flash).
 - The playhead answer is read only after the DSP has taken the selection (`Link::playhead_applied`): until then the word is
   stock's. With nothing selected, any applied answer releases the selection's generations (`Selection::observe`).
 
