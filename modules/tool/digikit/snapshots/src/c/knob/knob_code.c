@@ -66,6 +66,8 @@ static int get_item(const uint8_t *in, uint32_t len, uint32_t *at, uint32_t *ite
 static int get_groups(const uint8_t *in, uint32_t len, int with_before, knob_list *list)
 {
     const uint32_t values = with_before ? 4u : 2u;
+    /* while the knobs come in order, one after the last cannot be there already */
+    int in_order = 1;
     for (uint32_t at = 0; at < len;) {
         if (len - at < 6u)
             return -1;
@@ -81,7 +83,9 @@ static int get_groups(const uint8_t *in, uint32_t len, int with_before, knob_lis
             one.target = get16(in + at + values - 2u);
             at += values;
             /* a knob that is there twice is no list of ours */
-            if (knob_list_find(list, one.id, one.track) >= 0)
+            in_order =
+                in_order && (!list->count || knob_order(&list->knobs[list->count - 1], &one) < 0);
+            if (!in_order && knob_list_find(list, one.id, one.track) >= 0)
                 return -1;
             list->knobs[list->count++] = one;
         }

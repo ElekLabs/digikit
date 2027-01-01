@@ -56,6 +56,13 @@ int way_back_hold(way_back *back, const knob *entry, const snapshots_calls *call
     return knob_list_put(&back->knobs, entry, max);
 }
 
+int way_back_append(way_back *back, const knob *entry, const snapshots_calls *calls)
+{
+    if (knob_list_append(&back->knobs, entry, way_back_room(back)) == 0)
+        return 0;
+    return way_back_hold(back, entry, calls);
+}
+
 int way_back_forget(way_back *back, dk_param_id id, uint8_t track)
 {
     const int at = knob_list_find(&back->knobs, id, track);

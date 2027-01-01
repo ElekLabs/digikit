@@ -5,7 +5,8 @@
 #define DK_SNAPSHOTS_MORPH_PLAN_H
 #include "../way_back/recall.h"
 
-/* `now`: the way back of the live kit, of MORPH, of a snapshot that MORPH replaces, or clear. `position`: 0 (A) to MORPH_END (B). */
+/* `now`: the way back of the live kit, of MORPH, of a snapshot that MORPH replaces, or clear. `position`: 0 (A) to MORPH_END (B). The three lists are in the order
+   of `knob_order`: they are walked once, together. */
 void morph_plan(const way_back *now, const knob_list *a, const knob_list *b, int32_t position,
                 const snapshots_calls *calls, recall *out);
 

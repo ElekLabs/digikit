@@ -6,6 +6,37 @@ void knob_list_clear(knob_list *list)
     list->count = 0;
 }
 
+int knob_order(const knob *a, const knob *b)
+{
+    if (a->track != b->track)
+        return a->track < b->track ? -1 : 1;
+    if (a->id.module != b->id.module)
+        return a->id.module < b->id.module ? -1 : 1;
+    if (a->id.item != b->id.item)
+        return a->id.item < b->id.item ? -1 : 1;
+    return 0;
+}
+
+void knob_list_sort(knob_list *list)
+{
+    /* by insertion: one pass over a list that is in order already */
+    for (int i = 1; i < list->count; i++) {
+        const knob one = list->knobs[i];
+        int at = i;
+        for (; at > 0 && knob_order(&one, &list->knobs[at - 1]) < 0; at--)
+            list->knobs[at] = list->knobs[at - 1];
+        list->knobs[at] = one;
+    }
+}
+
+int knob_list_append(knob_list *list, const knob *one, int max)
+{
+    if (list->count >= max)
+        return -1;
+    list->knobs[list->count++] = *one;
+    return 0;
+}
+
 static int same_knobs_group(const knob *a, const knob *b)
 {
     return a->track == b->track && a->id.module == b->id.module;

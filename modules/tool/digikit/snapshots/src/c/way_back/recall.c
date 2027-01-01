@@ -30,6 +30,12 @@ void recall_hold(recall *out, const knob *entry, const snapshots_calls *calls)
         out->refused = DK_E_DECL_FULL;
 }
 
+void recall_hold_next(recall *out, const knob *entry, const snapshots_calls *calls)
+{
+    if (way_back_append(&out->next, entry, calls) != 0)
+        out->refused = DK_E_DECL_FULL;
+}
+
 void recall_clear(recall *out)
 {
     out->count = 0;

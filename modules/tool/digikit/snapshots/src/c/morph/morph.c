@@ -23,7 +23,12 @@ static int32_t read_ends_of(const snapshots_calls *calls, snapshot_ends *ends, u
         r = snapshot_store_load(calls, ends->a, &work.a);
     if (r == 0)
         r = snapshot_store_load(calls, ends->b, &work.b);
-    return r != 0 ? r : work.a.count || work.b.count ? 0 : DK_E_SET_NOKEY;
+    if (r != 0)
+        return r;
+    knob_list_sort(&work.now.knobs);
+    knob_list_sort(&work.a);
+    knob_list_sort(&work.b);
+    return work.a.count || work.b.count ? 0 : DK_E_SET_NOKEY;
 }
 
 int32_t morph_move(const snapshots_calls *calls, int32_t position)

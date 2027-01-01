@@ -48,5 +48,20 @@ int main(void)
     assert(knob_list_put(&list, &more, KNOB_LIST_MAX) == -1 && list.count == KNOB_LIST_MAX);
     knob_list_remove(&list, 0);
     assert(list.count == KNOB_LIST_MAX - 1);
+    /* the order of a walk: by track, module and item, whatever the order the knobs came in; a group stays together */
+    knob_list_clear(&list);
+    for (int i = 3; i >= 0; i--)
+        assert(knob_list_put(&list, &knobs[i], KNOB_LIST_MAX) == 0);
+    knob_list_sort(&list);
+    for (int i = 1; i < list.count; i++)
+        assert(knob_order(&list.knobs[i - 1], &list.knobs[i]) < 0);
+    assert(list.count == 4 && list.knobs[0].id.item == 36 && list.knobs[1].id.item == 0x2f1c &&
+           list.knobs[2].id.module == 2 && list.knobs[3].track == 1);
+    /* a list in no order still refuses a knob that is there twice */
+    knob_list_clear(&list);
+    assert(knob_list_append(&list, &knobs[2], KNOB_LIST_MAX) == 0 &&
+           knob_list_append(&list, &knobs[0], KNOB_LIST_MAX) == 0 &&
+           knob_list_append(&list, &knobs[2], KNOB_LIST_MAX) == 0 &&
+           knob_code_get(bytes, knob_code_put(&list, 0, bytes), 0, &back) == -1);
     return 0;
 }

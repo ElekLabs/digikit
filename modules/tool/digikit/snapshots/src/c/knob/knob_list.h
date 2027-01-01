@@ -22,6 +22,12 @@ typedef struct knob_list {
 } knob_list;
 
 void knob_list_clear(knob_list *list);
+/* The order in which lists are walked together: by track, module and item. Negative, 0 for the same knob, or positive. */
+int knob_order(const knob *a, const knob *b);
+/* Puts the list in that order. The knobs of a group stay together. */
+void knob_list_sort(knob_list *list);
+/* Adds a knob that the caller knows is not in the list, at its end; -1 and no change when the list holds `max`. */
+int knob_list_append(knob_list *list, const knob *one, int max);
 /* The place of the knob, or -1. */
 int knob_list_find(const knob_list *list, dk_param_id id, uint8_t track);
 /* Puts the knob in the place of the same one, or adds it to its group; -1 and no change when the list holds `max`. */

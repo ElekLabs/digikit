@@ -28,6 +28,8 @@ int way_back_empty(const way_back *back);
 int way_back_room(const way_back *back);
 /* Keeps the entry. With no room, an entry of a knob that is not there now gives way. -1 when every entry is of a knob that is there. */
 int way_back_hold(way_back *back, const knob *entry, const snapshots_calls *calls);
+/* `way_back_hold` for the next knob of a walk in the order of `knob_order`: it is not searched for. */
+int way_back_append(way_back *back, const knob *entry, const snapshots_calls *calls);
 /* Ends the way back of one knob: 1 when it had one. */
 int way_back_forget(way_back *back, dk_param_id id, uint8_t track);
 /* Ends the way back of the knobs of `track` (E). */

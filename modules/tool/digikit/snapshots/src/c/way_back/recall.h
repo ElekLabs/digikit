@@ -30,6 +30,8 @@ rules_knob recall_look(const snapshots_calls *calls, const knob *k, int16_t *cur
 void recall_write_knob(recall *out, const knob *entry, int16_t value, int16_t was, int puts_back);
 /* Keeps the entry in the way back of the plan, or refuses the plan. */
 void recall_hold(recall *out, const knob *entry, const snapshots_calls *calls);
+/* `recall_hold` for the next knob of a walk in the order of `knob_order`. */
+void recall_hold_next(recall *out, const knob *entry, const snapshots_calls *calls);
 /* What is on is put back: only knobs that still hold what we wrote. A knob that is not there stays in `next`. */
 void recall_off(const way_back *now, const snapshots_calls *calls, recall *out);
 /* One knob of `now` is put back and leaves it, when it still holds what we wrote; one that the hand moved only leaves; one that is not there stays. The rest of
