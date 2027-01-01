@@ -144,6 +144,7 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
       if (sim.card === 'old') builtForOlderRuntime(bytes);
       files.set(path, bytes);
       selected.set(path, old ? bytes : undefined);
+      if (sim.card === 'damaged' && id === installed?.id) cutShort(files, path);
     }
     // Seed the real providers alongside the two demo modules, so Transfer and Files see the same card.
     if (outdated || installed) {
@@ -160,6 +161,7 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
         const filename = path.slice(path.lastIndexOf('/') + 1);
         files.set(path, new Uint8Array(await library.library.read(device, `${device}/${filename}`)));
       }
+      if (sim.card === 'damaged') cutShort(files, servicePath('samples'));
     }
     const experiment = cardTool('old/experiment', 5 * KiB);
     if (sim.card === 'old') builtForOlderRuntime(experiment);
@@ -185,6 +187,12 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
     changes: 0,
     bootedAt: Date.now(),
   };
+}
+
+/** Cuts the end of a card file off: its header still says what it is (`?card=damaged`). */
+function cutShort(files: Map<string, Uint8Array>, path: string): void {
+  const bytes = files.get(path);
+  if (bytes) files.set(path, bytes.subarray(0, bytes.length - 64));
 }
 
 /** `headers` is the decoder of patchkit.wasm (the preview loads it once, in the background). */

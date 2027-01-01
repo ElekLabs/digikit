@@ -1,10 +1,10 @@
-// The card files step of an update (packages/workbench-core/src/firmware/card-update.ts) over the fake device: what a stopped run leaves and the next
+// The card files step of an update (packages/workbench-core/src/card/update.ts) over the fake device: what a stopped run leaves and the next
 // run does, and the room check.
 import assert from 'node:assert/strict';
 import { DkError, DkSession } from '@digi/dk-session';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import { expect, test } from 'vitest';
-import { cardUpdateLines, updateCardFiles } from '@digi/workbench-core/firmware/card-update.ts';
+import { cardUpdateLines, updateCardFiles } from '@digi/workbench-core/card/update.ts';
 import { dkm, depsOf, headers, installableModule, needing, needsOf, service } from './support/dkm.ts';
 
 const PACKAGE = new Uint8Array(3000).fill(5);

@@ -34,7 +34,7 @@ const view = (
     Object.entries(files).map(([path, bytes]) => card(path, bytes ?? new Uint8Array(1))),
     [],
     null,
-    Object.fromEntries(Object.entries(files).filter(([, b]) => b !== undefined)) as Record<string, Uint8Array>,
+    Object.fromEntries(Object.entries(files).flatMap(([p, b]) => (b ? [[p, { head: b }]] : []))),
     states,
     undefined,
     DEVICE,
