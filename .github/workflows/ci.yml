@@ -79,9 +79,8 @@ jobs:
         with:
           fetch-depth: 0
       - id: image
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
+          base="$(node tools/nx/ci-base.mjs)"
           image="ghcr.io/eleklabs/digikit-toolchain:$(tools/ci/toolchain-tag.sh)"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -90,7 +89,7 @@ jobs:
           # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`)
           changed=0
           # shellcheck disable=SC2046
-          git diff --quiet "$BASE_SHA" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
+          git diff --quiet "$base" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
           if [ "$changed" = 1 ]; then echo "recipe=true" >> "$GITHUB_OUTPUT"; else echo "recipe=false" >> "$GITHUB_OUTPUT"; fi
       # The plan and the listing need only stable Rust: the source hash is computed without the ColdFire toolchains
       # (`patchkit build --check-hash`, the Rust and DSP objects; the full rebuild check is `patchkit:objects-check`).
@@ -386,22 +385,13 @@ jobs:
           node tools/nx/clippy.mjs --fetch
       - name: Gate base
         id: base
-        env:
-          EVENT: ${{ github.event_name }}
-          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
-          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
-            echo "sha=$(git rev-list --max-parents=0 HEAD | tail -n 1)" >> "$GITHUB_OUTPUT"
-            echo "skip_cache=true" >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = pull_request ]; then
-            # the checkout is the merge of the head into main as it is now: its first parent is what the PR changes against. The event's base can be older, and then
-            # what main got since counts as changed by the PR
-            echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
-            echo "skip_cache=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "sha=$DIFF_BASE" >> "$GITHUB_OUTPUT"
-            echo "skip_cache=false" >> "$GITHUB_OUTPUT"
-          fi
+          sha="$(node tools/nx/ci-base.mjs)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          case "$GITHUB_EVENT_NAME" in
+            schedule | workflow_dispatch) echo "skip_cache=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "skip_cache=false" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Level test
         env:
           DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
@@ -480,15 +470,11 @@ jobs:
       # a test that lacks an input fails: there are no stock images here, so a misnamed test cannot pass by skipping
       DIGI_REQUIRE_INPUTS: '1'
       GITHUB_TOKEN: ${{ github.token }}
-      BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      # as in test-shard: the first parent of the merge commit, not the event's older base
-      - if: github.event_name == 'pull_request'
-        run: echo "BASE=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
       - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
         uses: actions/download-artifact@v4.3.0
         with:
@@ -506,6 +492,10 @@ jobs:
           # rustfmt: `patchkit gen --check` formats what it generates
           mise exec rust -- rustup component add rustfmt --toolchain "$toolchain"
           mise exec rust -- rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
+      - name: Base
+        run: |
+          base="$(mise exec node -- node tools/nx/ci-base.mjs)"
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: cargo fetch --locked
       - name: Checks and host integration tests
