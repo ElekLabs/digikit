@@ -1,8 +1,10 @@
 //! [`Fw`]: the firmware as the file reads it. The externs are aliases of `[object.externs]` of `module.toml`; the loader resolves them from the port file.
 use crate::device::DeviceFacts;
-use dkrt_svc_device_knobs::{Host, KnobFacts, Name};
+use core::cell::UnsafeCell;
+use dkrt_svc_device_knobs::{Host, KnobFacts, Name, SoundReplacements};
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
+use dkrt_svc_rt::ImportCore;
 use dkrt_svc_device_knob_rows::StockRow;
 
 #[cfg(target_arch = "m68k")]
@@ -74,6 +76,54 @@ unsafe fn name(at: u32) -> Name {
     out
 }
 
+/// The counts of replaced sounds lie outside the service's owner: a hook may run in another task while a call of the service does.
+struct Counts(UnsafeCell<SoundReplacements>);
+// SAFETY: only `Fw::replacements` makes a reference, with interrupts masked
+unsafe impl Sync for Counts {}
+static COUNTS: Counts = Counts(UnsafeCell::new(SoundReplacements::NONE));
+
+/// The Sound object of `track` in the active kit; 0 before there is one.
+fn track_sound_object(track: u32) -> u32 {
+    #[cfg(target_arch = "m68k")]
+    // SAFETY: the stock getters of the project and its kit; the kit only of a project
+    unsafe {
+        let project = device_knobs_project();
+        if project == 0 {
+            return 0;
+        }
+        let kit = device_knobs_active_kit(project);
+        if kit == 0 {
+            return 0;
+        }
+        device_knobs_track_sound(kit, track)
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        let _ = track;
+        0
+    }
+}
+
+/// The project and the record of the active kit.
+fn live_kit_record() -> Option<(u32, u32)> {
+    #[cfg(target_arch = "m68k")]
+    // SAFETY: as `track_sound_object`; the word of the kit's value object
+    unsafe {
+        let project = device_knobs_project();
+        if project == 0 {
+            return None;
+        }
+        let kit = device_knobs_active_kit(project);
+        if kit == 0 {
+            return None;
+        }
+        let record = word(kit + KIT_RECORD);
+        (record != 0).then_some((project, record))
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    None
+}
+
 #[derive(Default)]
 pub struct Fw;
 
@@ -124,6 +174,29 @@ impl Host for Fw {
             )
         };
         u8::try_from(kind).ok()
+    }
+
+    fn live_record(&self) -> u32 {
+        live_kit_record().map_or(0, |(_, record)| record)
+    }
+
+    fn kit_place(&self, record: u32) -> u32 {
+        // SAFETY: a word of the project's object
+        live_kit_record().map_or(0, |(project, _)| {
+            record.wrapping_sub(unsafe { word(project + PROJECT_DATA) })
+        })
+    }
+
+    fn track_sound(&self, track: u32) -> u32 {
+        track_sound_object(track)
+    }
+
+    fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R {
+        let mask = ImportCore.irq_mask();
+        // SAFETY: interrupts are masked, so no other task and no other hook holds the counts, and `f` calls nothing that comes back here
+        let r = f(unsafe { &mut *COUNTS.0.get() });
+        ImportCore.irq_restore(mask);
+        r
     }
 
     fn pattern(&self) -> u32 {

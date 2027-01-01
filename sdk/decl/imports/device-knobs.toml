@@ -47,6 +47,18 @@ params = { track = "the track, from 0. Analog tracks and the FX track are refuse
 returns = "0, or a negative error. DK_E_RANGE: `out` is NULL, or the track may not be named. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again."
 
 [[import]]
+name = "dk_device_knobs_replacements"
+service = "device-knobs"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 (u32 track, u32 *out)"
+doc = "Gives a number for a track of the live kit. The number changes when the user loads, pastes or clears a sound or a kit, undoes that, or loads another kit. A reload does not change it. Compare it with the number that you saw before."
+params = { track = "the track, from 0. Analog tracks and the FX track are refused", out = "receives the number; not changed on an error" }
+returns = "0, or a negative error. DK_E_RANGE: `out` is NULL, or the track may not be named. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again."
+
+[[import]]
 name = "dk_device_knobs_turn_target"
 service = "device-knobs"
 provided = true

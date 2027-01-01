@@ -1,9 +1,10 @@
 //! A firmware of a few knobs: a machine knob, a knob of each of two filter types, and one every sound has.
 use crate::host::{Host, Name};
+use crate::sound_replacements::SoundReplacements;
 use crate::track_knobs::KnobFacts;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_svc_device_knob_rows::{StockRow, NAME_WORD, OWNER_NAME_WORD, SHORT_NAME_WORD};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 pub const FACTS: KnobFacts = KnobFacts {
     machine_owners: 3,
@@ -25,7 +26,15 @@ pub struct FakeHost {
     pub named: Cell<(u8, u8)>,
     /// The firmware's id of the key that is held, 0 for none.
     pub held: Cell<u32>,
+    /// The record of the live kit.
+    pub record: Cell<u32>,
+    pub counts: RefCell<SoundReplacements>,
 }
+
+/// The project's data: a kit record lies after it.
+pub const DATA: u32 = 0x4100_0000;
+/// The Sound object of the first track of the live kit.
+pub const SOUNDS: u32 = 0x4200_0000;
 
 fn row(owner: u32, place: u32, range: [u32; 3], texts: [u32; 3]) -> StockRow {
     let mut row = [0; 13];
@@ -52,6 +61,8 @@ impl FakeHost {
             grid: Cell::new(false),
             named: Cell::new((b'A', b'K')),
             held: Cell::new(0),
+            record: Cell::new(DATA + 0x100),
+            counts: RefCell::new(SoundReplacements::NONE),
         }
     }
 }
@@ -88,6 +99,22 @@ impl Host for FakeHost {
 
     fn live_kit(&self) -> u32 {
         self.kit.get()
+    }
+
+    fn live_record(&self) -> u32 {
+        self.record.get()
+    }
+
+    fn kit_place(&self, record: u32) -> u32 {
+        record.saturating_sub(DATA)
+    }
+
+    fn track_sound(&self, track: u32) -> u32 {
+        SOUNDS + track * 4
+    }
+
+    fn replacements<R>(&self, f: impl FnOnce(&mut SoundReplacements) -> R) -> R {
+        f(&mut self.counts.borrow_mut())
     }
 
     fn pattern(&self) -> u32 {

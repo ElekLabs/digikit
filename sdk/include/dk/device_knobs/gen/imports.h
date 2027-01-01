@@ -45,6 +45,20 @@ uint32_t dk_device_knobs_live_kit(void);
 int32_t dk_device_knobs_live_pattern(void);
 
 /**
+ * Gives a number for a track of the live kit. The number changes when the user loads, pastes or
+ * clears a sound or a kit, undoes that, or loads another kit. A reload does not change it. Compare
+ * it with the number that you saw before.
+ *
+ * @param track the track, from 0. Analog tracks and the FX track are refused
+ * @param out receives the number; not changed on an error
+ * @return 0, or a negative error. DK_E_RANGE: `out` is NULL, or the track may not be named.
+ * DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again.
+ * @since device-knobs 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_device_knobs_replacements(uint32_t track, uint32_t *out);
+
+/**
  * Gives a number of the sound that a track of the live kit holds, made from its machine type, its
  * filter type, its name and the name of the kit. Another number means another sound: a module that
  * keeps values of a sound compares it before it writes them.

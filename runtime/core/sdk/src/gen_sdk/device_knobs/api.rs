@@ -12,6 +12,9 @@ pub type DkDeviceKnobsLiveKitFn = unsafe extern "C" fn() -> u32;
 /// `dk_device_knobs_live_pattern`: Gives the selected pattern, whose kit is the live kit.
 pub type DkDeviceKnobsLivePatternFn = unsafe extern "C" fn() -> i32;
 
+/// `dk_device_knobs_replacements`: Gives a number for a track of the live kit. The number changes when the user loads, pastes or clears a sound or a kit, undoes that, or loads another kit. A reload does not change it. Compare it with the number that you saw before.
+pub type DkDeviceKnobsReplacementsFn = unsafe extern "C" fn(track: u32, out: *mut u32) -> i32;
+
 /// `dk_device_knobs_sound_mark`: Gives a number of the sound that a track of the live kit holds, made from its machine type, its filter type, its name and the name of the kit. Another number means another sound: a module that keeps values of a sound compares it before it writes them.
 pub type DkDeviceKnobsSoundMarkFn = unsafe extern "C" fn(track: u32, out: *mut u32) -> i32;
 
