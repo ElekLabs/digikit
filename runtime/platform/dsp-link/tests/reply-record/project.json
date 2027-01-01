@@ -32,6 +32,7 @@
           "reply-record.device.test.ts"
         ],
         "patchSets": [
+          "emulator",
           "device"
         ],
         "devices": {
@@ -70,6 +71,7 @@
           "reply-record.device.test.ts"
         ],
         "patchSets": [
+          "emulator",
           "device"
         ],
         "devices": {

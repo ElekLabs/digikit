@@ -173,7 +173,9 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
   // the Digitakt II has the recorder, and its tracks play samples: its card is the device runs' folder of test samples
   const sampler = deviceProfile(device).storage?.samples === 'stock-rpc';
   const card = sampler ? { card: path.join(repoRoot(), 'out/runs/patchkit/samples') } : {};
-  let stock: Seen | undefined;
+  let stockRun: Promise<Seen> | undefined;
+  /** What stock shows, read once and used by both cases. */
+  const stockSeen = () => (stockRun ??= plain(false));
 
   const plain = async (patched: boolean): Promise<Seen> => {
     const runtime = patched ? { runtime: { patchSet: 'device' } } : {};
@@ -188,20 +190,6 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
       await session.close();
     }
   };
-
-  test('nothing of ours asked for: the whole record is stock\'s but for the status halfword', async () => {
-    stock = await plain(false);
-    const ours = await plain(true);
-    expect([ours.idle.length, ours.playing.length]).toEqual([IDLE_BLOCKS, PLAY_BLOCKS]);
-    // our DSP code is there and counts the blocks; nothing of ours runs
-    const status = ours.idle.map((r) => r[REPLY_STATUS_BYTE]!);
-    expect(new Set(status.map((s) => s & 0xf)).size, 'the block count changes').toBeGreaterThan(8);
-    expect(ours.idle.map((r) => r[REPLY_STATUS_BYTE + 1]), 'nobody runs').toEqual(Array(IDLE_BLOCKS).fill(0));
-    expect(ours.idle.map(shared)).toEqual(stock.idle.map(shared));
-    expect(ours.playing.map(header)).toEqual(stock.playing.map(header));
-    expectWholeRows(ours.playing);
-    if (sampler) expectCursorAsStock(ours.cursor!, stock.cursor!);
-  });
 
   const shot = 'digikit/shot';
   const SHOT_TRACK = 3;
@@ -254,7 +242,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     const open = await records(session, record, PLAY_BLOCKS);
     expect(open.every((r) => (playhead(r)[2]! & 0x80) !== 0), 'the voice publishes in the playhead word').toBe(true);
     // track 3 reaches the computer on another way and sends nothing to the effects: every other byte of the record is what stock has at rest
-    const atRest = stock!.idle[0]!;
+    const stock = await stockSeen();
+    const atRest = stock.idle[0]!;
     const notOurs = (at: number) => !OURS(at) && !LEVEL.includes(at) && !(at >= REPLY_PLAYHEAD_BYTE && at < REPLY_PLAYHEAD_BYTE + 4) && at < TRAILER;
     const differs = (r: number[]) => r.flatMap((byte, at) => (notOurs(at) && byte !== atRest[at] ? [at] : []));
     expect(open.map(differs), 'record bytes that differ from stock\'s at rest').toEqual(Array(PLAY_BLOCKS).fill([]));
@@ -270,8 +259,23 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     if (sampler) {
       await wait(session, 3000);
       await tap(session, 'TRIG 1', 300);
-      expectCursorAsStock(await previewCursor(session), stock!.cursor!);
+      expectCursorAsStock(await previewCursor(session), stock.cursor!);
     }
+  });
+
+  // after the case above: the rig's emulator runs free while another case runs, and its boot events would be gone from the log
+  test('nothing of ours asked for: the whole record is stock\'s but for the status halfword', async () => {
+    const stock = await stockSeen();
+    const ours = await plain(true);
+    expect([ours.idle.length, ours.playing.length]).toEqual([IDLE_BLOCKS, PLAY_BLOCKS]);
+    // our DSP code is there and counts the blocks; nothing of ours runs
+    const status = ours.idle.map((r) => r[REPLY_STATUS_BYTE]!);
+    expect(new Set(status.map((s) => s & 0xf)).size, 'the block count changes').toBeGreaterThan(8);
+    expect(ours.idle.map((r) => r[REPLY_STATUS_BYTE + 1]), 'nobody runs').toEqual(Array(IDLE_BLOCKS).fill(0));
+    expect(ours.idle.map(shared)).toEqual(stock.idle.map(shared));
+    expect(ours.playing.map(header)).toEqual(stock.playing.map(header));
+    expectWholeRows(ours.playing);
+    if (sampler) expectCursorAsStock(ours.cursor!, stock.cursor!);
   });
 }
 
