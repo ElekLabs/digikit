@@ -9,8 +9,10 @@ pub type Name = [u8; 16];
 pub trait Host {
     /// The facts of the device `id`; `None` for a device without them.
     fn facts(id: u32) -> Option<KnobFacts>;
+    /// The firmware as the running image has it: what is found once is found here.
+    fn start<C: CoreApi>(core: &C) -> Self;
     /// The stock row of `code`; `None` past the last one.
-    fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
+    fn row(&self, code: u32) -> Option<&StockRow>;
     /// Whether the firmware's encoder turns the knob of `code` in steps, as a list; `None` when the firmware holds no feel for it.
     fn turns_in_steps(&self, code: u32) -> Option<bool>;
     /// Copy the firmware's text at `address` into `out`, up to its NUL; the bytes copied.

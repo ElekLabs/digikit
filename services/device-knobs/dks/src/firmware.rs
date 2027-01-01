@@ -3,7 +3,7 @@ use crate::device::DeviceFacts;
 use dkrt_svc_device_knobs::{Host, KnobFacts, Name};
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
-use dkrt_svc_device_knob_rows::StockRow;
+use dkrt_svc_device_knob_rows::{StockRow, StockRows};
 
 #[cfg(target_arch = "m68k")]
 extern "C" {
@@ -79,8 +79,9 @@ unsafe fn name(at: u32) -> Name {
     out
 }
 
-#[derive(Default)]
-pub struct Fw;
+pub struct Fw {
+    rows: StockRows,
+}
 
 /// The service's owner over this file's firmware.
 pub type Owner = dkrt_svc_device_knobs::DeviceKnobs<Fw>;
@@ -90,9 +91,15 @@ impl Host for Fw {
         DeviceFacts::of(id).map(|d| d.facts)
     }
 
-    fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
-        // SAFETY: the UI task; `core` is the bound core API
-        unsafe { dkrt_svc_device_knob_rows::row_of(core, code) }
+    fn start<C: CoreApi>(core: &C) -> Fw {
+        // SAFETY: `core` is the bound core API
+        let rows = unsafe { StockRows::of(core) };
+        Fw { rows }
+    }
+
+    fn row(&self, code: u32) -> Option<&StockRow> {
+        // SAFETY: the UI task, in the running image
+        unsafe { self.rows.row(code) }
     }
 
     fn turns_in_steps(&self, code: u32) -> Option<bool> {

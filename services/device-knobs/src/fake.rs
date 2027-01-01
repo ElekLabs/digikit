@@ -70,7 +70,11 @@ impl Host for FakeHost {
         Some(FACTS)
     }
 
-    fn row<C: CoreApi>(&self, _: &C, code: u32) -> Option<&StockRow> {
+    fn start<C: CoreApi>(_: &C) -> FakeHost {
+        FakeHost::new()
+    }
+
+    fn row(&self, code: u32) -> Option<&StockRow> {
         self.rows.get(code as usize).filter(|_| code != 0)
     }
 

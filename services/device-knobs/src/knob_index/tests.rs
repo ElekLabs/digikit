@@ -7,10 +7,10 @@ fn index(rows: &FakeRows) -> KnobIndex {
     index
 }
 
-fn walk(index: &KnobIndex, rows: &FakeRows) -> Vec<Knob> {
+fn walk(index: &KnobIndex) -> Vec<Knob> {
     let mut all = vec![];
     let mut after = None;
-    while let Some(knob) = index.next(rows, after) {
+    while let Some(knob) = index.next(after) {
         all.push(knob);
         after = Some(knob);
     }
@@ -26,7 +26,7 @@ fn the_knobs_are_listed_in_the_order_of_their_names_once_each() {
     rows.add(2, 7, 0, 10);
     let index = index(&rows);
     assert_eq!(
-        walk(&index, &rows),
+        walk(&index),
         [Knob::new(1, 30), Knob::new(2, 3), Knob::new(2, 7)]
     );
 }
@@ -37,7 +37,7 @@ fn of_two_rows_of_a_knob_the_wider_range_stays() {
     let narrow = rows.add(1, 5, 0, 100);
     let wide = rows.add(1, 5, 0, 200);
     rows.add(1, 5, 50, 90);
-    assert_eq!(index(&rows).code(&rows, Knob::new(1, 5)), Some(wide));
+    assert_eq!(index(&rows).code(Knob::new(1, 5)), Some(wide));
     assert_ne!(wide, narrow);
 }
 
@@ -49,7 +49,7 @@ fn a_row_of_an_owner_that_is_no_sound_or_without_a_place_is_no_knob() {
     rows.add(u32::MAX, 1, 0, 1);
     let index = index(&rows);
     assert!(index.is_empty());
-    assert_eq!(index.code(&rows, Knob::new(9, 1)), None);
+    assert_eq!(index.code(Knob::new(9, 1)), None);
 }
 
 #[test]
@@ -58,9 +58,6 @@ fn a_knob_that_is_gone_still_has_a_next_one() {
     rows.add(1, 1, 0, 1);
     rows.add(3, 1, 0, 1);
     let index = index(&rows);
-    assert_eq!(
-        index.next(&rows, Some(Knob::new(2, 0))),
-        Some(Knob::new(3, 1))
-    );
-    assert_eq!(index.next(&rows, Some(Knob::new(3, 1))), None);
+    assert_eq!(index.next(Some(Knob::new(2, 0))), Some(Knob::new(3, 1)));
+    assert_eq!(index.next(Some(Knob::new(3, 1))), None);
 }
