@@ -25,6 +25,7 @@ import { readBootSelection } from '../../packages/workbench-core/src/transfer/bo
 import { supportsIn } from '../../packages/workbench-core/src/library/manifest.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
+import { withUpdateCommands } from './wb_update.mjs';
 
 /** The exact name of the MIDI port `sub` names; patchkit takes a whole name, wb a part of it. */
 async function exactPort(host, sub, fail) {
@@ -131,7 +132,7 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
       progress: (text) => say(text),
     });
     if (!result.ok) {
-      console.error(`wb: flash setup failed at ${result.step}: ${result.message}`);
+      console.error(`wb: flash setup failed at ${result.step}: ${withUpdateCommands(result.message)}`);
       const again = result.step === 'setup' ? `flash ${firmware}` : 'transfer install ID... --restart';
       console.error(
         `wb: the flash is done and the device is usable; fix the cause and run: wb ${opts.emu ? '--emu' : `--port ${opts.port}`} ${again}`,
@@ -142,7 +143,7 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
       return 1;
     }
     const { info, loaded, confirmed, written, lines } = result;
-    for (const line of lines) say(line);
+    for (const line of lines) say(withUpdateCommands(line));
     say(`runtime ${info.runtime}, image ${info.fw_id ?? 'unknown'}; card files written: ${written.length}`);
     say(`loaded: ${loaded.join(', ') || 'none'}`);
     say(`confirmed: ${confirmed.map((id) => `${id} loaded`).join(', ') || 'no modules asked for'}`);

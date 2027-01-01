@@ -6,5 +6,7 @@ import type { Running } from './update-state.ts';
 export async function readRunning(session: DkSession): Promise<{ info: DkInfoFull; running: Running }> {
   const info = await session.probe((q) => session.info(q), true);
   const support = await moduleSupport(info, () => session.modules());
-  return { info, running: { support, hash: support ? info.package?.fileHash : undefined } };
+  // an empty name or id says nothing
+  const core = [info.core_name, info.image_id].find(Boolean) ?? undefined;
+  return { info, running: { support, core, hash: support ? info.package?.fileHash : undefined } };
 }

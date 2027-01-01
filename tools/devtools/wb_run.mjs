@@ -27,6 +27,7 @@ import { eventText, notInstalled } from '../../packages/workbench-core/src/trans
 import { defaultLogFile, onInterrupt } from './wb_log_commands.mjs';
 import { follow as followLog } from './wb_log_follow.mjs';
 import { targetError } from './wb_target.mjs';
+import { withUpdateCommands } from './wb_update.mjs';
 
 const USAGE =
   'usage: wb (--port SUB | --emu [--run-dir DIR]) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]';
@@ -247,7 +248,7 @@ export async function runModule(
     }
     return outcome;
   } catch (e) {
-    return stop('failed', errorText(e));
+    return stop('failed', withUpdateCommands(errorText(e)));
   }
 }
 

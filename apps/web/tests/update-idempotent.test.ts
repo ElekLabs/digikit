@@ -204,27 +204,69 @@ test.each(Object.entries(ROUTES))(
     const whole = openUpdate();
     const kept = updateFiles(whole);
     const oldService = whole.files.get('digikit/update-old/services/fx.dks')!;
-    await run(whole);
+    await sameWhenRepeated(openUpdate, whole, run);
     const { deps } = await library();
     assert.deepEqual(whole.files.get(SYSTEM_PACKAGE_PATH), PACKAGE);
     assert.deepEqual(whole.files.get('services/fx.dks'), deps.services[0].bytes);
     assert.deepEqual(updateFiles(whole), kept);
-    const end = state(whole);
-    whole.changed = [];
-    await run(whole);
-    assert.deepEqual(state(whole), end);
-    for (let stop = 1; ; stop++) {
-      const dev = openUpdate();
-      dev.stopAfter = stop;
-      await run(dev).catch(() => {});
-      if (dev.changed.length < stop) break;
-      dev.stopAfter = Infinity;
-      await run(dev);
-      assert.deepEqual(state(dev), end, `stopped after change ${stop} (${dev.changed[stop - 1]})`);
-    }
     const { session } = await sessionAndLibrary(whole);
     await restorePackage({ session, check: () => {} });
     assert.deepEqual(whole.files.get('services/fx.dks'), oldService);
+  },
+);
+
+/** A run twice, and a run stopped after each change and run again, end the same. */
+async function sameWhenRepeated(make: () => Device, whole: Device, run: (dev: Device) => Promise<unknown>) {
+  await run(whole);
+  const end = state(whole);
+  whole.changed = [];
+  await run(whole);
+  assert.deepEqual(state(whole), end);
+  for (let stop = 1; ; stop++) {
+    const dev = make();
+    dev.stopAfter = stop;
+    await run(dev).catch(() => {});
+    if (dev.changed.length < stop) break;
+    dev.stopAfter = Infinity;
+    await run(dev);
+    assert.deepEqual(state(dev), end, `stopped after change ${stop} (${dev.changed[stop - 1]})`);
+  }
+}
+
+/** A service that only the old module needs, and that the update did not replace: no build of it is in the library. */
+const KEPT_SERVICE = service('old').bytes;
+
+/** A complete update, before the device was flashed: the old package, module and service are kept. */
+const completeUpdate = () => {
+  const dev = openUpdate();
+  const record = JSON.parse(new TextDecoder().decode(dev.files.get('digikit/update')!));
+  const oldModule = needing('digikit/one', ['old']);
+  dev.files.set('services/old.dks', KEPT_SERVICE);
+  dev.files.set(`digikit/update-old/${ONE}`, oldModule);
+  record.files[ONE] = { old: fileHashHex(oldModule), ours: [fileHashHex(dev.files.get(ONE)!)] };
+  const done = { ...record, complete: true, core: 'the core before the flash' };
+  dev.files.set('digikit/update', new TextEncoder().encode(JSON.stringify(done)));
+  return dev;
+};
+
+test.each(Object.entries(ROUTES))(
+  '%s after a complete update keeps what the way back needs; the old system is put back with a warning',
+  async (_route, run) => {
+    const whole = completeUpdate();
+    const kept = updateFiles(whole);
+    const oldModule = whole.files.get(`digikit/update-old/${ONE}`)!;
+    const oldService = whole.files.get('digikit/update-old/services/fx.dks')!;
+    await sameWhenRepeated(completeUpdate, whole, run);
+    assert.deepEqual(whole.files.get(SYSTEM_PACKAGE_PATH), PACKAGE);
+    assert.deepEqual(updateFiles(whole), kept);
+    const { session } = await sessionAndLibrary(whole);
+    const said: string[] = [];
+    await restorePackage({ session, check: () => {}, proceed: async (lines) => (said.push(...lines), true) });
+    expect(said[0]).toMatch(/flashed after this update/);
+    assert.deepEqual(whole.files.get(ONE), oldModule);
+    assert.deepEqual(whole.files.get('services/fx.dks'), oldService);
+    // no module in place needed it any more, and the way back does not bring it
+    assert.deepEqual(whole.files.get('services/old.dks'), KEPT_SERVICE);
   },
 );
 

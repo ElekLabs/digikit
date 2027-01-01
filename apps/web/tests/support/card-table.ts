@@ -72,6 +72,7 @@ const olderFx = withTable(dkm('svc/fx', { size: 640 }), 1, PORT_NEED, [nameHash(
 const other = needing('em/other', ['gone']);
 const noHeader = new Uint8Array(700).fill(9);
 const record = new TextEncoder().encode('{"to":"00","files":{}}');
+const completeRecord = new TextEncoder().encode('{"to":"00","files":{},"complete":true}');
 
 /** A name for each content, so that the log says which file went where. */
 const LABELS = new Map<string, string>();
@@ -257,6 +258,36 @@ export const ROWS: CardRow[] = [
     name: 'a failed start',
     files: { 'digikit/update': record, 'digikit/update-old/modules/machine/digikit-one.dkm': older('digikit/one', 3) },
     version: null,
+  },
+  {
+    // the update did not replace the old service, and no module in place needs it
+    name: 'complete update, a service that a kept file needs',
+    files: {
+      [OLD]: old.bytes,
+      'digikit/update': completeRecord,
+      'digikit/update-old/modules/machine/digikit-one.dkm': needing('digikit/one', ['old']),
+    },
+  },
+  {
+    name: 'complete update, a service that nothing needs',
+    files: {
+      [OLD]: old.bytes,
+      'digikit/update': completeRecord,
+      'digikit/update-old/modules/machine/digikit-one.dkm': older('digikit/one', 3),
+    },
+  },
+  {
+    name: 'complete update, a module at an old path',
+    files: { [TWO]: undefined, 'modules/digikit-two.dkm': two.bytes, 'digikit/update': completeRecord },
+    selection: [ONE, 'modules/digikit-two.dkm'],
+  },
+  {
+    name: 'way back begun',
+    files: {
+      [OLD]: old.bytes,
+      'digikit/update-back': completeRecord,
+      'digikit/update-old/modules/machine/digikit-one.dkm': needing('digikit/one', ['old']),
+    },
   },
   {
     name: 'kept files before an install',

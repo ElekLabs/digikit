@@ -3,14 +3,14 @@
 // (restart.ts). A file that already has the bytes is not written, so a run that stops is completed by the next one. It does not know whether a
 // flash came before it.
 // With a package that is brought, it is the step before that package is written: the card files go with it, also while an update is open, and it
-// deletes nothing. Without one, an open update holds the card as it is (open-update.ts).
+// deletes nothing. Without one, an open update holds the card as it is (kept-update.ts).
 import { fileHashHex, hasCap, storeSpace, type DkEntry, type DkSession } from '@digi/dk-session';
 import { readCardFile } from './read.ts';
 import { wholeHead, type CardFile } from './contents.ts';
 import { listModules, listPorts, listServices, isProvider, SERVICE_EXT } from './paths.ts';
 import { anyMisplaced, applyMigration, planMigration, type MigrationPlan } from './placement.ts';
 import { createRestartDue, runningOther, type RestartDue } from './restart.ts';
-import { OPEN_UPDATE_TEXT, updateOpen } from './open-update.ts';
+import { OPEN_UPDATE_TEXT, readUpdatePhase } from './kept-update.ts';
 import { keepsBytes, requireRuntime, writeCardFiles } from './apply.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Emit, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
@@ -99,7 +99,7 @@ export async function updateCardFiles(input: {
   const restart = input.restart ?? createRestartDue();
   const info = await s.info();
   requireRuntime(info);
-  if (!brought && (await updateOpen(s, info)))
+  if (!brought && (await readUpdatePhase(s, info)) === 'open')
     return { written: [], updated: [], notUpdated: [], restartDue: restart.due(), waiting: true };
   const onCard: CardFile[] = [];
   for (const entry of await listModules(s, info)) onCard.push(await readCardFile(s, reader, entry));
@@ -118,7 +118,7 @@ export async function updateCardFiles(input: {
     want,
   );
   const placement =
-    misplaced && !replacing && !(brought && (await updateOpen(s, info)))
+    misplaced && !replacing && !(brought && (await readUpdatePhase(s, info)) === 'open')
       ? await planMigration(s, reader, info, emit, want)
       : undefined;
   const moves = placement?.moves ?? [];

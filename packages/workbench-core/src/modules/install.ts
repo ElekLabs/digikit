@@ -21,7 +21,7 @@ import {
   writeCardFiles,
 } from '../card/apply.ts';
 import { planProviders, type Wanted } from '../card/providers.ts';
-import { OPEN_UPDATE_TEXT, updateOpen } from '../card/open-update.ts';
+import { OPEN_UPDATE_TEXT, readUpdatePhase } from '../card/kept-update.ts';
 import { runningOther } from '../card/restart.ts';
 import { listModules, SERVICE_EXT, listServices, listPorts } from '../card/paths.ts';
 import { readStoreFile, readCardFile } from '../card/read.ts';
@@ -95,7 +95,7 @@ async function putProviders(
 ): Promise<void> {
   const held = [...(await listServices(s, info)), ...(await listPorts(s, info))];
   const target = deps.runtimeIdentity(info);
-  const replace = !(await updateOpen(s, info));
+  const replace = (await readUpdatePhase(s, info)) !== 'open';
   const { files } = planProviders({ held, deps, needed, target, replace });
   const writes: Wanted[] = [];
   for (const f of files) {
@@ -185,7 +185,8 @@ async function putModule(
  * build (`planProviders`); (3) the modules as without `deps`; (4) a `.dks` or `.dkport` on the card that no `.dkm` on the
  * card hard-needs any more is deleted (none while the needs of a file on the card are unknown).
  *
- * A module whose module path holds another file is left out and returned in `conflicts`.
+ * A module that cannot be moved to its module path while that path holds no file is left out and returned in `conflicts` (`blocks`). A stray
+ * second copy elsewhere does not block it.
  */
 export async function install(
   s: DkSession,
@@ -264,7 +265,7 @@ export async function install(
     if (deps) ({ order, port } = resolveModules(reader, ids, by, deps, deps.runtimeIdentity(info)));
   }
   // an open update names files by path, so nothing is moved or deleted then; a module that would have to move is not uploaded beside its file
-  const open = migration.moves.length > 0 && (await updateOpen(s, info));
+  const open = migration.moves.length > 0 && (await readUpdatePhase(s, info)) === 'open';
   if (open && migration.moves.some((m) => !m.duplicate && want.has(m.id)))
     throw new DkError({ error: `${OPEN_UPDATE_TEXT} Nothing was changed.`, kind: 'request' });
   if (!open) await applyMigration(s, info, migration, emit);
