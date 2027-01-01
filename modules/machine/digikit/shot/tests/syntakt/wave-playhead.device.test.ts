@@ -18,9 +18,9 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS), 'cold') // cold: the line is the peer program's own playhead word, which the link model does not produce;
 
   test('a note draws a line that moves later and is gone when the note ends', async () => {
-    await withShot([SHOT_TRACK], async ({ rt, base }) => {
+    await withShot([SHOT_TRACK], async ({ rt }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
-      const view = await sourceView(rt, base.object);
+      const view = await sourceView(rt);
       await pageTo(rt, view, 1);
       await expectPlayhead(rt.session, {
         trig: (until) => rt.ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until }),
@@ -35,9 +35,9 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
   // while SMP turns by one unit; the SYN key pages to the wave page. The page word on the Syntakt is the live word (finding 202: the held-key turn writes it and the sequencer's lock writes it
   // while the step plays): the test holds the rule "a line exactly when the page shows the entry that sounds" against the word it reads (see expectLineOnlyForTheSlotPlayed).
   test('a step locked to another slot draws no line until the page shows that slot', async () => {
-    await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
+    await withShot([SHOT_TRACK], async ({ rt, word }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
-      const view = await sourceView(rt, base.object);
+      const view = await sourceView(rt);
       await pageTo(rt, view, 0);
       const smpOf = () => word(SHOT_TRACK, POSITION.smp);
       const smpEnc = enc(ENCODER.smp);
