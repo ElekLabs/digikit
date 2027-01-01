@@ -271,5 +271,9 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Open points
 
+- **Not measured**: the longest pass that writes 96 knobs on each device, and whether the sequencer's timing changes then. The Syntakt was late at 392 calls
+  of the parameter setter and not at 49 (a probe before MORPH); 96 knobs and the save of the way back in the same pass have not been run.
+- A knob of the device that is a list or a picker moves as a number (see "Choices").
+- One event of an encoder carries at most 30 detents in the emulator [D]: a fast turn on the page of MORPH moves in steps of that size.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
   module shows such a value there.
