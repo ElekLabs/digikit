@@ -13,7 +13,7 @@ use dkrt_abi::parameter::{
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::ServiceTable;
 use dkrt_parameters::{
-    locate, Declarations, Device, Moment, ParameterFirmware, Parameters, Stores, Write,
+    locate, Declarations, Device, Found, Moment, ParameterFirmware, Parameters, Stores, Write,
 };
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, OK};
 use dkrt_test_support::contract::{locked, Lifecycle};
@@ -162,10 +162,15 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
     /// Where the declarations say `id` stands.
     fn place(&self, id: TargetId) -> ParameterPlace {
         let mut info = ParameterInfo::EMPTY;
-        self.l
+        let found = self
+            .l
             .core
             .within(|| locate(&self.l.core, id, &mut info))
-            .unwrap_or_else(|e| panic!("{}: {id:?} is not declared: {e}", self.run.f.name))
+            .unwrap_or_else(|e| panic!("{}: {id:?} is not declared: {e}", self.run.f.name));
+        match found {
+            Found::Place(at) => at,
+            Found::Word(_) => panic!("{}: {id:?} is a setting", self.run.f.name),
+        }
     }
 
     /// The service's answer for the row at `at` on `track`.
