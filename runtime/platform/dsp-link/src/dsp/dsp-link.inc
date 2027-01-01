@@ -105,6 +105,7 @@
 #define DL_STATS_CTL_WORDS 4
 
 #include "dk_reply.inc"
+#include "dk_image_slots.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dl_hook;

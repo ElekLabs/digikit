@@ -1,5 +1,5 @@
 #include "dsp/contract/call.inc"
-#include "dsp/contract/dk_stub.inc"
+#include "dsp/contract/dk_image_slots.inc"
 #include "dsp/contract/dk_sample_port.inc"
 // core/sample-pool on the Digitone II 1.12: the boot-time cache window for the LP0 receive buffer.
 // Unchanged from the private proof (core/dsp-lp0-proof, finding 95) except for the names (_lp_ -> _sp_): it runs at boot, before the stock cache

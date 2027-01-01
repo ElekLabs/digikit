@@ -133,7 +133,7 @@ E_DECL_KIND = { code = -79, text = "a service declared a record kind that the he
 E_HOOK_STOCK = { code = -82, text = "a hook site of a service does not hold the stock bytes the bind recorded (another firmware, or a patched site): the service is refused before its init" }
 E_NO_DSP = { code = -30, text = "DSP code in the file, no DSP loader in the image" }
 E_DSP_FORMAT = { code = -31, text = "the DSP section is malformed" }
-E_DSP_IMPORT = { code = -32, text = "a DSP symbol is not exported by the image" }
+E_DSP_IMPORT = { code = -32, text = "the DSP part needs a newer core than the one on the device: flash digikit" }
 E_DSP_NOSPACE = { code = -33, text = "no free range in the DSP area" }
 E_DSP_ROWS = { code = -34, text = "no free voice or effect row" }
 E_DSP_XFER = { code = -35, text = "the transfer to the DSP failed or timed out" }

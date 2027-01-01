@@ -24,7 +24,7 @@ const DDR_PAGES = Number(/#define SP_DDR_PAGES (\d+)/.exec(GEN)![1]);
 const CONSTS = { M5: 0, M6: 1, M7: 0xffffffff, M13: 0, M14: 1, M15: 0xffffffff };
 const REGS: Record<string, number> = { ...CONSTS, I6: STACK, I7: STACK, MODE1: 0x10000, IMASKP: 0 };
 const REPLY = 0x20050000;
-// The slot block of core/dsp-link, and in it the word of the slot `pool_rx` (DK_SLOT_POOL_RX of dk_stub.inc).
+// The slot block of core/dsp-link, and in it the word of the slot `pool_rx` (DK_SLOT_POOL_RX of dk_image_slots.inc).
 const SLOTS = 0x20040000;
 const RX_SLOT = (SLOTS + 20) / 4;
 const REPLY_WORDS = (REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES) / 4;

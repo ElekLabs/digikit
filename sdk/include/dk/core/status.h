@@ -38,7 +38,7 @@ enum {
     DK_E_FX_ID_DUP = -29, /**< reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
     DK_E_NO_DSP = -30, /**< DSP code in the file, no DSP loader in the image */
     DK_E_DSP_FORMAT = -31, /**< the DSP section is malformed */
-    DK_E_DSP_IMPORT = -32, /**< a DSP symbol is not exported by the image */
+    DK_E_DSP_IMPORT = -32, /**< the DSP part needs a newer core than the one on the device: flash digikit */
     DK_E_DSP_NOSPACE = -33, /**< no free range in the DSP area */
     DK_E_DSP_ROWS = -34, /**< no free voice or effect row */
     DK_E_DSP_XFER = -35, /**< the transfer to the DSP failed or timed out */
