@@ -1,5 +1,5 @@
 // test/ddr-probe: fill the sample range with a pattern made from the address, then read it back again and again, a slice of DP_SLICE words in
-// each block. The audio passes unchanged. The range is that of core/sample-pool (build/gen/range-dn2.inc), addressed through the NW32 alias.
+// each block. With p0 (BAD) above 0, one word is written wrong before each pass after the first. The audio passes unchanged. The range is that of core/sample-pool (build/gen/range-dn2.inc), addressed through the NW32 alias.
 //
 // Each block stores one word in the module step (_dk_step); the four kinds repeat, each with its tag in bits 28 to 31:
 //   1 ppppppp   passes that have been read back completely
@@ -13,13 +13,15 @@
 #define DP_WORDS (SP_DDR_PAGES * 1024)
 #define DP_KEY 0xA5C35A96
 #define DP_NONE 0x7FFFFFFF
+// The word that BAD writes wrong.
+#define DP_BAD_AT 1234
 
 .EXTERN _dk_step;
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dp_process;
 
-_dp_process:                              // R4 = state, R8 = dk_fx_in, R12 = parameter words (none)
+_dp_process:                              // R4 = state, R8 = dk_fx_in, R12 = parameter words (p0: BAD)
     I2 = R8;
     I0 = DM(DK_FX_IN_W_IN, I2);
     I1 = DM(DK_FX_IN_W_OUT, I2);
@@ -47,6 +49,23 @@ _dp_cp: DM(I1, M6) = R0;
 _dp_fill: DM(I0, M6) = R0;
     JUMP _dp_advance;
 _dp_verify:
+    R0 = DM(_dp_pos);
+    R0 = PASS R0;
+    IF NE JUMP _dp_read;
+    R0 = DM(_dp_passes);
+    R0 = PASS R0;
+    IF EQ JUMP _dp_read;
+    I3 = R12;
+    R0 = DM(0, I3);                       // p0, a float: 0 is all zero bits
+    R0 = PASS R0;
+    IF EQ JUMP _dp_read;
+    R0 = SP_DDR_BASE_NW32 + DP_BAD_AT;
+    I3 = R0;
+    R4 = DP_KEY;
+    R0 = R0 XOR R4;
+    R0 = NOT R0;
+    DM(0, I3) = R0;
+_dp_read:
     R4 = DM(_dp_bad);
     R8 = DM(_dp_first);
     LCNTR = R3, DO _dp_check UNTIL LCE;
@@ -131,7 +150,7 @@ _dp_out:
 .GLOBAL _dp_desc;
 .VAR _dp_desc = DK_FX_MAGIC;
 .VAR _dp_desc1 = DK_FX_V1;
-.VAR _dp_desc2 = 0;
+.VAR _dp_desc2 = 1;
 .VAR _dp_desc3 = 4;
 .VAR _dp_desc4 = 0;
 .VAR _dp_desc5 = 0;

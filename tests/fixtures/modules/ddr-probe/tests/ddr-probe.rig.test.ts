@@ -16,6 +16,7 @@ const STACK = 0x20078000;
 const STEP = 0x20060000;
 const IN = 0x20050000;
 const ARGS = 0x20050400;
+const PARAMS = 0x20050500;
 const u32 = (n: number): number => n >>> 0;
 
 let rig: RawRig;
@@ -23,7 +24,7 @@ const word = async (name: string): Promise<number> => (await rig.peekMany([[rig.
 const set = (name: string, v: number): void => rig.poke(rig.data[name]! / 4, v);
 /** One block; the report word it stored. */
 async function block(): Promise<number> {
-  const regs = { M6: 1, M13: 0, I13: BACK, R8: ARGS, L0: 0, L1: 0, L2: 0, MODE1: 0x10000, I6: STACK, I7: STACK };
+  const regs = { M6: 1, M13: 0, I13: BACK, R8: ARGS, R12: PARAMS, L0: 0, L1: 0, L2: 0, MODE1: 0x10000, I6: STACK, I7: STACK };
   const r = await rig.call('_dp_process', regs, { maxSteps: 20000 });
   expect(r.halt).toBe('breakpoint');
   return (await rig.peekMany([[STEP / 4, 1]]))[0]![0]!;
@@ -48,6 +49,7 @@ describe('DDR probe routine', () => {
     // dk_fx_in: w_in and w_out point at two blocks
     rig.poke(ARGS / 4, IN);
     rig.poke(ARGS / 4 + 1, IN + 0x100);
+    rig.poke(PARAMS / 4, 0); // BAD off
   });
   afterAll(() => rig.close());
 
@@ -85,5 +87,21 @@ describe('DDR probe routine', () => {
     expect(reports[0], 'the wrong words of both reads of the slice').toBe(0x20000004);
     expect(reports[1]).toBe(u32(0x30000000 | 8));
     expect(reports[2]! >>> 28).toBe(4);
+  });
+
+  it('BAD writes one wrong word before each pass after the first, which the read-back counts', async () => {
+    rig.poke(PARAMS / 4, 0x3f800000);
+    for (let i = 0; i < SLICE * 3; i++) rig.poke(BASE + i, pattern(i));
+    set('_dp_filled', 1);
+    set('_dp_bad', 0);
+    set('_dp_first', 0x7fffffff);
+    for (const [passes, wrong] of [[0, 0], [1, 1]] as const) {
+      set('_dp_passes', passes);
+      set('_dp_pos', 0);
+      await block();
+      await block(); // the slices of the words 512 to 1535
+      await block();
+      expect([await word('_dp_bad'), await word('_dp_first')], `after ${passes} passes`).toEqual([wrong, wrong ? BASE + 1234 : 0x7fffffff]);
+    }
   });
 });

@@ -15,6 +15,7 @@ conflicts = []
 [targets]
 "dn2-1.12" = "experimental"
 
+# One knob, BAD: above 0 it writes a wrong word before each pass after the first.
 # A measurement of docs/design/dn2-sample-pool.md 9.5, not part of the product. It writes all of the sample range while it runs: run it only where
 # nothing else uses the range.
 [[fx]]
@@ -41,5 +42,5 @@ devices = ["dn2"]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 600
-"fx.param_rows" = 1
+"fx.param_rows" = 2
 "fx.send_rows" = 0
