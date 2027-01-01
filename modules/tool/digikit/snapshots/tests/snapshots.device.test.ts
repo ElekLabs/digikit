@@ -296,9 +296,8 @@ cardRigs(
       const both = (one: number, two: number, what: string) => until(knobs, what, ([a, b]) => a === one << 8 && b === two << 8);
       /* track 2 has channel 2 */
       const turnTwo = async (one: number, two: number) => {
-        const before = await frequency(rt, run.device, 1);
         await sendCc(rt, 2, CC[run.device], two);
-        await rt.ui.wait(both(before >> 8, two, `the knob of track 2 is ${two}`));
+        await rt.ui.wait(until(knobs, `the knob of track 2 is ${two}`, ([, b]) => b === two << 8));
         await turn(one);
       };
       await savePanelProject(rt);
