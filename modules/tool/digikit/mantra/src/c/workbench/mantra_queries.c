@@ -189,6 +189,7 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
     (void)request;
     reply->revision = track_settings_revision();
     reply->scripts_revision = script_reader_revision();
+    reply->scripts_reading = script_reader_state();
     reply->taken = mantra_taken_tracks();
     uint32_t n = 0;
     for (uint32_t t = 0; t < mantra_voice_track_count(); ++t) {

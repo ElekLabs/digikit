@@ -165,13 +165,14 @@ typedef struct {
 } mantra_Driven;
 
 /* GetStateReply */
-#define mantra_GetStateReply_MAX_SIZE 658u
+#define mantra_GetStateReply_MAX_SIZE 664u
 typedef struct {
     uint32_t revision;
     mantra_Driven driven[16];
     uint32_t driven_count;
     uint32_t taken;
     uint32_t scripts_revision;
+    uint32_t scripts_reading;
 } mantra_GetStateReply;
 
 /* GetTrigsRequest */

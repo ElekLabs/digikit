@@ -83,9 +83,43 @@
   opacity: 0.45;
 }
 
-.mt-examples {
+.mt-examples,
+.mt-save,
+.mt-name,
+.mt-ask,
+.mt-saved li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.mt-unsaved {
+  color: var(--warn);
+}
+.mt-saved {
+  display: grid;
+  gap: 8px;
+}
+.mt-saved > button {
+  justify-self: start;
+}
+.mt-saved ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--shell-divider);
+}
+.mt-saved li {
+  min-height: 32px;
+  padding: 4px 6px;
+}
+.mt-saved li + li {
+  border-top: 1px solid var(--shell-divider);
+}
+.mt-saved-name {
+  /* the longest name, so that the buttons stand under each other */
+  min-width: 20ch;
+  white-space: pre;
+  font-family: var(--font-mono);
 }
