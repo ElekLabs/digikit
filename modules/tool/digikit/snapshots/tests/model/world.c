@@ -66,7 +66,8 @@ int32_t world_set(dk_param_id id, uint32_t track, int32_t value)
 static world_setting *find(const char *key)
 {
     for (int i = 0; i < WORLD_KEYS; i++)
-        if (!strcmp(w.live.settings[i].key, key))
+        /* the first bytes first: this search is a fifth of the model's time */
+        if (w.live.settings[i].key[0] == key[0] && !strcmp(w.live.settings[i].key, key))
             return &w.live.settings[i];
     return 0;
 }

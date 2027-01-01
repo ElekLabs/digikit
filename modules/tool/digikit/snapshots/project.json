@@ -9,6 +9,25 @@
     "dkrt-svc-project",
     "dkrt-svc-shortcuts"
   ],
+  "targets": {
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: all sequences of three operations of the model of the snapshots, over the module's own C.",
+      "inputs": [
+        "hostCIntegration",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        "{workspaceRoot}/sdk/tests/host/fake_focus.c",
+        "{workspaceRoot}/sdk/tests/host/*.h",
+        "{workspaceRoot}/runtime/apps/ui-components/src/text.c"
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/tool/digikit/snapshots/",
+        "cwd": "."
+      }
+    }
+  },
   "metadata": {
     "runtimeAcceptance": [
       {
