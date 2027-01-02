@@ -383,7 +383,7 @@ fn a_list_offers_options_with_retired_ones_and_dependents_name_it() {
 #[test]
 fn a_parameter_of_the_72_bytes_before_lists_loads_as_before() {
     let mut declared = with(vec![knob("pluck", "start"), knob("pluck", "end")]);
-    declared.longer = -(layout::PARAMETER_DEF_BYTES as i32 - 72);
+    declared.longer = -((layout::PARAMETER_DEF_BYTES - layout::PARAMETER_DEF_V1_BYTES) as i32);
     assert_eq!(problem(&declared), None);
 }
 

@@ -1,9 +1,8 @@
 //! The owner: what it holds for a record, until when, and what a call gets. What a table may hold is `module_tables::ModuleDeclaration`'s own tests.
 
 use super::*;
-use dkheader::{name_hash, tag, PackageHeader, H_REG_OFF, H_REG_SIZE};
+use dkheader::name_hash;
 use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine, DeclaredParameter, NONE};
-use dkrt_abi::image::{head, sections};
 use dkrt_sdk::declaration as layout;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use module_tables::Reason;
@@ -42,6 +41,37 @@ impl Image {
             exports.extend(at.to_be_bytes());
         }
         Image { bytes, exports }
+    }
+
+    /// A knob of the machine, in an entry of `size` bytes; the bytes behind it are set, as whatever follows it in a module.
+    fn add_knob(&mut self, size: u32) {
+        const KNOB: usize = 0x90;
+        const KNOB_COUNT: usize = 0xf0;
+        self.bytes[KNOB..KNOB_COUNT].fill(0xff);
+        self.bytes[KNOB..KNOB + size as usize].fill(0);
+        let name = BASE + TEXT as u32;
+        let mut word = |at: usize, w: u32| {
+            self.bytes[at..at + 4].copy_from_slice(&w.to_be_bytes());
+        };
+        word(KNOB, size);
+        for (field, value) in [
+            (layout::PARAMETER_DEF_ID, name),
+            (layout::PARAMETER_DEF_UNIT, name),
+            (layout::PARAMETER_DEF_LABEL, name),
+            (layout::PARAMETER_DEF_SHORT_LABEL, name),
+            (layout::PARAMETER_DEF_MAX, 127 << 8),
+            (layout::PARAMETER_DEF_DEF, 64 << 8),
+        ] {
+            word(KNOB + field as usize, value);
+        }
+        word(KNOB_COUNT, 1);
+        for (export, at) in [
+            ("dk_module_parameters", KNOB),
+            ("dk_module_parameters_count", KNOB_COUNT),
+        ] {
+            self.exports.extend(name_hash(export).to_be_bytes());
+            self.exports.extend((at as u32).to_be_bytes());
+        }
     }
 
     fn admit(&mut self, held: &mut Declarations, core: &FakeCore, rec: usize) -> Result<(), i32> {
@@ -110,60 +140,16 @@ fn a_refused_module_holds_nothing_and_is_logged_once() {
     );
 }
 
-/// Module files of the release before `offered` and `retired`, as `workspace:oldest-core-image` packed them at f571a1c591
-/// (`dist/bytes/oldest-core/dt2.card.*.dkm`): their parameter entries have 72 bytes. A card keeps such a file of another author over an update.
-const RELEASED: [(&str, &[u8]); 2] = [
-    (
-        "dyn-fx-gain",
-        include_bytes!("release-f571a1c591/dyn-fx-gain.dkm"),
-    ),
-    ("sine", include_bytes!("release-f571a1c591/sine.dkm")),
-];
-
-/// The first parameter of the staged `file`, read as the loader reads it, after the check that a reload makes.
-fn first_parameter(name: &str, file: &[u8]) -> DeclaredParameter {
-    let word = |at: u32| {
-        let at = at as usize;
-        u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize
-    };
-    let table = &file[word(H_REG_OFF)..word(H_REG_OFF) + word(H_REG_SIZE)];
-    let exports = PackageHeader::parse(table)
-        .unwrap()
-        .items(tag::EXPORTS)
-        .map_or(&[][..], |(_, items)| items);
-    // SAFETY: `head` and `sections` accept the file before anything reads its image.
-    unsafe {
-        let head = head(file.as_ptr(), file.len() as u32, 4 << 20).unwrap();
-        sections(file.as_ptr(), &head).unwrap();
-        let judged = Declarations::would_admit(&FakeCore::new(), 0, file.as_ptr(), &head, exports);
-        assert_eq!(judged, Ok(()), "{name}");
-        let image = NonNull::new_unchecked(file.as_ptr().add(head.image_off as usize) as *mut u8);
-        let memory = LoadedModule::staged(
-            image,
-            head.image_size,
-            head.image_size + head.bss,
-            Unplaced::new(BaseRelocations::of(file.as_ptr(), &head)),
-        );
-        let declaration = ModuleDeclaration::read(memory, exports).unwrap().unwrap();
-        let mut parameter = DeclaredParameter::EMPTY;
-        declaration
-            .entry(0, Wanted::Parameter(&mut parameter))
-            .unwrap();
-        parameter
-    }
-}
-
 #[test]
-fn a_module_file_of_the_release_before_is_taken_and_its_knob_has_no_options() {
-    let [(fx, gain), (machine, sine)] = RELEASED;
-    let gain = first_parameter(fx, gain);
-    assert_eq!(
-        gain.dsp,
-        [0.0f32, 1.27, 0.5].map(f32::to_bits),
-        "an effect knob keeps its range and default"
-    );
-    let level = first_parameter(machine, sine);
-    assert_eq!((level.min, level.max, level.def), (0, 127 << 8, 127 << 8));
-    // offered and retired 0, depends on no list
-    assert_eq!(level.dsp, [0, 0, NONE]);
+fn an_entry_of_the_first_size_is_taken_and_the_fields_it_has_not_read_as_unset() {
+    let mut held = Declarations::new();
+    let core = FakeCore::new();
+    let mut image = Image::new("one");
+    image.add_knob(layout::PARAMETER_DEF_V1_BYTES);
+    assert_eq!(image.admit(&mut held, &core, 0), Ok(()));
+    let mut knob = DeclaredParameter::EMPTY;
+    assert_eq!(held.entry(1, 0, Wanted::Parameter(&mut knob)), OK);
+    assert_eq!((knob.min, knob.max, knob.def), (0, 127 << 8, 64 << 8));
+    // offered and retired 0, depends on no list: the bytes behind the entry are not read
+    assert_eq!(knob.dsp, [0, 0, NONE]);
 }

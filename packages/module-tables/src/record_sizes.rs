@@ -10,8 +10,9 @@ pub struct RecordSizes(&'static [u32]);
 
 const MACHINE: RecordSizes = RecordSizes(&[16]);
 const EFFECT: RecordSizes = RecordSizes(&[32]);
-/// 72: before `offered` and `retired`; without them a list offers every option.
-const PARAMETER: RecordSizes = RecordSizes(&[72, 84]);
+/// An entry of the first size has no `offered` and `retired`; without them a list offers every option.
+const PARAMETER: RecordSizes =
+    RecordSizes(&[layout::PARAMETER_DEF_V1_BYTES, layout::PARAMETER_DEF_BYTES]);
 const PAGE: RecordSizes = RecordSizes(&[64]);
 
 // The build fails when a record of `sdk/decl` changes its size and its sizes here do not say so.

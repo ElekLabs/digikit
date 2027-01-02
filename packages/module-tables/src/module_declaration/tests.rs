@@ -482,8 +482,8 @@ fn a_parameter_table_is_read_at_each_size_given_out_and_at_no_other() {
         m.table("dk_module_pages", layout::PAGE_DEF_BYTES, &t.pages);
         m.read().err().map(|r| r.log_args())
     };
-    assert_eq!(read(72), None);
-    assert_eq!(read(84), None);
+    assert_eq!(read(layout::PARAMETER_DEF_V1_BYTES), None);
+    assert_eq!(read(layout::PARAMETER_DEF_BYTES), None);
     let bad = Some([3, u32::MAX, Reason::BadStride as u32]);
     for stride in [68, 76, 88] {
         assert_eq!(read(stride), bad, "{stride}");
