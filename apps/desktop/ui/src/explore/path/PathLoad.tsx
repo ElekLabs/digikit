@@ -11,7 +11,7 @@ const part = (key: string, size: number, name: string) => {
   return { key, size, title: legend, legend };
 };
 
-export default function PathLoad(props: { path: PathExploration; analog: boolean }): JSX.Element {
+export default function PathLoad(props: { path: PathExploration }): JSX.Element {
   const names = (ids: string[]) => ids.map((id) => props.path.node(id)?.name ?? id).join(', ');
   return (
     <div class="path-load">
@@ -38,9 +38,6 @@ export default function PathLoad(props: { path: PathExploration; analog: boolean
           <span>Share of the measured load</span>
         </Show>
         <Show when={props.path.takenAt()}>{(at) => <span>From capture, {clock(at())}</span>}</Show>
-        <Show when={props.analog}>
-          <span>Analog: digikit never writes here</span>
-        </Show>
       </p>
       <Show when={props.path.failure()}>{(why) => <p role="alert">{why()}</p>}</Show>
       <For each={props.path.costs()?.shared}>

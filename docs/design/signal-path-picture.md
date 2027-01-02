@@ -30,7 +30,7 @@ First version: path, boxes, one number each, a click. No zoom, no animation, no 
 1. One target: the numbers are those of the target that is selected in the Workbench. No switch "cost from", no switch for the device.
 2. "Not measured", never 0. Opening the picture measures nothing.
 3. Ours and the firmware's are told apart by shape and word, not by colour alone. Nothing is decided by a device's name.
-4. Dashed: not checked yet. The Syntakt's analog tracks and its analog FX block are shown, with "digikit never writes here".
+4. Dashed: not checked yet. The Syntakt's analog tracks and its analog FX block are shown; the page of each says "Analog circuit. No digikit modules here."
 5. Without a target the picture stands all the same: the stock path, no machine names, no numbers.
 6. A box links only to pages that exist: its functions, its knobs. Facts of a module stand there without a link.
 

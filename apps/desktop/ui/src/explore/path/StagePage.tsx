@@ -12,7 +12,7 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
     return item?.kind === 'stage' ? model().node(item.id) : undefined;
   };
   const what = () => {
-    if (node()!.analog) return 'Analog circuit. digikit never writes here.';
+    if (node()!.analog) return 'Analog circuit. No digikit modules here.';
     return node()!.owner === 'modulePlace' ? 'A place for a module.' : 'A step of the Elektron firmware.';
   };
   /** What moves the step in the path. */
@@ -41,6 +41,20 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
             <p>Its output also goes back to {back().join(' and ')}.</p>
           </Show>
           <p>{proofs[shown().proof]}</p>
+          <Show when={shown().fn}>
+            {(name) => (
+              <p>
+                Function{' '}
+                <Show when={model().functionPage()} fallback={<code>{name()}</code>}>
+                  {(item) => (
+                    <button type="button" class="explore-link" onClick={() => props.exploration.open(item())}>
+                      {name()}
+                    </button>
+                  )}
+                </Show>
+              </p>
+            )}
+          </Show>
           <h3>Load</h3>
           <Show when={own() !== undefined || shared().length > 0} fallback={<p>Not measured</p>}>
             <ul>

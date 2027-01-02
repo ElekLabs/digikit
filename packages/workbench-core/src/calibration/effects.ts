@@ -31,14 +31,14 @@ export function moduleDispatch(modules: DkModule[], ids: string[]): DispatchRow[
     });
 }
 
-/** The names of the effect modules that run, by the site they run at. */
+/** The effect modules that run, by the site they run at, with the short name that the Workbench shows for each. */
 export function loadedEffects(modules: DkModule[]): ReadonlyMap<string, string[]> {
   const sites = new Map<string, string[]>();
   for (const { module, route } of moduleDispatch(
     modules,
     modules.map(({ name }) => name),
   )) {
-    if (route) sites.set(route, [...new Set([...(sites.get(route) ?? []), module])]);
+    if (route) sites.set(route, [...new Set([...(sites.get(route) ?? []), module.split('/').pop()!])]);
   }
   return sites;
 }

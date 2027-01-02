@@ -22,7 +22,7 @@ const path = ['track.machine', 'track.drive', 'track.amp', 'track.pan', 'send.de
 const one: Topology = {
   nodes: [
     node('track.machine', { part: 'track.machine' }),
-    node('track.drive', { part: 'track.drive_and_sends' }),
+    node('track.drive', { part: 'track.sends' }),
     node('track.amp', { part: 'track.amp_sends' }),
     node('track.pan', { part: 'track.amp_sends' }),
     node('send.delay'),
@@ -70,4 +70,14 @@ test('the source and the steps that name their part of knobs are tall, the other
 
 test('a kind without a path has no columns', () => {
   expect(signalPath(one, 'fx').columns).toEqual([]);
+});
+
+test('a source names the targets of its lines, not the column that it stands in', () => {
+  const feeding: Topology = {
+    nodes: [...one.nodes, node('fx.drive', { analog: true })],
+    edges: [...one.edges, edge('input.lr', 'fx.drive')],
+    paths: { digital: ['track.pan', 'fx.drive', 'master.mixer'] },
+  };
+  const steps = signalPath(feeding, 'digital').columns.flatMap((column) => column.steps);
+  expect(steps.find((step) => step.into)!.into).toBe('into master.mixer, Analog FX block');
 });

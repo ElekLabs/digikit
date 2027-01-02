@@ -17,6 +17,8 @@ export interface TopologyNode {
   proof: Proof;
   /** A node that it can also run after. */
   orAfter?: string;
+  /** The anchor name of the DSP function that does the step. */
+  fn?: string;
   part?: string;
   /** Where a module can sit, such as `send`. */
   site?: string;

@@ -136,21 +136,20 @@
   font: inherit;
   text-align: left;
 }
-/* the small steps: all of one form, the name and the number, and a short mark below */
+/* the small steps: all of one form; the short mark stands at the right where there is room, else below */
 .path-box.low {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  flex-flow: row wrap;
   align-content: center;
-  align-items: center;
-  column-gap: 8px;
-  height: 34px;
-  padding-block: 1px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  height: 38px;
+  padding-block: 0;
   font-size: var(--t-xs);
   line-height: 1.15;
 }
 .path-box.low small {
-  grid-column: 1 / -1;
-  grid-row: 2;
+  margin-left: auto;
   font-size: 10px;
 }
 .path-column h4 {
@@ -230,6 +229,6 @@
     padding-inline: 6px;
   }
   .path-view .path-box.low {
-    height: 44px;
+    height: 46px;
   }
 }

@@ -215,6 +215,20 @@ export function createExploration(deps: ExploreDeps) {
       return deps.captures;
     },
     stagesOf: deps.stagesOf,
+    open: () => {
+      const shown = item();
+      return shown?.kind === 'stage' ? shown.id : undefined;
+    },
+    findFunction: async (name) => {
+      const sha256 = release();
+      if (!deps.host || !sha256) return;
+      const query = { text: name, cpu: 'sharc' as const, namedOnly: false, offset: 0, limit: 10 };
+      // a database marks a name that it took from a port with `~`
+      const row = (await deps.host.list(sha256, query)).rows.find(
+        (found) => found.kind === 'function' && found.name?.replace(/^~/, '') === name,
+      );
+      return row?.kind === 'function' ? { kind: 'function', cpu: row.cpu, entry: row.entry } : undefined;
+    },
     effects: () => {
       const source = deps.source;
       void deps.imageRevision;

@@ -9,6 +9,7 @@ import { signalPath } from '@digi/workbench-core/path/columns.ts';
 import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import type { TargetCapture, TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
+import type { ExploreItem } from '../exploration';
 
 export interface PathExplorationDeps {
   release(): { device: string; sha256: string } | undefined;
@@ -16,6 +17,10 @@ export interface PathExplorationDeps {
   target(): Target | undefined;
   captures?: TargetCaptures;
   stagesOf?(capture: TargetCapture): Promise<StageReport>;
+  /** The id of the box whose page is open. */
+  open(): string | undefined;
+  /** The page of the DSP function of that name; none when the release's database has none. */
+  findFunction(name: string): Promise<ExploreItem | undefined>;
   /** Asked while the path is on screen: the effect modules that run on the target, by site. */
   effects(): Promise<ReadonlyMap<string, string[]>> | undefined;
 }
@@ -75,7 +80,22 @@ export function createPathExploration(deps: PathExplorationDeps) {
     (asked) => asked.catch(() => new Map<string, string[]>()),
   );
 
+  const openNode = () => topology()?.nodes.find((node) => node.id === deps.open());
+  const [found] = createResource(
+    () => {
+      const name = openNode()?.fn;
+      const release = deps.release()?.sha256;
+      return name && release ? { name, release } : false;
+    },
+    async (asked) => ({ ...asked, item: await deps.findFunction(asked.name).catch(() => undefined) }),
+  );
+
   return {
+    /** The function page of the open box, when there is one. */
+    functionPage: () => {
+      const last = found.latest;
+      return last && last.name === openNode()?.fn && last.release === deps.release()?.sha256 ? last.item : undefined;
+    },
     tracks,
     chosen,
     choose,
