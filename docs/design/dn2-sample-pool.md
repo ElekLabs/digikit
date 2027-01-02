@@ -264,10 +264,10 @@ You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (
 | A | **Back up the +Drive.** In Elektron Transfer open the +Drive of the unit and copy every project and every sound to a new folder on the computer. Count the projects on the unit (LOAD PROJECT) and the files | the same count, and no file of 0 bytes | a file is missing, or Transfer reports an error | 20 min |
 | B | **Check the backup.** Transfer one project from the folder back to an empty slot, load it and play it | it plays as the original | it does not load | 5 min |
 | C | In the stock OS set USB CONFIG to Overbridge; record 10 seconds of silence and of a pattern in your DAW (the reference for the Overbridge check) | the unit records | no recording: fix the computer first | 10 min |
-| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: its image id is in the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml`, or you will flash it anyway | no answer | 2 min |
+| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `dc03ae022ad04432`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
 | 0 | **Try the way back first, on the stock unit.** Power off. Hold FUNC, power on, press TRIG 4 (OS UPGRADE). Send the stock `.syx` over **MIDI DIN** | the unit takes it and boots stock | it does not work: flash nothing | 15 min |
 | 1 | **Flash.** `mise run flash -- firmware/Digitone_II_OS1.12.syx --port Digitone --set device --modules digikit/shot --yes`. It flashes the core, puts the services and SHOT on the card, writes the system package and restarts. Keep power and cable in | `Card files updated: N.` and no `Not updated` line | boot hang, no sound, a refused step | 15 min |
-| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is the last one of the `[dn2] cores` list; SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
+| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `dc03ae022ad04432` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
 | 3 | Make a **new scratch project**. Never open a project you care about until step 9. Play stock machines and effects for 5 minutes | stock sounds as before | noise, halt, stuck note | 5 min |
 | 4 | The Overbridge check below, without SHOT | as there | as there | 5 min |
 | 5 | The memory probe. `mise run dk:run -- test/ddr-probe --port Digitone`. Wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | `ddr wrong words 0`, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on | 10 min |
@@ -307,7 +307,9 @@ Stop means: stop the recording, save it, restore the stock OS (the way back belo
 
 #### Projects with SHOT tracks, on the stock OS
 
-WAYBACK_RESULT
+**Not measured with SHOT** [O]. A try on the emulator (2027-01-02) saved a project with SHOT on track 1 on our image and booted stock 1.12 on a copy of that card; stock listed no saved project, so the copy did not carry it and nothing was learned.
+
+Measured for other machines of ours on the Digitone II 1.11 ([findings/02](../findings/02-machines-and-parameters.md)) [D]: stock loads such a project with no fault, the track is FM TONE, and the parameter values are kept and read as FM TONE's. So expect each SHOT track to come back as FM TONE with other values than you would set, and no sample. Do not save such a project on the stock OS if you want SHOT back: the backup of step A holds the projects as they were before digikit. Before the way back, transfer the projects that use SHOT to the computer too.
 
 ### 9.8 Open
 
