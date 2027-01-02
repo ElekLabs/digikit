@@ -1,6 +1,6 @@
 """Compare two runs of the sample-load timing measurement: one with no load and one with loads while a stock pattern plays.
 
-The runs are made by modules/machine/digikit/shot/tests/shot-load-timing.manual.device.test.ts, which says how. For the capture
+The runs are made by the sample machine's `load-timing` manual device test, whose head says how. For the capture
 window of each run this compares every DSPI frame that the ColdFire sent to the DSP (note starts included) and every sample of the
 stereo output, and reports the DSP's own block times (word 0 of the reply record; instructions on the emulator).
 
