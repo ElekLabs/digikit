@@ -60,7 +60,7 @@ fn edge(e: &Edge) -> Value {
     o
 }
 
-fn ids<'a>(path: Vec<&'a Node>) -> Vec<&'a str> {
+fn ids(path: Vec<&Node>) -> Vec<&str> {
     path.iter().map(|n| n.id()).collect()
 }
 
