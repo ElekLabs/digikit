@@ -47,11 +47,14 @@ the addresses of its long name, its group name and its short name.
 | `track.amp` | 13 | 11 | | `Amp`: `DEL ATK HOLD DEC SUS REL` |
 | `track.amp_sends` | | | 45 | `Amp`: with `DEL REV` |
 | `track.portamento` | 16 | 14 | 48 | `Portamento`: `PTIM PORT` |
-| `track.fx` | 17 | 15 | | `FX`: the sends `CHR DEL REV`, and `BR SRR OVER` |
+| `track.sends_and_drive` | 17 | 15 | | `FX`: the sends `CHR DEL REV`, and `BR SRR OVER` |
 | `track.lfo1` to `track.lfo3` | 28, 29, 30 | 26, 27, 28 | 59, 60 (no LFO 3) | `LFO1`, `LFO2`, `LFO3` |
 | `analog.filter` | | | 53 | `Filter`: `FREQ RESO TYPE ENV .. FPAN` |
 | `analog.amp` | | | 54 | `Amp`: with `DRIVE` |
 
+- The firmware's group of owners 17 and 15 is named `FX`. The part is not `track.fx`: that reads as the FX track, which is another
+  thing. It is named after its knobs, the send amounts and the overdrive (with bit and sample rate reduction). It is one part, because
+  the rows of both have one owner.
 - On DT2, owners 0, 1, 2, 3, 4 and 6 have rows; owner 5 has none. On ST, owners 34 and 35 have none.
 - That 53 and 54 are the analog tracks' comes from the earlier comment in `devices/syntakt.toml`; the rows do not name tracks. **[D]**
 - Whether the analog tracks also have the machine, portamento and LFO owners was not read. Their parts list no such entry. **[O]**

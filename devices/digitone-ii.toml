@@ -778,7 +778,7 @@ sound_knobs = true
 
 # the stock FX page of a track: the send amounts, and the overdrive, bit and sample rate reduction
 [[part]]
-id = "track.fx"
+id = "track.sends_and_drive"
 tracks = ["digital"]
 owners = [{ first = 15 }]
 sound_knobs = true
