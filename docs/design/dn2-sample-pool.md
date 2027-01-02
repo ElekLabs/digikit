@@ -318,12 +318,33 @@ The worst block of a load has one page callback and a reporting tail: 2,254 + 12
 memory and gives every register back, so the handler computes what it would have. No sample and no note moves in the emulator, so the copy
 was not cut up. While a load's track table is written, core/dsp-link's tail adds its own copy (the bytes of the frame from 0xa80).
 
-**The stop rule for the unit** (step 8): with loads, the largest block may be at most **24,000 cycles** above the largest without, and no
-overrun. This is the 2,376 instructions at 10 cycles each (3.6 % of the 666,667 cycles of a block at 1 GHz). At the measured DN2 factor of
-1.326 cycles an instruction (`devices/cycle-factors.json`) they are 3,200 cycles; the rest allows for the 2,048 uncached reads and DDR
-writes of the copy, whose cost nobody has measured.
+**The stop rule for the unit** (step 8) is a recording of the stock sound. It fails when a load moves a note start or changes a note's level.
 
-What the emulator cannot show [O]: the caches, the real DMA and the cost in cycles of the noncacheable reads and DDR writes. Step 8 below measures the largest block and the overruns on the unit.
+Pattern: 120 BPM. Track 1 holds SHOT and has no trig. Track 2 is a stock machine with a short, sharp sound (silent again before the next trig), trigs on steps 1, 5, 9 and 13, effect sends at zero. Tracks 3 to 16 are stock machines with a trig on every step and effects up: they are the work of the DSP. In Overbridge, record the channel of track 2 only. Make three recordings of 40 seconds each from the same saved pattern; start each recording, then press PLAY:
+
+1. `quiet1.wav`: no load.
+2. `quiet2.wav`: no load again. The difference between 1 and 2 is the jitter of the recording itself.
+3. `loads.wav`: after the fourth note, load six long files into SHOT, one after the other. All six must be ready before the recording ends.
+
+```sh
+node tools/devtools/note_compare.mjs quiet1.wav quiet2.wav loads.wav
+```
+
+It compares the first 64 notes (`--notes`): each note start, counted from the first note, and the level (RMS) of the first 100 ms of each note, with the onset threshold at -40 dBFS (`--threshold-db`) and at least 50 ms of quiet between notes (`--gap-ms`). It uses `@digi/signal` to read the file and to measure the level.
+
+| Result | Exit | Meaning |
+| --- | --- | --- |
+| `PASS` | 0 | no start differs from both references by more than their jitter (zero samples when they are equal), and no level by more than their spread plus 0.1 dB |
+| `FAIL` | 1 | stop |
+| `NO RESULT`, or too few notes | 2 | not a pass: the jitter is one DSP block (32 samples) or more, or the recording has fewer than 64 notes. Correct the recording and do it again |
+
+Tried on test data (80 tone bursts): the same file passes; one note 32 samples or 1 sample late, one note 0.9 dB quieter and one added click each fail. The emulator recording of the measurement above has a continuous sound and gives "1 notes found" (exit 2); the comparison has not run on a recording of a unit [O].
+
+What the recording does not see: a fault in a track or an output that is not recorded, a wrong sample inside a note that changes its level by less than the limit, a delay of the block handler that stays inside its block, and MIDI timing.
+
+**For information only: 24,000 cycles.** This is an upper estimate of what we add to the worst block: the 2,376 instructions at 10 cycles each (3.6 % of the 666,667 cycles of a block at 1 GHz). At the measured DN2 factor of 1.326 cycles an instruction (`devices/cycle-factors.json`) they are 3,200 cycles; the rest allows for the 2,048 uncached reads and DDR writes of the copy, whose cost nobody has measured. The Performance drawer's largest block can be noted with and without loads, but it cannot stop anything: it is the block time word, which does not see our tail or our callback.
+
+What the emulator cannot show [O]: the caches, the real DMA and the cost in cycles of the noncacheable reads and DDR writes. Step 8 below tests their effect on the sound; it does not measure their cost.
 
 ### 9.7 A second user of the sound memory, without a flash
 
@@ -363,7 +384,7 @@ You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (
 | 5 | The memory probe. `mise run dk:run -- test/ddr-probe --port Digitone`. Wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | `ddr wrong words 0`, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on | 10 min |
 | 6 | With the probe loaded: play each machine and each effect at high levels; save, load, new project, change patterns, open menus. Then leave a busy pattern for an hour; power off and on; run the probe again | the count stays as after step 5; normal boot | a new wrong word, halt or noise | 75 min |
 | 7 | Remove the probe (MODULES). Put SHOT on track 1. Load one mono and one stereo file, select each again, zoom the waveform, save and load the project | the right sound, the zoomed waveform draws, no stall | wrong sound, load error, halt | 10 min |
-| 8 | **Timing, measured.** In Workbench, Performance drawer, set **Include DSP block costs**. Program a trig on every step of all 16 tracks, effects up. Record 30 seconds without a load, then 30 seconds while you load six long files into SHOT, one after the other | overruns 0 in both recordings; the largest block with loads is at most 24,000 cycles above the largest without (9.6) | any overrun, or more than 24,000 cycles above | 15 min |
+| 8 | **Timing.** The three recordings and the comparison of 9.6. Optional, for information: Performance drawer, **Include DSP block costs**, the largest block with and without loads | `PASS` | `FAIL`. Exit 2 is no pass: record again, and stop if you get no result | 20 min |
 | 9 | SHOT on 16 tracks, all trigging, stereo files; play 10 minutes. Then the whole Overbridge check | no dropout; as there | any dropout or buzz | 20 min |
 
 Take the probe off before SHOT loads a sample: it writes the whole range. A fill and one pass of it take about 3 minutes.

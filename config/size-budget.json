@@ -59,7 +59,7 @@
     },
     "service/samples": {
       "limit": 79872,
-      "reason": "2027-01-02: the Digitone II sample pool (allocator, transfer, windows) moved from the flashed core into the service, which loads only while a module needs samples. The storage is behind one port, the sound memory is owned beside the pool so that a second user needs no flash, and the service checks the flashed port before it uses it (78.3 KB)."
+      "reason": "2027-01-02: the Digitone II sample pool (allocator, transfer, windows) moved from the flashed core into the service, which loads only while a module needs samples, behind one storage port and with the sound memory beside the pool so that a second user needs no flash (78.3 KB)."
     },
     "service/sequencer": {
       "limit": 30720,
