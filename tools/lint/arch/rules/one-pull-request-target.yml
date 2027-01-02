@@ -1,0 +1,21 @@
+# A workflow on `pull_request_target` runs with the rights of this repository for a pull request from anyone, so one
+# that runs code of the pull request gives those rights away. Only `pr-scope.yml` uses it: it reads file names only.
+# A second one needs a review of its safety, a line in `ignores` and in the Actions policy of the repository
+# (Settings > Actions > Policies).
+id: one-pull-request-target
+language: Yaml
+severity: error
+message: 'Use `pull_request`. `pull_request_target` has the rights of this repository; only pr-scope.yml may use it (docs/DEVELOPMENT.md "A pull request from a fork").'
+files:
+  - '.github/workflows/*.yml'
+  - '.github/workflows/*.yaml'
+ignores:
+  - '.github/workflows/pr-scope.yml'
+rule:
+  any:
+    - kind: plain_scalar
+      regex: '^pull_request_target$'
+    - kind: double_quote_scalar
+      regex: '^"pull_request_target"$'
+    - kind: single_quote_scalar
+      regex: "^'pull_request_target'$"

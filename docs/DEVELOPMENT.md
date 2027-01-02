@@ -71,14 +71,16 @@ You can skip the hooks, so CI is the proof.
 For maintainers:
 
 1. The check `pr-scope` runs by itself, also with merge conflicts. It uses the script of `main` and never runs code of
-   the pull request.
-2. CI runs by itself too, except for a person who is new to GitHub. In that case, first read the changes under
+   the pull request. GitHub blocks `pull_request_target` on public repositories; an Actions policy (Settings >
+   Actions > Policies) allows it for `pr-scope.yml` only.
+2. An open pull request from before the check has no result yet and waits. A push or a label change starts it.
+3. CI runs by itself too, except for a person who is new to GitHub. In that case, first read the changes under
    `.github/`, `tools/`, the mise files, `lefthook.yml` and `package.json`, then select 'Approve and run' (setting:
    Settings > Actions > General > Approval for running fork pull request workflows). CI does not run while the pull
    request has conflicts with `main`.
-3. Review when the checks are green.
-4. Add a label only for an agreed exception. The check then runs again by itself.
-5. CI runs no DSP test. Run `mise run module:check ID` and the
+4. Review when the checks are green.
+5. Add a label only for an agreed exception. The check then runs again by itself.
+6. CI runs no DSP test. Run `mise run module:check ID` and the
    [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) yourself.
 
 ## Check a module's DSP
