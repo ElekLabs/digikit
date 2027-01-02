@@ -248,6 +248,8 @@ const rawRigProject = (root) => ['runtime/', 'services/', STEREO_PROOF_ROOT].som
 const rawRigInputs = (workspaceRoot, root) => [
   // the loose DSP sources of tests/support and of the fixture folders, by their extension
   '{workspaceRoot}/tests/{support,fixtures/*}/*.{s,inc}',
+  // the DSP sources of the service files: a platform module's test runs its flashed part with the code the card loads
+  '{workspaceRoot}/services/*/dks/dsp/**/*',
   ...(globSync(`${root}/tests/**/*.ts`, { cwd: workspaceRoot }).some((file) =>
     /\b(machine|fx)Specs?\(/.test(readFileSync(join(workspaceRoot, file), 'utf8')),
   )
