@@ -1,0 +1,361 @@
+{
+  "commit": "d7c28853c280832181b5b6e13e698bd3c187d4a5",
+  "objects": {
+    "runtime/apps/digikit-menu/build/digikit-menu.dko.json": {
+      "source_sha256": "e64acb744ca29abea1cbc2dc3accc792ada12d119fa749f7ac2defc77e1a50bb",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "4ab7e507c894c8fddf87ee7962264fcf0f02fe90"
+    },
+    "runtime/apps/package-shared/build/package-shared.dko.json": {
+      "source_sha256": "9b8abe2b2292249e91c477f0abccda14c81dcdb0a118b9002b65d7a253d8cead",
+      "object_blob": "1693cd675c8dc8043b2618286ad8678d53d7bdb3"
+    },
+    "runtime/apps/ui-components/build/ui-components.dko.json": {
+      "source_sha256": "1aba5d144b7c4bc0af5ba2f3135500e196e3a1695198e80f214ee6f21438e714",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "c70a2cfb0e59bff0a072f891b8d76e11bd84f58c"
+    },
+    "runtime/core/build/device-dn2.dko.json": {
+      "source_sha256": "3621daf7bbb552628e6ac89e921df6999bd0098a5df2c8d94a95f775345ed5bf",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "bcfb4a234c1e827587804d8b4a6c6247206fe61e"
+    },
+    "runtime/core/build/device-dt2.dko.json": {
+      "source_sha256": "1af0661dbdb3988727f6b9d15646d7dc9ab582b2c9382efc936ac6f997537ccb",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "7f9096db7cd6dccfefc0956e4aca35c0534e6b2d"
+    },
+    "runtime/core/build/device-st.dko.json": {
+      "source_sha256": "c5719235b8729c6c2bc6809c31b11c0555578a97a854b338187c5f52685795a8",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "aba46585838e0a89112f03b8ed7006a85f91359a"
+    },
+    "runtime/core/build/package.dko.json": {
+      "source_sha256": "0d239f55ccf1d9084a3daa51cf5a7102226c209f1930689baaeb421631406d6e",
+      "object_blob": "50034e203c4551a0164968f65b5d4bb2841dd908"
+    },
+    "runtime/core/build/relay.dko.json": {
+      "source_sha256": "a61596f82abb5b6f5d7fe5be24974199d5bcf93818a7db8d58e0fb5529590e73",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "2bd63c53ee71b4773b7910f77ca3c51af24c0e67"
+    },
+    "runtime/core/build/runtime.dko.json": {
+      "source_sha256": "1f9467e13b895b169f147aafc55696a2bd9f93b6bdaf51a7b4d28e7ad3e780c3",
+      "object_blob": "53ddd75ec066489e967c9a34087de014b7710d8f"
+    },
+    "runtime/core/build/tramp.dko.json": {
+      "source_sha256": "01fb0c3a82b749b4bee8e02ce450200055a458f328e4b6de1e740501a0614f9e",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "b0cdaa92780467b42eb18549851a8c8de378ff0c"
+    },
+    "runtime/platform/card-guard/build/card-guard-st.dko.json": {
+      "source_sha256": "27a14aed090f2b52da609d18bf6454837509d4b819439b678557e8394335b2b0",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "2459790c0699f84ddef8c4bca061f737789a6ed8"
+    },
+    "runtime/platform/dsp-link/build/dsp-link-cf.dko.json": {
+      "source_sha256": "d08e81d7b207f6306dea644a53e2372592b6fd2dbfba3f1ed534ad169142a49c",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "5d809cad71d40b2e7ccb62a728b789fb9a9b5a8a"
+    },
+    "runtime/platform/dsp-link/build/dsp-link-dn2.dko.json": {
+      "source_sha256": "dec765dbd2e28047eaa4914f5d8f79dc77c5732008000bc2fc7556bd4b70eacb",
+      "object_blob": "de15c333ad3cb9363b1fe11a93aa993eff8d5578"
+    },
+    "runtime/platform/dsp-link/build/dsp-link-dt2.dko.json": {
+      "source_sha256": "8d7261ff28805238564fb3cf9a9361628c740f82743830189f64b306e33c2b79",
+      "object_blob": "ec830a69f5116542f85daa83b9a739ca18153be1"
+    },
+    "runtime/platform/dsp-voice/build/dsp-voice-dn2-dsp.dko.json": {
+      "source_sha256": "3433167be4ae8dbd49502c4419349eec3642dc87b0f24480558f0f3c247a15db",
+      "object_blob": "15419fb75d4ea192b1806d219ef9cfa7bd68d892"
+    },
+    "runtime/platform/dsp-voice/build/dsp-voice-dsp.dko.json": {
+      "source_sha256": "411862f28a855282e6ab74aea14718ce168db3e130bd22b94a54b49f2d27927b",
+      "object_blob": "9f7813af92eca4051fdcf9366979e03c9e59fc14"
+    },
+    "runtime/platform/dyndsp/build/dyndsp-dn2.dko.json": {
+      "source_sha256": "60b1fa5f09365c3b7587ec6dea104618ebaa47da9dadcd6b9f47f3c8803c6c2a",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "043f070be791e0cfa1b053db3d5e89302a9557e8"
+    },
+    "runtime/platform/dyndsp/build/dyndsp-dt2.dko.json": {
+      "source_sha256": "eef0db57bb1486ac09eee58eac86d71de4d55b4477dea98c075ac490ec4eca26",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "46ba9f91663155baf8198168a8b69938882a1bd5"
+    },
+    "runtime/platform/dynfx/build/dynfx-dn2.dko.json": {
+      "source_sha256": "4978699fd826c26c367827d4609e92e9a52500f60cc3fb45ad2ea994c31965a4",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "908a8f4ac6689379cedbc84282e1589e460e8bf0"
+    },
+    "runtime/platform/dynfx/build/dynfx-dt2.dko.json": {
+      "source_sha256": "3e488460b8984ce740fc94fa457dfd4e998402900b0fa67e1eafcc4670489082",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "4f7b6b5e6114972229c9bc67bbc43367617f6ca6"
+    },
+    "runtime/platform/expansion/build/loader.dko.json": {
+      "source_sha256": "9555aed5bc74f3a239b46e03da10a254147aa80f685879348ce4a0ebd63899a4",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "c52c20915c3e7ba893c02016a2044c87cb51e069"
+    },
+    "runtime/platform/fx/build/fx-dsp.dko.json": {
+      "source_sha256": "a7eb842488327c4fa9e45aa6e7b83ce84989c215ae39df32533d054a6883b3b9",
+      "object_blob": "8ad9a1d8728f25ac7e155f4531b72361f9e6028f"
+    },
+    "runtime/platform/fx/build/fxsend-dn2-dsp.dko.json": {
+      "source_sha256": "c1aef3f133018c71a7936ad6368db0f89d183a7add8c5a012d60ca6d9e1e830a",
+      "object_blob": "0a379a394ba0a572ef368447e926c64b5661fe52"
+    },
+    "runtime/platform/fx/build/fxsend-dsp.dko.json": {
+      "source_sha256": "dcaaf8a699818688fc1f092324c2317eb10e9a44fbc85f51592c67f7b4d0e2d5",
+      "object_blob": "5359a0c4dc9b9847f7512bd903ad6372b5276c20"
+    },
+    "runtime/platform/health/build/health.dko.json": {
+      "source_sha256": "10e2eea277bd0b8daeeb57bc743b10867ea72f94567cf7efe34b351491a701fb",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "b23a58918e339c50fec899c14d1940d8c42d60be"
+    },
+    "runtime/platform/input/build/device-dn2.dko.json": {
+      "source_sha256": "98b69d63bb7aa8d2227421c70dd87da3dd1b432c61ab57e4388d7354f7d76c3b",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "697acfffb030627081f8426d423eb4c02ffd48a9"
+    },
+    "runtime/platform/input/build/device-dt2.dko.json": {
+      "source_sha256": "63f9603920b899a941479f1ad49e816cff9688e74a680bc9b3c82dc3fc105c64",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "6ff2538295772c8f79379f59df6093999e8453f0"
+    },
+    "runtime/platform/input/build/device-st.dko.json": {
+      "source_sha256": "3c544ba7f3cc2bba9509c0d85bf26dde8cf78c1a14013aa072031599072c4382",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "3e67d4e8aa00947941f23fca017728b4e4ce8256"
+    },
+    "runtime/platform/input/build/input.dko.json": {
+      "source_sha256": "8a32d4af5b51df94cec541beaff0c3dcd25b00dbe9a03d39e7aa1055f6aca699",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "3daf298eb492fe8026297dc4cb40110165e10fe6"
+    },
+    "runtime/platform/input/build/key-capture.dko.json": {
+      "source_sha256": "5f17a6846d50d1df3e05b3e22e7657f14d86216baac2799b1a0e735c5398958b",
+      "object_blob": "cd534ff82a090094ed483f7e95c80830bd36820d"
+    },
+    "runtime/platform/input/build/key-release.dko.json": {
+      "source_sha256": "c2bedb5b26e0265618042bb42308c2599c3fa20f419058770e8e2ca643bd95da",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "9f3c259c636062d74b64dc4c55b930424062b26d"
+    },
+    "runtime/platform/input/build/key-walk.dko.json": {
+      "source_sha256": "51df5f32f82330a121321f468c2133d582e7343903ec46ec81a3522f7f684f78",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "8ee997af175a77aa753689f0236ba280521f5ac7"
+    },
+    "runtime/platform/introblank/build/introblank.dko.json": {
+      "source_sha256": "b650ee6866bfe02cddde9741194071656eb4cded7f7de8d6dc6356c51bffbc96",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "9155c0a4d031121df06d2f1b3ecebcd36711b433"
+    },
+    "runtime/platform/lfo-table/build/lfo-table-dn2.dko.json": {
+      "source_sha256": "2b9938a6809bbf91bf1fda60a4f3fcb0e8cab9e8a5f89b5f8382ff6eced63fd9",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "4b3e39ebb7856784ac99d7569125672497769a95"
+    },
+    "runtime/platform/lfo-table/build/lfo-table-dt2.dko.json": {
+      "source_sha256": "5f98c17dcef7175435cce90913aa9ef15e5d67451d2dad348fd11bfd488d36b4",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "cb21061612a07d193e0ed07250bc01fceaec5005"
+    },
+    "runtime/platform/peer-audio/build/peer-audio.dko.json": {
+      "source_sha256": "4d0d60f8c39e65e18374b0b485a241f3d4e44135ff67fd4c2d1ffc33f1d203e9",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "7ae47d90298dd362354244ea69a916f1d7660591"
+    },
+    "runtime/platform/peer-image/build/peer.dko.json": {
+      "source_sha256": "0c80ece76fc68583a257028cfb43b29244ccd4c460d4e5ccc42dea00ff197012",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "cfa6389e849d8b9a9ac6558e93415b465d07f00f"
+    },
+    "runtime/platform/platform/build/platform.dko.json": {
+      "source_sha256": "4c1233fbe42fd9075b41c7c6cf15859f408a9bb27de85442a2fb1ed92df505be",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "d3d8a5dd55c385d5b87701c8baae1aa2167aef47"
+    },
+    "runtime/platform/plusdrive-write/build/plusdrive-write.dko.json": {
+      "source_sha256": "3f28bd1a2e103355f1bc590c365d9c2d269a57c22c8b619224568b2c39eb7167",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "649c0cb4c01a101c88b776bc23438a20a8ea8ccd"
+    },
+    "runtime/platform/rows/build/machine-hooks-st.dko.json": {
+      "source_sha256": "626d56f7b7c6c762ccf17f7d0cbe6f21302b40da236a2418ee7cc8a70e041acb",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "0eecd263d4623deb152b6c3e2faeef9b79dea507"
+    },
+    "runtime/platform/rows/build/machine-ram-st.dko.json": {
+      "source_sha256": "ddf2e7826f1ef0959d609af8a8278f8b76c3c5960f5341a774e256fc9d5a68e5",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "8e51d5ab65d4329225fb1157385bcd8d91861158"
+    },
+    "runtime/platform/rows/build/params-dn2.dko.json": {
+      "source_sha256": "26ab5ab23170370b422b76f8b9af8cfca0c39835c8c043dbe878d61d0a13d221",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "2771639ff4dd0cda527450ec15e9597bcc6183bb"
+    },
+    "runtime/platform/rows/build/params-dt2.dko.json": {
+      "source_sha256": "26ab5ab23170370b422b76f8b9af8cfca0c39835c8c043dbe878d61d0a13d221",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "2771639ff4dd0cda527450ec15e9597bcc6183bb"
+    },
+    "runtime/platform/rows/build/params-st.dko.json": {
+      "source_sha256": "60a388732f6034d203d669b79516448e64a9141b82fd35f84d2571f422148f02",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "d9271f39e275cd7417d5d9815c0e2561f0beb9ff"
+    },
+    "runtime/platform/rows/build/rows-info-dn2.dko.json": {
+      "source_sha256": "cbeeae97e2ee3d0c34de8e26603281291e3aafe41bfe3341b51be7f5c32ecb10",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "d01f2ade1aa8b994f755f5fbaed33d92d4dacf62"
+    },
+    "runtime/platform/rows/build/rows-info-dt2.dko.json": {
+      "source_sha256": "2bc5cc3397729b09218cf0f268f6a84fe2bd323ddbb5ee2f15c55e2feee4cce8",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "a9bcaed09f36347891808671bae948d6ae07d8c8"
+    },
+    "runtime/platform/rows/build/rows-info-st.dko.json": {
+      "source_sha256": "dd27d901e4e668ed4fbbfc9ec6c9165e656be8c328a85133602f3af2fd8360e3",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "9276608abcd36490012a26e49712372ec26e54cb"
+    },
+    "runtime/platform/rows/build/type-dispatch-dn2.dko.json": {
+      "source_sha256": "d853d5fa84141ec4c6a8fbe7f571c051519e81cd2f33a1feb3798fec4216f964",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "c37de0f8312ee265ae3a3fa4ca643b561949b716"
+    },
+    "runtime/platform/rows/build/type-dispatch-dt2.dko.json": {
+      "source_sha256": "5f6558aac5e7e2db45d4ee519548994157e6cf132c05a9a22e6b9d4a30bf0c9e",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "44db4fdf0d9d6f62456f68345974208cab2cbdb0"
+    },
+    "runtime/platform/sample-pool/build/sample-pool-dn2.dko.json": {
+      "source_sha256": "caddd365a6e8280b0499d80ff0e9185652037c6f3463db687f977865c9cb14b7",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "eb6b6fd1f8401b1c95ae9eaa0e7ca266cefee02b"
+    },
+    "runtime/platform/sample-pool/build/sample-pool-dsp-dn2.dko.json": {
+      "source_sha256": "a6806c700241463aeee3d5355eb4face374212cfed0eca7f2a5984b286a373a3",
+      "object_blob": "b59ecf3604129155bde7d9df841e954c21485bf7"
+    },
+    "runtime/platform/sample-pool/build/sample-pool-dt2.dko.json": {
+      "source_sha256": "49828cb711efe03d472b12449f2675f2f0cc587a1f511562bfb07dcc20cff76f",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "2c7d1de344ae7d076d855827218c7562b6593da8"
+    },
+    "runtime/platform/sdhc-large/build/sdhc-large.dko.json": {
+      "source_sha256": "aed71fe5d8871d3ed0599f06224134f91ad99fcfb91fb5ae6d54d12eb4962f77",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "015f04f669742c28d60b242adf3558d8f60d0278"
+    },
+    "runtime/platform/ui/build/keys-dn2.dko.json": {
+      "source_sha256": "c37422a2c0f0f6af9aeeb75f7d3e246349693168b49135a15e1005684292ad77",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "8a16e56ea4cc3a78cb3df071210f62f212ea0cad"
+    },
+    "runtime/platform/ui/build/keys-dt2.dko.json": {
+      "source_sha256": "945685d0a8982b80ba1026580d315b01fb186732c5b1d5aba40bb4aeec79c663",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "8a16e56ea4cc3a78cb3df071210f62f212ea0cad"
+    },
+    "runtime/platform/ui/build/keys-st.dko.json": {
+      "source_sha256": "c97f6c67c51023dfe4bf335f0c820d78202837fdf9902164d3f197f0c184c1d8",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "64520371607ce787e9db6b18ff300beb5da8b91b"
+    },
+    "runtime/platform/ui/build/ui.dko.json": {
+      "source_sha256": "4a535bac05b56e87a5ef4a585a5eac541d46430d97a8928e823ee47cdf8cb6f5",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "0de70a44dda6162ac54fe78a0b7c15b84a5d165d"
+    },
+    "runtime/platform/ui/build/view-capture.dko.json": {
+      "source_sha256": "a39ddf27e1889dd52d44337e9bda9aa0bd9d7a99b23e9866fb0f2b4193e63bef",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "15999cbbf3a128f8858fbab83794d95fcbc29ef4"
+    },
+    "runtime/platform/ui/build/views.dko.json": {
+      "source_sha256": "53aa8bc9e875bf558e2455d7f3a70ef9a3dddebfe5f82bbd19bad841a62fedbb",
+      "object_blob": "78aefb580bf90fe007db69e4a4f89cda994c2dbf"
+    },
+    "runtime/platform/usb-bulk-audio/build/usb-bulk-audio.dko.json": {
+      "source_sha256": "a4de5dc2176866644075f77e8e6973ac91f78b5ecfc1e358e6e70b293b42fe4f",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "725399068f6ce2ba8bf3e53d7bcfe8f6f5218b53"
+    },
+    "runtime/platform/usb-bulk/build/usb-bulk.dko.json": {
+      "source_sha256": "84861d13151aca87597d8cba18aef62fcaa7ae6f54d06b006b7861ac183f8245",
+      "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+      "object_blob": "1305cce62c34c9a94c2ecfc5df9af6462ccc23a5"
+    },
+    "services/device-knobs/dks/build/device-knobs.dko.json": {
+      "source_sha256": "524bed73b9d7760f28509908e7778de63dfcdb93182c16fde6263ed746c7b608",
+      "object_blob": "30e5516aea0973b7b9849879cd2e5d0af6cad255"
+    },
+    "services/fx/dks/build/fx-dsp-dn2.dko.json": {
+      "source_sha256": "9f063d01a89a8b1c43edab90952a238cfa22d953a3ddb2835afeb5514ad09e47",
+      "object_blob": "357ef5c798abb260118ef3b78273d15cec30e904"
+    },
+    "services/fx/dks/build/fx-dsp-dt2.dko.json": {
+      "source_sha256": "83d84f8e7665bd35ee27dfa48c5fc5ea327c05ecda60f533511650f65650df2b",
+      "object_blob": "5e6fc52e2925e831db6b3136dcc97aafdb9435bc"
+    },
+    "services/fx/dks/build/fx.dko.json": {
+      "source_sha256": "5d97655524dc7c06f6aaa2bf045d2260749269e909ae088383acbc93150c1939",
+      "object_blob": "6b8c4a5b7e2b0325989d30fc5f57bc187f201aec"
+    },
+    "services/lfo/dks/build/lfo.dko.json": {
+      "source_sha256": "5cf023519c8c6fb15ae17bc5c86e2898a51cbbc5b660f982da9eee22ae9521a3",
+      "object_blob": "7df6cec1b069fc99790ff5ac9758121ec2ca12e3"
+    },
+    "services/machines/dks/build/machines-dsp-dn2.dko.json": {
+      "source_sha256": "0d08c727c68c4e0f48c05443ac91e44642bbfe62754e14f54b4a85660d6a5b30",
+      "object_blob": "a94fd59db0493bf8e446ca0c258ac491bc35c0cd"
+    },
+    "services/machines/dks/build/machines-dsp-dt2.dko.json": {
+      "source_sha256": "c7cfad817c446a392e8bbfcc487d6943cb16c2c7f38a74f5595669c2404ab8b2",
+      "object_blob": "071aff6a3b16b37ce1cd123020c42b1888e5596a"
+    },
+    "services/machines/dks/build/machines-peer.dko.json": {
+      "source_sha256": "b7138fdf2fd2e72f9862c00edc8d94fbc15ec9b14a320851e2aacd954e7f72fb",
+      "object_blob": "23366f95f2bf82d2313ec29c0db26a7878eb9743"
+    },
+    "services/machines/dks/build/machines.dko.json": {
+      "source_sha256": "8aeb9dd800598b80217228485665a384cf6f4f41b26df0d55f769fc58763af28",
+      "object_blob": "00f2d858636f50c62ac5e493d5ed3dd1c0afe938"
+    },
+    "services/midi/dks/build/midi.dko.json": {
+      "source_sha256": "216411d5dc4e1a96c390065422debbb316ad5d2812b0865549067861d9bfb6c4",
+      "object_blob": "3d0abb49b229eadc9e924dca3e374efe3bffe87e"
+    },
+    "services/project/dks/build/project.dko.json": {
+      "source_sha256": "9b80a13f4fccfa4b6b00beeac3f19d23eda824ed7f4e82d0476cc4ee1e8e82ce",
+      "object_blob": "5e2494129d21c4f6634260bbc26d2d5d06ee4920"
+    },
+    "services/samples/dks/build/samples.dko.json": {
+      "source_sha256": "fc4777f3765cab857fe6d04cf106f06e35efcae9c86227ddf36ef77a126d1c7b",
+      "object_blob": "d6bcb0750fbc0387ae79399f77b615732a271ef4"
+    },
+    "services/sequencer/dks/build/sequencer-dn2.dko.json": {
+      "source_sha256": "b300deb4fd18802128a15738651d8559d67b99a79b4bcc30ac828f0704b34043",
+      "object_blob": "19173a693f236f996645cadf7fd64f995adfcd4a"
+    },
+    "services/sequencer/dks/build/sequencer-dt2.dko.json": {
+      "source_sha256": "65f95ddedd27973c8db112de0c6aa7ba306e6247d8687f71603d1499355db947",
+      "object_blob": "4a6dad3861599839850394eacec2ce42e0fc15d0"
+    },
+    "services/sequencer/dks/build/sequencer-st.dko.json": {
+      "source_sha256": "7934ba4fd4e802ec02662ced41c4c2e49db2c25dc0ed38469ab65459c5e75962",
+      "object_blob": "7b3d3463fe09e1630996b48d4a556b53aea38900"
+    },
+    "services/shortcuts/dks/build/shortcuts.dko.json": {
+      "source_sha256": "ad28dc86ec984e1257aeb64ac5e931cdfddf2cc6de501c17e3efdf310818a8b8",
+      "object_blob": "ce886e37dae3b94e77434e15f2d8f675dfcdb5a5"
+    }
+  }
+}
