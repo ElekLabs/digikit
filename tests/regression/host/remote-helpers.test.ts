@@ -62,7 +62,7 @@ import {
 } from '../runtime/runtime-plan.ts';
 import { fakeClock } from '@digi/test-support/fakes/fake-clock';
 import { fakeSession } from '@digi/test-support/fakes/fake-session';
-import { providerFailureLine, rootProviderFailures } from '../runtime/runtime-menu.ts';
+import { providerFailureLine, rootProviderFailures } from '@digi/dk-session';
 
 const patchedSha256 = 'c'.repeat(64);
 const plan: RuntimePlan = {

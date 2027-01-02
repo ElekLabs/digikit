@@ -6,8 +6,8 @@ export interface Rng {
   randRange(from: number, below: number): number;
 }
 
-/** Sample lengths in frames: the shortest, both sides of the block of 32, and longer than any loop window. */
-export const LENGTHS = [1, 2, 3, 31, 32, 33, 100, 48000] as const;
+/** Sample lengths in frames: the shortest, both sides of the block of 32, longer than any loop window, and longer than 16 bits count. */
+export const LENGTHS = [1, 2, 3, 31, 32, 33, 100, 48000, 200_000] as const;
 
 /** The parameter words (unit << 8). */
 export interface Knobs {
