@@ -87,18 +87,13 @@ impl OwnCases<'_> {
 
     fn moved(&self, case: &MoveCase) -> Result<(Status, Vec<String>), String> {
         let subject = self.subject?;
-        let mut case = case.clone();
-        // a file writes the values of the knobs, the rig takes their words
-        for (value, knob) in case.values.iter_mut().zip(subject.knobs()) {
-            *value *= knob.unit;
-        }
         let rows = motion::run(
             subject,
             &motion::Plan {
                 module: self.module,
                 device: self.device,
                 path: self.path,
-                moves: slice::from_ref(&case),
+                moves: slice::from_ref(case),
                 threads: self.threads,
                 control: self.control,
             },

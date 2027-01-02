@@ -2,8 +2,9 @@
 //! processor part, a content module's exports and default bindings) and [`RegistrationFloor::runtime`] picks the version. An older runtime refuses the tags, words and exports a newer one wrote, so the
 //! file names the runtime that knows them.
 
+use crate::declaration_feature::DeclarationFeatures;
 use crate::sdkgen::{
-    action_numbers_runtime, command_part_runtime, setting_words_runtime, declaration_tables_runtime, declaration_tables_services,
+    action_numbers_runtime, command_part_runtime, declaration_tables_runtime, declaration_tables_services,
     device_knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
     module_menu_row_runtime, parameters_part_runtime, processor_part_runtime,
     resident_query_runtime, service_registration_runtime,
@@ -39,8 +40,8 @@ pub struct RegistrationFloor {
     pub module_identity: bool,
     /// The file is a content module with a numbered action: an older runtime refuses the word as a reserved field.
     pub action_numbers: bool,
-    /// The file is a content module with a setting that names its word: an older runtime refuses the field.
-    pub setting_words: bool,
+    /// The newer fields and flags that a content module's declaration tables use: an older runtime refuses them or does not see them.
+    pub declaration_features: DeclarationFeatures,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
     /// The file is a content module with declaration tables: an older runtime would load it and read none of them.
@@ -53,13 +54,15 @@ pub struct RegistrationFloor {
 
 /// The services a content module's declaration tables require, each at the first version that takes them (an older one would load the module with nothing in it):
 /// `machines` for a module that declares a machine, `fx` for one that declares an effect.
+/// A feature of the tables can ask for a newer `machines`.
 pub fn declaration_needs(
     machines: bool,
     effects: bool,
+    features: DeclarationFeatures,
 ) -> impl Iterator<Item = (&'static str, u32)> {
     let (machines_floor, fx_floor) = declaration_tables_services();
     [
-        machines.then_some(("machines", machines_floor)),
+        machines.then_some(("machines", machines_floor.max(features.machines()))),
         effects.then_some(("fx", fx_floor)),
     ]
     .into_iter()
@@ -112,11 +115,6 @@ impl RegistrationFloor {
         } else {
             0
         };
-        let words = if self.setting_words {
-            setting_words_runtime()
-        } else {
-            0
-        };
         let tables = if self.declaration_tables {
             declaration_tables_runtime()
         } else {
@@ -143,7 +141,7 @@ impl RegistrationFloor {
             .max(exports)
             .max(bindings)
             .max(numbers)
-            .max(words)
+            .max(self.declaration_features.runtime())
     }
 }
 

@@ -1233,7 +1233,7 @@ fn pack_inner(
             module_identity: o.identity.is_some(),
             module_bindings: !shortcuts.bindings().is_empty(),
             action_numbers: shortcuts.actions().iter().any(|a| a.count() != 0),
-            setting_words: declaration.names_setting_words(),
+            declaration_features: declaration.features(),
             large_arena,
             menu_row: menu_row.is_some(),
         }
@@ -1241,6 +1241,7 @@ fn pack_inner(
         let floors: Vec<(&str, u32)> = declaration_needs(
             declaration.declares_machines(),
             declaration.declares_effects(),
+            declaration.features(),
         )
         .chain([("runtime", registration_floor)])
         .collect();

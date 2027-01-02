@@ -5,7 +5,10 @@
         "dn2": {
           "clone_of": 0,
           "knobs": [
-            null,
+            {
+              "param": "loop",
+              "slot": 25
+            },
             {
               "param": "smp",
               "slot": 26
@@ -14,7 +17,10 @@
               "param": "start",
               "slot": 27
             },
-            null,
+            {
+              "param": "xfd",
+              "slot": 28
+            },
             {
               "param": "end",
               "slot": 29
@@ -120,7 +126,7 @@
       {
         "default": 768,
         "id": "play",
-        "max": 768,
+        "max": 1792,
         "min": 0,
         "name": "Play",
         "short": "PLAY",
@@ -135,6 +141,26 @@
         "name": "Pitch",
         "short": "TUNE",
         "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 0,
+        "id": "loop",
+        "max": 32512,
+        "min": 0,
+        "name": "Loop start",
+        "short": "LOOP",
+        "slot": 25,
+        "template": 213
+      },
+      {
+        "default": 0,
+        "id": "xfd",
+        "max": 32512,
+        "min": 0,
+        "name": "Crossfade",
+        "short": "XFD",
+        "slot": 28,
         "template": 213
       }
     ],
@@ -173,7 +199,7 @@
       {
         "default": 768,
         "id": "play",
-        "max": 768,
+        "max": 1792,
         "min": 0,
         "name": "Play",
         "short": "PLAY",
@@ -189,6 +215,26 @@
         "short": "TUNE",
         "slot": 0,
         "template": 202
+      },
+      {
+        "default": 0,
+        "id": "loop",
+        "max": 32512,
+        "min": 0,
+        "name": "Loop start",
+        "short": "LOOP",
+        "slot": 2147483677,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "xfd",
+        "max": 32512,
+        "min": 0,
+        "name": "Crossfade",
+        "short": "XFD",
+        "slot": 2147483678,
+        "template": 204
       }
     ]
   }

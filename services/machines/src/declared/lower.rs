@@ -1,7 +1,9 @@
 //! Lowering of the collection to records.
 use super::*;
+use crate::native_words::NativeSlot;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::RecordSink;
+use dkrt_sdk::places::{Place, Places};
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM_V2,
     LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM_V2,
@@ -13,17 +15,22 @@ use dkrt_svc_rows::text_field::len_of;
 
 // ---- lowering to records -----------------------------------------------------------------------------------------------------
 
-/// How the collection lowers: per machine, the knob position of each of its words, and the file index of each collected machine param.
+/// The knob position of a param that has none.
+const NO_KNOB: u8 = u8::MAX;
+
+/// How the collection lowers: per machine, the place of each of its words, and the file index of each collected machine param.
 pub struct Plan {
     /// file index (PARAM record order) of collection param i
     pub file: [u8; MAX_PA],
     pub nfile: usize,
     /// collection param index of file param k
     pub of_file: [u8; MAX_PA],
-    /// knob position of collection param i (the page knob and the table slot of its PARAM record)
+    /// knob position of collection param i (the page knob and the table slot of its PARAM record), `NO_KNOB` for a param on a word of the sound
     pub pos: [u8; MAX_PA],
     /// knob position whose frame halfword the voice reads as the word of collection param i (the same as `pos` unless the param is mapped onto the device's tune slot)
     pub vpos: [u8; MAX_PA],
+    /// the word of the sound of a param without a knob position, 0 otherwise
+    pub native: [u8; MAX_PA],
     /// word of collection param i within its machine
     pub word: [u8; MAX_PA],
     /// the machine a collection param belongs to
@@ -38,6 +45,7 @@ impl Plan {
             of_file: [0; MAX_PA],
             pos: [0; MAX_PA],
             vpos: [0; MAX_PA],
+            native: [0; MAX_PA],
             word: [0; MAX_PA],
             machine: [0; MAX_PA],
         }
@@ -105,22 +113,34 @@ pub fn lower(
     // machine params: file order is machine by machine, then word order
     let mut m = 0;
     while m < b.nm {
+        // a machine whose own voice plays leaves the words of the sample number free; any other plays the stock sample they hold
+        let mut places = Places::new(
+            &p.slots[..p.nslots as usize],
+            (p.level_code != 0).then_some(p.level_knob),
+            if voice[m] { p.words } else { &[] },
+        );
         let mut word = 0usize;
         let mut i = 0;
         while i < b.nparam {
             let q = &b.params[i];
             if b.pages[q.page as usize].owner as usize == m {
-                if word >= p.nslots as usize || word >= KNOBS {
-                    return Err(E_PARAM_FULL); // more words than the device has knob positions (`param_slots` of its device file)
+                // more parameters than the device has places (`param_slots` and `native_words` of its device file)
+                let place = places.take(q.keeps_level).ok_or(E_PARAM_FULL)?;
+                if word >= KNOBS {
+                    return Err(E_PARAM_FULL);
                 }
                 plan.file[i] = plan.nfile as u8;
                 plan.of_file[plan.nfile] = i as u8;
                 plan.nfile += 1;
-                plan.vpos[i] = p.slots[word] as u8;
+                (plan.vpos[i], plan.native[i]) = match place {
+                    Place::Knob(k) => (k, 0),
+                    Place::Word(w) => (NO_KNOB, w),
+                };
                 plan.pos[i] = if on_tune_slot(q, p) {
+                    plan.native[i] = 0;
                     p.tune_slot as u8
                 } else {
-                    p.slots[word] as u8
+                    plan.vpos[i]
                 };
                 plan.word[i] = word as u8;
                 plan.machine[i] = m as u8;
@@ -142,6 +162,8 @@ pub fn lower(
             Some(r) => r,
             None => return Err(E_FORMAT),
         };
+        // the row of a list holds its option values, 0 to 7: the knob steps the offered ones
+        let gmax = if q.offered != 0 { 7 } else { gmax };
         if !tune && (q.min < gmin * 256 || q.max > gmax * 256) {
             return Err(E_FORMAT); // the range does not fit the row template
         }
@@ -155,7 +177,14 @@ pub fn lower(
         o.head(SERVICE_PARAM, KIND_PARAM_V2, LEN_PARAM_V2 as usize);
         o.p32(k as u32);
         o.p32(tpl);
-        o.p32(p.slot_base + plan.pos[i] as u32);
+        o.p32(match plan.native[i] {
+            0 => p.slot_base + plan.pos[i] as u32,
+            word => NativeSlot {
+                unit: plan.machine[i],
+                word,
+            }
+            .encode(),
+        });
         o.p32(qmin as u32);
         o.p32(qmax as u32);
         o.p32(q.def.clamp(qmin, qmax) as u32);
@@ -178,7 +207,7 @@ pub fn lower(
             }
             let mut i = 0;
             while i < b.nparam {
-                if plan.file[i] != u8::MAX && plan.machine[i] as usize == m {
+                if plan.file[i] != u8::MAX && plan.machine[i] as usize == m && plan.native[i] == 0 {
                     knobs[plan.pos[i] as usize] = KNOB_PARAM | plan.file[i] as u32;
                 }
                 i += 1;
@@ -206,7 +235,7 @@ pub fn lower(
             let mut knobs = [0u32; KNOBS];
             let mut i = 0;
             while i < b.nparam {
-                if plan.file[i] != u8::MAX && plan.machine[i] as usize == m {
+                if plan.file[i] != u8::MAX && plan.machine[i] as usize == m && plan.native[i] == 0 {
                     knobs[plan.pos[i] as usize] = KNOB_PARAM | plan.file[i] as u32;
                 }
                 i += 1;

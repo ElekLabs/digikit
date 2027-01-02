@@ -1,0 +1,84 @@
+# The exports of the system package that do not have users of more than one kind (tools/nx/package-users.mjs, `node tools/nx/package-users.mjs --list`).
+# A call from the package's own C counts as a user too, as the menu does.
+# The package holds what mostly everything shares: prefer linking a new drawing or rule from sdk/src into the module that calls it.
+
+[[exception]]
+reason = "The play position: it hangs on the flashed DSP link."
+names = [
+    "dk_playhead_select",
+]
+
+[[exception]]
+reason = "Called by the Rust service! macro of the SDK crate, so no service's source names it."
+names = [
+    "dk_service_declare_export",
+    "dk_service_declare_hook",
+    "dk_service_declare_kind",
+    "dk_service_declare_resource",
+    "dk_service_declare_slot",
+]
+
+[[exception]]
+reason = "The parameter table as one kind of user reads and turns it today; the store of the values is in the package."
+names = [
+    "dk_param_find",
+    "dk_param_get",
+    "dk_param_receive",
+    "dk_param_set",
+    "dk_param_turn",
+]
+
+[[exception]]
+reason = "The focus state and its behaviour are one Rust owner in the package, so a module cannot carry a part of it. The cells of a focus: only mantra."
+names = [
+    "dk_focus_add_cells",
+    "dk_focus_cells_page",
+    "dk_focus_cells_pages",
+    "dk_focus_peeked_cell",
+]
+
+[[exception]]
+reason = "The focus state and its behaviour are one Rust owner in the package. The side panel and the scroll page of a focus: the chooser view, which SHOT links, reaches them through these calls."
+names = [
+    "dk_focus_add_panel",
+    "dk_focus_add_scroll",
+    "dk_focus_focused",
+    "dk_focus_panel_selected",
+    "dk_focus_panel_show",
+    "dk_focus_panel_shown",
+    "dk_focus_panel_top",
+    "dk_focus_scroll_set",
+    "dk_focus_scroll_to_top",
+    "dk_focus_scroll_top",
+    "dk_focus_set",
+]
+
+[[exception]]
+reason = "Its code is the column layout and the scroll text that other exports hold (dk_column_row_draw, dk_search_bar_advance); linked, a module would carry a second copy of both. One user: shortcut-manager."
+names = [
+    "dk_column_row_advance",
+]
+
+[[exception]]
+reason = "A loop over the cell draw that the package holds for dk_param_cell_draw: the export costs the loop and a name. One user: mantra."
+names = [
+    "dk_param_row_draw",
+]
+
+[[exception]]
+reason = "A facility of the runtime (store, files, settings, host link) that one kind of user needs today; its code must be where the resource is."
+names = [
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_dsp_stats_ctl",
+    "dk_dsp_stats_read",
+    "dk_files_commit",
+    "dk_files_pending",
+    "dk_host_register",
+    "dk_module_ctx_device",
+    "dk_module_ctx_runtime_version",
+    "dk_record_add",
+    "dk_workbench_register",
+    "dk_workbench_register_queries",
+]

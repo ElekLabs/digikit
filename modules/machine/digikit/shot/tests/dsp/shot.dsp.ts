@@ -24,6 +24,9 @@ export default dspTest('Shot', ({ module }) => {
   const whole = (tag: string) => matches(`ref/${tag}`);
   const RAMP = pcm('ref/gen-ramp-1600.i16', { frames: 1600 });
   const PLANE = pcm('ref/sine-plane.i16', { frames: 1600 });
+  const claimed = module.voiceCost;
+  /** The ceiling of the note-on block of the dear case, per device. */
+  const firstBlock: Record<string, number> = { dt2: 7077, dn2: 7391 };
   const NOT_PLAYABLE = ['not ready', 'closed', 'bad format', 'empty'] as const;
   /** An END or START word of each block, as the table generator computes it. */
   const lfo = (from: number, to: number, cycle: number, blocks: number) =>
@@ -35,6 +38,14 @@ export default dspTest('Shot', ({ module }) => {
 
   return [
     voice().for('8 blocks').expect(whole('default-left-and-right')).named('default parameters play the whole sample'),
+
+    // 4 and 5 are retired values of PLAY: LOOP and XFD are not heard.
+    ...[4, 5].map((mode) =>
+      voice(PAIR, { knobs: { PLAY: mode, LOOP: 64, XFD: 127 } })
+        .for('8 blocks')
+        .expect(whole('default-left-and-right'))
+        .named(`PLAY ${mode} plays as FWD, whatever LOOP and XFD hold`),
+    ),
 
     ...(
       [
@@ -148,10 +159,19 @@ export default dspTest('Shot', ({ module }) => {
         .named(`an entry that is not playable is silent with no PCM read: ${state.replace('bad format', 'bad-fmt').replace(' ', '-')}`),
     ),
 
-    voice()
-      .for('2 blocks')
-      .expect(instructions({ atMost: 8699, of: 'first' }), instructions({ atMost: 8499, of: 'steady' }))
-      .named('instruction count is inside the ceiling'),
+    // A dear block of the reader: a loop of 30 frames that most reads cross, four octaves up. The first block, the
+    // note-on, has a ceiling of its own; the others keep to the voice cost that module.toml claims.
+    ...(claimed === undefined
+      ? []
+      : [
+          voice(PAIR, { at: 'C8', knobs: { START: 27636 / 256, PLAY: 2 } })
+            .for('4 blocks')
+            .expect(
+              instructions({ atMost: firstBlock[module.device]!, of: 'first' }),
+              instructions({ atMost: claimed, of: 'steady' }),
+            )
+            .named('instruction count is inside the ceiling'),
+        ]),
 
     voice()
       .for('3 blocks')
@@ -160,6 +180,13 @@ export default dspTest('Shot', ({ module }) => {
       .for('8 blocks')
       .expect(whole('a-live-play-flip-to-reverse-turns-at-the-current-cursor'), readFrame(96).at('2 blocks'))
       .named('a live play flip to reverse turns at the current cursor'),
+    voice()
+      .for('3 blocks')
+      .next()
+      .set({ PLAY: 0 })
+      .for('1 blocks')
+      .expect(readFrame(64).at('3 blocks'))
+      .named('a live play flip to reverse goes back from the cursor without a reset'),
 
     ...(
       [
@@ -185,12 +212,12 @@ export default dspTest('Shot', ({ module }) => {
       .for('3 blocks')
       .next()
       .set({ END: 31.75 })
-      .for('4 blocks')
+      .for('6 blocks')
       .expect(
-        whole('a-live-end-moved-behind-the-cursor-fades-the-block-and-ends-the-voice'),
-        voiceEnds({ by: '6 blocks' }),
+        whole('a-live-end-moved-behind-the-cursor-ends-the-voice-with-the-short-fade'),
+        voiceEnds({ after: '5 blocks', by: '8 blocks' }),
       )
-      .named('a live end moved behind the cursor fades the block and ends the voice'),
+      .named('a live end moved behind the cursor ends the voice with the short fade'),
 
     voice(PAIR, { knobs: { END: 63.5 } })
       .for('2 blocks')
@@ -214,20 +241,19 @@ export default dspTest('Shot', ({ module }) => {
       .set({ START: 95.25 })
       .for('3 blocks')
       .expect(
-        whole('a-live-start-above-the-cursor-ends-reverse-play-with-the-ramp'),
-        readFrame(135).at('1 blocks'),
-        voiceEnds({ by: '4 blocks' }),
+        whole('a-live-start-above-the-cursor-counts-from-the-next-note-in-reverse'),
+        readFrame(103).at('2 blocks'),
       )
-      .named('a live start above the cursor ends reverse play with the ramp'),
+      .named('a live start above the cursor counts from the next note in reverse'),
 
     voice(PAIR, { knobs: { PLAY: 0, START: 3252 / 256 } })
       .for('2 blocks')
       .next()
       .set({ START: 19508 / 256, END: 63.5 })
-      .for('3 blocks')
+      .for('5 blocks')
       .expect(
         whole('a-live-end-at-or-below-start-in-reverse-ends-the-voice-with-the-ramp'),
-        voiceEnds({ by: '4 blocks' }),
+        voiceEnds({ by: '7 blocks' }),
       )
       .named('a live end at or below start in reverse ends the voice with the ramp'),
 
@@ -235,10 +261,10 @@ export default dspTest('Shot', ({ module }) => {
       .for('3 blocks')
       .next()
       .set({ START: 9754 / 256, END: 3252 / 256 })
-      .for('3 blocks')
+      .for('5 blocks')
       .expect(
         whole('a-live-crossing-behind-the-cursor-ends-the-voice-with-the-ramp'),
-        voiceEnds({ by: '5 blocks' }),
+        voiceEnds({ by: '7 blocks' }),
       )
       .named('a live crossing behind the cursor ends the voice with the ramp'),
 
@@ -248,10 +274,10 @@ export default dspTest('Shot', ({ module }) => {
       .set({ START: 95.25, END: 63.5 })
       .for('6 blocks')
       .expect(
-        whole('a-live-crossing-ahead-of-the-cursor-plays-on-to-the-later-marker'),
+        whole('a-live-crossing-ahead-of-the-cursor-plays-on-to-the-new-end'),
         voiceEnds({ by: '6 blocks' }),
       )
-      .named('a live crossing ahead of the cursor plays on to the later marker'),
+      .named('a live crossing ahead of the cursor plays on to the new end'),
 
     words(16419, 16256, 16094, 9754, 16256, 22759)
       .reduce(
@@ -261,6 +287,59 @@ export default dspTest('Shot', ({ module }) => {
       )
       .expect(whole('crossed-live-sweep'))
       .named('a live end swept past start and back in a loop keeps looping'),
+
+    // Moved markers of a loop count from the next pass: the pass that plays ends at the old end.
+    voice(PAIR, { knobs: { START: 6503 / 256, END: 63.5, PLAY: 2 } })
+      .for('3 blocks')
+      .next()
+      .set({ END: 9754 / 256 })
+      .for('2 blocks')
+      .expect(readFrame(48).at('3 blocks'), readFrame(40).at('4 blocks'))
+      .named('a live end moved behind the cursor in a loop counts from the next pass'),
+    // Of several moves within one pass the last one counts.
+    voice(PAIR, { knobs: { START: 6503 / 256, END: 63.5, PLAY: 2 } })
+      .for('3 blocks')
+      .next()
+      .set({ END: 127 })
+      .for('1 blocks')
+      .next()
+      .set({ END: 9754 / 256 })
+      .for('2 blocks')
+      .expect(readFrame(48).at('3 blocks'), readFrame(40).at('4 blocks'))
+      .named('the last of several moves within one pass counts'),
+    // While a short fade runs a loop keeps its markers, and the reading that fades out keeps its rate.
+    voice(PAIR, { knobs: { START: 1301 / 256, END: 17557 / 256, PLAY: 2 } })
+      .for('3 blocks')
+      .next()
+      .set({ START: 17882 / 256, END: 32512 / 256 })
+      .for('1 blocks')
+      .next()
+      .set({ PITCH: semitones(12) })
+      .for('1 blocks')
+      .next()
+      .set({ START: 1301 / 256, END: 17557 / 256 })
+      .for('4 blocks')
+      .expect(whole('a-loop-moved-again-while-a-fade-runs'))
+      .named('a loop moved again while a fade runs is taken after it'),
+    voice(TONE, { knobs: {} })
+      .for('10 blocks')
+      .next()
+      .set({ PLAY: 0 })
+      .for('1 blocks')
+      .next()
+      .set({ PLAY: 3 })
+      .for('4 blocks')
+      .expect(readFrame(192).at('13 blocks'), readFrame(224).at('14 blocks'))
+      .named('a second turn during the short fade waits for its end'),
+    voice(TONE, { knobs: {} })
+      .for('3 blocks')
+      .next()
+      .set({ START: 63.5 })
+      .for('2 blocks')
+      .next(note('C4'))
+      .for('2 blocks')
+      .expect(readFrame(160).at('4 blocks'), readFrame(3232).at('5 blocks'))
+      .named('a moved start of a one-shot counts from the next note'),
 
     // A retrigger in mid-sample reads from the first frame again.
     voice()

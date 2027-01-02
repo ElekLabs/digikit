@@ -250,6 +250,59 @@ fn a_take_is_rendered_again_from_its_own_case() {
     );
 }
 
+/// A `Fake` that keeps the settings of every render.
+struct Heard(Fake, std::sync::Mutex<Vec<Vec<f64>>>);
+
+impl Subject for Heard {
+    fn kind(&self) -> Kind {
+        self.0.kind()
+    }
+
+    fn knobs(&self) -> &[Knob] {
+        self.0.knobs()
+    }
+
+    fn stimuli(&self) -> &[Stimulus] {
+        self.0.stimuli()
+    }
+
+    fn render(&self, stimulus: Stimulus, drive: &Drive) -> Result<Vec<Vec<f32>>, String> {
+        self.1.lock().unwrap().push(drive.settings.to_vec());
+        self.0.render(stimulus, drive)
+    }
+}
+
+#[test]
+fn the_fixed_values_of_a_case_reach_the_subject_as_words() {
+    let of_a_machine = |name| Knob {
+        unit: 256.0,
+        ..knob(name)
+    };
+    let heard = Heard(
+        Fake(vec![of_a_machine("gain"), of_a_machine("play")]),
+        Default::default(),
+    );
+    let moves = [MoveCase {
+        parameter: "gain".into(),
+        play: vec![Sound::Chord],
+        values: vec![0.0, 7.0],
+        course: segments(false),
+        retrigger: 0.25,
+        expect: Vec::new(),
+    }];
+    let plan = Plan {
+        module: "m",
+        device: "d",
+        path: ParameterPath::Raw,
+        moves: &moves,
+        threads: 1,
+        control: &CONTROL,
+    };
+    run(&heard, &plan).unwrap();
+    let heard = heard.1.into_inner().unwrap();
+    assert!(!heard.is_empty() && heard.iter().all(|s| s == &[0.0, 1792.0]));
+}
+
 #[test]
 fn a_value_that_the_sound_hides_is_not_measured_and_a_pitch_knob_has_none() {
     let states = |row: &Row| of_row(row).map(|m| m.state);

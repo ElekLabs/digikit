@@ -13,7 +13,7 @@ import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
-import { enc, overlayAt } from './overlay-screen.ts';
+import { WAVE_ENCODER, enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
@@ -32,12 +32,11 @@ export const STOCK_TRACK = 1;
 export const onScreen = (rt: { session: Parameters<typeof grid>[0] }, done: (screen: boolean[][]) => boolean, what: string) =>
   ({ until: { state: () => grid(rt.session), done, what, withinMs: 10_000 } }) as const;
 
-/** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page, and the encoder its wave page binds it to (src/module.c). */
+/** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page. */
 const profile = deviceProfile(device);
 const slots = profile.modules!.knobs!.param_slots!;
 export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play: slots[3]! } as const;
-export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
-export { enc };
+export { WAVE_ENCODER, enc };
 
 /** Pool slots 0 and 1 name the store file. */
 export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'cold' = 'link') {

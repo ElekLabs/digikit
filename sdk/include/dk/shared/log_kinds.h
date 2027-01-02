@@ -6,6 +6,8 @@
 #ifndef DK_GEN_LOG_KINDS_H
 #define DK_GEN_LOG_KINDS_H
 
+/** A flag of `dk_log_event`: the event is an error; the log keeps it also when debug is off. */
+#define DK_LOG_F_ERROR 1
 /** A flag of `dk_log_event`: the log keeps the event also when debug is off. */
 #define DK_LOG_F_KEEP 16
 

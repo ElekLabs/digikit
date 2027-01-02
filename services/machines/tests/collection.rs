@@ -14,6 +14,7 @@ use dkrt_sdk::records::{
 use dkrt_sdk::*;
 use dkrt_svc_machines::declared::*;
 use dkrt_svc_machines::machines::Machines;
+use dkrt_svc_machines::native_words::NativeSlot;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{load_scratch, start_boxed, FakeCore, OwnerBox};
@@ -44,7 +45,9 @@ const DT2: Profile = Profile {
     level_code: 0xd1,
     level_knob: 7,
     nslots: 6,
+    mirror: (25, 4, 2),
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
+    words: &[29, 30],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],
 };
 const DN2: Profile = Profile {
@@ -59,7 +62,9 @@ const DN2: Profile = Profile {
     level_code: 0,
     level_knob: 0,
     nslots: 8,
+    mirror: (25, 0, 0),
     slots: [1, 2, 4, 5, 6, 0, 3, 7],
+    words: &[],
     tpl: [0xd5, 0xd7, 0x47, 0xdd, 0xee, 0xd5],
 };
 const KEY: u32 = 0x00ab_cd00;
@@ -70,6 +75,7 @@ const FREE: Free = Free {
     machine_rows: 8,
     param_rows: 16,
     page_rows: 8,
+    lists: 4,
 };
 
 fn keys(mk: &[u32], rows: (u32, u32, u32)) -> KeysCopy {
@@ -156,6 +162,7 @@ fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_under
         machine_rows: uses.0,
         param_rows: uses.1,
         page_rows: uses.2,
+        lists: 0,
     };
     assert_eq!(check_paged(&b, &keys(&all, uses), &free), OK);
     // a module whose [uses] say fewer rows than it declares: refused, whichever pool it understates
@@ -242,6 +249,11 @@ fn commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row() {
         ),
         E_PAGE_FULL
     );
+    // a list parameter with no room for it: the module is refused, not loaded with a plain knob
+    let mut listed = analog();
+    listed.params[0].offered = 0x21;
+    let free = Free { lists: 0, ..FREE };
+    assert_eq!(check_paged(&listed, &ok, &free), E_PARAM_FULL);
 }
 
 #[test]
@@ -586,11 +598,58 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     let b = declared(&d);
     let k = keys(&[KEY], (1, 7, 1));
     // the Digitakt has six knob positions for words, the Digitone eight
-    assert_eq!(lower_err(&b, &DT2, &k), Err(E_PARAM_FULL));
+    assert_eq!(lower_err(&b, &offering(&[]), &k), Err(E_PARAM_FULL));
     assert!(lower_err(&b, &DN2, &k).is_ok());
-    let mut b = analog();
+    let b = &mut *analog();
     b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
-    assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
+    assert_eq!(lower_err(b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
+}
+
+/// One machine with `n` knobs.
+fn knobs(n: usize) -> Box<Collection> {
+    let mut d = Module::new();
+    let m = d.machine("A", "A");
+    for _ in 0..n {
+        d.knob(m, "P", "P", 0);
+    }
+    declared(&d)
+}
+
+/// The Digitakt with the words of the sound it offers or without.
+fn offering(words: &'static [u8]) -> Profile {
+    Profile { words, ..DT2 }
+}
+
+#[test]
+fn a_machine_that_fits_the_knobs_lowers_to_the_same_bytes_where_there_are_words_too() {
+    for n in 1..=DT2.nslots as usize {
+        let (b, k) = (knobs(n), keys(&[KEY], (1, n as u32, 1)));
+        let (with, _, _) = lowered(&b, &offering(&[29, 30]), &k, 0);
+        let (without, _, _) = lowered(&b, &offering(&[]), &k, 0);
+        assert_eq!(with, without, "{n} knobs");
+    }
+}
+
+#[test]
+fn a_larger_machine_with_its_own_voice_puts_its_last_parameters_on_the_words() {
+    let (b, k) = (&mut *knobs(7), keys(&[KEY], (1, 7, 1)));
+    (b.params[5].keeps_level, b.params[6].keeps_level) = (true, true);
+    let (buf, _, _) = lowered(b, &offering(&[29, 30]), &k, 0);
+    let slot = |i: usize| rd(&buf, 16 + i * LEN_PARAM_V2 as usize + 8 + 8);
+    let word = |word| NativeSlot { unit: 0, word }.encode();
+    assert_eq!(
+        [0, 1, 2, 3, 4, 5, 6].map(slot),
+        [1, 2, 4, 5, 6, word(29), word(30)]
+    );
+    // the machine's knobs: the level keeps its own knob
+    let machine = 16 + 7 * LEN_PARAM_V2 as usize + 8 + 20;
+    let knob = |j: usize| rd(&buf, machine + 4 * j);
+    assert_eq!(knob(7), DT2.level_code);
+    assert_eq!(knob(3), 0);
+    // a machine with no voice of its own plays the stock sample, whose number stays in the words
+    let mut sink = RecordSink::measure();
+    let silent = lower(b, &DT2, &k, &[false; MAX_M], 0, &mut sink, &mut Plan::new());
+    assert_eq!(silent, Err(E_PARAM_FULL));
 }
 
 #[test]
@@ -1303,4 +1362,25 @@ fn a_module_with_tables_commits_its_rows_once() {
         OK
     );
     assert_eq!((again.at, again.count), (measured.at, measured.count));
+}
+
+/// The places the voice row names, against the table that the DSP adapter's test reads too (voice_places_cases.txt): a machine of the most parameters included.
+#[test]
+fn the_voice_row_names_the_place_of_every_word() {
+    for line in include_str!("voice_places_cases.txt").lines() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let head: Vec<&str> = line.split('|').next().unwrap().split_whitespace().collect();
+        let p = if head[0] == "dt2" { &DT2 } else { &DN2 };
+        let (plain, keeps): (usize, usize) = (head[1].parse().unwrap(), head[2].parse().unwrap());
+        let n = plain + keeps;
+        let (b, k) = (&mut *knobs(n), keys(&[KEY], (1, n as u32, 1)));
+        for q in &mut b.params[plain..n] {
+            q.keeps_level = true;
+        }
+        let (_, _, plan) = lowered(b, p, &k, 0);
+        let want = u32::from_str_radix(head[3], 16).unwrap();
+        assert_eq!(voice_places(b, p, &plan, 0), want, "{line}");
+    }
 }

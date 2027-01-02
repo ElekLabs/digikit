@@ -67,3 +67,55 @@ pub(super) fn check_code(id: &str, bytes: &[u8]) -> Result<Vec<bool>> {
     }
     Ok(starts)
 }
+
+/// The bytes of stack that a call of the function in `from .. to` of checked voice code can use, its return address included: the sum of every move of the stack
+/// pointer downwards in it, so an upper bound. A stack pointer that is set from a register has no bound and is refused.
+pub(super) fn stack_bytes(id: &str, bytes: &[u8], from: usize, to: usize) -> Result<u32> {
+    use coldfire::decode::Form;
+    use coldfire::{Ea, Operand};
+
+    let mut need = 4;
+    let mut offset = from;
+    while offset < to {
+        let insn = coldfire::decode_at(bytes, 0, offset)
+            .ok_or_else(|| err!("{id}: unsupported peer voice instruction at +{offset:#x}"))?;
+        let operands = insn.operands();
+        let to_sp = matches!(operands.last(), Some(Operand::Ea(Ea::An(7))));
+        let amount = match operands.first() {
+            Some(Operand::Imm(v) | Operand::Ea(Ea::Imm(v))) => Some(*v as i32),
+            Some(Operand::Ea(Ea::Disp(7, d))) if insn.form == Form::Lea => Some(i32::from(*d)),
+            _ => None,
+        };
+        let down = match insn.form {
+            Form::Pea | Form::Jsr | Form::Bsr => Some(4), // a call pushes its return address
+            Form::Link => match operands.get(1) {
+                Some(Operand::Imm(v)) => Some(4 + (-(*v as i32)).max(0)),
+                _ => None,
+            },
+            Form::Lea | Form::Adda | Form::Addq if to_sp => amount.map(|v| (-v).max(0)),
+            Form::Suba | Form::Subq if to_sp => amount.map(|v| v.max(0)),
+            Form::Movea if to_sp => None,
+            _ if operands.contains(&Operand::Ea(Ea::Pre(7))) => Some(4),
+            _ => Some(0),
+        };
+        let down = down.ok_or_else(|| {
+            err!("{id}: the stack of the peer voice at +{offset:#x} has no fixed size")
+        })?;
+        need += down as u32;
+        offset += insn.len as usize;
+    }
+    Ok(need)
+}
+
+/// Whether checked voice code holds a local call.
+pub(super) fn has_calls(bytes: &[u8]) -> bool {
+    use coldfire::decode::Form;
+    let mut offset = 0;
+    while let Some(insn) = coldfire::decode_at(bytes, 0, offset).filter(|_| offset < bytes.len()) {
+        if matches!(insn.form, Form::Jsr | Form::Bsr) {
+            return true;
+        }
+        offset += insn.len as usize;
+    }
+    false
+}

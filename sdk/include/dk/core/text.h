@@ -8,7 +8,7 @@
  */
 #ifndef DK_TEXT_H
 #define DK_TEXT_H
-/* For maintainers: shared source (runtime/apps/ui-components/src/text.c); the system package serves each function as an import. `dk_text_trunc` follows the rule of core/digikit-menu. */
+/* For maintainers: the system package serves the functions as imports (runtime/apps/ui-components/src/text.c), except `dk_text_equal`, `dk_text_itoa`, `dk_text_size` and `dk_text_secs`, which the module build links into the module that calls them (sdk/src/core/text.c). `dk_text_trunc` follows the rule of core/digikit-menu. */
 #include <stdint.h>
 
 /** Returns the number of bytes before the NUL. */

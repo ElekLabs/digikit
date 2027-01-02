@@ -7,6 +7,7 @@ fn machine(id: &str) -> DeclaredId<'_> {
         kind: IdKind::Machine,
         unit: "",
         id,
+        keeps_level: false,
     }
 }
 
@@ -15,6 +16,7 @@ fn knob(id: &str) -> DeclaredId<'_> {
         kind: IdKind::Parameter,
         unit: "pluck",
         id,
+        keeps_level: false,
     }
 }
 
@@ -56,4 +58,14 @@ fn a_line_that_names_no_id_is_refused() {
         id_change("parameter pluck\n", &[]),
         Some(IdChange::BadLine("parameter pluck"))
     );
+}
+
+#[test]
+fn a_changed_keeps_level_moves_a_place_and_is_refused() {
+    let mut color = knob("color");
+    color.keeps_level = true;
+    let declared = [machine("pluck"), knob("decay"), color];
+    assert_eq!(change(&declared), Some(IdChange::Moved(knob("color"))));
+    let list = "machine pluck\nparameter pluck decay\nparameter pluck color keeps-level\n";
+    assert_eq!(id_change(list, &declared), None);
 }

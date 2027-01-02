@@ -120,6 +120,7 @@ fn equates(text: &str) -> Vec<(String, usize)> {
 #[test]
 fn the_offsets_the_assembler_names_are_the_word_indexes_of_the_table() {
     // the common file reads no word of the table any more (its native page entries are Rust); each device's file names the words it reads
+    assert!(equates(include_str!("../src/hooks-choices.s")).is_empty());
     assert!(equates(include_str!("../src/hooks-common.s")).is_empty());
     assert!(equates(include_str!("../src/hooks-click.s")).is_empty());
     assert!(equates(include_str!("../src/hooks-draw.s")).is_empty());
@@ -156,6 +157,7 @@ fn the_tail_a_hook_names_is_the_hash_of_its_hook() {
         "cf.page.hook.source_multi",
     ];
     let all = [
+        include_str!("../src/hooks-choices.s"),
         include_str!("../src/hooks-common.s"),
         include_str!("../src/hooks-click.s"),
         include_str!("../src/hooks-draw.s"),
@@ -203,6 +205,7 @@ fn the_firmware_aliases_of_the_assembler_are_the_externs_of_the_module() {
         .collect();
     assert!(externs.len() > 20);
     let all = [
+        include_str!("../src/hooks-choices.s"),
         include_str!("../src/hooks-common.s"),
         include_str!("../src/hooks-click.s"),
         include_str!("../src/hooks-draw.s"),
@@ -222,7 +225,9 @@ fn the_firmware_aliases_of_the_assembler_are_the_externs_of_the_module() {
             w.starts_with("mf_x_")
                 || w.starts_with("mf_ret_")
                 || w.starts_with("mf_stock_")
+                || w.starts_with("mf_sm_")
                 || w == &"mf_spt"
+                || w == &"mf_frame_kit"
                 || (w.starts_with("mf_rc") && w.len() == 6)
         })
         .collect();

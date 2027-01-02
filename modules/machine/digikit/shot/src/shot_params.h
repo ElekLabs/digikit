@@ -7,13 +7,17 @@
 #define SHOT_P_END 2
 #define SHOT_P_PLAY 3
 #define SHOT_P_PITCH 4
-#define SHOT_P_COUNT 5
+#define SHOT_P_LOOP 5
+#define SHOT_P_XFD 6
+#define SHOT_P_COUNT 7
 // The defaults (UI units): the `default` of the parameters in src/module.c and the `shot_defaults` of the peer voice.
 #define SHOT_D_SMP 0
 #define SHOT_D_START 0
 #define SHOT_D_END 127
 #define SHOT_D_PLAY 3
 #define SHOT_D_PITCH 64
+#define SHOT_D_LOOP 0
+#define SHOT_D_XFD 0
 /* START stays at least this many raw words below END, and END above START (`above` and `min_gap` of its entry; a word is unit << 8, so 16 is 1/16 of a unit).
    Both voices play frame_of(START) .. frame_of(END), and for an END at or before START (a p-lock, LFO or CC
    can set that) the piece between them, never shorter than this gap and 2 frames (src/shot_piece.h); a loop needs two frames. A gap of g words is about frames * g / SHOT_WORD_SPAN frames

@@ -94,9 +94,9 @@ fn a_release_gives_back_the_rows_of_one_module() {
 fn what_init_declared_needs_a_note_on_for_a_latch_mask() {
     let mut v = Voices::new();
     let rng = [5 << 16; 8];
-    assert_eq!(v.set_declared(0, rng, 1), dkrt_sdk::E_FORMAT);
-    assert_eq!(v.set_declared(4 * 8, rng, 0), dkrt_sdk::E_FORMAT);
-    assert_eq!(v.set_declared(0, rng, 0), dkrt_sdk::OK);
+    assert_eq!(v.set_declared(0, rng, 1, 0), dkrt_sdk::E_FORMAT);
+    assert_eq!(v.set_declared(4 * 8, rng, 0, 0), dkrt_sdk::E_FORMAT);
+    assert_eq!(v.set_declared(0, rng, 0, 0), dkrt_sdk::OK);
     assert_eq!(v.rows().image().row_rng[0], rng);
 }
 

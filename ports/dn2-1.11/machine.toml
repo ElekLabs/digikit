@@ -184,6 +184,16 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.site.smoothed"
+cpu = "cf"
+kind = "code"
+addr = 0x400db1ce
+len = 6
+sha256 = "705fee46a36ab8d45caedc5d3a78d1be1e4ec222c9d6e0b414a1a74bfdc57346"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.site.sound_load_type_bound"
 cpu = "cf"
 kind = "code"
@@ -313,6 +323,28 @@ sha256 = "85f36d8186a3d11eb4230369fd22cda0d55fbcb61657d6004aeff8afdf9a6020"
 mark = "D"
 rule = "fw/machine:cf_func"
 
+[[anchor]]
+name = "cf.machine.value.smoothed"
+cpu = "cf"
+kind = "value"
+addr = 0x800068e4
+src = 0x400db14c
+len = 4
+sha256 = "e028eeba10898b023d775ae15feaa71b06cbc504d4887ab0054a8a6734ad7a5a"
+mark = "D"
+rule = "fw/machine:cf_sram_literal"
+
+[[anchor]]
+name = "cf.machine.value.smoother_state"
+cpu = "cf"
+kind = "value"
+addr = 0x8000de60
+src = 0x400db146
+len = 4
+sha256 = "7c9a5e90b8ba145fb0170f0f76a04dcc2cf75ee5d4d4866e367b52c1a02bd320"
+mark = "D"
+rule = "fw/machine:cf_sram_literal"
+
 [[hook]]
 name = "cf.machine.hook.dispatch"
 site = "cf.machine.fn.dispatch"
@@ -363,6 +395,15 @@ clobbers = ["d0", "a1", "ccr"]
 len = 8
 kind = "tail"
 check = "19faeb268555c5f5"
+
+[[hook]]
+name = "cf.machine.hook.smoothed"
+site = "cf.machine.site.smoothed"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "705fee46a36ab8d4"
 
 [[hook]]
 name = "cf.machine.hook.type_page.count"

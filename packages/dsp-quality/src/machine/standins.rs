@@ -1,5 +1,6 @@
 //! Set up the voice adapter's stand-ins and the module's initial memory.
 
+use super::spec::Place;
 use super::{
     FRAME, Layout, MachineBuild, MachineSpec, REC, RECORDS, RELEASE, SLOTS, TABLE, TYPE_CACHE, nw,
 };
@@ -36,10 +37,15 @@ pub(super) fn initial_pokes(
         if let Some(knob) = p.voice_knob {
             // clamped to the default alone, as the machines service declares it
             pokes.push((nw(TABLE) + 2 + knob, p.default | (p.default << 16)));
-        } else if !p.stock && p.lo <= p.hi && p.hi <= 0xffff {
-            pokes.push((nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16)));
+        } else if let Place::Knob(knob) = p.place
+            && !p.stock
+            && p.lo <= p.hi
+            && p.hi <= 0xffff
+        {
+            pokes.push((nw(TABLE) + 2 + knob, p.lo | (p.hi << 16)));
         }
     }
+    pokes.push((nw(TABLE) + 14, spec.frame.row_places(&spec.params)));
     if let Some(note_on) = &spec.note_on {
         let latched = spec
             .params

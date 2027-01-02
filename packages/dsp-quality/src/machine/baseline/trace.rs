@@ -41,12 +41,13 @@ impl Budget {
                 .ok_or_else(|| format!("no {key} instruction budget for {}", spec.device))
         };
         let headroom = field("headroom")?;
-        let voices = u64::from(built.desc.get(3).copied().unwrap_or(0));
-        let voice_block = if (1..16).contains(&voices) {
-            headroom / voices
-        } else {
-            field("voice_block")?
-        };
+        // the voice rule gives a ceiling for each number of voices a machine declares, up to the device's own
+        let voices = built.desc.get(3).copied().unwrap_or(0) as usize;
+        let blocks = budget["voice_blocks"].as_array();
+        let voice_block = blocks
+            .and_then(|blocks| blocks.get(voices.wrapping_sub(1)).or(blocks.last()))
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("no voice_blocks instruction budget for {}", spec.device))?;
         Ok(Self {
             voice_block,
             note_on_block: field("note_on_block")?,

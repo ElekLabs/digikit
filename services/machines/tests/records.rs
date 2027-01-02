@@ -422,6 +422,8 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
         no_lfo: [false; limits::PARAM_ROWS],
+        options: [(0, 0); limits::PARAM_ROWS],
+        depends: [(0, 0); limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.open_collection().set_args_for_test(args);
@@ -827,6 +829,8 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
         no_lfo: [false; limits::PARAM_ROWS],
+        options: [(0, 0); limits::PARAM_ROWS],
+        depends: [(0, 0); limits::PARAM_ROWS],
     };
     args.bound[0] = (2, 16);
     owner.open_collection().set_args_for_test(args);
@@ -889,6 +893,8 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
             tune: [0; limits::PARAM_ROWS],
             bound: [(0, 0); limits::PARAM_ROWS],
             no_lfo: [false; limits::PARAM_ROWS],
+            options: [(0, 0); limits::PARAM_ROWS],
+            depends: [(0, 0); limits::PARAM_ROWS],
         });
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the machine page draws again before it is turned
@@ -956,6 +962,8 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
             tune: [0; limits::PARAM_ROWS],
             bound: [(0, 0); limits::PARAM_ROWS],
             no_lfo: [false; limits::PARAM_ROWS],
+            options: [(0, 0); limits::PARAM_ROWS],
+            depends: [(0, 0); limits::PARAM_ROWS],
         };
         args.no_lfo[NO as usize] = true;
         owner.open_collection().set_args_for_test(args);

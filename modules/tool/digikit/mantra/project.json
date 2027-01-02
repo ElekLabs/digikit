@@ -38,6 +38,7 @@
         "hostCIntegration",
         "{workspaceRoot}/vitest.host/module-pack-tests.json",
         "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
+        "{workspaceRoot}/sdk/src/{core,ui}/**/*.c",
         { "dependentTasksOutputFiles": "dist/focus-host/release/libdkrt_focus_host.a", "transitive": false },
         { "dependentTasksOutputFiles": "dist/mantra-script-vm/release/libmantra_script_vm.a", "transitive": false },
         "{workspaceRoot}/packages/script-lang/src/**/*",

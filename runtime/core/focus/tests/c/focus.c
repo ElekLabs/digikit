@@ -2,7 +2,8 @@
    The host (tests/c_seam.rs) provides the clock and counts the refusals. On a 64-bit host the Rust `Focus` is larger than DK_FOCUS_WORDS words, so the state sits in a bigger block. */
 #include <dk/ui/components/browser_list.h>
 #include <dk/ui/controls/focus.h>
-#include "../../../../apps/ui-components/focus/focus_internal.h" /* the verbs of the panel and the scroll view: the system package's own */
+#include <dk/ui/controls/focus_panel.h>
+#include <dk/ui/controls/focus_scroll.h>
 #include <stdint.h>
 #include <string.h>
 

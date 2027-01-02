@@ -1,4 +1,4 @@
-/* dkm_wrap.h: the package's one wrapping of a text by width (core/ui-components, src/scroll_page.c), which the menu's pages use. Both are parts of the system package, so the call is
+/* dkm_wrap.h: the one wrapping of a text by width (sdk/src/ui/page_row.c), which the menu's pages use. core/ui-components compiles it into the system package, so the call is
    package-internal, declared here as the menu's other package-internal calls are (dkm_browser.h): no runtime or SDK export. Hand-written. */
 #ifndef DKM_WRAP_H
 #define DKM_WRAP_H

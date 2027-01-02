@@ -1,6 +1,8 @@
 //! The load check of a `register` section: the seven steps of `Records::check` (counts, actions, native pages, device, records, owners, rows).
+use crate::device::service_device::ServiceDevice;
 use crate::module_records::record_rules::{body_len, is_param, Acc};
 use crate::native_page::{record, PageSet};
+use crate::native_words::NativeSlot;
 use crate::registry::{mach_owner, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
@@ -116,17 +118,22 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             bad_native = E_FORMAT;
             return;
         }
-        let mut machine = false;
+        // the machine's place in the machine records
+        let mut machine = None;
+        let mut machines = 0;
         let mut ordinary_pages = 0;
         each(reg, |k, row| {
-            if k == KIND_MACHINE && rd32(row) == owner {
-                machine = true;
+            if k == KIND_MACHINE {
+                if rd32(row) == owner {
+                    machine = Some(machines);
+                }
+                machines += 1;
             }
             if k == KIND_PAGE && rd32(row) == owner {
                 ordinary_pages += 1;
             }
         });
-        if !machine || (iw(inf, w::PG_ROWS) != 0 && ordinary_pages != 1) {
+        if machine.is_none() || (iw(inf, w::PG_ROWS) != 0 && ordinary_pages != 1) {
             bad_native = E_FORMAT;
             return;
         }
@@ -156,6 +163,11 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
                 let param = KNOB_PARAM | rd32(binding.add(4));
                 let mut owned = false;
                 each(reg, |k, row| {
+                    // a parameter on a word of the sound is in no knob list: its record names its machine
+                    if is_param(k) && rd32(row) == rd32(binding.add(4)) {
+                        owned |= NativeSlot::decode(rd32(row.add(8)))
+                            .is_some_and(|n| Some(u32::from(n.unit)) == machine);
+                    }
                     if (k == KIND_MACHINE || k == KIND_PAGE) && rd32(row) == owner {
                         let offset = if k == KIND_MACHINE { 20 } else { 4 };
                         let mut j = 0;
@@ -219,7 +231,16 @@ pub(crate) unsafe fn ck_records<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
         if is_param(kind) {
             let (template, slot) = (rd32(b.add(4)), rd32(b.add(8)));
             // the index is its position, the names and the range: the rule of `ck_counts`; the template and the slot depend on the device
-            if template >= p_first || slot < slot_base || slot >= slot_base + knobs {
+            // a knob position, or a word of the sound that the device offers
+            // no `contains`: on bytes it links `memchr`, 300 B for a list of two
+            #[allow(clippy::manual_contains)]
+            let placed = match NativeSlot::decode(slot) {
+                Some(n) => ServiceDevice::native_words(iw(inf, w::DEVICE))
+                    .iter()
+                    .any(|&word| word == n.word),
+                None => slot >= slot_base && slot < slot_base + knobs,
+            };
+            if template >= p_first || !placed {
                 bad = E_FORMAT;
             }
         } else if kind == KIND_PAGE {

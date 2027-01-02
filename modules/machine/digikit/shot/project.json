@@ -39,6 +39,46 @@
           }
         ]
       },
+      {"files": ["tests/choice-words.device.test.ts"], "dsp": "link", "devices": ["dt2", "dn2", "st"], "firmwareOnly": "the words of a machine's choice (PLAY, SMP) in the frame the firmware's own builder sends, block by block, and a stock track's smoothed words with and without the machines service", "modules": ["digikit/shot", "digikit/debug", "core/services/machines", "core/services/samples"], "plusdrive": true, "dksampleWasm": true, "incidental": [{"module": "digikit/debug", "reason": "reports module load status"}]},
+      {"files": ["tests/loop-long.device.test.ts"], "dsp": "sharc", "devices": {"where": "capabilities.dsp", "is": "sharc"}, "firmwareOnly": "a sample of five seconds as the device's own pool loads it, looped with a fade by the DSP voice behind the stock stages, keeps to the ideal signal for over six seconds (above the sample's pitch this does not see a seam one frame off: the frames of a loop are proven on the rig)", "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/stock-pool", "test/track-select"], "plusdrive": true, "dksampleWasm": true, "incidental": [{"module": "digikit/debug", "reason": "reports module load status"}]},{
+  "files": [
+    "tests/loop-load.device.test.ts"
+  ],
+  "dsp": "sharc",
+  "devices": { "where": "capabilities.dsp", "is": "sharc" },
+  "firmwareOnly": "all 16 voices of SHOT in the fade of a loop render in the running firmware with no fault or stall (and on the Digitone II a stock track beside them sounds as before)",
+  "modules": [
+    "digikit/shot",
+    "core/services/machines",
+    "core/services/samples",
+    "digikit/debug",
+    "test/stock-pool",
+    "test/track-select"
+  ],
+  "plusdrive": true,
+  "dksampleWasm": true,
+  "incidental": [
+    {
+      "module": "digikit/debug",
+      "reason": "reports module load status"
+    }
+  ]
+},
+{
+        "files": ["tests/loop-play.device.test.ts"],
+        "dsp": "link",
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "firmwareOnly": "a project load keeps the old values, the firmware's own setter takes the switch of an old loop while a held trig records a p-lock, the sound's value of PLAY decides beside a lock of the held step, and live recording",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      },
       {
         "files": ["tests/shot-pool-geometry.device.test.ts"],
         "firmwareOnly": "the DSP slot table the stock loader writes and the DSP voice reading it are firmware state",
@@ -300,6 +340,23 @@
           {
             "module": "test/stock-pool",
             "reason": "the borrowed stock pool those entries live in; no behaviour of it is asserted"
+          }
+        ]
+      },
+      {
+        "files": [
+          "tests/loop-words.device.test.ts"
+        ],
+        "firmwareOnly": "words 29 and 30 as LOOP and XFD: the knobs turn them, the frame builder's interrupt leaves them and the sample number alone, and the firmware locks, saves, loads and copies them",
+        "devices": ["dt2"],
+        "dsp": "link",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
           }
         ]
       },

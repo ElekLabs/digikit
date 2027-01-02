@@ -39,6 +39,15 @@ pub(crate) struct Take {
 /// How long a held note must last to count as one that keeps sounding: 5.75 s.
 const HELD_BLOCKS: usize = 8625;
 
+/// The fixed values of a case as the subject takes them: a plan states knob values, as a test file writes them.
+fn words(subject: &dyn Subject, values: &[f64]) -> Vec<f64> {
+    values
+        .iter()
+        .zip(subject.knobs())
+        .map(|(value, knob)| value * knob.unit)
+        .collect()
+}
+
 /// Whether the sound must be struck again to keep sounding: a held note lasts a whole take when its level at the end of one is
 /// within 20 dB of its level early.
 fn dies(subject: &dyn Subject, stimulus: Stimulus, settings: &[f64]) -> Result<bool, String> {
@@ -84,12 +93,13 @@ fn render(subject: &dyn Subject, path: ParameterPath, job: Job) -> Result<Take, 
     let values = path.dsp_values(subject.kind(), declared, &set);
     let held = vec![values[0]; values.len()];
     let triggers = Course::triggers(course.blocks(), job.again.then_some(job.case.retrigger));
+    let settings = words(subject, &job.case.values);
     let render = |values: &[f64]| {
         subject.render(
             stimulus,
             &Drive {
                 blocks: course.blocks(),
-                settings: &job.case.values,
+                settings: &settings,
                 moved: Some((job.knob, values)),
                 triggers: &triggers,
                 gate: true,
@@ -211,7 +221,7 @@ pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String
             let again = match known {
                 Some(&(_, _, again)) => again,
                 None => {
-                    let again = dies(subject, stimulus, &case.values)?;
+                    let again = dies(subject, stimulus, &words(subject, &case.values))?;
                     dying.push((name, &case.values, again));
                     again
                 }

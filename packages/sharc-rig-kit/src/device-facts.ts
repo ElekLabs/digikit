@@ -18,7 +18,7 @@ export interface DeviceFacts {
   /** `[board] dsp_blocks_per_second` */
   blocksPerSecond: number | null;
   /** `[modules.frame]` */
-  frame: { base: number; stride: number; group: number; gap: number } | null;
+  frame: { base: number; stride: number; group: number; gap: number; mirrorBase: number } | null;
   /** `[adapter.machine]`: where the stock tune knob and the parameter words of a machine sit */
   adapterMachine: { tune_slot?: number; param_slots: number[] } | null;
   /** `fx_slots` of `chain-numbers.toml`, of a device that runs digikit and has the store */
@@ -29,7 +29,7 @@ export interface DeviceFacts {
 interface DeviceFile {
   device?: { short: string };
   board?: { dsp_blocks_per_second?: number };
-  modules?: { frame?: { base: number; stride: number; group?: number; gap?: number } };
+  modules?: { frame?: { base: number; stride: number; group?: number; gap?: number; mirror_base?: number } };
   adapter?: { machine?: { tune_slot?: number; param_slots: number[] } };
   digikit?: object;
   card?: { store?: unknown };
@@ -44,7 +44,15 @@ function factsOf(t: DeviceFile, chain: ChainNumbers[string], short: string): Dev
   return {
     short,
     blocksPerSecond: t.board?.dsp_blocks_per_second ?? null,
-    frame: frame ? { base: frame.base, stride: frame.stride, group: frame.group ?? 0, gap: frame.gap ?? 0 } : null,
+    frame: frame
+      ? {
+          base: frame.base,
+          stride: frame.stride,
+          group: frame.group ?? 0,
+          gap: frame.gap ?? 0,
+          mirrorBase: frame.mirror_base ?? 0,
+        }
+      : null,
     adapterMachine: machine ? { tune_slot: machine.tune_slot, param_slots: machine.param_slots } : null,
     fxSlots: t.digikit && t.card?.store ? Number(chain?.fx_slots) : null,
   };

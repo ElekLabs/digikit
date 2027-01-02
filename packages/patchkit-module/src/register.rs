@@ -636,15 +636,16 @@ impl Register {
                     positions |= 1 << position;
                     if kind == 1 {
                         let param = KNOB_PARAM | value;
-                        let owned = self
+                        // a param on no knob of any machine lies in a free word of the track (the DT2's words 29 and 30): the record names no owner for it
+                        let holds = |knobs: &[u32; KNOBS]| knobs.contains(&param);
+                        let holders = self
                             .machines
                             .iter()
-                            .any(|m| m.type_no == page.type_no && m.knobs.contains(&param))
-                            || self
-                                .pages
-                                .iter()
-                                .any(|p| p.type_no == page.type_no && p.knobs.contains(&param));
-                        if !owned {
+                            .filter(|m| holds(&m.knobs))
+                            .map(|m| m.type_no)
+                            .chain(self.pages.iter().filter(|p| holds(&p.knobs)).map(|p| p.type_no));
+                        let types: Vec<u32> = holders.collect();
+                        if !types.is_empty() && !types.contains(&page.type_no) {
                             return Err(err!("native page PARAM must belong to its machine"));
                         }
                     }
@@ -1129,6 +1130,38 @@ mod tests {
         r.native_pages[0].bindings[0][1] = 0;
         r.native_pages[0].type_no = 17;
         assert!(r.check().unwrap_err().0.contains("declared machine"));
+    }
+
+    #[test]
+    fn a_native_page_binds_a_parameter_of_its_machine_or_of_a_free_word_never_of_another_machine() {
+        let mut r = sample();
+        r.params.push(Param {
+            index: 1,
+            ..r.params[0].clone()
+        });
+        r.machines.push(Machine {
+            type_no: 17,
+            name: "Other".into(),
+            ..r.machines[0].clone()
+        });
+        r.machines[1].knobs = [0; KNOBS];
+        let mut page = NativePage {
+            version: 1,
+            page: 1,
+            flags: 0,
+            type_no: 17,
+            draw: 2,
+            event: 4,
+            title: "Native".into(),
+            bindings: [[0; 3]; KNOBS],
+        };
+        // parameter 1 lies on no knob: a word of the track
+        page.bindings[0] = [1, 1, 0];
+        r.native_pages.push(page);
+        r.check().unwrap();
+        // parameter 0 is on a knob of machine 16
+        r.native_pages[0].bindings[0][1] = 0;
+        assert!(r.check().unwrap_err().0.contains("belong to its machine"));
     }
 
     #[test]

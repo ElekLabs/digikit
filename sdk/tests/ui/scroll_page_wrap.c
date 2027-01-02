@@ -1,4 +1,4 @@
-/* Checks the wrapping of the text page (runtime/apps/ui-components/src/scroll_page.h) over a fake canvas that measures the digikit small font as the firmware does (the glyph widths plus one spacing
+/* Checks the wrapping of the text page (sdk/src/ui/scroll_page.h) over a fake canvas that measures the digikit small font as the firmware does (the glyph widths plus one spacing
    between neighbours; SMALL_WIDTHS and SMALL_SPACING come from the font's metrics): the rows of a line, joined, give back every character of it, and no row is wider than the screen. A row that the
    wrap measured short is cut by the row draw, which loses its last words. */
 #include <assert.h>
