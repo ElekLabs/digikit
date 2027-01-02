@@ -144,8 +144,15 @@ export const settle = async () => {
 export class FakeDevice {
   tracks: Track[];
   /** The device's scripts, in list order. */
-  generators = generators;
+  generators: (typeof generators[number] & { bytes?: Uint8Array })[] = generators;
+  /** The files of mantra's folder on the card. `loadScripts` adds a generator for each compiled one. */
+  files = new Map<string, Uint8Array>();
   scriptsRevision = 1;
+  /** `GetStateReply.scripts_reading`: 0 for an older mantra. */
+  scriptsReading = 2;
+  /** How many states say that the card is still being read after `loadScripts`, and how that reading ends. */
+  readingStates = 0;
+  readingEnds = 2;
   /** The revision of all settings. Each track has its own (`Track.revision`). */
   revision = 1;
   /** The stored values of each "track:generator". */
@@ -189,6 +196,18 @@ export class FakeDevice {
     let open!: () => void;
     this.gates.set(method, new Promise<void>((resolve) => (open = resolve)));
     return open;
+  }
+
+  #readCard() {
+    const saved = [...this.files].flatMap(([file, bytes]) => {
+      if (!file.endsWith('.script')) return [];
+      const name = file.slice(0, -'.script'.length);
+      const scriptHash = bytes.reduce((hash, byte) => (Math.imul(hash, 31) + byte) >>> 0, 1000);
+      return [{ name, label: name, description: 'A saved script.', params: [], scriptHash, bytes }];
+    });
+    const next = [...generators, ...saved];
+    if (next.map((g) => g.scriptHash).join() !== this.generators.map((g) => g.scriptHash).join()) this.scriptsRevision++;
+    this.generators = next;
   }
 
   count(method: string) {
@@ -237,10 +256,15 @@ export class FakeDevice {
       this.#call('getScript', { index, offset }, () => {
         const g = this.generators[index ?? 0];
         if (!g) return msg<GetScriptReply>({ found: false, data: new Uint8Array(0) });
-        const bytes = new Uint8Array(SCRIPT_BYTES).fill(g.scriptHash);
+        const bytes = g.bytes ?? new Uint8Array(SCRIPT_BYTES).fill(g.scriptHash);
         return msg<GetScriptReply>({ found: true, scriptHash: g.scriptHash, size: bytes.length, data: bytes.slice(offset, (offset ?? 0) + PIECE) });
       }),
-    loadScripts: () => this.#call('loadScripts', {}, () => msg<LoadScriptsReply>({})),
+    loadScripts: () =>
+      this.#call('loadScripts', {}, () => {
+        this.#readCard();
+        if (this.scriptsReading) this.scriptsReading = this.readingStates ? 1 : this.readingEnds;
+        return msg<LoadScriptsReply>({});
+      }),
     getParam: ({ generator, param }) =>
       this.#call('getParam', { generator, param }, () => {
         const p = this.generators[generator ?? 0]?.params[param ?? 0];
@@ -281,16 +305,19 @@ export class FakeDevice {
         return answer();
       }),
     getState: () =>
-      this.#call('getState', {}, () =>
-        msg<GetStateReply>({
+      this.#call('getState', {}, () => {
+        const scriptsReading = this.scriptsReading;
+        if (scriptsReading === 1 && --this.readingStates <= 0) this.scriptsReading = this.readingEnds;
+        return msg<GetStateReply>({
+          scriptsReading,
           revision: this.revision,
           taken: this.taken,
           scriptsRevision: this.scriptsRevision,
           driven: this.tracks
             .filter((t) => t.on && !t.gone && !((this.taken >>> t.track) & 1))
             .map((t) => ({ track: t.track, stepsKnown: this.stepsKnown, pass: this.pass, mask: this.stateMask, scriptHash: this.stateScript })),
-        }),
-      ),
+        });
+      }),
     getTrigs: () =>
       this.#call('getTrigs', {}, () =>
         msg<GetTrigsReply>({ tracks: this.tracks.map((t) => ({ steps: this.trigs.get(t.track) ?? new Uint8Array(16).fill(0xff), length: this.length })) }),

@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-device-check-basic",
-  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (the sound of a machine reload), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. A gate runs a test of it on the primary device only, unless a file of `deviceData` (config/gate.json) changed or with --all-devices; the `device` target runs every device. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
+  "description": "Fixed basic device check on DT2 and DN2, plus boot-restart and the card-guard boot on ST (docs/TESTING.md \"basic device check\"): boot-restart, reload (the sound of a machine reload), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. A gate runs a test of it on the primary device only, unless a file of `deviceData` (config/gate.json) changed or with --all-devices; the `device` target runs every device. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
   "targets": {
     "device": {
       "executor": "nx:noop",
@@ -19,6 +19,12 @@
             "core/runtime-boot-tests"
           ],
           "target": "test-device--boot-restart--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-boot-tests"
+          ],
+          "target": "test-device--boot-restart--st"
         },
         {
           "projects": [

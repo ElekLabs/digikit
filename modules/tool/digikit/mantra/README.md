@@ -10,7 +10,7 @@ Plan: [sequencer change](../../../../docs/plans/sequencer-change.md), sections 1
 ## The generators
 
 Each generator is a script of the [generator language](../../../../packages/script-lang/README.md). Three ship with mantra
-(`scripts/`); the others are files that the user puts on the card. All pass the same check, have the same kind of
+(`scripts/`); the others are files on the card, which the Script tab of the Workbench page saves. All pass the same check, have the same kind of
 declaration, stand in the same list and run the same way.
 
 | Generator | What plays | Params |
@@ -28,7 +28,7 @@ The list has the shipped scripts first, then the saved ones by name.
 | File in `data/digikit/mantra/` | What it is |
 | --- | --- |
 | `<name>.script` | the compiled script, the bytes of `compile` of `packages/script-lang` |
-| `<name>.gen` | its text; mantra does not read it |
+| `<name>.gen` | its text, for the page; mantra does not read it |
 
 - The name is the generator's name and label: 1 to 20 letters, digits, spaces, `-` and `_`. Names
   that differ in letter case only are one name: a file with the name of a shipped script is
@@ -36,9 +36,16 @@ The list has the shipped scripts first, then the saved ones by name.
 - At most 8 scripts, each at most 1024 bytes. With more, the first 8 by name are kept.
 - Mantra reads the files at the start and on the `LoadScripts` query, in the UI task, one file in
   each tick. `GetState.scripts_revision` is a hash of the listed scripts when the last reading ended.
+- `GetState.scripts_reading` says whether the last requested reading runs, is complete or failed.
+  It runs from the reply of `LoadScripts` on. It failed when the listing failed, or when the store
+  was busy and files were not read.
 - A failed listing, or a read while the store is busy, ends the reading. The kept scripts stay; save
   the file again.
 - A new file under the same name plays from the next pass.
+- The page writes the text first and the compiled script second; it removes the compiled script
+  first. So a save or delete that breaks off leaves at most a newer text than the script that plays,
+  or a text with no script. Saving or deleting again completes it.
+- A save over a name in another letter case keeps the saved spelling, because a track stores the name.
 - A shipped or saved script starts in a background job: after a track is switched on its trigs all
   play until the first steps come (usually below 50 ms for one track; while a sample loads, until
   the load is done).
@@ -123,9 +130,9 @@ Preview it with no device: `mise run wb:preview`, then Mantra in the sidebar.
 
 ### The Script tab
 
-The page's second tab (`workbench/script-editor/`). You write a generator in the
-[generator language](../../../../packages/script-lang/README.md) and see which steps play. It
-needs no device.
+The page's second tab (`workbench/script-editor/`). You write, save, open and delete generators in the
+[generator language](../../../../packages/script-lang/README.md) and see which steps play. Only
+saving needs a device or the emulator.
 
 - In the desktop Workbench, the editor, the compiler and the wasm load when the tab first opens.
   The one-file page bundle (the page in a `.dkmod`) holds them from the start.
@@ -136,14 +143,36 @@ needs no device.
   a trig. Play runs pass after pass at the tempo (40 to 300 BPM). It makes no sound.
 - A change of the script, a param, a trig or the length takes effect at the next pass while it
   plays.
-- The page does not save, open or delete scripts, and cannot send one to a device
-  ([plan](../../../../docs/plans/generator-language.md) step 4). The preview runs on the page's
-  thread, so a very large script or a high pass number can delay the page.
+- The preview runs on the page's thread, so a very large script or a high pass number can delay the
+  page.
+
+#### Saved scripts on the page
+
+- Name the script and press Save. Save is off, with the reason beside it, with no device, until the
+  saved scripts are listed, with no name or a bad name, with the name of a shipped script, with
+  errors, with 8 saved scripts, and while a save or delete runs.
+- After the files are written the page sends `LoadScripts` once and waits until the state no longer
+  says that the card is being read. Then it looks once at the name (`GetGenerator`, `GetScript`):
+  the device has these bytes; or it refused them; or the card was busy, so save again. A delete goes
+  the same way. A device that does not answer for 10 s ends the wait.
+- "Saved scripts" opens and deletes. A question comes before a changed text is replaced, before a
+  save over another saved script, and before a delete.
+- A script with no text on the card cannot be opened. An opened text that does not compile to the
+  bytes of the `.script` file, or that has no such file, is "Not saved": save it to update the device.
+- A mantra with no `scripts_reading` gets no files; the page asks for an update.
+- "Not saved" marks a changed text. The Workbench does not ask before you leave the page: the text
+  is then lost.
 
 | File | What it does |
 | --- | --- |
 | `ScriptEditor.tsx`, `code-view.ts` | the component and the CodeMirror 6 editor |
 | `examples.ts`, `ExampleChoice.tsx` | the example scripts (wander is the module's file) and their buttons |
+| `script-library.ts` | the saved scripts of the target: list, open, save, delete |
+| `saved-listing.ts` | the saved scripts that the file names of the card folder show |
+| `script-name.ts` | the rule of a name |
+| `script-draft.ts` | the document in the editor: its text, its name and what of it is saved |
+| `ScriptFiles.tsx`, `AskFirst.tsx` | the name, Save and the list; the question before something is lost |
+| `saved-declarations.ts` | the saved scripts of the preview with no device (`../preview.ts`) |
 | `script-check.ts` | compiles the text 300 ms after typing stops |
 | `completions.ts`, `hover-help.ts` | help from the built-in table and `namesAt` |
 | `script-run.ts` | joins the interpreter, the passes and the playback |

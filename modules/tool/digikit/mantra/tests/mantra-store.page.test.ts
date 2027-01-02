@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import { LiveQueries } from '@digi/module-ui';
-import { PASSES_SHOWN, POLL_MS, MantraStore } from '../workbench/mantra-store';
+import { PASSES_SHOWN, POLL_MS, SILENT_MS, MantraStore } from '../workbench/mantra-store';
 import { FakeClock, FakeDevice, fakeInterpreter, generators, maskOf, settle, track } from './page-support/fake-device';
 
 const eight = () => Array.from({ length: 10 }, (_, n) => track(n));
@@ -449,5 +449,42 @@ describe('editing', () => {
     device.changeOnDevice(3, { on: true });
     await clock.advance(600);
     expect(store.tracks()[3]?.on).toBe(true);
+  });
+});
+
+describe('the card reading', () => {
+  /** What `readingEnd` answers, once it does. */
+  function waited(store: MantraStore) {
+    const end: { value?: string } = {};
+    void store.readingEnd().then((value) => (end.value = value));
+    return end;
+  }
+
+  it('ends with the first state after the call that does not say that it runs', async () => {
+    const { device, store, clock } = await opened();
+    device.readingStates = 2 * (SILENT_MS / POLL_MS);
+    device.readingEnds = 3;
+    await store.reload();
+    const end = waited(store);
+    // a reading that takes long is no silent device
+    await clock.advance(SILENT_MS + POLL_MS);
+    expect(end.value).toBeUndefined();
+    await clock.advance(SILENT_MS * 2);
+    expect(end.value).toBe('failed');
+  });
+
+  it('ends as silent only after the device has not answered for a while', async () => {
+    const { device, store, clock } = await opened();
+    const answers = device.service.getState;
+    device.service.getState = async () => ({ ok: false, error: { kind: 'timeout' } });
+    const end = waited(store);
+    await clock.advance(SILENT_MS - POLL_MS);
+    expect(end.value).toBeUndefined();
+    await clock.advance(SILENT_MS);
+    expect(end.value).toBe('silent');
+    device.service.getState = answers;
+    const again = waited(store);
+    await clock.advance(POLL_MS * 2);
+    expect(again.value).toBe('complete');
   });
 });
