@@ -12,5 +12,5 @@ mod table;
 
 pub use knob::{knob, BitmapStock, BlitFn, KnobCall, StockKnobFn};
 pub use paint::{blit_rows, draw, Blit, Cover, Stock};
-pub use shape::{Shape, KIND_STATES, KIND_STATIC, KIND_VALUE, MAX_WIDTH};
+pub use shape::{Shape, KIND_STATES, KIND_STATIC, KIND_VALUE, MAX_WIDTH, OFF_KIND};
 pub use table::{Entry, GlyphTable};

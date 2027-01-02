@@ -59,6 +59,7 @@
         "{workspaceRoot}/sdk/include/**/*.{h,inc}",
         "{workspaceRoot}/runtime/core/include/**/*.h",
         "{workspaceRoot}/runtime/apps/ui-components/**/*.{c,h}",
+        "{workspaceRoot}/sdk/src/**/*.{c,h}",
         "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*.{c,h}",
         "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
         "{workspaceRoot}/**/*_screen.{c,h}",
@@ -202,6 +203,26 @@
         "cwd": "."
       },
       "description": "The optional imports keep their places against the merge base with origin/main, and sdk/decl/imports/order.toml only grows at its end; only a new RESIDENT_MAJOR frees both (`lint` depends on it)."
+    },
+    "package-users": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/package-users.mjs",
+        "{workspaceRoot}/packages/runtime-abi/src/package-users.ts",
+        "{workspaceRoot}/config/package-users.toml",
+        "{workspaceRoot}/runtime/core/src/rs/src/package/gen_import_table.rs",
+        "{workspaceRoot}/sdk/{include,src}/**/*.{c,h}",
+        "{workspaceRoot}/{modules,services}/**/*.{c,h,rs}",
+        "{workspaceRoot}/runtime/apps/{digikit-menu,ui-components}/**/*.{c,h,rs}",
+        { "externalDependencies": ["smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/package-users.mjs",
+        "cwd": "."
+      },
+      "description": "Each import that the system package serves has users of more than one kind among modules/ and services/ (or the menu), or an exception with its reason in config/package-users.toml (`lint` depends on it)."
     },
     "service-versions": {
       "executor": "nx:run-commands",
@@ -441,7 +462,7 @@
       "description": "Every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once). The tests of tools/nx run in tools:test-host."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "test-levels", "key-slots", "test-source", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang"], "target": "check-generated" }],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "package-users", "test-levels", "key-slots", "test-source", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang"], "target": "check-generated" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

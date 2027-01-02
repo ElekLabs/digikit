@@ -2,7 +2,7 @@
 
 use super::*;
 use dkheader::name_hash;
-use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine};
+use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine, DeclaredParameter, NONE};
 use dkrt_sdk::declaration as layout;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use module_tables::Reason;
@@ -41,6 +41,37 @@ impl Image {
             exports.extend(at.to_be_bytes());
         }
         Image { bytes, exports }
+    }
+
+    /// A knob of the machine, in an entry of `size` bytes; the bytes behind it are set, as whatever follows it in a module.
+    fn add_knob(&mut self, size: u32) {
+        const KNOB: usize = 0x90;
+        const KNOB_COUNT: usize = 0xf0;
+        self.bytes[KNOB..KNOB_COUNT].fill(0xff);
+        self.bytes[KNOB..KNOB + size as usize].fill(0);
+        let name = BASE + TEXT as u32;
+        let mut word = |at: usize, w: u32| {
+            self.bytes[at..at + 4].copy_from_slice(&w.to_be_bytes());
+        };
+        word(KNOB, size);
+        for (field, value) in [
+            (layout::PARAMETER_DEF_ID, name),
+            (layout::PARAMETER_DEF_UNIT, name),
+            (layout::PARAMETER_DEF_LABEL, name),
+            (layout::PARAMETER_DEF_SHORT_LABEL, name),
+            (layout::PARAMETER_DEF_MAX, 127 << 8),
+            (layout::PARAMETER_DEF_DEF, 64 << 8),
+        ] {
+            word(KNOB + field as usize, value);
+        }
+        word(KNOB_COUNT, 1);
+        for (export, at) in [
+            ("dk_module_parameters", KNOB),
+            ("dk_module_parameters_count", KNOB_COUNT),
+        ] {
+            self.exports.extend(name_hash(export).to_be_bytes());
+            self.exports.extend((at as u32).to_be_bytes());
+        }
     }
 
     fn admit(&mut self, held: &mut Declarations, core: &FakeCore, rec: usize) -> Result<(), i32> {
@@ -107,4 +138,18 @@ fn a_refused_module_holds_nothing_and_is_logged_once() {
             [1, 1, u32::MAX, over, 0]
         )]
     );
+}
+
+#[test]
+fn an_entry_of_the_first_size_is_taken_and_the_fields_it_has_not_read_as_unset() {
+    let mut held = Declarations::new();
+    let core = FakeCore::new();
+    let mut image = Image::new("one");
+    image.add_knob(layout::PARAMETER_DEF_V1_BYTES);
+    assert_eq!(image.admit(&mut held, &core, 0), Ok(()));
+    let mut knob = DeclaredParameter::EMPTY;
+    assert_eq!(held.entry(1, 0, Wanted::Parameter(&mut knob)), OK);
+    assert_eq!((knob.min, knob.max, knob.def), (0, 127 << 8, 64 << 8));
+    // offered and retired 0, depends on no list: the bytes behind the entry are not read
+    assert_eq!(knob.dsp, [0, 0, NONE]);
 }

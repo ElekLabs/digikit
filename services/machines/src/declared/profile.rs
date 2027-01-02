@@ -1,4 +1,5 @@
 //! The device facts of the lowering (`Profile`).
+use crate::device::service_device::ServiceDevice;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::rows::ROW_SLOT;
 use dkrt_svc_rows::rows_info::w;
@@ -22,6 +23,11 @@ pub struct Profile {
     pub level_knob: u32,
     pub nslots: u32,
     pub slots: [u32; 8],
+    /// The words with no knob position that the device offers a machine (finding 253), 0 past the last.
+    pub words: &'static [u8],
+    /// The parameter table index of knob position 0, and the gap of `gap` indexes after every `group` knobs (0: none). The DSP's frame holds a track's knob halfwords
+    /// the same way, so a word of the sound has its halfword among them.
+    pub mirror: (u32, u32, u32),
     /// Stock rows by row template: encoder, fader, pan, onoff, tune, play (the roles below `ROW_SLOT`).
     pub tpl: [u32; TPLS],
 }
@@ -42,6 +48,12 @@ impl Profile {
             level_knob: iw(inf, w::P_LEVEL_KNOB),
             nslots: iw(inf, w::P_NSLOTS).min(8),
             slots: [0; 8],
+            words: ServiceDevice::native_words(iw(inf, w::DEVICE)),
+            mirror: (
+                iw(inf, w::MIRROR_BASE),
+                iw(inf, w::MIRROR_GROUP),
+                iw(inf, w::MIRROR_GAP),
+            ),
             tpl: [0; TPLS],
         };
         let mut i = 0;

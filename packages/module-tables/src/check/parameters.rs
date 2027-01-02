@@ -14,6 +14,7 @@ enum Kind {
 }
 
 pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), Problem> {
+    let mut lists = 0;
     for i in 0..declaration.count(TableKind::Parameters) {
         let p = declaration.parameter(i)?;
         let refused = |rule| Problem {
@@ -68,8 +69,14 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
             return Err(refused(Rule::BadPointer("on_click")));
         }
         fields(&p, kind).map_err(refused)?;
+        options(&p).map_err(refused)?;
         range(&p, kind).map_err(refused)?;
         pair(declaration, i, &p)?;
+        dependency(declaration, i, &p)?;
+        lists += u32::from(p.options()[0] != 0);
+        if lists > layout::LIST_PARAMS {
+            return Err(refused(Rule::BadValue("offered")));
+        }
     }
     Ok(())
 }
@@ -92,9 +99,15 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
         unused(p.min_gap() != 0, "min_gap")?;
         unused(p.above().is_some(), "above")?;
         unused(p.on_click().is_some(), "on_click")?;
+        unused(p.depends().is_some(), "depends")?;
+        unused(p.options() != [0; 2], "offered, retired")?;
         unused(
             u32::from(p.flags()) & layout::PARAMETER_FLAG_LATCHED != 0,
             "DK_PARAM_LATCHED",
+        )?;
+        unused(
+            u32::from(p.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0,
+            "DK_PARAM_KEEPS_LEVEL",
         )?;
     }
     if kind != Kind::Setting {
@@ -112,7 +125,9 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
         unused(p.feel() != 0, "feel")?;
     }
     let known = |ok: bool, name| ok.then_some(()).ok_or(Rule::BadValue(name));
-    let flags = layout::PARAMETER_FLAG_LATCHED | layout::PARAMETER_FLAG_NO_LFO;
+    let flags = layout::PARAMETER_FLAG_LATCHED
+        | layout::PARAMETER_FLAG_NO_LFO
+        | layout::PARAMETER_FLAG_KEEPS_LEVEL;
     known(u32::from(p.flags()) & !flags == 0, "flags")?;
     match kind {
         Kind::Machine => {
@@ -141,11 +156,82 @@ fn range<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
             min < max && (max - min).is_finite() && def >= min && def <= max
         }
         // a knob holds the values of its row template, in raw units of 1/256
-        Kind::Machine => row_range(u32::from(p.feel()))
-            .is_some_and(|(low, high)| ordered && p.min() >= low * 256 && p.max() <= high * 256),
+        // (the row of a list holds its option values, 0 to 7, whatever the row of its role: the knob steps the offered ones)
+        Kind::Machine => row_range(u32::from(p.feel())).is_some_and(|(low, high)| {
+            let high = if p.options()[0] != 0 { 7 } else { high };
+            ordered && p.min() >= low * 256 && p.max() <= high * 256
+        }),
         Kind::Setting => ordered,
     };
     ok.then_some(()).ok_or(Rule::BadRange)
+}
+
+/// The nibbles of an option word: nibble `n` is the value at `n` plus 1, 0 none.
+fn option(word: u32, n: u32) -> Option<u32> {
+    (word >> (4 * n) & 0xf).checked_sub(1)
+}
+
+/// A list parameter offers 1 to 8 distinct options inside its range, the default one of them; each retired option is not offered and its successor is (so it is not
+/// retired itself). The offered options are read up to the first empty nibble.
+fn options<M: Memory>(p: &ParameterDef<M>) -> Result<(), Rule> {
+    let [offered, retired] = p.options();
+    if offered == 0 {
+        return match retired {
+            0 => Ok(()),
+            _ => Err(Rule::BadValue("retired")),
+        };
+    }
+    let inside = |v: u32| (p.min()..=p.max()).contains(&(v as i32 * 256));
+    let mut seen = 0u32;
+    for n in 0..8 {
+        let Some(v) = option(offered, n) else {
+            if offered >> (4 * n) != 0 {
+                return Err(Rule::BadValue("offered"));
+            }
+            break;
+        };
+        if v > 7 || !inside(v) || seen & 1 << v != 0 {
+            return Err(Rule::BadValue("offered"));
+        }
+        seen |= 1 << v;
+    }
+    for v in 0..8 {
+        if let Some(successor) = option(retired, v) {
+            if seen & 1 << v != 0 || successor > 7 || seen & 1 << successor == 0 || !inside(v) {
+                return Err(Rule::BadValue("retired"));
+            }
+        }
+    }
+    if p.def() % 256 != 0 || seen & 1 << (p.def() >> 8) == 0 {
+        return Err(Rule::BadValue("def"));
+    }
+    Ok(())
+}
+
+/// `depends` names an earlier knob of the same machine with retired options, and the one that depends is no list itself.
+fn dependency<M: Memory>(
+    declaration: &Declaration<'_, M>,
+    i: u32,
+    p: &ParameterDef<M>,
+) -> Result<(), Problem> {
+    let refused = || Problem {
+        table: TableKind::Parameters,
+        entry: i,
+        rule: Rule::BadValue("depends"),
+    };
+    let Some(list) = p.depends() else {
+        return Ok(());
+    };
+    if p.options()[0] != 0 {
+        return Err(refused());
+    }
+    for earlier in 0..i {
+        let other = declaration.parameter(earlier)?;
+        if other.unit() == p.unit() && other.id() == list && other.options()[1] != 0 {
+            return Ok(());
+        }
+    }
+    Err(refused())
 }
 
 /// `above` names an earlier knob of the same machine that is in no pair yet, with a gap of 1 to 255.

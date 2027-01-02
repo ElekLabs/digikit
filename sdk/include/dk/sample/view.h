@@ -8,7 +8,7 @@
  */
 #ifndef DK_SAMPLE_VIEW_H
 #define DK_SAMPLE_VIEW_H
-/* For maintainers: the code is in the system package (runtime/apps/ui-components/src/sample_view.c), and the host tests compile the same file. */
+/* For maintainers: the code is sdk/src/sample/ui/play_mark.c, linked into the module that calls it. */
 #include <dk/platform/canvas.h>
 
 /**

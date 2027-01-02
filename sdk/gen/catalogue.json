@@ -541,7 +541,7 @@
         }
       ],
       "service": "machines",
-      "version": "0.15.0"
+      "version": "0.15.1"
     },
     {
       "hash": "0x667abd64",

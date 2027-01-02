@@ -9,6 +9,7 @@
 #include <dk/platform/parameters.h>
 #include <dk/sample/picker.h>
 #include "shot.h"
+#include "shot_play.h"
 #include <dk_glyphs.h>
 
 sample_view shot_samples;
@@ -43,10 +44,10 @@ const dk_machine_def dk_module_machines[] = {
 const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
 
 /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
-   START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
-   START .. END (the glyph is the stock PLAY knob on the Digitakt II).
+   START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 6 REV.L, 7 FWD.L, 3 FWD (default); the .L loops go from
+   LOOP to END with the fade of XFD; 1 and 2 are the loops of older sounds (src/shot_play.h; the glyph is the stock PLAY knob on the Digitakt II).
    PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.
-   The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH. */
+   The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH, LOOP, XFD. */
 const dk_parameter_def dk_module_parameters[] = {
     {.size = sizeof(dk_parameter_def),
      .id = "smp",
@@ -79,14 +80,22 @@ const dk_parameter_def dk_module_parameters[] = {
      .def = SHOT_D_END << 8,
      .above = "start",
      .min_gap = SHOT_MIN_GAP_RAW},
+    /* The knob offers REV, REV.L, FWD.L and FWD, the loops as those that use LOOP and XFD. The two loops of older sounds are retired: they play as before, and a turn of
+       PLAY, LOOP or XFD goes on to the new ones (src/shot_play.h). */
     {.size = sizeof(dk_parameter_def),
      .id = "play",
      .unit = "shot",
      .label = "Play",
      .short_label = "PLAY",
      .glyph = &dk_glyph_play_mode,
-     .max = 3 << 8,
+     .max = SHOT_PLAY_FWD_LOOP_PLUS << 8,
      .def = SHOT_D_PLAY << 8,
+     .offered =
+         DK_OFFERED(SHOT_PLAY_REV, SHOT_PLAY_REV_LOOP_PLUS, SHOT_PLAY_FWD_LOOP_PLUS, SHOT_PLAY_FWD),
+     /* 4 and 5 play as FWD (src/shot_play.h), so a turn goes on from there */
+     .retired = DK_RETIRED(SHOT_PLAY_REV_LOOP, SHOT_PLAY_REV_LOOP_PLUS) |
+                DK_RETIRED(SHOT_PLAY_FWD_LOOP, SHOT_PLAY_FWD_LOOP_PLUS) |
+                DK_RETIRED(4, SHOT_PLAY_FWD) | DK_RETIRED(5, SHOT_PLAY_FWD),
      .feel = DK_ROW_PLAY},
     /* A device with a stock TUNE knob shows this param on it, once; the voice then reads PITCH neutral and the stock TUNE is folded into the note. */
     {.size = sizeof(dk_parameter_def),
@@ -98,12 +107,35 @@ const dk_parameter_def dk_module_parameters[] = {
      .max = 127 << 8,
      .def = SHOT_D_PITCH << 8,
      .role = DK_ROLE_TUNE},
+    /* LOOP: where the loop begins, 0 or before START means at START. XFD: the length of the fade, 127 is half of the loop. Only the loops that use them hear them
+       (src/shot_play.h). */
+    {.size = sizeof(dk_parameter_def),
+     .id = "loop",
+     .unit = "shot",
+     .label = "Loop start",
+     .short_label = "LOOP",
+     .glyph = &dk_glyph_play_loop_knob,
+     .max = 127 << 8,
+     .def = SHOT_D_LOOP << 8,
+     /* LEV stays the track's level: LOOP and XFD go to words 29 and 30 on the Digitakt II */
+     .flags = DK_PARAM_KEEPS_LEVEL,
+     .depends = "play"},
+    {.size = sizeof(dk_parameter_def),
+     .id = "xfd",
+     .unit = "shot",
+     .label = "Crossfade",
+     .short_label = "XFD",
+     .glyph = &dk_glyph_play_crossfade,
+     .max = 127 << 8,
+     .def = SHOT_D_XFD << 8,
+     .flags = DK_PARAM_KEEPS_LEVEL,
+     .depends = "play"},
 };
 const uint32_t dk_module_parameters_count =
     sizeof dk_module_parameters / sizeof dk_module_parameters[0];
 
 /* the places of the parameters in the table above, for the binds of the pages */
-enum { AT_SMP, AT_START, AT_END, AT_PLAY, AT_PITCH };
+enum { AT_SMP, AT_START, AT_END, AT_PLAY, AT_PITCH, AT_LOOP, AT_XFD };
 
 const dk_page_def dk_module_pages[] = {
     {.size = sizeof(dk_page_def),
@@ -116,8 +148,10 @@ const dk_page_def dk_module_pages[] = {
      .binds = {[0] = {DK_BIND_PARAM, AT_PITCH},
                [1] = {DK_BIND_PARAM, AT_PLAY},
                [3] = {DK_BIND_PARAM, AT_SMP},
-               [4] = {DK_BIND_PARAM, AT_START},
-               [7] = {DK_BIND_PARAM, AT_END}}},
+               [SHOT_WAVE_SLOT_START] = {DK_BIND_PARAM, AT_START},
+               [SHOT_WAVE_SLOT_LOOP] = {DK_BIND_PARAM, AT_LOOP},
+               [SHOT_WAVE_SLOT_XFD] = {DK_BIND_PARAM, AT_XFD},
+               [SHOT_WAVE_SLOT_END] = {DK_BIND_PARAM, AT_END}}},
     {.size = sizeof(dk_page_def),
      .unit = "shot",
      .label = "SHOT WAVE",
@@ -125,8 +159,10 @@ const dk_page_def dk_module_pages[] = {
      .flags = DK_PAGE_WIDE_CANVAS | DK_PAGE_PLAYHEAD,
      .draw = range_draw,
      .input = range_input,
-     .binds = {[SHOT_WAVE_SLOT_START] = {DK_BIND_PARAM, AT_START},
-               [6] = {DK_BIND_LOCAL, 0},
+     .binds = {[SHOT_WAVE_SLOT_ZOOM] = {DK_BIND_LOCAL, 0},
+               [SHOT_WAVE_SLOT_START] = {DK_BIND_PARAM, AT_START},
+               [SHOT_WAVE_SLOT_LOOP] = {DK_BIND_PARAM, AT_LOOP},
+               [SHOT_WAVE_SLOT_XFD] = {DK_BIND_PARAM, AT_XFD},
                [SHOT_WAVE_SLOT_END] = {DK_BIND_PARAM, AT_END}}},
 };
 const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];

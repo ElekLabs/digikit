@@ -22,4 +22,6 @@ static const dk_glyph dk_glyph_play_sample = {.w = 9, .h = 9, .frame_count = 1};
 static const dk_glyph dk_glyph_play_start_knob = {.w = 9, .h = 9, .frame_count = 1};
 static const dk_glyph dk_glyph_play_end_knob = {.w = 9, .h = 9, .frame_count = 1};
 static const dk_glyph dk_glyph_play_mode = {.w = 9, .h = 9, .frame_count = 1};
+static const dk_glyph dk_glyph_play_loop_knob = {.w = 9, .h = 9, .frame_count = 1};
+static const dk_glyph dk_glyph_play_crossfade = {.w = 9, .h = 9, .frame_count = 1};
 #endif

@@ -31,6 +31,8 @@ export interface Declaration {
   parameters: Parameter[];
   /** Of a machine. */
   voice?: Voice;
+  /** The instructions a block of one voice that a machine claims in its module.toml for the device. */
+  voiceCost?: number;
   /** The module's folder in this repository, where its test files are; absent for a module from elsewhere. */
   folder?: string;
   /** Why the module could not be declared. It then has no parameters, and its own tests cannot be made. */

@@ -19,6 +19,9 @@ pub(super) struct Param {
     pub dsp: [f32; 3],
     pub above: Option<&'static str>,
     pub min_gap: u32,
+    pub depends: Option<&'static str>,
+    pub offered: u32,
+    pub retired: u32,
     pub on_click: bool,
     pub odd_click: bool,
     pub odd_glyph: bool,
@@ -43,6 +46,9 @@ pub(super) fn knob(unit: &'static str, id: &'static str) -> Param {
         dsp: [0.0; 3],
         above: None,
         min_gap: 0,
+        depends: None,
+        offered: 0,
+        retired: 0,
         on_click: false,
         odd_click: false,
         odd_glyph: false,
@@ -101,8 +107,8 @@ pub(super) struct Declared {
     pub effects: Vec<(Identity, u32, u32, u32, u32)>,
     pub parameters: Vec<Param>,
     pub pages: Vec<Page>,
-    /// bytes each entry has past the first version of its layout
-    pub longer: u32,
+    /// bytes each entry has past the layout; negative: a parameter entry is that much shorter, the other tables are not
+    pub longer: i32,
 }
 
 struct Image {
@@ -152,13 +158,13 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
         declared.parameters.len(),
         declared.pages.len(),
     ];
+    let more = declared.longer.max(0) as u32;
     let sizes = [
-        layout::MACHINE_DEF_BYTES,
-        layout::EFFECT_DEF_BYTES,
-        layout::PARAMETER_DEF_BYTES,
-        layout::PAGE_DEF_BYTES,
-    ]
-    .map(|size| size + declared.longer);
+        layout::MACHINE_DEF_BYTES + more,
+        layout::EFFECT_DEF_BYTES + more,
+        layout::PARAMETER_DEF_BYTES.wrapping_add_signed(declared.longer),
+        layout::PAGE_DEF_BYTES + more,
+    ];
     let mut image = Image {
         bytes: vec![0; 16],
         relocs: vec![],
@@ -211,6 +217,14 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
             image.text(field(layout::PARAMETER_DEF_ABOVE), above);
         }
         image.word(field(layout::PARAMETER_DEF_MIN_GAP), p.min_gap);
+        if let Some(depends) = p.depends {
+            image.text(field(layout::PARAMETER_DEF_DEPENDS), depends);
+        }
+        // (not written when unset: an entry of an older layout is too short for them)
+        if p.offered != 0 {
+            image.word(field(layout::PARAMETER_DEF_OFFERED), p.offered);
+            image.word(field(layout::PARAMETER_DEF_RETIRED), p.retired);
+        }
         image.word(field(layout::PARAMETER_DEF_ARG), p.arg);
         if p.on_click || p.odd_click {
             let to = code + u32::from(p.odd_click);

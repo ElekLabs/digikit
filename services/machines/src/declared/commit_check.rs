@@ -13,6 +13,8 @@ pub struct Free {
     pub machine_rows: u32,
     pub param_rows: u32,
     pub page_rows: u32,
+    /// list parameters (`offered`), of all modules
+    pub lists: u32,
 }
 
 /// The rows the module's own declarations use, as `[uses]` counts them: (machine rows, param rows, page rows) of the lowered records.
@@ -46,6 +48,15 @@ pub fn check_commit(b: &Collection, p: &Profile, keys: &KeysCopy, free: &Free) -
     if pg > free.page_rows {
         return E_PAGE_FULL;
     }
+    // no room for one of its lists: the module is refused, never loaded with a list left plain
+    if b.params[..b.nparam]
+        .iter()
+        .filter(|q| q.offered != 0)
+        .count() as u32
+        > free.lists
+    {
+        return E_PARAM_FULL;
+    }
     OK
 }
 
@@ -54,8 +65,10 @@ pub unsafe fn free_rows<C: dkrt_abi::core_api::CoreApi>(
     core: &C,
     s: &dkrt_svc_rows::rows_info::RegState,
     inf: *const u32,
+    lists: u32,
 ) -> Free {
     Free {
+        lists,
         machine_rows: capacity::free_rows(
             &crate::registry::mach_owners(core, &s.types),
             iw(inf, w::M_DYN_N),

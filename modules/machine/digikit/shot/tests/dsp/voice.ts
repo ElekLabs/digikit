@@ -15,6 +15,8 @@ export interface Knobs {
   END?: number;
   PLAY?: number;
   PITCH?: number;
+  LOOP?: number;
+  XFD?: number;
 }
 
 type Partly = { [K in keyof Knobs]: Knobs[K] | undefined };

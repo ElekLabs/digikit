@@ -106,6 +106,7 @@ It ends with `size budget: N items within their limits`. To raise a limit, first
 
 - Who owns any new state, and is there only one owner?
 - What happens if this fails halfway, or runs twice?
+- What names this thing after a delete, a reorder or a rebuild? A slot, a position or a version number does not.
 - What does this replace, and is the old path gone?
 - Does it add a special case for a device, module or caller? Could that be data instead?
 - What shows that it works, and at which level?

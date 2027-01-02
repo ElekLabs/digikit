@@ -94,7 +94,29 @@ static void peaks_style(const dk_canvas *c)
     dk_peaks_draw(&box.canvas, &v, &style);
 }
 
+/* two hatched parts, one with its full side at its end and one at its start, and one of two columns */
+static void peaks_hatched(const dk_canvas *c)
+{
+    static dk_sample_peak overview[DK_STORY_WAVE_BINS];
+    static const dk_peaks_hatch parts[] = {{6000, 16000, DK_PEAKS_SIDE_END},
+                                           {24000, 34000, DK_PEAKS_SIDE_FIRST},
+                                           {42000, 43000, DK_PEAKS_SIDE_END}};
+    dk_sub_canvas box = dk_story_waveform_box(c);
+    dk_peaks_view v = dk_peaks_view_make();
+    dk_story_waveform_peaks(overview, 0);
+    v.frames = 48000;
+    v.window.span = 48000;
+    v.window.columns = PEAKS_COLS;
+    v.overview = overview;
+    v.bins = DK_STORY_WAVE_BINS;
+    v.hatches = parts;
+    v.hatch_count = 3;
+    dk_peaks_draw(&box.canvas, &v, 0);
+}
+
 static const dk_story peaks_stories[] = {
+    {"peaks-hatched", peaks_hatched, 0,
+     "hatched parts: full at the end, full at the start, and one of two columns", DK_STORY_PAGE},
     {"peaks-showcase", peaks_showcase, 0,
      "the whole sample from its overview: one vertical line for each column", DK_STORY_PAGE},
     {"peaks-zero-line", peaks_zero_line, 0, "no source: the zero line", DK_STORY_PAGE},

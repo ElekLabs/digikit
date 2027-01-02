@@ -1,6 +1,9 @@
 //! Giving rows back: `remove` frees the machine, page and parameter rows of a module; `reset_machine_row` hides one machine row and resets it to a gap row or a MISSING placeholder.
+use crate::choices::ChoiceWords;
 use crate::controls::click_queue::ClickQueue;
+use crate::controls::knob_turns::KnobTurns;
 use crate::native_page::PageTable;
+use crate::native_words::NativeWords;
 use crate::registry::{mach_owner, machine_text, Glyphs, KNOBS, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
 use crate::voices::Voices;
@@ -26,6 +29,9 @@ pub(crate) unsafe fn reset_machine_row<C: CoreApi>(
     missing: bool,
 ) {
     let t = iw(inf, w::M_DYN0) + k as u32;
+    // the type has no parameter of a module from here on: its words are the sample number's again
+    NativeWords::bound().give_back(k);
+    ChoiceWords::bound().give_back(k);
     if !missing {
         // a free row has no descriptor strings of its own (they were this service's buffers): the table's vacant row is the gap row
         let _ = s.types.release(core, t);
@@ -82,7 +88,7 @@ pub(crate) unsafe fn remove<C: CoreApi>(
     (numbers, voices): (&TypeNumbers, &Voices),
     owner: u8,
     mut row_removed: impl FnMut(usize, bool),
-    (slots, glyphs): (&mut ClickQueue, &mut Glyphs),
+    (slots, glyphs, steps): (&mut ClickQueue, &mut Glyphs, &mut KnobTurns),
     pages: &mut PageTable,
 ) {
     let inf = dkrt_svc_rows::rows_info(core);
@@ -118,6 +124,7 @@ pub(crate) unsafe fn remove<C: CoreApi>(
     while k < MAX_PARAM {
         if s.params.consumer(core, s.params.first() + k as u32) == owner {
             slots.set(k, None);
+            steps.forget(k);
             glyphs.set(s.params.first() + k as u32, 0, 0, 0); // a dropped glyph: the module's image is going
         }
         k += 1;

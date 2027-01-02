@@ -8,8 +8,8 @@ import path from 'node:path';
 import { planFor, type Load, type PlayCase, type Sample, type TestPlan } from '@digi/dsp-test';
 import { loadTest } from '@digi/dsp-test/files';
 import { parseFloatWav, wavBytes } from '@digi/signal';
-import { C_SANITIZE_FLAGS } from '@digi/test-support/c-harness';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { buildVoiceHost } from './build-voice-host.ts';
 
 const module = path.join(import.meta.dirname, '..');
 const root = path.join(module, '../../../..');
@@ -20,8 +20,10 @@ const PARAMETERS = [
   ['smp', 15, 0],
   ['start', 127, 0],
   ['end', 127, 127],
-  ['play', 3, 3],
+  ['play', 7, 3],
   ['pitch', 127, 64],
+  ['loop', 127, 0],
+  ['xfd', 127, 0],
 ] as const;
 /** The words of a pool record that leave its entry unplayable. A closed entry is in the control words of the SHARC pool. */
 const POKES = { 'not ready': [0, 0], 'bad format': [5, 2], empty: [2, 0] } as const;
@@ -34,23 +36,7 @@ let binary = '';
 
 beforeAll(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shot-voice-'));
-  binary = path.join(directory, 'voice-host');
-  execFileSync('cc', [
-    '-std=c11',
-    '-fno-strict-aliasing',
-    '-Wall',
-    '-Wextra',
-    '-Werror',
-    ...C_SANITIZE_FLAGS,
-    '-I',
-    path.join(root, 'sdk/include'),
-    '-I',
-    path.join(module, 'src'),
-    path.join(module, 'tests/voice-host.c'),
-    path.join(module, 'src/voice/peer/shot.c'),
-    '-o',
-    binary,
-  ]);
+  binary = buildVoiceHost(directory);
 });
 
 afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -92,6 +78,22 @@ function script(c: PlayCase): { lines: string[]; blocks: number } {
     blocks += step.blocks;
   });
   return { lines, blocks };
+}
+
+/** The linear reader's table of the same name in ref/peer/, where the SHARC voice's finer reader makes the two differ. */
+function peerTables(plan: TestPlan): TestPlan {
+  const linear = (file: string) => {
+    const peer = `ref/peer/${path.basename(file)}`;
+    return fs.existsSync(path.join(tables, peer)) ? peer : file;
+  };
+  return {
+    ...plan,
+    cases: plan.cases.map((c) =>
+      c.kind === 'play'
+        ? { ...c, checks: c.checks.map((k) => (k.kind === 'matches-table' ? { ...k, file: linear(k.file) } : k)) }
+        : c,
+    ),
+  };
 }
 
 /** Play `c` and write its recording into `dir`. */
@@ -160,7 +162,7 @@ it('the peer voice passes the test files of the SHARC voice', async () => {
     })),
   };
   const plans = await Promise.all(
-    ['shot', 'playback'].map(async (name) => planFor(await loadTest(path.join(tables, `${name}.dsp.ts`)), declared, false)),
+    ['shot', 'playback'].map(async (name) => peerTables(planFor(await loadTest(path.join(tables, `${name}.dsp.ts`)), declared, false))),
   );
   const captures = path.join(directory, 'captures');
   fs.mkdirSync(captures);

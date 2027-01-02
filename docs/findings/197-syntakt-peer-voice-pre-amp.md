@@ -37,6 +37,14 @@ Fix at the owner: the voice host writes `PA_RECORD_LEVEL` (`record_level = 0x7f0
 
 - **[D]** The write cannot outlive a digikit track: the ISR stores record + 0x50 unconditionally every block for all 8 tracks (`move.w (0xe0,A3),(0x6c,A2)` at 0x400009ac, source frame 0x800080e0 + 0xe*t, record stride 0x8e at 0x400009d6, loop 0x40000978..0x400009e8 after the frame copy at 0x40000966 and before the render call at 0x40000a34). A track switched back to a stock machine gets its own knob 7 level on the next block. Digikit voices read their parameters from the frame copy, not the record, so knob 7 of a digikit machine is unaffected.
 
+## The seventh parameter, measured
+
+st 1.42, emulator with the peer program, SHOT on track 3 with a seventh parameter on knob position 7, the peer voice's `params[6]` written to free peer memory by a temporary probe **[D]**:
+
+- `params[6]` equals the sound word after knob turns (0 to 0x7f00) and after a project save and load; it follows a step lock and an LFO aimed at the word.
+- The track's level does not change with the value (peak 0.0202 at every value); the LEV knob changes the level and leaves the word.
+- A change to a stock machine writes that machine's default into the word again (the track sounds as before SHOT); a change to SHOT writes the parameter's default, 0.
+
 ## Pokes of the sound object
 
 The earlier test wrote AMP and FILTER words into the sound object directly (`soundObjectAddress`, offset 0x14 + 2 * index): the word changed in memory but the three note envelopes were identical, so the frame did not take the poke **[D]**; the firmware's own setter (the encoder path) moves the stored word and the frame follows at the next trig. The cause (a dirty flag or a second store the setter writes) is not isolated **[O]**.

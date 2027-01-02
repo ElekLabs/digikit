@@ -6,7 +6,7 @@
  */
 #ifndef DK_UI_COMPONENTS_PARAM_PAGE_H
 #define DK_UI_COMPONENTS_PARAM_PAGE_H
-/* For maintainers: the drawing is in runtime/apps/ui-components/src/param_page.c, in the system package; the host stories compile the same file. Flashed code never includes this header.
+/* For maintainers: the drawing is sdk/src/ui/param_page.c, which the module build links into the module that calls it; the host stories compile the same file. Flashed code never includes this header.
    The stock grid is finding 203 section 7. The growth rule of the style is on `dk_param_row_style` (param_row.h). */
 #include <stdint.h>
 #include <dk/platform/canvas.h>

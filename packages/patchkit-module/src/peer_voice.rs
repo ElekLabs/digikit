@@ -402,7 +402,7 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
         state_bytes,
         state_clear_bytes,
         _depth,
-        _stack,
+        stack_declared,
     ] = desc[..]
     else {
         unreachable!("a descriptor has {} words", sdk::DK_DESC_WORDS)
@@ -425,6 +425,20 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
         return Err(err!(
             "{id}: {prefix}_desc has parameters, voices or state sizes this host cannot play"
         ));
+    }
+    // each entry's own code, up to the other entry; with a local call, all of the code
+    for (what, entry, other) in [("note_on", note_on, render), ("render", render, note_on)] {
+        let need = if code_check::has_calls(&bytes) {
+            code_check::stack_bytes(id, &bytes, 0, bytes.len())?
+        } else {
+            let end = if other > entry { other } else { bytes.len() };
+            code_check::stack_bytes(id, &bytes, entry, end)?
+        };
+        if need > stack_declared {
+            return Err(err!(
+                "{id}: {prefix}_{what} uses up to {need} bytes of stack; {prefix}_desc declares stack_bytes {stack_declared}"
+            ));
+        }
     }
     pool_fits(pool[0], pool[1], state_bytes, state_clear_bytes)
         .map_err(|why| err!("{id}: {prefix}_pool: {why}"))?;
