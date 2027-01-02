@@ -30,8 +30,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 535552,
-      "reason": "2027-01-02: the waveform with three markers and hatches (674 B), a DSP budget that counts a replaced voice once (554 B), the check of retired options (270 B) and the rest of SHOT's loop offers add 1.9 KB to main's package."
+      "limit": 525312,
+      "reason": "2027-01-02: 524,204 B. The sample drawing, its texts and the sample viewport are linked into the modules that use them (-10.8 KB), which takes the package under the 533,168 B of main before SHOT's loop offers (+1.9 KB)."
     },
     "service/fx": {
       "limit": 96256,
