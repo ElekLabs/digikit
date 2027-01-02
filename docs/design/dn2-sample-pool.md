@@ -219,7 +219,9 @@ region stays `filling` until the page in flight is settled, and is `gone` then.
 Everything else is in the samples service (`services/samples`, DN2 object with the feature `sound-memory`). The DT2 keeps its flashed adapter
 `core/sample-pool` and the stock pool.
 
-Sizes [D]: against main, `mise run size:budget` gives +2,540 B of DN2 image and +4,724 B of bss (limits 236,544 and 585,728): the boot window, the port block, the page entry, the arm routine and the two info tables, and 4.7 KB of DSP buffers that are reserved and not carried in the image (the page receiver zeroes the driver state before it opens the port). The DN2 samples service is 78,320 B (limit 79,872; 58 KB before the pool).
+Sizes [D]: against main, `mise run size:budget` gives +2,540 B of DN2 image and +4,724 B of bss (limits 236,544 and 585,728): the boot window, the port block, the page entry, the arm routine and the two info tables, and 4.7 KB of DSP buffers that are reserved and not carried in the image (the page receiver zeroes the driver state before it opens the port). The DN2 samples service is 77,984 B (limit 79,872; 58 KB before the pool).
+
+The core [D, 2027-01-03, with main's #1703 and #1698 joined]: DN2 `547500ffa05c00c6`, DT2 `e1b924065f1b1d34`, runtime 0.22.0. The DN2 image is 235,959 B and its bss 584,604 B; main's are 233,419 B and 579,880 B. The join did not change the flashed part: the objects of the memory port, `core/dsp-link` and the store reader are byte for byte those of the assembly that was read.
 
 #### The port grows at its end only
 
