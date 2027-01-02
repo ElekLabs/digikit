@@ -36,7 +36,7 @@ test('the modules of the target show only on the release that it runs', async ()
 test('a selected step ends with its picture: another view, source or release', async () => {
   const exploration = await pathView();
   const select = () => exploration.open({ kind: 'stage', id: 'send.delay' });
-  const lineIn = exploration.path.sources().findIndex((source) => !source.kind);
+  const lineIn = exploration.path.sources().findIndex((entry) => !entry.kind);
 
   select();
   exploration.path.choose(1);
