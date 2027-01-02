@@ -102,14 +102,16 @@ class Port {
     if ((await this.rig.peek(TAIL_SLOT, 1))[0] !== 0) await this.tail({ I4: REPLY });
   }
 
-  /** The sender's request, which can complete only while a receive is submitted. */
+  /** The sender's request, which can complete only while a receive is submitted: the port block says the same as the driver. */
   async askIfArmed(): Promise<void> {
-    if ((await this.val('_memory_armed')) === 1) await this.ask();
+    const v = await this.vals('_memory_armed', '_test_pending');
+    expect(v._memory_armed).toBe(v._test_pending);
+    if (v._test_pending === 1) await this.ask();
   }
 
   /** A DSP that has just booted with nothing of the card: the port closed, the receiver's words as the file has them. */
   powerOn(): void {
-    for (const name of ['_memory_status', '_memory_armed', '_memory_opened', '_memory_error', '_pr_started'])
+    for (const name of ['_memory_status', '_memory_armed', '_memory_opened', '_memory_error', '_pr_started', '_test_pending'])
       this.rig.poke(this.rig.data[name]! / 4, 0);
     this.rig.poke((PORT + 20) / 4, 0);
     this.write('page', false);
@@ -148,6 +150,7 @@ class Port {
     // every register comes back as it went in
     const changed = Object.entries(regs).filter(([k, v]) => r.regs[k] == null || u32(r.regs[k]) !== u32(v));
     expect(changed).toEqual([]);
+    expect(await this.val('_test_doubles'), 'one receive is pending at most').toBe(0);
   }
 
   async init(): Promise<void> {
@@ -178,11 +181,15 @@ class Port {
     return (await this.replyWords())[1]! & 0xffff;
   }
 
-  /** Hand the callback one received frame: the tag, then 1,024 payload words. */
+  /**
+   * Hand the callback one received frame: the tag, then 1,024 payload words. It completes the receive that the driver holds;
+   * `spurious` is a callback that the driver would not make, with none pending.
+   */
   async sendPage(
     tagWord: number,
-    o: { fill?: number[]; event?: number; address?: number; context?: number } = {},
+    o: { fill?: number[]; event?: number; address?: number; context?: number; spurious?: boolean } = {},
   ): Promise<number[]> {
+    const before = await this.val('_test_unpended');
     const rx = await this.val('_memory_buffer');
     const payload =
       o.fill ?? Array.from({ length: 1024 }, (_, i) => u32(0x12340000 + i * 3 + (tagWord & 0xffff)));
@@ -197,6 +204,9 @@ class Port {
     const r = await this.rig.call('_test_callback', regs, { maxSteps: 30000, readRegs: ['I6', 'I7', 'M13', 'MODE1'] });
     expect(r.halt).toBe('breakpoint');
     expect([r.regs.I6, r.regs.I7, r.regs.M13, r.regs.MODE1]).toEqual([STACK, STACK, REGS.M13, REGS.MODE1]);
+    const v = await this.vals('_test_unpended', '_test_doubles');
+    expect(v._test_unpended - before, 'the frame had a pending receive').toBe(o.spurious ? 1 : 0);
+    expect(v._test_doubles, 'one receive is pending at most').toBe(0);
     return payload;
   }
 
@@ -453,7 +463,7 @@ describe('the DN2 page receiver on the rig', () => {
         let v = await p.vals('_memory_status', '_memory_error', '_test_submit_calls');
         expect([v._memory_status, v._memory_error]).toEqual([3, 4]);
         expect(v._test_submit_calls).toBe(1);
-        await p.sendPage(tag(1, 0)); // dead: further callbacks do nothing
+        await p.sendPage(tag(1, 0), { spurious: true }); // dead: further callbacks do nothing
         v = await p.vals('_memory_status', '_memory_error', '_test_submit_calls');
         expect(await p.dest(0)).toEqual(before);
         expect(v._test_submit_calls).toBe(1);
@@ -499,8 +509,8 @@ describe('the DN2 page receiver on the rig', () => {
   /** The road is alive: one block after the receiver is there, a receive is submitted and the next page is taken. */
   async function alive(p: Port, what: string): Promise<void> {
     await p.block();
-    const v = await p.vals('_memory_armed', '_memory_status', '_memory_received', '_memory_last_tag');
-    expect([v._memory_armed, v._memory_status], what).toEqual([1, 1]);
+    const v = await p.vals('_memory_armed', '_memory_status', '_memory_received', '_memory_last_tag', '_test_pending');
+    expect([v._memory_armed, v._test_pending, v._memory_status], what).toEqual([1, 1, 1]);
     const seq = ((v._memory_last_tag >>> 20) + 1) & 0xff;
     await p.sendPage(tag(seq, 3));
     expect(await p.val('_memory_received'), what).toBe(v._memory_received + 1);
@@ -551,15 +561,18 @@ describe('the DN2 page receiver on the rig', () => {
       const seen = async () => Object.values(await state());
       await p.ask();
       expect(await seen()).toEqual([1, 1, 2, 1]);
-      await p.sendPage(tag(1, 0), { event: 3 }); // not a completed receive: a submit could answer with the same again, for ever
+      await p.sendPage(tag(1, 0), { event: 8 }); // the driver's error event: a submit could answer with the same again, for ever
       expect(await seen()).toEqual([2, 0, 2, 1]);
+      await p.reload(); // the next receiver finds none pending and submits
+      expect(await seen()).toEqual([2, 1, 3, 1]);
+      p.release();
       p.rig.poke(p.rig.data._memory_status! / 4, 3);
       await p.ask(); // a dead port stays dead
-      expect(await seen()).toEqual([3, 0, 2, 3]);
+      expect(await seen()).toEqual([3, 0, 3, 3]);
       p.rig.poke(p.rig.data._memory_status! / 4, 1);
       p.rig.poke(p.rig.data._test_submit_result! / 4, 5); // the driver refuses
-      await p.ask();
-      expect(await seen()).toEqual([4, 0, 3, 3]);
+      await p.sendPage(0xc0000000, { spurious: true });
+      expect(await seen()).toEqual([4, 0, 4, 3]);
       expect(await p.val('_memory_error')).toBe(9);
     }),
   );

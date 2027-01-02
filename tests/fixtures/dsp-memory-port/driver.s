@@ -4,6 +4,16 @@
 .EXTERN _memory_page_entry;
 .EXTERN _lp0_record;
 _test_callback:
+    // a frame completes the one pending receive; with none pending it is counted as a fault of the test or of the code
+    R0 = DM(_test_pending);
+    R0 = PASS R0;
+    IF NE JUMP _test_frame_pending;
+    R0 = DM(_test_unpended);
+    R0 = R0 + 1;
+    DM(_test_unpended) = R0;
+_test_frame_pending:
+    R0 = 0;
+    DM(_test_pending) = R0;
     DK_CALL(_memory_page_entry, _test_cb_back);
     JUMP _test_return;
 .EXTERN _test_return;
@@ -67,11 +77,27 @@ _lp0_submit:
     DM(_test_desc6) = R0;
     R0 = 0xdeadbeef;
     DM(2, I4) = R0;
+    // one receive is pending at a time: a second submit is counted
+    R0 = DM(_test_pending);
+    R0 = PASS R0;
+    IF EQ JUMP _test_submit_free;
+    R0 = DM(_test_doubles);
+    R0 = R0 + 1;
+    DM(_test_doubles) = R0;
+_test_submit_free:
     R0 = DM(_test_submit_result);
+    R0 = PASS R0;
+    IF NE JUMP _test_submit_out;
+    R4 = 1;
+    DM(_test_pending) = R4;
+_test_submit_out:
     DK_RETADDR;
     NOP; NOP; NOP;
     DK_LEAVE(R3, 2);
 .SECTION/DM seg_dmda;
+.VAR _test_pending = 0;
+.VAR _test_doubles = 0;
+.VAR _test_unpended = 0;
 .VAR _test_open_calls = 0;
 .VAR _test_open_arg0 = 0;
 .VAR _test_open_arg1 = 0;

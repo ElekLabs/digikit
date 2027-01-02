@@ -264,7 +264,17 @@ The stock LP0 driver holds only `_memory_page_entry` (flashed). It jumps to the 
 **A frame with no receiver** (a receive completes while `memory_page` is zero): the flashed entry drops it, counts it in the port block
 (`DK_MEMORY_DROPPED`, the last word) and submits the receive again with `_memory_arm`. It does so only for a complete receive on a port
 that is not dead, so one more interrupt needs one more whole frame from the ColdFire, and it cannot loop. A driver that refuses the submit
-leaves the port dead with error 9. The sender sends a request again every 50 ms and a page three times; with no answer the load ends with a
+leaves the port dead with error 9. The driver also calls the callback for a port or DMA error, with the error bits as the event; with no
+receiver nothing is submitted then, and the next receiver that starts submits one. (A receiver that is there treats such an event as the
+end of the port, as before.)
+
+What this rests on, about the stock driver:
+
+- [D, static, DN2 1.12] Its completion path calls the callback with event 4 (`0x1cae10`, indirect jump at `0x1cae16`); its error
+  interrupt calls it with the error bits (`0x1cac96`).
+- [D, finding 92] A callback may submit again from inside itself: the DT2 1.17 application's LP0 callback (`0x1c7e43`) rebuilds the
+  descriptor and submits. No such caller was found on the DN2.
+- [O] The time of `lp0_submit` is not measured; it runs with interrupts off, once for each frame. The sender sends a request again every 50 ms and a page three times; with no answer the load ends with a
 reason (200 ms before the first page, and for each page) and no load waits for ever [D, host tests of the sound memory].
 
 The fault that this replaced [D, emulator, 2027-01-02]: the entry dropped the frame and submitted nothing, and the receiver submitted only

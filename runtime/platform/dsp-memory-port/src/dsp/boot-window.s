@@ -342,10 +342,11 @@ _memory_boot_refuse_simd:
 //   a receiver in the slot is entered with R4, R8 and R12 as above, M13 = 0 and interrupts off; it saves R3 in slot 2 of its own
 //   frame and ends in `JUMP _memory_page_leave`
 //
-// With no receiver in the slot the frame is dropped, counted in _memory_dropped, and the receive is submitted again, so that the port
-// goes on by itself: no order of the card's writes, and no card that leaves, can stop it until a restart. The sender sends a frame
-// without an answer again (services/sound-memory). Only a complete receive on a port that is not dead is submitted again: one more
-// interrupt then needs one more whole frame from the ColdFire, so this cannot loop.
+// With no receiver in the slot the frame is dropped and counted in _memory_dropped. After a complete receive (event 4) on a port that is
+// not dead the receive is submitted again, so that no order of the card's writes, and no card that leaves, stops the port: the sender
+// sends a frame without an answer again (services/sound-memory), and one more interrupt needs one more whole frame, so this cannot
+// loop. The driver also calls this for a port or DMA error, with the error bits as the event: then nothing is submitted, because a
+// submit on a faulty port could raise it again without end. The port is left with no receive; the next receiver that starts submits one.
 _memory_page_entry:
     R0 = MODE1;
     BIT CLR MODE1 0x1000;
