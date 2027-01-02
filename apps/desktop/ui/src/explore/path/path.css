@@ -50,7 +50,7 @@
 .path-main {
   flex: 1;
   min-width: 0;
-  padding: 12px;
+  padding: 12px 8px;
   overflow: auto;
 }
 .explore-split.path .explore-page p {
@@ -72,150 +72,84 @@
 }
 .path-picture {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 28px;
-  padding: 0 8px 24px 0;
+  margin: 0 auto 24px;
 }
-.path-column {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 220px;
+.path-box,
+.path-group {
+  position: absolute;
+  box-sizing: border-box;
 }
-.path-column h3 {
-  margin: 6px 0 14px;
-  color: var(--ink-3);
+/* the boxes that share their lines, under one name */
+.path-group {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-s);
+}
+.path-group h3 {
+  margin: 6px 10px;
+  color: var(--ink-2);
   font-size: var(--t-xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.path-column ol {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.path-column li {
-  position: relative;
-}
-/* the line and the arrow head to the next box of the column */
-.path-column li[data-next]::before {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  height: 10px;
-  border-left: 1px solid var(--ink-3);
-}
-.path-column li[data-next]::after {
-  content: '';
-  position: absolute;
-  top: calc(100% + 5px);
-  left: calc(50% - 3.5px);
-  border: 4px solid transparent;
-  border-top: 5px solid var(--ink-3);
-  border-bottom: 0;
-}
-.path-column li[data-next='dashed']::before {
-  border-left-style: dashed;
+  font-weight: 600;
 }
 .path-box {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  width: 100%;
-  height: 48px;
-  padding: 4px 10px;
+  overflow: hidden;
+  padding: 0 10px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-s);
   color: var(--ink);
   background: var(--panel-2);
   font: inherit;
+  line-height: 18px;
   text-align: left;
+  cursor: pointer;
 }
-/* the small steps: all of one form; the short mark stands at the right where there is room, else below */
-.path-box.low {
-  flex-flow: row wrap;
-  align-content: center;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 2px 8px;
-  height: 38px;
-  padding-block: 0;
-  font-size: var(--t-xs);
-  line-height: 1.15;
+.path-box.one-line {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
-.path-box.low .path-number {
-  margin-left: auto;
-}
-.path-box.low small {
-  font-size: 10px;
-}
-/* a quiet frame: one line goes in and one out for all its boxes */
-.path-column .path-group {
-  margin: 0 -7px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-s);
-}
-.path-group h4 {
-  margin: 0 0 6px;
-  color: var(--ink-3);
-  font-size: var(--t-xs);
+.path-box.small .path-name {
   font-weight: 400;
 }
-.path-group li[data-next]::before,
-.path-group li[data-next]::after {
-  opacity: 0.5;
-}
-/* the arrows down the track and the master are the main way too */
-.path-column.track li[data-next]::before,
-.path-column.master li[data-next]::before {
-  border-left-color: var(--ink);
-}
-.path-column.track li[data-next]::after,
-.path-column.master li[data-next]::after {
-  border-top-color: var(--ink);
-}
-.path-column li.lit[data-next]::before {
-  border-left-color: var(--action);
-  opacity: 1;
-}
-.path-column li.lit[data-next]::after {
-  border-top-color: var(--action);
-  opacity: 1;
-}
-.path-column li.dim[data-next]::before,
-.path-column li.dim[data-next]::after {
-  opacity: 0.2;
+.path-box.one-line .path-name {
+  white-space: nowrap;
 }
 .path-box.dim {
   opacity: 0.4;
 }
 .path-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
   font-weight: 600;
-  overflow-wrap: break-word;
 }
-.path-box.low .path-name {
-  font-weight: 400;
+.path-facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: hidden;
+  font-size: var(--t-xs);
+  line-height: 14px;
+  white-space: nowrap;
 }
-/* a line above the first send, where the straight line to the mixer passes */
-.path-column.sends > ol {
-  padding-top: 58px;
+.path-facts small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+  color: var(--ink-3);
 }
 .path-number {
   color: var(--ink-2);
-  font-family: var(--mono);
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
 }
-.path-box small {
-  color: var(--ink-3);
-}
-.path-box.module small {
+.path-box.module .path-facts small {
   color: var(--action);
 }
 .path-box.module {
@@ -243,20 +177,22 @@
   fill: none;
   stroke: var(--ink-3);
   marker-end: url('#path-arrow');
+  opacity: 0.7;
 }
 /* the main way is the brightest; sends and returns are fainter */
 .path-line.main {
   stroke: var(--ink);
-}
-.path-line.side {
-  opacity: 0.6;
+  stroke-width: 1.5;
+  opacity: 1;
 }
 .path-line.dim {
   opacity: 0.2;
 }
 .path-line.lit {
   stroke: var(--action);
+  stroke-width: 1.5;
   marker-end: url('#path-arrow-lit');
+  opacity: 1;
 }
 .path-line.unproven {
   stroke-dasharray: 4 3;
@@ -277,11 +213,5 @@
     overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-  }
-  .path-view .path-box {
-    padding-inline: 6px;
-  }
-  .path-view .path-box.low {
-    height: 46px;
   }
 }

@@ -1,29 +1,37 @@
 # The signal path in the Workbench
 
-Status: design, 2027-01-02. Em chose look A (boxes and lines) on a study page; checked against the components by the owner of the design
-system. The graph is being built in `packages/device-model`; the view is not started. Step 3 of [the device model](device-model.md).
+Status: built, 2027-01-02. Em chose look A (boxes and lines), then version B of the layout: elkjs places the boxes and the lines,
+one flow from top to bottom, at full size. Step 3 of [the device model](device-model.md).
 
 ## What a user sees
 
-Explore gets a third view: List | Map | **Path**. At the left the tracks, in the middle the selected track in full (machine, filter, amp)
-with its way through the sends to the master, one number on each box. A click selects a box; its page is at the right, as in the list.
+Explore gets a third view: List | Map | **Path**. At the left the tracks, in the middle the selected track's way from its machine
+to the outputs, one number on each box. It scrolls; it is never shrunk. A click selects a box: its lines and the boxes at their
+other ends light, the rest is dimmed, nothing moves, and its page opens at the right with "From" and "To" in words.
 
-First version: path, boxes, one number each, a click. No zoom, no animation, no modulation.
+The main way of the sound stands at the left and is the brightest line; sends and returns are fainter. Boxes that share their
+lines stand in a frame with one line in and one out. A line that goes back (an analog FX block into the sends) is drawn upward.
 
 ## Who does what
 
 | Layer | Job |
 | --- | --- |
-| `packages/device-model` | the graph: boxes with stable ids, lines, the path of a track, checked or not |
-| `packages/workbench-core` | two pure files: places for boxes and lines; costs joined to boxes by id |
-| `apps/desktop/ui/src/explore` | one thin view: SolidJS elements, SVG lines; it draws and reports clicks |
+| `packages/device-model` | the topology: nodes with stable ids, edges, the path of a track |
+| `packages/workbench-core/src/path` | the graph of a picture, the size of each box, the layout, what a selection lights, costs by box id |
+| `apps/desktop/ui/src/explore/path` | a thin view: buttons, frames and SVG lines at their places; it draws and reports clicks |
 
-- **New:** the track list (a plain listbox of 16 rows and FX), `PathBox`, `PathLines`, a small `StagePage` inside `DetailPage`.
-- **Used again:** the `Segmented` switch (its mode moves from `map/` to `exploration.ts`), `UsageBar` (its field `bytes` becomes `size`,
-  and a hatched class for ours), the look of `ParameterPath` (`explore-step`), `RunningSwitches`, `neighbour` of `map/map-cursor.ts`
-  (lifted out of `map/`).
-- **Selection:** `ExploreItem` gets `{ kind: 'stage', id }`: one selected thing for all views. Tab: one stop for the list, one for the
-  picture; arrows move, Enter opens, Escape goes back.
+Frames, the main way and the sizes come from the topology's data. Nothing is decided by a device's name or a list of node ids.
+
+## Where the layout runs
+
+The topology is fixed data, so the layout runs when it changes, not in the app: `node packages/workbench-core/scripts/path-layout.ts`
+writes `src/path/gen/places.json`, and `@digi/workbench-core:check-generated` (part of `mise run lint`) fails when that file is
+stale. elkjs is a development dependency; the app gets only the places. `layOut` (`layout.ts`) is the one function that
+places a graph, so it can move to run time if a picture ever depends on the target.
+
+elk spreads the ends of a box's lines along its side, which bends the main way. So `layOut` runs elk twice: the second run has
+fixed ends, the main line in the middle of the box and the others beside it in the order of the first run (`spine.ts`). A layout
+with the main way at the right is turned over (`mirror.ts`).
 
 ## Rules
 
@@ -39,14 +47,6 @@ First version: path, boxes, one number each, a click. No zoom, no animation, no 
 No live source measures the sound chip today: "Running now" has the main processor only. So the first version shows the last capture of
 this target and says so beside the bar ("From capture, 14:32"). A live source for the sound chip is a step of its own, behind the same
 `LiveSource`.
-
-## No drawing library for now (looked at 2027-01-02)
-
-About a dozen boxes in a known order: SolidJS elements and SVG lines. `@dschz/solid-flow` 1.0.4 (xyflow for SolidJS) needs SolidJS 2; the
-Workbench is on 1.9.15, and its 0.2.6 for 1.x gets fixes only. A React island with the official xyflow brings a second UI framework,
-a last resort. `elkjs` calculates places for graphs of unknown shape; ours is known. A library is worth it when people drag and connect
-boxes, zoom and move, or when there are hundreds of them: then Solid Flow, after a move to SolidJS 2. Only the thin view would change:
-the graph is in the model and the places are calculated apart.
 
 ## Later, each with its own yes
 

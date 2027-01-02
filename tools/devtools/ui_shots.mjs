@@ -336,6 +336,15 @@ const SCENES = [
   { name: 'path-st-analog', q: 'page=explore&pathDevice=st&analog', size: [1200, 800], steps: signalPathShot },
   { name: 'path-st-block', q: 'page=explore&pathDevice=st&block', size: [1200, 800], steps: signalPathShot },
   { name: 'path-dt2-delay', q: 'page=explore&pathDevice=dt2&delay', size: [1200, 800], steps: signalPathShot },
+  // the whole picture in one shot
+  ...Object.entries({ dt2: 'dt2', 'dt2-delay': 'dt2&delay', dn2: 'dn2', st: 'st', 'st-analog': 'st&analog' }).map(
+    ([name, q]) => ({
+      name: `path-full-${name}`,
+      q: `page=explore&pathDevice=${q}`,
+      size: [1200, 1500],
+      steps: signalPathShot,
+    }),
+  ),
   { name: 'path-no-target', q: 'page=explore&pathDevice=dt2&noTarget', size: [1200, 800], steps: signalPathShot },
   {
     name: 'performance-emulator',

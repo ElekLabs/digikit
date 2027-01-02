@@ -38,7 +38,9 @@ export default function DetailPage(props: { exploration: Exploration }): JSX.Ele
         <p class="explore-note">Not in this database.</p>
       </Match>
       <Match when={!props.exploration.item()}>
-        <p class="explore-note">Select a parameter or a function.</p>
+        <p class="explore-note">
+          {props.exploration.mode() === 'path' ? 'Select a step.' : 'Select a parameter or a function.'}
+        </p>
       </Match>
     </Switch>
   );

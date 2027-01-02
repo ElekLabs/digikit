@@ -22,11 +22,11 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
     if (after) return setBy ? `${setBy} can also put it after the ${after}.` : `It can also run after the ${after}.`;
     return setBy && `Moves with ${setBy}.`;
   };
-  const back = () => model().feedbackFrom(node()!.id);
   /** The names of the boxes at the other end of its edges. */
   const ends = (near: 'from' | 'to') => {
     const far = near === 'from' ? 'to' : 'from';
-    const edges = (model().path()?.edges ?? []).filter((edge) => edge[near] === node()!.id);
+    const all = (model().path()?.lines ?? []).flatMap((line) => line.edges);
+    const edges = all.filter((edge) => edge[near] === node()!.id);
     return edges.map((edge) => model().node(edge[far])?.name).join(', ');
   };
   const own = () => {
@@ -48,9 +48,6 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
           </Show>
           <Show when={where()}>
             <p>{where()}</p>
-          </Show>
-          <Show when={back().length > 0}>
-            <p>Its output also goes back to {back().join(' and ')}.</p>
           </Show>
           <p>{proofs[shown().proof]}</p>
           <Show when={shown().fn}>

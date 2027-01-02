@@ -5,7 +5,7 @@ import { topologies } from '@digi/devices/topology';
 import { errorText } from '@digi/error-text';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { boxCosts } from '@digi/workbench-core/path/box-costs.ts';
-import { signalPath } from '@digi/workbench-core/path/columns.ts';
+import { pictureOf } from '@digi/workbench-core/path/picture.ts';
 import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import type { TargetCapture, TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
@@ -47,7 +47,7 @@ export function createPathExploration(deps: PathExplorationDeps) {
   const path = createMemo(() => {
     const of = topology();
     const track = tracks()[chosen()];
-    return of && track ? signalPath(of, track.kind) : undefined;
+    return of && track ? pictureOf(of, device()!.stem, track.kind) : undefined;
   });
 
   /** The last capture of the target, when it is of the release on the page. */
@@ -103,11 +103,6 @@ export function createPathExploration(deps: PathExplorationDeps) {
     takenAt: () => capture()?.takenAt,
     costs: () => answer()?.costs,
     failure: () => answer()?.failure,
-    /** The names of the steps that a node's output goes back to. */
-    feedbackFrom: (id: string) =>
-      (topology()?.edges ?? [])
-        .filter((edge) => edge.feedback && edge.from === id)
-        .flatMap((edge) => topology()?.nodes.find((node) => node.id === edge.to)?.name ?? []),
     modulesAt: (site?: string) => effects.latest?.get(site ?? '') ?? [],
     node: (id: string) => topology()?.nodes.find((node) => node.id === id),
   };

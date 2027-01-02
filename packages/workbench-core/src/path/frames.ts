@@ -1,5 +1,5 @@
-// Which boxes of a column stand in one quiet frame: boxes that share an input and an output, and the analog
-// effects, which are one block. Both come from the edges and the nodes, never from a device or a list of ids.
+// Which steps of a path stand in one frame: steps that share an input and an output, and the analog effects that
+// all tracks share, which are one block. Both come from the edges and the nodes.
 import type { TopologyEdge, TopologyNode } from '@digi/devices/topology';
 
 export interface Frame {
@@ -20,29 +20,25 @@ function shared(ids: string[], edges: readonly TopologyEdge[], back: boolean): s
 const joined = (ids: string[], edges: readonly TopologyEdge[]) =>
   shared(ids, edges, false).length > 0 && shared(ids, edges, true).length > 0;
 
-/** `block` is the name of the chain that a node belongs to, if any. */
-export function framesOf(
-  column: readonly TopologyNode[],
-  edges: readonly TopologyEdge[],
-  block: (node: TopologyNode) => string | undefined,
-): Frame[] {
+const ofBlock = (node: TopologyNode) => node.analog && !node.tracks.length;
+
+/** The name of a frame: the analog block, or what the ids of all its members say they are. */
+function titleOf(members: string[], chain: boolean): string | undefined {
+  if (chain) return 'Analog FX block';
+  return members.every((id) => id.startsWith('send.')) ? 'Sends' : undefined;
+}
+
+export function framesOf(path: readonly TopologyNode[], edges: readonly TopologyEdge[]): Frame[] {
+  const fed = (from: TopologyNode, to: TopologyNode) => edges.some((e) => e.from === from.id && e.to === to.id);
+  const ids = (start: number, end: number) => path.slice(start, end).map((node) => node.id);
   const out: Frame[] = [];
-  for (let start = 0; start < column.length;) {
-    const title = block(column[start]!);
+  for (let start = 0; start < path.length;) {
     let end = start + 1;
-    if (title) while (end < column.length && block(column[end]!) === title) end += 1;
-    else
-      while (
-        end < column.length &&
-        !block(column[end]!) &&
-        joined(
-          column.slice(start, end + 1).map((node) => node.id),
-          edges,
-        )
-      )
-        end += 1;
-    const members = column.slice(start, end).map((node) => node.id);
-    if (members.length > 1) out.push({ id: `frame-${members[0]}`, members, chain: !!title, title });
+    const chain = ofBlock(path[start]!);
+    if (chain) while (end < path.length && ofBlock(path[end]!) && fed(path[end - 1]!, path[end]!)) end += 1;
+    else while (end < path.length && !ofBlock(path[end]!) && joined(ids(start, end + 1), edges)) end += 1;
+    const members = ids(start, end);
+    if (members.length > 1) out.push({ id: `frame-${members[0]}`, members, chain, title: titleOf(members, chain) });
     start = end;
   }
   return out;
