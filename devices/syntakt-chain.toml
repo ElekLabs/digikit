@@ -1,28 +1,35 @@
 # The signal chain (packages/device-model, docs/plans/signal-chain-model.md): the stock path of the peer and MAIN, for the buses and stages only. No site is listed: a
 # site is declared when its anchor is used (decision 5 of the plan), and the peer section has no voice-call anchor in ports/fw/peer.toml yet. So this
 # chain offers no route and no row: slots stay 0 / 0 until the track insert lands (plan phase P2).
-# [open] the stages and buses below come from the st-fx design notes (the voice lanes at 0x80003840 + 0x80 * v, the converter ring, the mix bus at
-# 0x8000dad0) that are not in this tree; verify them before a site binds to one.
+# The buses and stages below are read from the image (finding 267); a second reading is open before a site binds to one.
 [chain]
 frames = 32
 
 [[chain.bus]]
-id = "lanes" # 8 voices of 32 samples [open]
+id = "lanes" # the 8 digital voices of 32 samples: 0x80003840 + 0x80 * v on the peer, 0x80003d50 + 0x80 * v on MAIN [D: finding 267]
 format = "q31"
 layout = "lanes"
 channels = 1
 
 [[chain.bus]]
-id = "mix"
+id = "mix" # the tracks with ROUT word 0: 0x8000dad0 [D: finding 267]
 format = "q31"
 layout = "interleaved"
 channels = 2
 
 [[chain.bus]]
-id = "ring" # the converter ring, Q23 [open]
-format = "q23"
+id = "mix_rout" # the tracks with another ROUT word, as a default track: 0x8000dfd0 [D: finding 267]
+format = "q31"
 layout = "interleaved"
 channels = 2
+
+[[chain.bus]]
+# The converter ring: 8 slots a frame, Q23 [D: finding 267]. The mixer writes slots 7, 2 (from "mix") and 5, 3 (from "mix_rout"). Slots 0,
+# 1, 4 and 6 feed the analog voices: no code of ours may write them.
+id = "ring"
+format = "q23"
+layout = "interleaved"
+channels = 8
 
 [[chain.stage]]
 id = "voice"
@@ -176,7 +183,7 @@ id = "input.lr"
 name = "External in"
 stage = "mixer"
 source = true
-evidence = "SETTINGS > AUDIO ROUTING row EXTERNAL IN"
+evidence = "SETTINGS > AUDIO ROUTING row EXTERNAL IN; finding 267: its lanes in MAIN's mixer"
 
 [[topology.node]]
 id = "send.delay"
@@ -185,8 +192,9 @@ stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Delay Send"
 from = [
     { node = "track.pan" },
-    { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
-    { node = "fx.amp", feedback = true, proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "analog.pan", evidence = "finding 267: MAIN sends the audio that the analog tracks return to delay" },
+    { node = "fx.amp", feedback = true, evidence = "finding 267: the return of the FX block goes into the delay input" },
+    { node = "input.lr", evidence = "finding 267: the external inputs have a Delay Send" },
 ]
 
 [[topology.node]]
@@ -196,9 +204,10 @@ stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Reverb Send"
 from = [
     { node = "track.pan" },
-    { node = "send.delay", proof = "manual", evidence = "Syntakt manual 5.3", open = "the delay's reverb send in the frame that MAIN reads" },
-    { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
-    { node = "fx.amp", feedback = true, proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "send.delay", evidence = "finding 267: the delay output goes into the reverb input by the delay's Reverb Send" },
+    { node = "analog.pan", evidence = "finding 267: MAIN sends the audio that the analog tracks return to reverb" },
+    { node = "fx.amp", feedback = true, evidence = "finding 267: the return of the FX block goes into the reverb input" },
+    { node = "input.lr", evidence = "finding 267: the external inputs have a Reverb Send" },
 ]
 
 [[topology.node]]
@@ -210,11 +219,11 @@ proof = "manual"
 open = "a capture or the schematic of the analog board"
 evidence = "Syntakt manual 5.4; finding 143: drive, filter and amp of the FX track; the menu ANALOG FX BLOCK"
 from = [
-    { node = "track.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "track.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring" },
     { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
-    { node = "send.delay", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
-    { node = "send.reverb", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
-    { node = "input.lr", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "send.delay", proof = "manual", evidence = "Syntakt manual 5.4", open = "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring" },
+    { node = "send.reverb", proof = "manual", evidence = "Syntakt manual 5.4", open = "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring" },
+    { node = "input.lr", proof = "manual", evidence = "Syntakt manual 5.4", open = "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring" },
 ]
 
 [[topology.node]]
@@ -243,7 +252,7 @@ from = [
 id = "master.mixer"
 name = "Digital mix"
 stage = "mixer"
-evidence = "finding 136: MAIN mixes the voices and effect buses"
+evidence = "finding 136: MAIN mixes the voices and effect buses; finding 267: into two stereo mixes, by the ROUT word of a track"
 from = [
     { node = "track.pan" },
     { node = "send.delay" },
@@ -259,7 +268,7 @@ proof = "manual"
 open = "a capture or the schematic of the analog board"
 evidence = "Syntakt manual 5.4"
 from = [
-    { node = "master.mixer", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "master.mixer", proof = "manual", evidence = "Syntakt manual 5.4", open = "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring" },
     { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
     { node = "fx.amp", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
 ]
@@ -269,7 +278,7 @@ id = "master.output"
 name = "Outputs"
 stage = "main"
 sink = true
-evidence = "finding 136: the converter ring; Syntakt manual 5.4"
+evidence = "finding 136: the converter ring; finding 267: the mixer writes its slots 7, 2, 5 and 3; Syntakt manual 5.4"
 from = [
     { node = "master.main", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
 ]

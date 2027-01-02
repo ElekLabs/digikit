@@ -51,10 +51,12 @@ Findings 06 and 53 named the DN2 DC filter the amp envelope; finding 264 correct
 | --- | --- |
 | DT2 | pan before the track level; FROM USB enters after the master overdrive |
 | DN2 | the sends leave after pan |
-| ST | the analog voice (noise generator beside the analog one, overdrive, filter, amp, pan) and its sends; delay into reverb; the analog FX block (drive, filter, amp), what goes into it, its output to the main mix and back into the sends; the analog main mix |
+| ST | the analog voice (noise generator beside the analog one, overdrive, filter, amp, pan); the analog FX block (drive, filter, amp), what goes into it and its output to the main mix; the analog main mix |
 
-The Syntakt's external inputs have no sends: the manual shows none, and the image has Input Level and In FX Routing but no input send parameter.
-The loop from the FX block through the sends back into it is the one place where a line is marked `feedback`.
+**[C]** An earlier text here said that the Syntakt's external inputs have no sends, and counted delay into reverb, the analog tracks'
+sends and the FX block's return into the sends as the manual's only. [Finding 267](267-syntakt-digital-places.md) reads all of them from
+the image. The two lines from the FX block back into the sends are the places where a line is marked `feedback`. **[O]** Which of MAIN's
+two mixes enters the analog FX block.
 
 ## Which function does a step **[D]**
 
