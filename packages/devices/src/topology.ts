@@ -24,6 +24,8 @@ export interface TopologyNode {
   orAfter?: string;
   /** The anchor name of the DSP function that does the step. */
   fn?: string;
+  /** The chain stage that runs it; none for an analog circuit. */
+  stage?: string;
   part?: string;
   /** Where a module can sit, such as `send`. */
   site?: string;

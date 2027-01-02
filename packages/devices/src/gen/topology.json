@@ -163,6 +163,7 @@
         "owner": "stock",
         "part": "track.machine",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -175,6 +176,7 @@
         "owner": "stock",
         "part": "track.sends_and_drive",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -190,6 +192,7 @@
         "part": "track.sends_and_drive",
         "proof": "firmware",
         "setBy": "OVR Routing",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -205,6 +208,7 @@
         "part": "track.sends_and_drive",
         "proof": "firmware",
         "setBy": "SRR Routing",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -219,6 +223,7 @@
         "part": "track.filter",
         "proof": "firmware",
         "setBy": "BW Routing",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -231,6 +236,7 @@
         "owner": "stock",
         "part": "track.filter",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -244,6 +250,7 @@
         "owner": "stock",
         "part": "track.amp",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -256,6 +263,7 @@
         "owner": "stock",
         "part": "track.amp",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -267,6 +275,7 @@
         "name": "Track level",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -278,6 +287,7 @@
         "name": "Inputs L/R",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -287,6 +297,7 @@
         "name": "Chorus",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -296,6 +307,7 @@
         "name": "Delay",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -305,6 +317,7 @@
         "name": "Reverb",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -315,6 +328,7 @@
         "owner": "modulePlace",
         "proof": "firmware",
         "site": "send",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -324,6 +338,7 @@
         "name": "Mixer",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -333,6 +348,7 @@
         "name": "Compressor",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -343,6 +359,7 @@
         "name": "Overdrive",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -353,6 +370,7 @@
         "owner": "modulePlace",
         "proof": "firmware",
         "site": "master",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -363,6 +381,7 @@
         "open": "where the master function adds the USB audio: trace the USB input buffer",
         "owner": "stock",
         "proof": "manual",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -372,6 +391,7 @@
         "name": "Outputs and USB",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       }
     ],
@@ -572,6 +592,7 @@
         "owner": "stock",
         "part": "track.machine",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -585,6 +606,7 @@
         "owner": "stock",
         "part": "track.sends_and_drive",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -600,6 +622,7 @@
         "part": "track.sends_and_drive",
         "proof": "firmware",
         "setBy": "OVR Routing",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -612,6 +635,7 @@
         "name": "DC filter",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -627,6 +651,7 @@
         "part": "track.sends_and_drive",
         "proof": "firmware",
         "setBy": "SRR Routing",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -642,6 +667,7 @@
         "part": "track.filter",
         "proof": "firmware",
         "setBy": "BW Routing",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -654,6 +680,7 @@
         "owner": "stock",
         "part": "track.filter",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -667,6 +694,7 @@
         "owner": "stock",
         "part": "track.amp",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -679,6 +707,7 @@
         "owner": "stock",
         "part": "track.amp",
         "proof": "firmware",
+        "stage": "tracks",
         "tracks": [
           "digital"
         ]
@@ -690,6 +719,7 @@
         "name": "Inputs L/R",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -699,6 +729,7 @@
         "name": "Chorus",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -708,6 +739,7 @@
         "name": "Delay",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -717,6 +749,7 @@
         "name": "Reverb",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -727,6 +760,7 @@
         "owner": "modulePlace",
         "proof": "firmware",
         "site": "send",
+        "stage": "sends",
         "tracks": []
       },
       {
@@ -736,6 +770,7 @@
         "name": "Mixer",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -745,6 +780,7 @@
         "name": "Compressor",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -754,6 +790,7 @@
         "name": "Overdrive",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -764,6 +801,7 @@
         "owner": "modulePlace",
         "proof": "firmware",
         "site": "master",
+        "stage": "master",
         "tracks": []
       },
       {
@@ -773,6 +811,7 @@
         "name": "Outputs and USB",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "master",
         "tracks": []
       }
     ],
@@ -1007,6 +1046,7 @@
         "owner": "stock",
         "part": "track.machine",
         "proof": "firmware",
+        "stage": "voice",
         "tracks": [
           "digital"
         ]
@@ -1018,6 +1058,7 @@
         "name": "Overdrive",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "voice",
         "tracks": [
           "digital"
         ]
@@ -1030,6 +1071,7 @@
         "owner": "stock",
         "part": "track.filter",
         "proof": "firmware",
+        "stage": "voice",
         "tracks": [
           "digital"
         ]
@@ -1042,6 +1084,7 @@
         "owner": "stock",
         "part": "track.filter",
         "proof": "firmware",
+        "stage": "voice",
         "tracks": [
           "digital"
         ]
@@ -1054,6 +1097,7 @@
         "owner": "stock",
         "part": "track.amp_sends",
         "proof": "firmware",
+        "stage": "voice",
         "tracks": [
           "digital"
         ]
@@ -1066,6 +1110,7 @@
         "owner": "stock",
         "part": "track.amp_sends",
         "proof": "firmware",
+        "stage": "mixer",
         "tracks": [
           "digital"
         ]
@@ -1150,6 +1195,7 @@
         "name": "External in",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "mixer",
         "tracks": []
       },
       {
@@ -1159,6 +1205,7 @@
         "name": "Delay",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "mixer",
         "tracks": []
       },
       {
@@ -1168,6 +1215,7 @@
         "name": "Reverb",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "mixer",
         "tracks": []
       },
       {
@@ -1208,6 +1256,7 @@
         "name": "Digital mix",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "mixer",
         "tracks": []
       },
       {
@@ -1227,6 +1276,7 @@
         "name": "Outputs",
         "owner": "stock",
         "proof": "firmware",
+        "stage": "main",
         "tracks": []
       }
     ],

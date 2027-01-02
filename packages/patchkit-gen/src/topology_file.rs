@@ -34,6 +34,7 @@ fn node(n: &Node) -> Value {
         "proof": n.proof().name(),
     });
     for (key, value) in [
+        ("stage", n.stage()),
         ("part", n.part()),
         ("site", n.site()),
         ("setBy", n.set_by()),
