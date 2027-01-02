@@ -2,6 +2,8 @@ use super::test_source::Bytes;
 use super::*;
 use crate::link::FakeLink;
 use crate::{Fault, PAGE_BYTES};
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dsp::{PH_IDLE, PH_RETAINED};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 
@@ -121,4 +123,42 @@ fn a_released_and_reserved_slot_does_not_answer_the_old_region() {
     assert_eq!(r.memory.state(old), State::Gone);
     r.memory.release(old);
     assert_eq!(r.memory.state(new), State::Waiting);
+}
+
+#[test]
+fn a_fill_asked_for_before_the_dsp_code_stands_waits_for_the_loader() {
+    let mut r = rig();
+    // a load at boot: the ColdFire part of the file runs, its receiver is not in the DSP yet, so nothing answers
+    r.core.dsp().phase = PH_SEND;
+    r.link.receiver().status = 0;
+    let region = r.filled(2);
+    assert_eq!(r.run(region), State::Waiting);
+    r.core.dsp().phase = PH_ROWS;
+    assert_eq!(r.run(region), State::Waiting);
+    // installed: the receiver arms
+    r.core.dsp().phase = PH_IDLE;
+    r.link.receiver().status = 1;
+    assert_eq!(r.run(region), State::Ready);
+}
+
+#[test]
+fn a_release_while_the_loader_installs_sends_nothing() {
+    let mut r = rig();
+    let all = r.memory.room(&[]);
+    r.core.dsp().phase = PH_SEND;
+    let region = r.filled(2);
+    r.run(region);
+    r.memory.release(region);
+    r.core.dsp().phase = PH_IDLE;
+    assert_eq!(r.run(region), State::Gone);
+    assert_eq!((r.memory.room(&[]), r.link.receiver().asks), (all, 0));
+}
+
+#[test]
+fn a_fill_does_not_wait_for_a_loader_that_has_given_up() {
+    let mut r = rig();
+    r.core.dsp().phase = PH_RETAINED;
+    r.link.receiver().status = 0;
+    let region = r.filled(1);
+    assert_eq!(r.run(region), State::Failed(Fault::NoAnswer));
 }

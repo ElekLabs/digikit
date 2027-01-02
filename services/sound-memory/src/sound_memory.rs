@@ -10,6 +10,7 @@ use crate::source::Source;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dsp::{PH_ROWS, PH_SEND};
 
 pub struct SoundMemory<L: Link + 'static, S: Source + 'static> {
     regions: Regions<S>,
@@ -77,7 +78,9 @@ impl<L: Link, S: Source> Memory for SoundMemory<L, S> {
         if let Some(result) = self.job.take() {
             self.regions.settle(result);
         }
-        if !self.job.idle() {
+        // The receiver is DSP code that the runtime installs, at boot after the ColdFire part of this file already runs. While the
+        // loader installs, nothing would answer: the region stays waiting. The loader ends each load, in time or with a failure.
+        if !self.job.idle() || matches!(core.dsp().phase, PH_SEND | PH_ROWS) {
             return;
         }
         let Some((source, run)) = self.regions.start_next() else {

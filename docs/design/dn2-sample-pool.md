@@ -185,6 +185,10 @@ Agent time: allocator plus host tests 3 to 4 h; DSP receiver change from the pro
 
 ## 9. Samples on a real Digitone II (OS 1.12)
 
+**STOP: DO NOT FLASH.** A fault of the memory port was found on 2027-01-02 (9.3, "A frame with no receiver") and its fix changes the
+flashed part. The stop is lifted when the rig tests of the orders, the Digitone II device runs and CI are green on the new core, and the
+new flashed assembly has had an independent reading.
+
 Status 2027-01-02: built and proven on the emulator; not flashed, no unit contacted. The flash needs the owner's separate yes. Marks: [D] measured or read on the emulator or the rig, [O] open.
 
 Before this work SHOT played samples on a Digitone II only in the emulator: `core/sample-pool` was in no flashed patch set and the samples service requires it. A real Digitone II ran an image of ours on 2026-11-01 (`44c2d5d6d0341420`, findings 102 and 103), so this is not its first flash. Which image the owner's unit holds is read by `wb info`.
@@ -208,13 +212,14 @@ region stays `filling` until the page in flight is settled, and is `gone` then.
 | --- | --- |
 | DSP boot window: the noncacheable window of the receive buffer, and the port block | it runs before the stock cache enable; the port outlives the service |
 | `_memory_page_entry`, the callback the stock LP0 driver holds, and its slot `memory_page`; the tail slot `block_tail` of core/dsp-link | no pointer into code of the card outlives it (9.3) |
+| `_memory_arm`, the one place that submits a receive; the card's receiver calls it | the port goes on also with no receiver: no order of the card's writes can stop it (9.3) |
 | `memory_port_info`: what the road can do and where the memory lies (`core/dsp-memory-port`) | the card must know it before it loads code for the road |
 | `store_reader_info`: the store's leased reads (`core/store-reader`, a module of its own) | a service file cannot link the store calls |
 
 Everything else is in the samples service (`services/samples`, DN2 object with the feature `sound-memory`). The DT2 keeps its flashed adapter
 `core/sample-pool` and the stock pool.
 
-Sizes [D]: against main, `mise run size:budget` gives +2,238 B of DN2 image and +4,724 B of bss (limits 236,544 and 585,728): the boot window, the port block, the page entry and the two info tables, and 4.7 KB of DSP buffers that are reserved and not carried in the image (the page receiver zeroes the driver state before it opens the port). The DN2 samples service is 78,320 B (limit 79,872; 58 KB before the pool).
+Sizes [D]: against main, `mise run size:budget` gives +2,540 B of DN2 image and +4,724 B of bss (limits 236,544 and 585,728): the boot window, the port block, the page entry, the arm routine and the two info tables, and 4.7 KB of DSP buffers that are reserved and not carried in the image (the page receiver zeroes the driver state before it opens the port). The DN2 samples service is 78,320 B (limit 79,872; 58 KB before the pool).
 
 #### The port grows at its end only
 
@@ -223,8 +228,8 @@ same numbers (`sdk/dsp/contract/dk_memory_port.inc`):
 
 | Where | Words, in order |
 | --- | --- |
-| `memory_port_info`, the ColdFire table (the card's service reads it before it loads anything) | magic `DKMP`, bytes of the table (32), version (1), bytes of the port block (88), bytes one receive buffer holds (4,160), receive buffers (1), base, bytes of the range |
-| The port block, DSP memory | bytes of the block, version, buffer bytes, buffers; descriptor, link state, buffer, boot status, status, error, error count, received, last tag, handle, opened, armed; base, pages; four spare words |
+| `memory_port_info`, the ColdFire table (the card's service reads it before it loads anything) | magic `DKMP`, bytes of the table (32), version (1), bytes of the port block (92), bytes one receive buffer holds (4,160), receive buffers (1), base, bytes of the range |
+| The port block, DSP memory | bytes of the block, version, buffer bytes, buffers; descriptor, link state, buffer, boot status, status, error, error count, received, last tag, handle, opened, armed; base, pages; four spare words; frames dropped with no receiver |
 
 Rules: a new word goes at the end and the stated size grows; the version changes only when a word changes its meaning; a card reads the words
 that it knows. `PortInfo::read` (`services/sound-memory/src/port_info.rs`, host tests for an older, an equal and a newer port) refuses only:
@@ -243,7 +248,7 @@ boot and outlive a service file (16 bytes of DSP memory). Not in it, with what e
 | A later user wants | Cost |
 | --- | --- |
 | A page larger than 4 KiB (a frame over 4,160 bytes) | a larger noncacheable window: about 4 KiB of DSP memory for each 4 KiB more of page; the boot window code takes its size |
-| A second receive buffer (a ring: one page copies while the next arrives) | 4.2 KiB of DSP memory each, inside the same window; the card's receiver can then lay out the descriptors, no new flashed code |
+| A second receive buffer (a ring: one page copies while the next arrives) | 4.2 KiB of DSP memory each, inside the same window; the card's receiver can then lay out the descriptors, no new flashed code. After a dropped frame the flashed entry submits the one flashed buffer, so such a receiver must take a completion of that buffer too |
 | A second kind of frame (another user of the road) | nothing flashed: one receiver dispatches on the tag prefix (0xD page, 0xC request; the others are free) |
 | A second callback slot, or a second link port | a slot and a second entry like `_memory_page_entry` (about 100 bytes); another port needs its own window and driver set-up |
 | A larger or second range | the range is generated from the device file: a new value, not new code |
@@ -254,7 +259,41 @@ The acknowledgement is four words in the reply record, in the `memory_ack` words
 
 ### 9.3 Release: unload and reload
 
-The stock LP0 driver holds only `_memory_page_entry` (flashed). It jumps to the receiver through the slot `memory_page`; the block tail reaches it through `block_tail`. The platform owns both slots: `core/dsp-link` writes them after the code is acknowledged and writes zeros before the code is freed, on unload, on a refused start and on a load that failed half way.
+The stock LP0 driver holds only `_memory_page_entry` (flashed). It jumps to the receiver through the slot `memory_page`; the block tail reaches it through `block_tail`. The platform owns both slots: `core/dsp-link` writes them after the code is acknowledged and writes zeros before the code is freed, on unload, on a refused start and on a load that failed half way. It writes them one after the other, some blocks apart, in the order of the service's `[[fill]]` lines: `memory_page` (the interrupt's receiver) first, then `block_tail` (which opens the port).
+
+**A frame with no receiver** (a receive completes while `memory_page` is zero): the flashed entry drops it, counts it in the port block
+(`DK_MEMORY_DROPPED`, the last word) and submits the receive again with `_memory_arm`. It does so only for a complete receive on a port
+that is not dead, so one more interrupt needs one more whole frame from the ColdFire, and it cannot loop. A driver that refuses the submit
+leaves the port dead with error 9. The sender sends a request again every 50 ms and a page three times; with no answer the load ends with a
+reason (200 ms before the first page, and for each page) and no load waits for ever [D, host tests of the sound memory].
+
+The fault that this replaced [D, emulator, 2027-01-02]: the entry dropped the frame and submitted nothing, and the receiver submitted only
+when it started. `block_tail` was written first. A load that the ColdFire started at boot (SHOT's slot list in a settings record) had its
+request waiting; the tail opened the port, the request completed at once, `memory_page` was still zero, and the port stayed unarmed until a
+restart. The firmware was up and idle (ColdFire in `health_idle_hook`): the emulator's cold boot did not end only because it waits for the
+link port to be quiet. A real unit has the same order of writes, so it could have lost sample loading after a boot, a restart or a live load
+of SHOT (not the boot itself: every wait of the sender is bounded, and the DSP returns from the interrupt). It needs the request to land
+between the two writes, which the emulator does always (it holds a frame until a receive is submitted) and a unit perhaps only sometimes
+[O]. The device tests did not see it before because no Digitone II run with the DSP's code and this port had a load at boot;
+`digikit/shot` `loop-load` and `wave-playhead` came from main with one. The rig tests of `core/dsp-memory-port` now go through every order of
+the two writes, blocks and requests, in load, unload and load again; they fail on the old assembly.
+
+**A load before the receiver is there** [D, emulator, 2027-01-02]: the same boot showed a second fault behind the first. The runtime installs
+a service file's DSP code over the first passes of the UI loop, after the file's ColdFire part already runs. The boot-time load sent its
+requests in that time, got no answer for 200 ms and stayed failed: with the port armed again, the same two tests booted and played
+silence. The port log of one run showed the four requests of the whole 200 ms delivered together when the port first opened, and no page.
+Now the sound memory starts no fill while the runtime's DSP loader installs code (`DspState.phase`, which a service can already read):
+the region stays waiting, and the 200 ms count from a moment when a receiver can answer. The loader ends every load, so nothing waits for
+ever [D, host tests of the sound memory]. This is card code.
+
+Other moments, with the port as it is now:
+
+| Moment | What happens |
+| --- | --- |
+| Unload during a load | the load is cancelled, and the service stays until the page in flight is settled; a frame after the zero is dropped, counted and submitted again |
+| Reload of the samples service | a live reload is refused (below): unload and load; the new receiver finds a receive submitted and submits no second one |
+| Pattern or project change | no slot and no port word changes: only regions are released and loads cancelled |
+| SHOT loaded from the menu while the sequencer runs | the same writes as at boot, in the same order |
 
 No interrupt is still inside the old code when the memory is given back: `_memory_page_entry` masks interrupts from the read of the slot until the flashed return, so the block handler, which writes the zero and acknowledges it, cannot run while the receiver runs, and after the zero nothing enters it.
 
@@ -263,6 +302,15 @@ A live reload of a service with DSP code is refused by the core (`E_BOOT_ONLY`: 
 On a core without the flashed part the samples service is refused at its DSP imports (`E_DSP_IMPORT`: "the DSP part needs a newer core ... flash digikit"), and SHOT then as `E_MISSING` [D]. The service ABI is unchanged, so older cores keep running the rest of the package; the new DT2 and DN2 cores are declared `still-runs`.
 
 The other way round, a card whose `samples.dks` is from before this change, on the new core: the core refuses the file with `E_SVC_ABI` ("a service file does not fit this core ... update the system package"), because the file fills the stock adapter's slots and this core has none; SHOT is then refused as `E_MISSING`. What to do: update the system package (`mise run flash` writes it; by hand, `node tools/devtools/wb.mjs --port Digitone transfer update`) [D, an assembly test run of a file with those fills; no `E_FORMAT`].
+
+Which card goes with which core:
+
+| Card package | Core | What happens |
+| --- | --- | --- |
+| from main (no Digitone II receiver) | this one | `samples.dks` of main fills the stock adapter's slots, which the core does not have: refused with `E_SVC_ABI`, "update the system package" |
+| this one | main's, or a released one without the memory port | `samples.dks` is refused with `E_DSP_IMPORT`, "flash digikit"; SHOT as `E_MISSING`; the rest of the package runs |
+| this one | `7a46cff2bd0b6e00` (this branch before the fix, never flashed) | the same refusal: it has no `_memory_arm` |
+| a later one on the same port | this one | a receiver that submits nothing after a drop still works: the flashed entry has submitted |
 
 ### 9.4 Memory
 
@@ -303,7 +351,8 @@ without 1,155 pages, and the 1,155 blocks beside a page are no larger than other
 hundred instructions in either direction (348,498 and 348,820 with no load; 348,905 and 348,498 while loading), so the "+407" of an earlier
 reading was this variation and no cost of ours [D].
 
-What we add, measured on the rig (the page receiver with the flashed entry, driver stand-ins) [D]:
+What we add, measured on the rig (the page receiver with the flashed entry, driver stand-ins) [D], before the arm routine moved into
+the flashed part (a callback now also reads the status there, about 3 instructions):
 
 | Code | When | Instructions |
 | --- | --- | --- |
@@ -311,7 +360,7 @@ What we add, measured on the rig (the page receiver with the flashed entry, driv
 | Tail, writing the acknowledgement | every block for 0.5 s after a frame of the sender | 405 (+122) |
 | Callback with a page: flashed entry, 1,024-word copy, rearm | at most once in two blocks (the sender waits for each page) | 2,254 |
 | Callback with a request only | once a load | 168 |
-| Flashed entry with no receiver (the drop) | a frame after an unload | 29 |
+| Flashed entry with no receiver (the drop) | a frame after an unload, or between the two slot writes | 29 before it counted and submitted again; not measured since |
 
 The worst block of a load has one page callback and a reporting tail: 2,254 + 122 = **2,376 instructions** more than with the service idle
 (0.71 % of stock's block). The callback runs with interrupts off, so the block handler can start that much later; the copy writes only pool
@@ -375,10 +424,10 @@ You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (
 | A | **Back up the +Drive.** In Elektron Transfer open the +Drive of the unit and copy every project and every sound to a new folder on the computer. Count the projects on the unit (LOAD PROJECT) and the files | the same count, and no file of 0 bytes | a file is missing, or Transfer reports an error | 20 min |
 | B | **Check the backup.** Transfer one project from the folder back to an empty slot, load it and play it | it plays as the original | it does not load | 5 min |
 | C | In the stock OS set USB CONFIG to Overbridge; record 10 seconds of silence and of a pattern in your DAW (the reference for the Overbridge check) | the unit records | no recording: fix the computer first | 10 min |
-| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `481a84c9c524af4f`, `7a46cff2bd0b6e00`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
+| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `481a84c9c524af4f`, `547500ffa05c00c6`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
 | 0 | **Try the way back first, on the stock unit.** Power off. Hold FUNC, power on, press TRIG 4 (OS UPGRADE). Send the stock `.syx` over **MIDI DIN** | the unit takes it and boots stock | it does not work: flash nothing | 15 min |
 | 1 | **Flash.** `mise run flash -- firmware/Digitone_II_OS1.12.syx --port Digitone --set device --modules digikit/shot --yes`. It flashes the core, puts the services and SHOT on the card, writes the system package and restarts. Keep power and cable in | `Card files updated: N.` and no `Not updated` line | boot hang, no sound, a refused step | 15 min |
-| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `7a46cff2bd0b6e00` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
+| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `547500ffa05c00c6` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
 | 3 | Make a **new scratch project**. Never open a project you care about until step 9. Play stock machines and effects for 5 minutes | stock sounds as before | noise, halt, stuck note | 5 min |
 | 4 | The Overbridge check below, without SHOT | as there | as there | 5 min |
 | 5 | The memory probe. `mise run dk:run -- test/ddr-probe --port Digitone`. Wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | `ddr wrong words 0`, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on | 10 min |
