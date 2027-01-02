@@ -9,9 +9,10 @@ import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
  * Does a sample load move a stock note or a sample of the stock sound? A measurement, run by hand twice from the same boot script, once with no load and once with loads
  * while the pattern plays, and compared (docs/design/dn2-sample-pool.md section 9). It is no gate test (`.manual.`).
  *
- *     for L in 0 1; do SHOT_TIMING_LOADS=$L SHOT_TIMING_OUT=out/shot-timing/$L DIGI_DSPI_LOG=$PWD/out/shot-timing/$L/dspi.bin \
- *       pnpm vitest run modules/machine/digikit/shot/tests/shot-load-timing.manual.device.test.ts; done
- *     uv run python -m tools.emulator.dspi_log compare out/shot-timing/{0,1}/run.json    # frames, note starts, block times
+ *     for L in 0 1; do SHOT_TIMING_LOADS=$L SHOT_TIMING_OUT=$PWD/out/shot-timing/$L DIGI_DSPI_LOG=$PWD/out/shot-timing/$L/dspi.bin \
+ *       DIGI_EMU_DSP=sharc DIGI_PATCHKIT_LIVE=1 node tools/devtools/emu-slot.mjs -- pnpm --filter @digi/regression test:runtime \
+ *       ../../modules/machine/digikit/shot/tests/shot-load-timing.manual.device.test.ts; done
+ *     uv run python -m tools.emulator.dspi_log compare out/shot-timing/{0,1}/run.json    # frames, note starts, stock block times
  *     cmp out/shot-timing/{0,1}/play.wav                                                  # no output: every sample is the same
  *
  * The default split (0xa80) and mask bytes are those of the DN2 1.12 frame: before 0xa80 lies the stock firmware's part, from it the

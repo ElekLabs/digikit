@@ -58,8 +58,8 @@
       "reason": "2026-12-31: a save never writes over a project file that the project has not seen: unreadable files are put aside or kept"
     },
     "service/samples": {
-      "limit": 77824,
-      "reason": "2027-01-02: the Digitone II sample pool (allocator, transfer, windows) moved from the flashed core into the service, which loads only while a module needs samples, with the pool's storage behind one port and the sound memory in a crate of its own (+1.7 KB)."
+      "limit": 79872,
+      "reason": "2027-01-02: the Digitone II sample pool (allocator, transfer, windows) moved from the flashed core into the service, which loads only while a module needs samples. The storage is behind one port, the sound memory is owned beside the pool so that a second user needs no flash, and the service checks the flashed port before it uses it (78.3 KB)."
     },
     "service/sequencer": {
       "limit": 30720,

@@ -195,7 +195,7 @@ Before this work SHOT played samples on a Digitone II only in the emulator: `cor
 | --- | --- | --- |
 | Modules (SHOT; later wavetables, reverb rooms) | modules | their own use |
 | Sample pool | samples service (`src/pool`) | samples: file, name, length, planes, peaks. For its caller a repository: "give me this sample", never where it lies |
-| Sound memory | samples service, crate `sound-memory` | bytes only: `reserve(bytes)` gives a region; `fill(region, source)`; `state(region)` is waiting, filling, ready, failed or gone; `release(region)` |
+| Sound memory | `services/sound-memory` (a crate, no service), held by the samples service file | bytes only: `reserve(bytes)` gives a region; `fill(region, source)`; `state(region)` is waiting, filling, ready, failed or gone; `release(region)` |
 | Flashed part | `core/dsp-memory-port`, with the page receiver on the card | the road into the DSP's memory: boot window, port block, two slots |
 
 The pool has one port for what holds the sample data (`pool/storage.rs`) with three storages, one chosen at start: the stock pool of the Digitakt II,
@@ -208,12 +208,45 @@ region stays `filling` until the page in flight is settled, and is `gone` then.
 | --- | --- |
 | DSP boot window: the noncacheable window of the receive buffer, and the port block | it runs before the stock cache enable; the port outlives the service |
 | `_memory_page_entry`, the callback the stock LP0 driver holds, and its slot `memory_page`; the tail slot `block_tail` of core/dsp-link | no pointer into code of the card outlives it (9.3) |
-| `memory_port_info` (the range) and `store_reader_info` (the store's leased reads) | a service file cannot link the store calls |
+| `memory_port_info`: what the road can do and where the memory lies (`core/dsp-memory-port`) | the card must know it before it loads code for the road |
+| `store_reader_info`: the store's leased reads (`core/store-reader`, a module of its own) | a service file cannot link the store calls |
 
 Everything else is in the samples service (`services/samples`, DN2 object with the feature `sound-memory`). The DT2 keeps its flashed adapter
 `core/sample-pool` and the stock pool.
 
-Sizes [D]: the memory port adds 1,890 B of image and 4,708 B of bss to the DN2 `device` set (boot window, port block, DMA buffer); against main, which also counts the DSP import names and the two info tables, `mise run size:budget` gives +2,190 B and +4,724 B (limits 236,544 and 585,728). The two DSP buffers are reserved, not carried in the image; the page receiver zeroes the driver state before it opens the port. The DN2 samples service file is 77 KB (74 KB before the layers, 58 KB before the pool).
+Sizes [D]: against main, `mise run size:budget` gives +2,238 B of DN2 image and +4,724 B of bss (limits 236,544 and 585,728): the boot window, the port block, the page entry and the two info tables, and 4.7 KB of DSP buffers that are reserved and not carried in the image (the page receiver zeroes the driver state before it opens the port). The DN2 samples service is 78,320 B (limit 79,872; 58 KB before the pool).
+
+#### The port grows at its end only
+
+The flashed part stays on a unit for a long time. The card changes with every release. So the road states what it is, in two places with the
+same numbers (`sdk/dsp/contract/dk_memory_port.inc`):
+
+| Where | Words, in order |
+| --- | --- |
+| `memory_port_info`, the ColdFire table (the card's service reads it before it loads anything) | magic `DKMP`, bytes of the table (32), version (1), bytes of the port block (88), bytes one receive buffer holds (4,160), receive buffers (1), base, bytes of the range |
+| The port block, DSP memory | bytes of the block, version, buffer bytes, buffers; descriptor, link state, buffer, boot status, status, error, error count, received, last tag, handle, opened, armed; base, pages; four spare words |
+
+Rules: a new word goes at the end and the stated size grows; the version changes only when a word changes its meaning; a card reads the words
+that it knows. `PortInfo::read` (`services/sound-memory/src/port_info.rs`, host tests for an older, an equal and a newer port) refuses only:
+
+| Port | The service refuses to start with | Text |
+| --- | --- | --- |
+| A table, block or buffer smaller than the card needs, no buffer, or an older version | `E_DSP_IMPORT` | the DSP part needs a newer core: flash digikit |
+| A newer version (a word changed its meaning), or another magic | `E_SVC_ABI` | update the system package |
+| Larger sizes, more buffers, same version | nothing: it runs | |
+
+SHOT is then refused as `E_MISSING`, as for a core without the port.
+
+In the flashed part for a later card, because it is words and no structure: the buffer's size and count, and four spare words that are zero at
+boot and outlive a service file (16 bytes of DSP memory). Not in it, with what each would cost (all need a flash):
+
+| A later user wants | Cost |
+| --- | --- |
+| A page larger than 4 KiB (a frame over 4,160 bytes) | a larger noncacheable window: about 4 KiB of DSP memory for each 4 KiB more of page; the boot window code takes its size |
+| A second receive buffer (a ring: one page copies while the next arrives) | 4.2 KiB of DSP memory each, inside the same window; the card's receiver can then lay out the descriptors, no new flashed code |
+| A second kind of frame (another user of the road) | nothing flashed: one receiver dispatches on the tag prefix (0xD page, 0xC request; the others are free) |
+| A second callback slot, or a second link port | a slot and a second entry like `_memory_page_entry` (about 100 bytes); another port needs its own window and driver set-up |
+| A larger or second range | the range is generated from the device file: a new value, not new code |
 
 ### 9.2 The wire
 
@@ -255,21 +288,62 @@ Missing: computed pointers (1,136 stores of the static pass have no known addres
 
 ### 9.6 Timing: what was measured
 
-Nothing of ours may change the firmware's sound or note timing. Measured on 2027-01-02, and again on the layered build, DN2 1.12, the emulator with the SHARC core, the same image and key sequence twice: tracks 2 to 16 play stock machines with a trig on every step and their effect sends up; once with no load, once while six files (1,155 pages) load into SHOT's pool one after the other. Track 1 holds SHOT with no trig, so every output sample is stock sound. Commands: the head of `shot-load-timing.manual.device.test.ts` [D].
+Nothing of ours may change the firmware's sound or note timing. Measured on 2027-01-02, and again on the layered build and on the build with the port that grows, DN2 1.12, the emulator with the SHARC core, the same image and key sequence twice: tracks 2 to 16 play stock machines with a trig on every step and their effect sends up; once with no load, once while six files (1,155 pages) load into SHOT's pool one after the other. Track 1 holds SHOT with no trig, so every output sample is stock sound. Commands: the head of `shot-load-timing.manual.device.test.ts` [D].
 
 | Over 10 s (15,000 blocks of the window, 16,650 frames) | No load | While loading |
 | --- | --- | --- |
 | Output, 532,800 stereo frames | reference | bit for bit the same |
 | Note-on frames and their masks | 133 | 133, the same frames |
 | Stock bytes of the frames to the DSP | reference | the same in every frame (only the `core/dsp-link` tail differs: the track table) |
-| Largest block, mean block (instructions) | 348,498, 334,920 | 348,905, 334,920 |
+| Largest block, mean block (the DSP's block time word: stock's own work) | 348,820, 334,920 | 348,498, 334,920 |
 | Frames lost, pages rejected | none, none | none, none |
 
-The worst moment, on the rig: a page arrives just before the block handler. The callback copies 1,024 words with interrupts off and runs 2,255 instructions, so the handler starts up to that much later (0.65% of the largest block's work); the copy writes only pool memory and gives every register back, so the handler computes what it would have. No sample and no note moves in the emulator, so the copy was not cut up.
+**The block time word does not see our code.** It is stock's measure of its own work: the mean is the same to the instruction with and
+without 1,155 pages, and the 1,155 blocks beside a page are no larger than others. The largest block differs from run to run by a few
+hundred instructions in either direction (348,498 and 348,820 with no load; 348,905 and 348,498 while loading), so the "+407" of an earlier
+reading was this variation and no cost of ours [D].
+
+What we add, measured on the rig (the page receiver with the flashed entry, driver stand-ins) [D]:
+
+| Code | When | Instructions |
+| --- | --- | --- |
+| Tail, no request | every block while the service is loaded | 283 |
+| Tail, writing the acknowledgement | every block for 0.5 s after a frame of the sender | 405 (+122) |
+| Callback with a page: flashed entry, 1,024-word copy, rearm | at most once in two blocks (the sender waits for each page) | 2,254 |
+| Callback with a request only | once a load | 168 |
+| Flashed entry with no receiver (the drop) | a frame after an unload | 29 |
+
+The worst block of a load has one page callback and a reporting tail: 2,254 + 122 = **2,376 instructions** more than with the service idle
+(0.71 % of stock's block). The callback runs with interrupts off, so the block handler can start that much later; the copy writes only pool
+memory and gives every register back, so the handler computes what it would have. No sample and no note moves in the emulator, so the copy
+was not cut up. While a load's track table is written, core/dsp-link's tail adds its own copy (the bytes of the frame from 0xa80).
+
+**The stop rule for the unit** (step 8): with loads, the largest block may be at most **24,000 cycles** above the largest without, and no
+overrun. This is the 2,376 instructions at 10 cycles each (3.6 % of the 666,667 cycles of a block at 1 GHz). At the measured DN2 factor of
+1.326 cycles an instruction (`devices/cycle-factors.json`) they are 3,200 cycles; the rest allows for the 2,048 uncached reads and DDR
+writes of the copy, whose cost nobody has measured.
 
 What the emulator cannot show [O]: the caches, the real DMA and the cost in cycles of the noncacheable reads and DDR writes. Step 8 below measures the largest block and the overruns on the unit.
 
-### 9.7 The first unit, step by step
+### 9.7 A second user of the sound memory, without a flash
+
+A wavetable or a reverb room needs regions of the same range. It is not built. The DDR range and its one allocator have one owner: the service
+file that holds the sound memory, which today is `samples.dks` (`dks/src/sound.rs`: the instance; `Sound`: the way to it, which the pool takes).
+A second allocator over the same range would give one page to two users. So a second user goes through that file:
+
+1. `samples.dks` exports the four verbs beside the pool calls: reserve, fill, state and release. Each runs the same `Sound` facade that the pool
+   takes. The file's UI pass already moves the memory on (`tick`), so a caller has no step of its own.
+2. A region crosses the module boundary as a number (slot and generation, which `Region` holds now), and its word address is a fifth call.
+3. A fill needs the caller's bytes. The file's one source type (`SampleSource`) becomes a choice of two: the sample file, or a callback of the
+   caller with a context word (`next_page(ctx, page) -> index`), which the worker task calls. The release of a region waits for the page in
+   flight, as now, so a caller keeps its context until `state` is `gone`.
+4. The cache of the pool drops its oldest released sample when a reservation does not fit (`MemoryPool::reserve`). A second user must get
+   the same: an exported reserve that answers `Full` asks the pool to drop one and tries again. The pool stays the only owner of that choice.
+
+All of this is card code: no flash, no new core. The crate `services/sound-memory` is ready for it; it knows no samples. A service of its own
+would be the next step only if samples and the second user must load and unload apart, and then the file that holds the range is that service.
+
+### 9.8 The first unit, step by step
 
 You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (a computer output to the unit's MIDI IN), a computer with this checkout and Elektron Transfer, and the stock file `firmware/Digitone_II_OS1.12.syx`. The whole session takes about 3 hours, of which 1 hour is waiting. Do the steps in order. **Stop at the first "stop if"**: write down what the screen shows, copy `dk/fault` from Workbench, and do not go on. Every command runs in the repository root.
 
@@ -280,16 +354,16 @@ You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (
 | A | **Back up the +Drive.** In Elektron Transfer open the +Drive of the unit and copy every project and every sound to a new folder on the computer. Count the projects on the unit (LOAD PROJECT) and the files | the same count, and no file of 0 bytes | a file is missing, or Transfer reports an error | 20 min |
 | B | **Check the backup.** Transfer one project from the folder back to an empty slot, load it and play it | it plays as the original | it does not load | 5 min |
 | C | In the stock OS set USB CONFIG to Overbridge; record 10 seconds of silence and of a pattern in your DAW (the reference for the Overbridge check) | the unit records | no recording: fix the computer first | 10 min |
-| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `00a9f94a935a98c8`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
+| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `38234d4542631970`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
 | 0 | **Try the way back first, on the stock unit.** Power off. Hold FUNC, power on, press TRIG 4 (OS UPGRADE). Send the stock `.syx` over **MIDI DIN** | the unit takes it and boots stock | it does not work: flash nothing | 15 min |
 | 1 | **Flash.** `mise run flash -- firmware/Digitone_II_OS1.12.syx --port Digitone --set device --modules digikit/shot --yes`. It flashes the core, puts the services and SHOT on the card, writes the system package and restarts. Keep power and cable in | `Card files updated: N.` and no `Not updated` line | boot hang, no sound, a refused step | 15 min |
-| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `00a9f94a935a98c8` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
+| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `38234d4542631970` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
 | 3 | Make a **new scratch project**. Never open a project you care about until step 9. Play stock machines and effects for 5 minutes | stock sounds as before | noise, halt, stuck note | 5 min |
 | 4 | The Overbridge check below, without SHOT | as there | as there | 5 min |
 | 5 | The memory probe. `mise run dk:run -- test/ddr-probe --port Digitone`. Wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | `ddr wrong words 0`, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on | 10 min |
 | 6 | With the probe loaded: play each machine and each effect at high levels; save, load, new project, change patterns, open menus. Then leave a busy pattern for an hour; power off and on; run the probe again | the count stays as after step 5; normal boot | a new wrong word, halt or noise | 75 min |
 | 7 | Remove the probe (MODULES). Put SHOT on track 1. Load one mono and one stereo file, select each again, zoom the waveform, save and load the project | the right sound, the zoomed waveform draws, no stall | wrong sound, load error, halt | 10 min |
-| 8 | **Timing, measured.** In Workbench, Performance drawer, set **Include DSP block costs**. Program a trig on every step of all 16 tracks, effects up. Record 30 seconds without a load, then 30 seconds while you load six long files into SHOT, one after the other | overruns 0 in both recordings; the largest block with loads is not larger than without | any overrun, or a larger block | 15 min |
+| 8 | **Timing, measured.** In Workbench, Performance drawer, set **Include DSP block costs**. Program a trig on every step of all 16 tracks, effects up. Record 30 seconds without a load, then 30 seconds while you load six long files into SHOT, one after the other | overruns 0 in both recordings; the largest block with loads is at most 24,000 cycles above the largest without (9.6) | any overrun, or more than 24,000 cycles above | 15 min |
 | 9 | SHOT on 16 tracks, all trigging, stereo files; play 10 minutes. Then the whole Overbridge check | no dropout; as there | any dropout or buzz | 20 min |
 
 Take the probe off before SHOT loads a sample: it writes the whole range. A fill and one pass of it take about 3 minutes.
@@ -327,7 +401,7 @@ Stop means: stop the recording, save it, restore the stock OS (the way back belo
 
 Measured for other machines of ours on the Digitone II 1.11 ([findings/02](../findings/02-machines-and-parameters.md)) [D]: stock loads such a project with no fault, the track is FM TONE, and the parameter values are kept and read as FM TONE's. So expect each SHOT track to come back as FM TONE with other values than you would set, and no sample. The way to avoid the question: put SHOT only in the scratch project of step 3, and delete that project (or take SHOT off its tracks and save) before the way back. Do not save such a project on the stock OS if you want SHOT back: the backup of step A holds the projects as they were before digikit. Before the way back, transfer the projects that use SHOT to the computer too.
 
-### 9.8 Open
+### 9.9 Open
 
 - [O] Whether the stock LP0 driver on silicon takes the sender's frames as the emulator does (ready polling, a frame dropped with no receive pending).
 - [O] Whether bytes that the DSP writes into the record arrive when the core's cache is on (finding 257).

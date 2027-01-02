@@ -12,12 +12,14 @@ modules and the picker
 SAMPLE POOL   this service: knows samples (file, name, length, planes, peaks). For its caller it is a repository: "give me this sample"
   storage     one port (`pool/storage.rs`), three storages, one chosen at start:
                 the stock pool (Digitakt II)        pool/stock_pool.rs over the flashed adapter core/sample-pool
-                sound memory (Digitone II)          pool/memory_storage/ over the crate sound-memory
+                sound memory (Digitone II)          pool/memory_storage/ over services/sound-memory
                 the host's SampleStore (Syntakt)    pool/store_pool.rs
-SOUND MEMORY  sound-memory/ (crate dkrt-sound-memory): knows bytes only. reserve(bytes) > region; fill(region, source);
+SOUND MEMORY  services/sound-memory (crate dkrt-sound-memory, no service of its own): knows bytes only. reserve(bytes) > region; fill(region, source);
               state(region) > waiting, filling, ready, failed, gone; release(region). It owns the pages, the queue, the worker
-              task, the link, resends and the abort of a fill. It cannot import the pool (the crate's border)
-FLASHED PART  core/dsp-memory-port and dks/dsp/page-receiver-dn2.s: the road into the DSP's memory; no knowledge of samples
+              task, the link, resends and the abort of a fill. It cannot import the pool (the crate's border). The service file holds
+              the one instance beside the pool (dks/src/sound.rs)
+FLASHED PART  core/dsp-memory-port: the road into the DSP's memory, with the page receiver on the card (dks/dsp/page-receiver-dn2.s);
+              no knowledge of samples
 ```
 
 ```text
@@ -46,8 +48,9 @@ src/files.rs     the sample root of the device and the identity of a file (`prob
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
 src/lib.rs       docs, `mod` and `pub use` only
 service_file.rs  `ServiceFile`: what the owner asks of the file it is linked into (the peak jobs and its sound memory)
-dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `memory.rs` (the sound memory's
-                 statics and hardware; only in the DN2 object, feature `sound-memory`), `dsp/page-receiver-dn2.s` (the page receiver), `gen_exports.rs` (generated)
+dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), and in the DN2 object
+                 only (feature `sound-memory`) `sound.rs` (the file's sound memory), `board.rs` (the link port it runs on) and
+                 `memory_pool.rs` (the pool over it), `dsp/page-receiver-dn2.s` (the page receiver), `gen_exports.rs` (generated)
 tests/           host tests over `FakeCore`: `contract.rs` (the shared suite on every target; what it needs is in `fixture/mod.rs`), `window.rs` (the waveform from a module's call to
                  the columns, on both storages), `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `file.rs` (the service file's own code over the
                  cell), `support/store.rs` (a made-up SampleStore). The `dkc_*` imports are `runtime/core/test-support/stubs`. Unit tests sit beside the code in `src/*/tests.rs`.
@@ -82,8 +85,8 @@ What goes where:
   (`peak_done`, UI task) keeps the status in the cell and posts a `PoolEvent::PeakDone` to the owner, which changes the window under its guard.
 - Tests: logic of the tracks, the writes and the windows in unit tests next to the code; the part calls in `dsp.rs` over one owner per test (no lock); the shared suite in `contract.rs` (`service_contract!`).
   A test that needs the stock adapter gives the owner a `StockPool` (`pool::refusing()` and `..` struct update for the one function it watches);
-  the memory pool's tests run over `FakeMemory` of the sound memory crate, which its contract test holds to the real one (`sound-memory/src/memory/tests.rs`).
+  the memory pool's tests run over `FakeMemory` of the sound memory crate, which its contract test holds to the real one (`services/sound-memory/src/memory/tests.rs`).
 
-Sound memory needs a flashed part in the image (`core/dsp-memory-port`): the DSP's boot window and port block, the range
-(`memory_port_info`) and the store reader (`store_reader_info`). Its design is [docs/design/dn2-sample-pool.md](../../docs/design/dn2-sample-pool.md).
+Sound memory needs a flashed part in the image (`core/dsp-memory-port`): the DSP's boot window and port block, and the table that
+states that road and its memory (`memory_port_info`). The fills read the card through `store_reader_info` (`core/store-reader`). Its design is [docs/design/dn2-sample-pool.md](../../docs/design/dn2-sample-pool.md).
 A card read of a fill takes a buffer on a 16-byte border.
