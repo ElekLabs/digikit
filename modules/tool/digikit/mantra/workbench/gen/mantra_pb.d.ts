@@ -540,6 +540,15 @@ export declare type GetStateReply = Message<"mantra.GetStateReply"> & {
    * @generated from field: uint32 scripts_revision = 4;
    */
   scriptsRevision: number;
+
+  /**
+   * The last requested reading of the card; it runs from the reply of LoadScripts on.
+   * 0: an older mantra, that does not say. 1: it runs. 2: complete.
+   * 3: failed: the listing failed, or the card was busy and files were not read.
+   *
+   * @generated from field: uint32 scripts_reading = 5;
+   */
+  scriptsReading: number;
 };
 
 /**
@@ -725,8 +734,8 @@ export declare const Mantra: GenService<{
   },
   /**
    * Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
-   * ticks. GetState.scripts_revision changes when the list is another one; then read the generators
-   * again.
+   * ticks: GetState.scripts_reading says when it ends. GetState.scripts_revision changes when the
+   * list is another one; then read the generators again.
    * Safe to repeat.
    *
    * @generated from rpc mantra.Mantra.LoadScripts

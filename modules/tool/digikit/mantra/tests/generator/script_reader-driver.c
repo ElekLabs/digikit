@@ -56,7 +56,9 @@ static void a_card_with_no_folder_has_the_shipped_scripts_only(void)
     fake_card_folder = 0;
     script_reader_init((dk_files *)1);
     assert(script_reader_revision() == 0 && "not read yet");
+    assert(script_reader_state() == SCRIPT_READING_RUNS);
     read_all();
+    assert(script_reader_state() == SCRIPT_READING_COMPLETE);
     const uint32_t shipped_only = script_store_hash();
     assert(script_reader_revision() == shipped_only && script_store_count() == shipped);
     assert(!script_store_at(shipped));
@@ -168,20 +170,27 @@ static void a_reading_that_fails_ends_and_keeps_the_scripts(void)
     reread();
     script_reader_request();
     fake_card_list_result = DK_E_NOMEM;
+    assert(script_reader_state() == SCRIPT_READING_RUNS && "from the request on");
     script_reader_step();
+    assert(script_reader_state() == SCRIPT_READING_FAILED);
     fake_card_list_result = 0;
     assert(strcmp(saved(), "Alpha 2,beta") == 0);
     script_reader_request();
+    assert(script_reader_state() == SCRIPT_READING_RUNS);
     fake_card_poll_result = DK_E_LOST; /* the listing was released */
     read_all();
+    assert(script_reader_state() == SCRIPT_READING_FAILED);
     assert(strcmp(saved(), "Alpha 2,beta") == 0);
     fake_card_poll_result = 0;
     fake_card_read_result = DK_E_BUSY;
     const uint32_t reads = fake_card_reads;
     reread();
     assert(fake_card_reads == reads + 1u && "no second file after a busy store");
+    assert(script_reader_state() == SCRIPT_READING_FAILED);
     assert(strcmp(saved(), "Alpha 2,beta") == 0);
     fake_card_read_result = 0;
+    reread();
+    assert(script_reader_state() == SCRIPT_READING_COMPLETE);
     remove_file("beta.script");
     reread();
 }
@@ -220,6 +229,7 @@ static void a_listing_that_is_busy_is_asked_again_and_a_request_restarts_it(void
     for (uint32_t i = 0; i < 4; ++i)
         script_reader_step();
     assert(script_reader_revision() == revision && !logs);
+    assert(script_reader_state() == SCRIPT_READING_RUNS && "a busy listing is asked again");
     fake_card_list_result = 0;
     script_reader_step(); /* the listing starts */
     script_reader_request();

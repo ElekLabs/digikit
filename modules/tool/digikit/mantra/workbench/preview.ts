@@ -3,9 +3,11 @@
 // The steps that play now only look like the device's: gravity and spiral pick `density` steps,
 // and wander shows gravity's. The declarations and the compiled scripts are those of the module,
 // so the page makes the coming passes as for a device.
-import { memoryQueryService, type MemoryQueryService } from '@digi/module-ui';
+// Saved scripts are the files of the simulated card, read on `LoadScripts` as on a device.
+import { memoryQueryService, type MemoryQueryService, type ModuleFileClient } from '@digi/module-ui';
 import { Mantra } from './gen/mantra_pb.js';
 import { capitalFirst } from './script-editor/capital-first';
+import { savedScripts } from './script-editor/saved-declarations';
 import { shippedDeclarations } from './script-editor/shipped-scripts';
 
 export const schema = { module: 'digikit/mantra', name: 'Mantra', version: 1, settings: [] } as const;
@@ -39,10 +41,11 @@ interface FakeTrack {
 const PIECE = 768;
 
 // any number that differs between the scripts
-const generators = shippedDeclarations().map((g, index) => ({ ...g, scriptHash: index + 1 }));
+const shipped = shippedDeclarations().map((g, index) => ({ ...g, scriptHash: index + 1 }));
 
-const declared = (name: string | undefined) => generators.find((g) => g.name === name);
-const defaults = (name: string | undefined) => declared(name)?.params.map((p) => p.def) ?? [];
+type Generator = (typeof shipped)[number];
+
+const defaultsOf = (name: string | undefined) => shipped.find((g) => g.name === name)?.params.map((p) => p.def) ?? [];
 
 /** The places of a bar with a trig: some that gravity picks, some that rest, and some with none. */
 const BAR_TRIGS = [0, 3, 4, 7, 8, 10, 12, 14, 15];
@@ -54,10 +57,10 @@ const fakeTrack = (generator: string | undefined, length: number, on: boolean, d
   hasTrigs,
   taken,
   revision: 1,
-  saved: generator && density !== undefined ? { [generator]: defaults(generator).map((d, i) => (i === 0 ? density : d)) } : {},
+  saved: generator && density !== undefined ? { [generator]: defaultsOf(generator).map((d, i) => (i === 0 ? density : d)) } : {},
 });
 
-const [first, second = first, third = second] = generators.map((g) => g.name);
+const [first, second = first, third = second] = shipped.map((g) => g.name);
 
 /** Sixteen tracks: every state, and lengths from 8 to 128 steps. */
 function makeTracks(): FakeTrack[] {
@@ -111,12 +114,12 @@ function spiralSteps(density: number, offset: number, pass: number, length: numb
 }
 
 /** The steps of `pass`: all when the generator is missing, and all past the track's length. */
-function fakeMask(pass: number, t: FakeTrack): Uint8Array {
+function fakeMask(pass: number, t: FakeTrack, found: Generator | undefined): Uint8Array {
   const mask = new Uint8Array(16);
-  const values = t.generator ? (t.saved[t.generator] ?? defaults(t.generator)) : [];
+  const values = found ? (t.saved[found.name] ?? found.params.map((p) => p.def)) : [];
   const density = clamp(values[0] ?? t.length, 0, t.length);
   const steps =
-    t.generator === undefined
+    found === undefined
       ? Array.from({ length: MAX_STEPS }, (_, step) => step)
       : t.generator === 'spiral'
         ? spiralSteps(density, values[1] ?? 0, pass, t.length)
@@ -134,14 +137,26 @@ function fakeTrigs(t: FakeTrack): Uint8Array {
   return trigs;
 }
 
-export default function previewQueries(): MemoryQueryService {
+export default function previewQueries(_loaded?: unknown, files?: ModuleFileClient): MemoryQueryService {
   const tracks = makeTracks();
+  let generators = shipped;
+  let scriptsRevision = 0;
+  let listed = '';
+  const declared = (name: string | undefined) => generators.find((g) => g.name === name);
+  const loadScripts = async () => {
+    generators = [...shipped, ...(files ? await savedScripts(files) : [])];
+    const now = generators.map((g) => `${g.name} ${g.scriptHash}`).join();
+    if (now !== listed) scriptsRevision++;
+    listed = now;
+  };
+  // a card that is not ready yet has no saved script
+  void loadScripts().catch(() => {});
   let revision = 1;
   let polls = 0;
   const pass = () => 20 + Math.floor(polls / POLLS_PER_PASS);
   const driven = (index: number) => {
     const t = tracks[index]!;
-    return t.on && t.generator !== undefined && !t.taken;
+    return t.on && declared(t.generator) !== undefined && !t.taken;
   };
   const trackMessage = (index: number) => {
     const t = tracks[index]!;
@@ -149,8 +164,8 @@ export default function previewQueries(): MemoryQueryService {
     return {
       track: index,
       on: t.on,
-      generator: t.generator ?? '',
-      gone: t.generator === undefined,
+      generator: g?.name ?? '',
+      gone: !g,
       values: g ? g.params.map((p, i) => t.saved[g.name]?.[i] ?? p.def) : [],
       revision: t.revision,
     };
@@ -224,13 +239,19 @@ export default function previewQueries(): MemoryQueryService {
       return {
         revision,
         driven: tracks.flatMap((t, index) =>
-          driven(index) ? [{ track: index, stepsKnown: true, pass: pass(), mask: fakeMask(pass(), t), scriptHash: declared(t.generator)!.scriptHash }] : [],
+          driven(index) ? [{ track: index, stepsKnown: true, pass: pass(), mask: fakeMask(pass(), t, declared(t.generator)), scriptHash: declared(t.generator)!.scriptHash }] : [],
         ),
         taken: tracks.reduce((bits, t, index) => (t.on && t.taken ? bits | (1 << index) : bits), 0),
+        scriptsRevision,
+        // the fake card is read before LoadScripts answers
+        scriptsReading: 2,
       };
     },
     getTrigs: () => ({ tracks: tracks.map((t) => ({ steps: fakeTrigs(t), length: t.length })) }),
-    loadScripts: () => ({}),
+    loadScripts: async () => {
+      await loadScripts();
+      return {};
+    },
     preview: () => ({}),
   });
 }

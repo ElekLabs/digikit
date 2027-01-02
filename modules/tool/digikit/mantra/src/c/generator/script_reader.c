@@ -29,6 +29,7 @@ static struct {
     dk_files *files;
     reader_state state;
     int is_requested;
+    int has_failed; /* the last reading */
     uint32_t ticket;
     /* The first files by name. */
     found_file found[SCRIPT_STORE_MAX];
@@ -45,12 +46,20 @@ void script_reader_init(dk_files *files)
     reader.files = files;
     reader.state = IDLE;
     reader.is_requested = 1;
+    reader.has_failed = 0;
     reader.revision = 0;
 }
 
 void script_reader_request(void)
 {
     reader.is_requested = 1;
+}
+
+script_reading script_reader_state(void)
+{
+    if (reader.is_requested || reader.state != IDLE)
+        return SCRIPT_READING_RUNS;
+    return reader.has_failed ? SCRIPT_READING_FAILED : SCRIPT_READING_COMPLETE;
 }
 
 uint32_t script_reader_revision(void)
@@ -68,6 +77,7 @@ static void finish_reading(void)
 static void list_failed(int32_t status)
 {
     dk_log(DK_LOG_WARN, "mantra scripts not read", (uint32_t)status);
+    reader.has_failed = 1;
     finish_reading();
 }
 
@@ -81,6 +91,7 @@ static void start_listing(void)
         return;
     }
     reader.is_requested = 0;
+    reader.has_failed = 0;
     if (ticket <= 0) {
         list_failed(ticket);
         return;
@@ -245,6 +256,8 @@ void script_reader_step(void)
     } else if (reader.state == READING) {
         const int32_t r = read_file(&reader.found[reader.next]);
         /* A read of a busy store sleeps for seconds, so the next files are not tried. */
+        if (r == DK_E_BUSY)
+            reader.has_failed = 1;
         if (++reader.next == reader.count || r == DK_E_BUSY)
             finish_reading();
     }
