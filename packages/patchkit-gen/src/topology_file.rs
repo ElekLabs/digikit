@@ -36,6 +36,7 @@ fn node(n: &Node) -> Value {
         ("site", n.site()),
         ("setBy", n.set_by()),
         ("orAfter", n.or_after()),
+        ("fn", n.function()),
         ("open", n.open()),
     ] {
         if let Some(value) = value {

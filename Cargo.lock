@@ -4021,6 +4021,7 @@ version = "0.1.0"
 dependencies = [
  "dkdevice-model",
  "dkheader",
+ "dkports",
  "dkprof",
  "dkrt-abi",
  "patchkit-contract",

@@ -38,3 +38,20 @@ Findings 06 and 53 named the DN2 DC filter the amp envelope; finding 264 correct
 
 The Syntakt's external inputs have no sends: the manual shows none, and the image has Input Level and In FX Routing but no input send parameter.
 The loop from the FX block through the sends back into it is the one place where a line is marked `feedback`.
+
+## Which function does a step **[D]**
+
+`fn` on a node names the anchor at the address of the call above or of finding 264. It is not a cost: the same function can serve other steps
+(the block biquad also runs in the reverb and the delay), and the cost groups of the chain file say whose the count is.
+
+| Step | DT2 | DN2 |
+| --- | --- | --- |
+| bit reduction | no anchor | `dsp.stage.fn.held_sample` (`0xb8258f`: the anchor starts at the quantizer) |
+| overdrive of a voice | `dsp.voice.fn.overdrive` | `dsp.voice.fn.shaper` |
+| overdrive of the master | `dsp.voice.fn.overdrive` | **[C]** not the voices' function: the master calls `0x1cdc30`; its cost group no longer names the node |
+| DC filter | | `dsp.voice.fn.first_order_process` |
+| sample rate reduction | `dsp.stage.fn.held_sample` | `dsp.voice.fn.held_sample` |
+| base-width filter | no anchor (`0x1ccbd8`) | `dsp.voice.fn.uy_process` |
+| amp envelope | `dsp.stage.fn.gain_stage` | `dsp.voice.fn.gain_stage` |
+
+Machines and filters have several functions, one per type: their cost groups list them. The Syntakt's nodes have no anchors yet.

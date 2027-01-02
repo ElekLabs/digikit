@@ -38,6 +38,7 @@ pub use patchkit_firmware::test_input;
 pub use patchkit_firmware::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::budget_cli;
+#[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
 #[cfg(not(target_arch = "wasm32"))]

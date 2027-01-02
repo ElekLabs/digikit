@@ -61,6 +61,7 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
      `proof` says what a node or line rests on: the firmware (the default), the device's manual, or neither, which the picture draws
      dashed. What was not read from the firmware says what would settle it there (`open`). The manual says what is meant, the firmware
      what happens: where they differ, the firmware wins and a finding says so ([finding 266](../findings/266-manual-and-firmware-paths.md)).
+     `fn` names the anchor of the function that does a step, which the loader refuses if no port of the device has it.
      `or_after` on a node says that its routing knob can move it there. `feedback` on a line says that it leads back to a node that the
      sound already passed; the order of the nodes and the path of a track skip it. `topology::Topology` answers
      what flows into a node, what comes next, the path of a kind of track and what all tracks share, and refuses a loop without a marked feedback, a line from

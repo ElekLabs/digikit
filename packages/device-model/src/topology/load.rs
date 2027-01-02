@@ -62,6 +62,8 @@ struct NodeRow {
     #[serde(default)]
     sink: bool,
     or_after: Option<String>,
+    #[serde(rename = "fn")]
+    function: Option<String>,
     proof: Option<String>,
     evidence: String,
     open: Option<String>,
@@ -110,8 +112,13 @@ fn settled(
 }
 
 impl Topology {
-    /// Read the topology from a chain file (`devices/<stem>-chain.toml`) and its device file.
-    pub fn from_toml(chain: &str, device: &str) -> Result<Topology, TopologyLoadError> {
+    /// Read the topology from a chain file (`devices/<stem>-chain.toml`) and its device file. `declared` says whether the ports of
+    /// this device have an anchor of a name.
+    pub fn from_toml(
+        chain: &str,
+        device: &str,
+        declared: &dyn Fn(&str) -> bool,
+    ) -> Result<Topology, TopologyLoadError> {
         let data = ChainData::from_chain_toml(chain).map_err(TopologyLoadError::Chain)?;
         let stages = data.chain().map_err(TopologyLoadError::Chain)?;
         let device = DeviceTracks::from_device_toml(device).map_err(TopologyLoadError::Tracks)?;
@@ -162,6 +169,13 @@ impl Topology {
                     ));
                 }
             }
+            if let Some(anchor) = &row.function
+                && !declared(anchor)
+            {
+                return refuse(format!(
+                    "the ports of the device have no anchor \"{anchor}\""
+                ));
+            }
             if row.evidence.is_empty() {
                 return refuse("a fact needs its evidence".into());
             }
@@ -194,6 +208,7 @@ impl Topology {
                 analog: row.analog,
                 source: row.source,
                 sink: row.sink,
+                function: row.function,
                 or_after: row.or_after,
                 proof,
                 evidence: row.evidence,

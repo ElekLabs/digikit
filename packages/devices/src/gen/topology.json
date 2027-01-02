@@ -179,6 +179,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.overdrive",
         "id": "track.overdrive",
         "name": "Overdrive",
         "orAfter": "track.filter",
@@ -192,6 +193,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.stage.fn.held_sample",
         "id": "track.srr",
         "name": "Sample rate reduction",
         "orAfter": "track.filter",
@@ -229,6 +231,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.stage.fn.gain_stage",
         "id": "track.amp",
         "name": "Amp envelope",
         "owner": "stock",
@@ -318,6 +321,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.overdrive",
         "id": "master.overdrive",
         "name": "Overdrive",
         "owner": "stock",
@@ -553,6 +557,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.stage.fn.held_sample",
         "id": "track.bit_reduction",
         "name": "Bit reduction",
         "owner": "stock",
@@ -564,6 +569,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.shaper",
         "id": "track.overdrive",
         "name": "Overdrive",
         "orAfter": "track.filter",
@@ -577,6 +583,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.first_order_process",
         "id": "track.dc_filter",
         "name": "DC filter",
         "owner": "stock",
@@ -587,6 +594,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.held_sample",
         "id": "track.srr",
         "name": "Sample rate reduction",
         "orAfter": "track.filter",
@@ -600,6 +608,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.uy_process",
         "id": "track.base_width",
         "name": "Base-width filter",
         "orAfter": "track.filter",
@@ -624,6 +633,7 @@
       },
       {
         "analog": false,
+        "fn": "dsp.voice.fn.gain_stage",
         "id": "track.amp",
         "name": "Amp envelope",
         "owner": "stock",

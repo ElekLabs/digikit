@@ -1,6 +1,11 @@
 use super::*;
 use crate::topology::{Owner, Proof};
 
+/// The anchors of the made-up device's ports.
+fn declared(anchor: &str) -> bool {
+    anchor == "dsp.filter"
+}
+
 const DEVICE: &str = r#"
 [[track]]
 kind = "digital"
@@ -47,6 +52,7 @@ stage = "master"
 tracks = ["digital"]
 part = "track.filter"
 set_by = "Routing"
+fn = "dsp.filter"
 source = true
 evidence = "e"
 
@@ -70,11 +76,12 @@ from = [{ node = "master.module" }]
 
 #[test]
 fn a_node_says_whose_it_is_and_what_is_unproven() {
-    let g = Topology::from_toml(CHAIN, DEVICE).unwrap();
+    let g = Topology::from_toml(CHAIN, DEVICE, &declared).unwrap();
     let filter = g.node("track.filter").unwrap();
     assert_eq!(filter.owner(), Owner::Stock);
     assert_eq!(filter.part(), Some("track.filter"));
     assert_eq!(filter.set_by(), Some("Routing"));
+    assert_eq!(filter.function(), Some("dsp.filter"));
     assert!(filter.proof() == Proof::Firmware && !filter.is_analog());
     assert_eq!(g.node("master.module").unwrap().owner(), Owner::ModulePlace);
     let b = g.node("box").unwrap();
@@ -94,6 +101,11 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
             "no stage \"gone\"",
         ),
         ("site = \"master\"", "site = \"gone\"", "no site \"gone\""),
+        (
+            "fn = \"dsp.filter\"",
+            "fn = \"dsp.gone\"",
+            "no anchor \"dsp.gone\"",
+        ),
         (
             "site = \"master\"",
             "stage = \"master\"\nsite = \"master\"",
@@ -149,7 +161,9 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
     ] {
         assert!(CHAIN.contains(from), "the file has no \"{from}\"");
         let text = CHAIN.replacen(from, to, 1);
-        let error = Topology::from_toml(&text, DEVICE).unwrap_err().to_string();
+        let error = Topology::from_toml(&text, DEVICE, &declared)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(said), "{said}: {error}");
     }
 }
@@ -175,14 +189,16 @@ fn what_does_not_fit_the_chain_and_the_device_is_refused() {
             "no node for a track of the kind Analog",
         ),
     ] {
-        let error = Topology::from_toml(chain, device).unwrap_err().to_string();
+        let error = Topology::from_toml(chain, device, &declared)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(said), "{said}: {error}");
     }
 }
 
 #[test]
 fn a_module_place_takes_the_stage_of_its_site() {
-    let g = Topology::from_toml(CHAIN, DEVICE).unwrap();
+    let g = Topology::from_toml(CHAIN, DEVICE, &declared).unwrap();
     assert_eq!(g.node("master.module").unwrap().stage(), Some("master"));
 }
 
@@ -199,8 +215,8 @@ fn every_track_of_every_device_file_reaches_an_output() {
         let chain = std::fs::read_to_string(&path).unwrap();
         let device = std::fs::read_to_string(format!("{devices}/{stem}.toml")).unwrap();
         // the loader refuses a node with no way in or out that is no source or output, and a cost group that names no node
-        let topology =
-            Topology::from_toml(&chain, &device).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let topology = Topology::from_toml(&chain, &device, &|_| true)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
         let tracks = DeviceTracks::from_device_toml(&device).unwrap();
         for track in tracks.tracks().all().filter(|t| t.kind().has_sound()) {
             let path = topology.path(track.kind());
