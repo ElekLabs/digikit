@@ -49,6 +49,7 @@ const path = [
   'master.output',
 ];
 const made: Topology = {
+  readOn: '1.0',
   nodes: [...path.map((id) => node(id, { analog: id.startsWith('fx.') })), node('input.lr')],
   edges: [
     edge('track.pan', 'send.delay'),

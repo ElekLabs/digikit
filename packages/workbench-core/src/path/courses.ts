@@ -9,7 +9,7 @@ export function coursesOf(root: ElkNode) {
   for (const node of nodes) nodes.push(...(node.children ?? []));
   const lines = new Map(
     nodes
-      .flatMap((node) => (node.edges ?? []) as ElkExtendedEdge[])
+      .flatMap((node): ElkExtendedEdge[] => node.edges ?? [])
       .map(({ id, sections }) => [
         id,
         (sections ?? [])

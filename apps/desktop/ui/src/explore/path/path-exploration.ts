@@ -83,7 +83,7 @@ export function createPathExploration(deps: PathExplorationDeps) {
   const modulesAt = (site?: string) => {
     const last = effects.latest;
     const current = last && last.question === effectsAsked() && shownRelease(deps.targetImage());
-    return (current && last.sites.get(site ?? '')) || [];
+    return (current ? last.sites.get(site ?? '') : undefined) ?? [];
   };
 
   const targetCounts = () => {
