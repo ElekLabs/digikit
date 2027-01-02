@@ -7,7 +7,7 @@
  */
 #ifndef DK_PATH_H
 #define DK_PATH_H
-/* For maintainers: the system package serves each function as an import (runtime/apps/ui-components/src/path.c), so a module carries no copy. */
+/* For maintainers: the system package serves `dk_path_join` and `dk_path_leaf` as imports (runtime/apps/ui-components/src/path.c); the module build links `dk_path_parent` and `dk_path_split` into the module that calls them (sdk/src/core/path.c). */
 #include <stdint.h>
 
 #define DK_PATH_MAX 255 /**< the longest path, in bytes without the NUL */

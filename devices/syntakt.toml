@@ -398,6 +398,11 @@ mirror_base = 18
 # `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 173: word 5; types 0x25 and 0x2c). The knob
 # halfword of parameter n is the one of knob position `param_slots[n]` ([modules.frame]); `tune_slot` is the knob position of TUNE, whose word is folded
 # into the pitch (`tune_center` is its value at rest) and is no parameter, as on the DT2 (`[adapter.machine] tune_slot`).
+# The rows of words that the frame builder smooths once a block (finding 04, "The smoother"): one row a track, `header_words` words and then the words of the sound.
+# The service copies the choice words over the smoothed row. The machine types of the tracks are an array of one byte each, which the hook gives.
+[machines]
+mirror = { row_words = 71, header_words = 14, type_stride = 1 }
+
 [adapter.peer_audio]
 renderer_base = 0x44200800
 receiver_base = 0x44201000

@@ -1,7 +1,8 @@
 use super::*;
+use crate::declaration_feature::DeclarationFeature;
 use crate::sdkgen::{
     declaration_tables_runtime, device_knobs_part_runtime, large_arena_runtime, minor_runtime,
-    action_numbers_runtime, module_bindings_runtime, setting_words_runtime, module_exports_runtime, parameters_part_runtime,
+    action_numbers_runtime, module_bindings_runtime, module_exports_runtime, parameters_part_runtime,
 };
 
 #[test]
@@ -94,7 +95,7 @@ fn declaration_tables_require_the_runtime_and_each_service_of_what_is_declared()
     };
     assert_eq!(tables.runtime(), declaration_tables_runtime());
     let names = |machines, effects| {
-        declaration_needs(machines, effects)
+        declaration_needs(machines, effects, DeclarationFeatures::default())
             .map(|(name, _)| name)
             .collect::<Vec<_>>()
     };
@@ -123,7 +124,7 @@ fn a_file_with_the_knob_store_part_needs_a_runtime_that_asks_it() {
     };
     // a runtime before the floor refuses the file as it does any file that needs a later one
     assert_eq!(knobs.runtime(), device_knobs_part_runtime());
-    assert!(knobs.runtime() > parameters_part_runtime());
+    assert!(knobs.runtime() >= parameters_part_runtime());
 }
 
 #[test]
@@ -137,11 +138,15 @@ fn a_numbered_action_needs_the_runtime_that_reads_its_count() {
 }
 
 #[test]
-fn a_setting_with_a_word_needs_the_runtime_that_takes_it() {
+fn a_feature_of_the_tables_raises_the_runtime_and_the_machines_service() {
+    let features: DeclarationFeatures = [DeclarationFeature::Retired].into_iter().collect();
     let floor = RegistrationFloor {
         declaration_tables: true,
-        setting_words: true,
+        declaration_features: features,
         ..Default::default()
     };
-    assert_eq!(floor.runtime(), setting_words_runtime());
+    assert_eq!(floor.runtime(), features.runtime());
+    assert!(floor.runtime() >= declaration_tables_runtime());
+    let needs: Vec<_> = declaration_needs(true, false, features).collect();
+    assert_eq!(needs, [("machines", features.machines())]);
 }

@@ -14,7 +14,7 @@
  */
 #ifndef DK_UI_CONTROLS_CHOOSER_VIEW_H
 #define DK_UI_CONTROLS_CHOOSER_VIEW_H
-/* For maintainers: the component is in runtime/apps/ui-components/focus/chooser_view.c, in the system package (`kind = "helper"` in sdk/decl/imports/runtime.toml). It composes the focus
+/* For maintainers: the component is sdk/src/chooser/view.c, which the module build links into the module that calls it. It composes the focus
    (<dk/ui/controls/focus.h>) and the drawing components, and keeps no state of its own. The module owns `dk_chooser_view`; the SDK flow is sdk/src/chooser/chooser.c. The browser look follows
    finding 234. It asks `count` and then `cell` for the rows of its window only. Flashed code never includes this header. */
 #include <stddef.h>

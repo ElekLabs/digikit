@@ -1,0 +1,18 @@
+id: one-pull-request-target
+valid:
+  - |
+    on: pull_request
+  - |
+    if: github.event_name == 'pull_request_target'
+invalid:
+  - |
+    on: pull_request_target
+  - |
+    on: [push, pull_request_target]
+  - |
+    on:
+      pull_request_target:
+        types: [opened]
+  - |
+    on:
+      "pull_request_target":

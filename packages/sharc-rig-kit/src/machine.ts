@@ -46,7 +46,7 @@ import { OpQueue, hex, pokeHalf, realRig, type RigOpener } from './ops.ts';
 import { buildMachine, type MachineBuilt, type Range } from './place.ts';
 import { PyRandom } from './prng.ts';
 import type { CallResult, RigPort } from './rig.ts';
-import { checkMachineGallery, frameHw, machineLabel, type MachineSpec } from './spec.ts';
+import { checkMachineGallery, machineLabel, paramHw, rowPlaces, type MachineSpec } from './spec.ts';
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
 const NAN = 0xffffffff;
@@ -185,8 +185,9 @@ export class MachineRig {
       if (p.voiceKnob !== undefined)
         // on the stock tune slot: the voice reads the word on its own knob, clamped to the default alone (as the machines service declares it)
         q.poke(nw(TABLE) + 2 + p.voiceKnob, p.default | (p.default << 16));
-      else if (!p.stock && 0 <= p.lo && p.lo <= p.hi && p.hi <= 0xffff)
+      else if (!p.stock && p.word === undefined && 0 <= p.lo && p.lo <= p.hi && p.hi <= 0xffff)
         q.poke(nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16));
+    q.poke(nw(TABLE) + 14, rowPlaces(spec.frame, spec.params));
     if (spec.noteOn !== null) {
       // words 16 to 19: note_on pc, state base, stride, clear bytes; word 22: the latched words
       q.poke(nw(TABLE) + 16, b.symbols[spec.noteOn]!);
@@ -282,7 +283,7 @@ export class MachineRig {
   setParam(id: string, word: number): void {
     const p = this.byId.get(id);
     if (!p) throw new Error(`${machineLabel(this.spec)}: no parameter ${id}`);
-    this.hw(frameHw(this.spec.frame, this.device === 'dt2' ? this.track : this.voice, p.knob), word);
+    this.hw(paramHw(this.spec.frame, this.device === 'dt2' ? this.track : this.voice, p), word);
   }
 
   setParams(values: Iterable<readonly [string, number]>): void {

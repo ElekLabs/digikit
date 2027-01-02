@@ -37,6 +37,7 @@ pub mod services;
 pub mod syspkg;
 pub mod typed;
 pub(crate) use patchkit_build::build;
+pub(crate) use patchkit_contract::declaration_feature;
 pub(crate) use patchkit_contract::expr;
 pub(crate) use patchkit_contract::fwnames;
 pub(crate) use patchkit_contract::platform_tables;

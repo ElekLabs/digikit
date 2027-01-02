@@ -436,11 +436,16 @@ class Uploader:
         # runtime 0.5.2 appends the id of the flashed image (8 bytes, patchkit stamps it) after the capability bits
         if caps is not None and len(b) >= end + 34:
             image_id = b[end + 26 : end + 34].hex()
+        # with FW_ID the firmware identity follows the service ABI word (4 bytes)
+        fw_id = None
+        if caps is not None and caps >> CAP["FW_ID"] & 1 and len(b) >= end + 46:
+            fw_id = b[end + 38 : end + 46].hex()
         return {
             "protocol": proto,
             "runtime": runtime,
             "caps": caps,
             "image_id": image_id,
+            "fw_id": fw_id,
             "port": port,
             "free_bytes": free,
             "max_chunk": max_chunk,
@@ -509,12 +514,15 @@ class Uploader:
             if len(out["modules"]) + len(out["services"]) >= page["total"] or not last:
                 return out
 
-    def capacity(self) -> list[dict[str, int]]:
+    def capacity(self) -> list[dict[str, Any]]:
         """CAPACITY (v2, capability POOLS): every pool of the device, paged by start index until the reply's total is reached. A pool is `{owner, name, limit, used,
         largest, limit_kind}`: owner and name are name hashes (`dkneeds.pool_of(pools, "core.arena")` finds one), the figures are in the pool's unit (KiB for
         `core.store`, bytes for `core.arena` and `core.dsp_area`), `largest` is 0 where it has no meaning and `limit_kind` is why the limit is what it is
         (`dkproto.LIMIT_KIND`). Raises `UploadError` on a runtime without the command."""
-        out: list[dict[str, int]] = []
+        from tools.device import dkneeds
+
+        dsp_cost = dkneeds.split_id("core.dsp_cost")
+        out: list[dict[str, Any]] = []
         while True:
             b = self._ok(CMD_CAPACITY, "capacity", struct.pack(">H", len(out)))
             total, _start, n = struct.unpack_from(">HHH", b, 0)
@@ -522,18 +530,24 @@ class Uploader:
                 owner, name, limit, used, largest, kind = struct.unpack_from(
                     ">IIIIIB", b, 6 + POOL_ENTRY_BYTES * i
                 )
-                out.append(
-                    {
-                        "owner": owner,
-                        "name": name,
-                        "limit": limit,
-                        "used": used,
-                        "largest": largest,
-                        "limit_kind": kind,
-                    }
-                )
+                pool: dict[str, Any] = {
+                    "owner": owner,
+                    "name": name,
+                    "limit": limit,
+                    "used": used,
+                    "largest": largest,
+                    "limit_kind": kind,
+                }
+                if (owner, name) == dsp_cost:
+                    at = 6 + POOL_ENTRY_BYTES * i + 21
+                    pool["voiceOffset"] = int.from_bytes(b[at : at + 3], signed=True)
+                out.append(pool)
             if n == 0 or len(out) >= total:
-                return out
+                break
+        for pool in out:
+            if "voiceOffset" in pool:
+                pool["fwId"] = self.info()["fw_id"]
+        return out
 
     def log_page(
         self, from_seq: int

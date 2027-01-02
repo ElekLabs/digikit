@@ -1,15 +1,19 @@
 //! `Provider::attach` and `Records::apply` of the machines: fill the reserved parameter, action, page and machine rows from the checked records of a module, then register
 //! its native pages.
 
+use crate::choices::ChoiceWords;
 use crate::controls::click_queue::{ClickAction, ClickQueue};
-use crate::controls::knob_turns::KnobTurns;
+use crate::controls::knob_turns::{KnobTurns, Options};
 use crate::declared::ApplyArgs;
+use crate::device::service_device::ServiceDevice;
+use crate::module_records::machine_params::has_param;
 use crate::module_records::parking::Parking;
 use crate::module_records::row_lowering;
 use crate::native_page::record;
 use crate::native_page::PageTable;
+use crate::native_words::{NativeSlot, NativeWords, WORDS};
 use crate::registry::Glyphs;
-use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
+use crate::registry::{copy_text, machine_text, KNOBS, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
 use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
@@ -17,11 +21,13 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_abi::provider::Consumer;
+use dkrt_sdk::choice::is_choice;
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION,
     SERVICE_MACHINE, SERVICE_PAGE, SERVICE_PARAM,
 };
 use dkrt_sdk::*;
+use dkrt_svc_bitmap::glyph::OFF_KIND;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
 /// The owners `fill_rows` publishes into.
@@ -41,6 +47,8 @@ pub(crate) struct Owners<'a> {
 /// registry applies one module at a time, in the UI task). It belongs to the owner.
 pub struct Applied {
     codes: [u32; MAX_PARAM],
+    /// the word of the sound of each parameter that has no knob position
+    words: [Option<NativeSlot>; MAX_PARAM],
     np: usize,
     ni: usize,
 }
@@ -55,6 +63,7 @@ impl Applied {
     pub const fn new() -> Applied {
         Applied {
             codes: [0; MAX_PARAM],
+            words: [None; MAX_PARAM],
             np: 0,
             ni: 0,
         }
@@ -116,6 +125,8 @@ impl Applied {
         let mut codes = [0u32; MAX_PARAM];
         let mut rows = [0usize; MAX_PARAM]; // the file's parameter i sits in row rows[i]
         let mut np = 0usize;
+        // the word of the sound of each parameter that is a choice (`choices`)
+        let mut choices = [None::<u8>; MAX_PARAM];
         for body in consumer
             .records(SERVICE_PARAM, KIND_PARAM)
             .chain(consumer.records(SERVICE_PARAM, KIND_PARAM_V2))
@@ -168,9 +179,32 @@ impl Applied {
                     );
                 }
             }
+            let offered = args.and_then(|a| a.options.get(np)).map_or(0, |o| o.0);
+            let glyph = args
+                .and_then(|a| a.glyph.get(np))
+                .filter(|&&g| g != 0)
+                .map_or(0, |&g| core.rd8(g + OFF_KIND as u32) as u8);
+            // word 1 of a row is the parameter's index in the sound
+            choices[np] = is_choice(role, offered, glyph).then_some(row.word(1) as u8);
             codes[np] = code;
             rows[np] = k;
+            self.words[np] = NativeSlot::decode(rd32(b.add(8)));
             np += 1;
+        }
+        // the lists among the module's rows and what depends on them (a list is declared before its dependents)
+        if let Some(a) = args {
+            for (i, &k) in rows.iter().take(np).enumerate() {
+                if let Some(&(offered, retired)) = a.options.get(i).filter(|o| o.0 != 0) {
+                    if !steps.set_list(k, Options::new(offered, retired)) {
+                        return E_FORMAT;
+                    }
+                }
+                if let Some(&(list, default)) = a.depends.get(i) {
+                    if let Some(&at) = rows.get(usize::from(list).wrapping_sub(1)) {
+                        steps.set_dependent(k, at, i32::from(default));
+                    }
+                }
+            }
         }
         // the bounds between the module's rows (`above` of a parameter entry): the lower row of each pair carries it
         if let Some(a) = args {
@@ -277,6 +311,38 @@ impl Applied {
             if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
                 return e;
             }
+            // the codes of its parameters on the words of the sound (the load check admits only words the device offers)
+            let first = ServiceDevice::native_words(iw(inf, w::DEVICE))
+                .first()
+                .copied()
+                .unwrap_or(0);
+            let mut native = [0; WORDS];
+            let mut i = 0;
+            while i < np {
+                if let Some(slot) = self.words[i] {
+                    if usize::from(slot.unit) == unit {
+                        native[usize::from(slot.word.wrapping_sub(first)) % WORDS] = codes[i];
+                    }
+                }
+                i += 1;
+            }
+            NativeWords::bound().take(iw(inf, w::M_DYN0), k, u32::from(first), native);
+            let mut whole = [0u8; MAX_PARAM];
+            let mut n = 0;
+            for (i, choice) in choices.iter().take(np).enumerate() {
+                if let Some(word) = *choice {
+                    if has_param(consumer, rd32(b), Some(unit), &self.words, i) {
+                        whole[n] = word;
+                        n += 1;
+                    }
+                }
+            }
+            ChoiceWords::bound().take(
+                ServiceDevice::mirror_rows(iw(inf, w::DEVICE)),
+                iw(inf, w::M_DYN0),
+                k,
+                &whole[..n],
+            );
             voices.publish(core, &s.types);
             parking.row_filled(k);
         }
@@ -306,26 +372,13 @@ impl Applied {
         // Snapshot only this machine's existing parameters, independently of
         // its page2 encoder bindings. Registry order is declaration order.
         let machine = rd32(b.add(4));
+        let unit = consumer
+            .records(SERVICE_MACHINE, KIND_MACHINE)
+            .position(|body| rd32(body.as_ptr()) == machine);
         let mut words = [0u32; 8];
         let mut count = 0;
         for (index, code) in codes[..np].iter().enumerate() {
-            let mut owned = false;
-            for (service, k, offset) in [
-                (SERVICE_MACHINE, KIND_MACHINE, 20),
-                (SERVICE_PAGE, KIND_PAGE, 4),
-            ] {
-                for body in consumer.records(service, k) {
-                    let row = body.as_ptr();
-                    if rd32(row) == machine {
-                        for j in 0..8 {
-                            if rd32(row.add(offset + 4 * j)) == (KNOB_PARAM | index as u32) {
-                                owned = true;
-                            }
-                        }
-                    }
-                }
-            }
-            if owned {
+            if has_param(consumer, machine, unit, &self.words, index) {
                 if count == words.len() {
                     rc = E_FORMAT;
                     break;

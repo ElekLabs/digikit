@@ -714,6 +714,11 @@ mirror_base = 25
 # The machine adapter's device facts (docs/design/module-sdk.md 5.2); generated into core/dsp-voice build/gen/adapter-{dev}.inc.
 # The knob position of parameter i is 0x6d + 0x49 v + slot: base and stride come from [modules.frame] above, the block length
 # from [board] (dsp_clock_hz / dsp_blocks_per_second, rounded).
+# The rows of words that the frame builder smooths once a block (finding 04, "The smoother"): one row a voice, `header_words` words and then the words of the sound.
+# The service copies the choice words over the smoothed row. The machine type of a voice is the first byte of its 0x99 bytes behind the smoothed words of the input.
+[machines]
+mirror = { row_words = 101, header_words = 17, type_at = 0xd8c, type_stride = 0x99 }
+
 [adapter.machine]
 voices          = 16                      # slots
 voice_unit      = "slot"                  # "track": voice record, voices in pairs; "slot": trig edge

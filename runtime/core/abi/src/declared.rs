@@ -85,7 +85,8 @@ pub struct DeclaredParameter {
     pub role: u8,
     pub display: u8,
     pub scope: u8,
-    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect's knob, as the bits of an `f32`.
+    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect's knob, as the bits of an `f32`. A knob of a machine has none: there these are `offered`, `retired` and the
+    /// place in the parameter table of the list it `depends` on (`NONE`); all 0 from a system package that does not read them.
     pub dsp: [u32; 3],
     /// The place in the parameter table of the earlier parameter of the same unit that this one stays above, or `NONE`.
     pub above: u32,
@@ -147,6 +148,15 @@ impl DeclaredParameter {
     /// Is this a parameter of the machine or effect (`kind`, a `unit_kind`) at place `unit` of its table?
     pub fn is_of(&self, kind: u32, unit: u32) -> bool {
         self.unit_kind == kind && self.unit == unit
+    }
+
+    /// The offered options of a machine's list (`DK_OFFERED`), 0 for none. Only a knob of a machine has them: in an effect's knob these bits are `dsp_min`.
+    pub fn offered(&self) -> u32 {
+        if self.unit_kind == unit_kind::MACHINE {
+            self.dsp[0]
+        } else {
+            0
+        }
     }
 
     /// A value to read an entry into.

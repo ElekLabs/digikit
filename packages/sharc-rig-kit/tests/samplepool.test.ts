@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { PLANE_L, PLANE_R, TOKEN, noise, pack, publish, writePlanes } from '../src/samplepool.ts';
+import { PLANE_L, PLANE_R, TOKEN, checkPlane, noise, pack, publish, writePlanes } from '../src/samplepool.ts';
 
 describe('pack', () => {
   it('puts two int16 samples in a word, the first in the low half, and pads an odd tail with zero', () => {
     expect(pack([1, -1, 3])).toEqual([0xffff0001, 3]);
+  });
+});
+
+describe('checkPlane', () => {
+  it('takes a plane inside L2 or external memory and refuses one past its window or on the rig buffers', () => {
+    checkPlane(PLANE_R, 0x2000);
+    // external memory, for a sample too long for L2
+    checkPlane(0x10000000, 0x100000);
+    // one word past L2, and a plane that starts where no window is
+    expect(() => checkPlane(PLANE_R, 0x2001)).toThrow(/leaves its memory window/);
+    expect(() => checkPlane(0x8040000, 1)).toThrow(/leaves its memory window/);
+    expect(() => checkPlane(0x80243ff, 2)).toThrow(/overlaps the rig's buffers/);
   });
 });
 

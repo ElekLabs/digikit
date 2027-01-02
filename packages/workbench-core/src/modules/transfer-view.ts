@@ -46,7 +46,7 @@ export function fitWarnings(row: { loaded: boolean; needs?: Needs }, cap: readon
   if (!cap || row.loaded || !row.needs) return [];
   const now = fitsNow(row.needs, cap);
   if (!now) return [];
-  if (now.notOffered) return [now.describe_by];
+  if (now.notOffered || now.unchecked) return [now.describe_by];
   const alone = fitsNow(row.needs, cap, true) === null;
   return [
     `${now.describe_by}${alone ? '; fits when the modules loaded now are not selected' : '; more than this device has'}`,

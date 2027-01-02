@@ -13,8 +13,15 @@
 #include "shot_params.h"
 #include "sample_view.h"
 
-/* The wave page binds START and END to these encoder positions (module.c); the page sets their turn scale (pages.c). */
-enum { SHOT_WAVE_SLOT_START = 4, SHOT_WAVE_SLOT_END = 7, SHOT_UNIT_RAW = 256 };
+/* Both pages bind the sample knobs to these encoder positions, E to H, and the wave page the zoom to C (module.c); the wave page sets the turn scale of the markers (pages.c). */
+enum {
+    SHOT_WAVE_SLOT_ZOOM = 2,
+    SHOT_WAVE_SLOT_START = 4,
+    SHOT_WAVE_SLOT_LOOP = 5,
+    SHOT_WAVE_SLOT_XFD = 6,
+    SHOT_WAVE_SLOT_END = 7,
+    SHOT_UNIT_RAW = 256
+};
 /* The fraction dot of the controls page's tune cell (pages.c), a lit pixel from the top left of the tune knob box (17 x 17, DK_KNOB_BOX_W/H): the one place the page draws it
    and the tests read it. */
 enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };

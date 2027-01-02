@@ -84,6 +84,10 @@ impl Subject for MachineSubject {
         Some(self.spec.layout.voice())
     }
 
+    fn voice_cost(&self) -> Option<u32> {
+        self.spec.voice_cost
+    }
+
     fn plays_samples(&self) -> bool {
         self.spec.sample_records.is_some()
     }

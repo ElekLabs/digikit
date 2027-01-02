@@ -234,11 +234,11 @@ describe('fxSpec', () => {
 
 describe('frame and parameter helpers', () => {
   it('finds the frame halfword of knob j of voice v', () => {
-    const frame = { base: 0x6d, stride: 48, group: 4, gap: 2 };
+    const frame = { base: 0x6d, stride: 48, group: 4, gap: 2, mirrorBase: 25 };
     expect(frameHw(frame, 0, 0)).toBe(0x6d);
     expect(frameHw(frame, 0, 4)).toBe(0x6d + 4 + 2); // the second group starts two halfwords later
     expect(frameHw(frame, 2, 5)).toBe(0x6d + 96 + 5 + 2);
-    expect(frameHw({ base: 1, stride: 10, group: 0, gap: 7 }, 1, 3)).toBe(14); // no groups: no gap
+    expect(frameHw({ base: 1, stride: 10, group: 0, gap: 7, mirrorBase: 25 }, 1, 3)).toBe(14); // no groups: no gap
   });
 
   it('puts the mid word of a parameter on the grid of words that are UI values times 256', () => {

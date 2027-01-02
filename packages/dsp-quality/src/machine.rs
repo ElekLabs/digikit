@@ -132,7 +132,7 @@ impl<'a> MachineRig<'a> {
         }
         let spec = self.spec;
         for p in &spec.params {
-            self.half(FRAME, spec.frame.index(track, p.knob), p.default);
+            self.half(FRAME, spec.frame.index(track, p.place), p.default);
         }
         self.set_note(60.0, 100);
         Ok(())
@@ -150,7 +150,7 @@ impl<'a> MachineRig<'a> {
                     self.spec.module, self.spec.device
                 )
             })?;
-        self.half(FRAME, self.spec.frame.index(self.track, p.knob), word);
+        self.half(FRAME, self.spec.frame.index(self.track, p.place), word);
         Ok(())
     }
 

@@ -38,7 +38,6 @@ const CATALOGUE: PoolInfo[] = [
 test('a pool takes its words from the catalogue; a pool it does not know is passed as it is', () => {
   const [dsp, types, other] = fitPools(
     [entry('core.dsp_cost', 1000, 0, 0), entry('machines.types', 8, 2, 6), entry('x.unknown', 1, 0, 1)],
-    undefined,
     CATALOGUE,
   );
   expect(dsp).toMatchObject({ title: 'DSP load', label: 'LOAD', limit: 1000 });
@@ -47,20 +46,10 @@ test('a pool takes its words from the catalogue; a pool it does not know is pass
   expect(other).toEqual({ owner: poolHash('x'), name: poolHash('unknown'), limit: 1, used: 0, largest: 1 });
 });
 
-test('a pool that counts its largest claim for every voice has the voices as its scale, and draws from its parent', () => {
-  const voice = entry('machines.voice_cost', 0xffffffff, 400, 100);
-  const [withVoices] = fitPools([voice], 8, CATALOGUE);
-  expect(withVoices).toMatchObject({
-    scale: 8,
-    parentOwner: poolHash('core'),
-    parentName: poolHash('dsp_cost'),
-  });
-  // without the profile's voices they are read back from the pool: used units are largest * scale
-  expect(fitPools([voice], undefined, CATALOGUE)[0]!.scale).toBe(4);
-  // nothing loaded says nothing: the pool stays a sum
-  expect(fitPools([entry('machines.voice_cost', 0xffffffff, 0, 0)], undefined, CATALOGUE)[0]).not.toHaveProperty(
-    'scale',
-  );
+test('a pool that counts its largest claim for every voice draws from its parent and carries no scale of its own', () => {
+  const [voice] = fitPools([entry('machines.voice_cost', 0xffffffff, 400, 100)], CATALOGUE);
+  expect(voice).toMatchObject({ parentOwner: poolHash('core'), parentName: poolHash('dsp_cost') });
+  expect(voice).not.toHaveProperty('scale');
 });
 
 test('the claims of a module are rows named from the catalogue, with hashes for a pool it lacks', () => {

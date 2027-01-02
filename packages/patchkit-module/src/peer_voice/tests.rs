@@ -5,7 +5,7 @@ fn desc(words: [u32; 8]) -> String {
     words.iter().map(|w| format!("{w:08x}")).collect()
 }
 
-const MACHINE: [u32; 8] = [sdk::DK_MAGIC, sdk::DK_MACHINE_V1, 4, 2, 64, 16, 0, 0];
+const MACHINE: [u32; 8] = [sdk::DK_MAGIC, sdk::DK_MACHINE_V1, 4, 2, 64, 16, 0, 4];
 
 fn symbol(name: &str, section: &str, value: u64) -> DkoSymbol {
     DkoSymbol {
@@ -412,4 +412,22 @@ fn a_peer_voice_may_hold_a_word_that_is_a_protected_window_of_main() {
         packed.is_ok_and(|s| !s.dsp.is_empty()),
         "a peer voice with the word packs"
     );
+}
+
+#[test]
+fn a_voice_that_uses_more_stack_than_it_declares_is_refused() {
+    // v_render at 0: lea -200(sp),sp; pea (a0); lea 204(sp),sp; rts, then v_note_on at 12: subq.l #8,sp; rts
+    let with_stack = |stack_bytes: u32| {
+        let mut words = MACHINE;
+        words[7] = stack_bytes;
+        let mut voice = object(words);
+        voice.sections[0].hex = "4fefff3848504fef00cc4e75518f4e75".into();
+        voice.sections[0].size = 16;
+        voice.symbols[0].value = 12;
+        voice.symbols[1].value = 0;
+        voice
+    };
+    // render: 200 for the frame, 4 for the push and 4 for the return address
+    assert!(parts("test/voice", &with_stack(208), "v").is_ok());
+    refused(&with_stack(207), "v_render uses up to 208 bytes of stack");
 }

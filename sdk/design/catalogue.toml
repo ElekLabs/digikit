@@ -546,6 +546,16 @@ group = "play"
 v1 = false
 note = "sample end marker on a waveform"
 [[glyph]]
+id = "play/loop-knob"
+group = "play"
+v1 = false
+note = "loop start marker on a waveform"
+[[glyph]]
+id = "play/crossfade"
+group = "play"
+v1 = false
+note = "loop crossfade: two hatched triangles"
+[[glyph]]
 id = "wave/saw-square"
 group = "wave"
 v1 = false

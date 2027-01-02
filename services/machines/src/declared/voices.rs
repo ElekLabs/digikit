@@ -56,6 +56,28 @@ pub fn voice_declared(b: &Collection, p: &Profile, plan: &Plan, m: usize) -> ([u
     (rng, latched)
 }
 
+/// Where the voice reads each of its words, for the voice row: nibble `w` holds the place of word `w`: a knob position (0 to 7), or 8 and up for the words of the
+/// sound that no knob holds, whose halfwords the DSP frame keeps in the first gap between knob halfwords; 0xf: the machine has no such word. The adapter reads
+/// each parameter from this and from nothing else.
+pub fn voice_places(b: &Collection, p: &Profile, plan: &Plan, m: usize) -> u32 {
+    let (base, group, _) = p.mirror;
+    let mut places = u32::MAX;
+    let mut i = 0;
+    while i < b.nparam {
+        let w = plan.word[i] as usize;
+        if plan.file[i] != u8::MAX && plan.machine[i] as usize == m && w < 8 {
+            let at = if plan.native[i] != 0 {
+                8 + u32::from(plan.native[i]) - base - group
+            } else {
+                u32::from(plan.vpos[i])
+            };
+            places = places & !(0xf << (4 * w)) | (at & 0xf) << (4 * w);
+        }
+        i += 1;
+    }
+    places
+}
+
 /// Does module record `rec` have a voice row for machine `m` of the collection? Its type is the number the sticky assignment gave the machine's key.
 pub(super) unsafe fn machines_with_rows<C: CoreApi>(
     core: &C,

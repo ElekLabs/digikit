@@ -81,3 +81,146 @@ name = "pitch-max"
 note = 127
 blocks = 200
 pitch_bound = "max"
+
+# A reader is dearest away from the sample's own pitch, at an end, at a seam and in a short loop. These runs drive those.
+[[sample.runs]]
+name = "pitched-fwd-oneshot"
+note = 67
+blocks = 120
+
+[[sample.runs]]
+name = "pitched-end-reached"
+note = 59
+blocks = 60
+end = 260 # Frame 128 at this length, reached after about four blocks.
+
+[[sample.runs]]
+name = "pitched-short-loop"
+note = 67
+blocks = 40
+start = 256 # Frames 126 to 128: a loop of two frames.
+end = 261
+play = 0x200
+
+[[sample.runs]]
+name = "pitched-short-rev-loop"
+note = 59
+blocks = 40
+start = 256
+end = 261
+play = 0x100
+
+[[sample.runs]]
+name = "pitched-slow-loop"
+note = 24
+blocks = 60
+start = 256
+end = 272 # Frames 126 to 134: the loop the reader takes frame by frame.
+play = 0x200
+
+[[sample.runs]]
+name = "pitched-high-loop"
+note = 108
+blocks = 60
+start = 256
+end = 318 # Frames 126 to 156: longer than one output step at this note, and crossed by most reads.
+play = 0x200
+
+# A reader that copies a short loop out cannot copy this one: every read behind its seam takes frames of its own.
+[[sample.runs]]
+name = "pitched-long-loop-far-up"
+note = 108
+blocks = 40
+start = 256 # Frames 126 to 378: a loop of 252 frames.
+end = 768
+play = 0x200
+pitch_bound = "max"
+
+# A loop as long as one output step wraps at every output, so the cursor is walked output by output.
+[[sample.runs]]
+name = "pitched-loop-of-one-step"
+note = 96
+blocks = 20
+start = 32512 # START at END: the shortest piece, the last 8 frames; note 96 steps 8 frames an output.
+end = 32512
+play = 0x200
+
+[[sample.runs]]
+name = "bend-from-the-original-pitch"
+note = 60
+blocks = 20
+start = 256
+end = 318
+play = 0x200
+bend_at = 4
+bend_to = 0x7000 # +48 semitones on the stock TUNE word, +18 in PITCH units.
+
+# A loop with a fade reads a second time in the fade: a long loop read pass by pass, a short one mixed into a copy, both ways and far up. LOOP and XFD play modes are 6 and 7.
+[[sample.runs]]
+name = "fade-long-fwd"
+note = 67
+blocks = 120
+start = 20000 # Frame 9843.
+loop = 24576 # Frame 12094: a loop of 3906 frames, the fade its last half.
+xfd = 0x7f00
+play = 0x700
+
+[[sample.runs]]
+name = "fade-long-rev"
+note = 59
+blocks = 60
+loop = 28672 # Frame 14110: the reverse note reaches its fade from the end.
+xfd = 0x7f00
+play = 0x600
+
+[[sample.runs]]
+name = "fade-short-fwd"
+note = 67
+blocks = 40
+start = 256 # Frames 126 to 378, the loop from 252.
+end = 768
+loop = 512
+xfd = 0x7f00
+play = 0x700
+
+[[sample.runs]]
+name = "fade-short-rev"
+note = 59
+blocks = 40
+start = 256
+end = 768
+loop = 512
+xfd = 0x7f00
+play = 0x600
+
+[[sample.runs]]
+name = "fade-far-up"
+note = 108
+blocks = 40
+start = 20000
+loop = 24576
+xfd = 0x7f00
+play = 0x700
+pitch_bound = "max"
+
+[[sample.runs]]
+name = "fade-long-window-far-up"
+note = 108
+blocks = 40
+start = 256 # Frames 126 to 630: a loop longer than the window, with its fade.
+end = 1280
+loop = 0
+xfd = 0x7f00
+play = 0x700
+pitch_bound = "max"
+
+[[sample.runs]]
+name = "fade-rev-far-up"
+note = 108
+blocks = 40
+start = 256
+end = 1280
+loop = 0
+xfd = 0x7f00
+play = 0x600
+pitch_bound = "max"

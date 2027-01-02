@@ -11,9 +11,9 @@ fn main() {
     let src = root.join("tests/c");
     println!("cargo:rerun-if-changed={}", sdk.display());
     println!("cargo:rerun-if-changed={}", src.display());
-    // the chooser view of the system package is tested here over the real glue (tests/c/chooser_view.c includes it)
-    let part = root.join("../../apps/ui-components");
-    println!("cargo:rerun-if-changed={}", part.display());
+    // the chooser view that a module links is tested here over the real glue (tests/c/chooser_view.c includes it)
+    let linked = root.join("../../../sdk/src");
+    println!("cargo:rerun-if-changed={}", linked.display());
     let mut sources: Vec<PathBuf> = std::fs::read_dir(&src)
         .expect("tests/c")
         .map(|e| e.unwrap().path())
@@ -27,8 +27,6 @@ fn main() {
         .flag("-Wextra")
         .flag("-Werror")
         .include(&sdk)
-        .include(part.join("src"))
-        .include(part.join("focus"))
         .files(&sources)
         .compile("dkrt_focus_c");
 }

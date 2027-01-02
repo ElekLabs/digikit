@@ -1,0 +1,8 @@
+# Where a voice reads each of its words, the whole way: the service writes `places` (row word 14) from a module's declaration (tests/collection.rs), and the
+# DSP adapter reads the words through it (tests/patchkit/test_dsp_voice_places.py). One case a line.
+# `knobs`: the knob parameters of the machine, in declaration order, then `keeps` of them that leave the level's knob free (they come last).
+# `sound words`: the word of a track's sound each parameter is stored in (the parameter table index; 25 is knob 0, words 29 and 30 lie between knobs 3 and 4).
+# device  plain  keeps  places    | sound words
+dt2       5      2      f9865421  | 26 27 31 32 33 29 30
+dt2       8      0      98765421  | 26 27 31 32 33 34 29 30
+dn2       8      0      73065421  | 26 27 29 30 31 25 28 32
