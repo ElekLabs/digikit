@@ -283,9 +283,14 @@ pub fn text(r: &StageReport) -> String {
         format!("{:>14} {:5.1}%{pb}{est}{pct}", c.self_count, c.share)
     };
     for row in &r.rows {
+        // what the sum covers: the nodes that share it, or why it is in none
+        let covers = match &row.outside {
+            Some(why) => why.clone(),
+            None => row.nodes.join(", "),
+        };
         let _ = writeln!(
             s,
-            "  {:<8} {:<12} {}",
+            "  {:<8} {:<12} {}  {covers}",
             row.stage,
             row.part,
             cell(&row.count)
