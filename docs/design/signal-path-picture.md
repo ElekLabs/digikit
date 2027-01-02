@@ -10,22 +10,25 @@ to the outputs, one number on each box. It scrolls; it is never shrunk. A click 
 other ends light, the rest is dimmed, nothing moves, and its page opens at the right with "From" and "To" in words.
 
 The main way of the sound stands at the left and is the brightest line; sends and returns are fainter. Boxes that share their
-lines stand in a frame with one line in and one out. A line that goes back (an analog FX block into the sends) is drawn upward.
+lines stand in a frame with one line in and one out. A line that goes back (an analog FX block into the sends) is drawn upward,
+and the page of the box that it leaves says "Back to Sends".
+
+A selected step belongs to one picture (release and kind of track) and ends with it, also when the view changes.
 
 ## Who does what
 
 | Layer | Job |
 | --- | --- |
 | `packages/device-model` | the topology: nodes with stable ids, edges, the path of a track |
-| `packages/workbench-core/src/path` | the graph of a picture, the size of each box, the layout, what a selection lights, costs by box id |
+| `packages/workbench-core/src/path` | the graph of a picture, the size of each box, the layout, what a selection lights, costs by box id, the track names, the words above the picture and on a step's page |
 | `apps/desktop/ui/src/explore/path` | a thin view: buttons, frames and SVG lines at their places; it draws and reports clicks |
 
 Frames, the main way and the sizes come from the topology's data. Nothing is decided by a device's name or a list of node ids.
 
 Each step and each frame has a line icon beside its name. The chain file says what a step does (`kind` of a
 `[[topology.node]]`, a closed set in `packages/device-model`); `apps/desktop/ui/src/path-icons.ts` has a drawing for each kind,
-and does not compile when one is missing. A box shows the number that a capture has for it alone, or "Shared" when it has only a part of a count with other steps; its
-page names them. One line above the picture says what the numbers are, from when, and how much of the load is in no step.
+and does not compile when one is missing. A box shows the number that a capture has for it alone, with "+ shared" when it also has a part of a count with other steps,
+or "Shared" when it has only that; its page names them. One line above the picture says what the numbers are, from when, and how much of the load is in no step.
 
 ## Where the layout runs
 
@@ -47,11 +50,17 @@ with the main way at the right is turned over (`mirror.ts`).
 5. Without a target the picture stands all the same: the stock path, no machine names, no numbers.
 6. A box links only to pages that exist: its functions, its knobs. Facts of a module stand there without a link.
 
+## Which release
+
+Each chain file says on which OS release its topology was read (`read_on`). A page of a box names it; the picture of another
+release of the device says "Checked on OS 1.17." above it. Modules and captures of the target show only on the release that the
+target runs (`data/firmware-hash.ts`).
+
 ## Where the numbers come from
 
 No live source measures the sound chip today: "Running now" has the main processor only. So the first version shows the last capture of
 this target and says so above the picture ("From capture, 14:32"). A live source for the sound chip is a step of its own, behind the same
-`LiveSource`.
+`LiveSource`. Only the emulator counts these blocks, so for a device the line says "Load: only in the emulator for now."
 
 ## Later, each with its own yes
 
