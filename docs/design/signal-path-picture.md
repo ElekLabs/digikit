@@ -40,6 +40,14 @@ No live source measures the sound chip today: "Running now" has the main process
 this target and says so beside the bar ("From capture, 14:32"). A live source for the sound chip is a step of its own, behind the same
 `LiveSource`.
 
+## No drawing library for now (looked at 2027-01-02)
+
+About a dozen boxes in a known order: SolidJS elements and SVG lines. `@dschz/solid-flow` 1.0.4 (xyflow for SolidJS) needs SolidJS 2; the
+Workbench is on 1.9.15, and its 0.2.6 for 1.x gets fixes only. A React island with the official xyflow brings a second UI framework,
+a last resort. `elkjs` calculates places for graphs of unknown shape; ours is known. A library is worth it when people drag and connect
+boxes, zoom and move, or when there are hundreds of them: then Solid Flow, after a move to SolidJS 2. Only the thin view would change:
+the graph is in the model and the places are calculated apart.
+
 ## Later, each with its own yes
 
 Look C (the cost as width) for profiling; who holds a knob; does it fit; the module that crashed; modulation as a second kind of line.
