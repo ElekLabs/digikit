@@ -48,7 +48,7 @@ export default function PathBox(props: {
       onClick={() => props.open()}
     >
       <span class="path-name">{name()}</span>
-      <Show when={words() || number()}>
+      <Show when={!!words() || !!number()}>
         <span class="path-facts">
           <small>{words()}</small>
           <span class="path-number">{number()}</span>

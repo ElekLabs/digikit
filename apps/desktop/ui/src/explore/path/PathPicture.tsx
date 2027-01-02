@@ -24,7 +24,8 @@ export default function PathPicture(props: { exploration: Exploration; picture: 
   const stop = () => selected() ?? props.picture.boxes[0]?.node.id;
   const valueOf = (id: string) => {
     const costs = model().costs();
-    return costs && (costs.boxes.get(id) ?? 'none');
+    if (!costs) return;
+    return costs.boxes.get(id) ?? 'none';
   };
   const boxes = () => [...element.querySelectorAll<HTMLElement>('[data-node]')];
 

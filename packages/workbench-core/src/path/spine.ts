@@ -1,7 +1,8 @@
 // What makes the main way one straight line: elk spreads the ends of a box's lines along its side, so a straight
 // line can join two boxes that do not stand under each other. A second layout gets fixed ends: the main line in
 // the middle of the box and the others beside it, in the order that the first layout gave them.
-import type { ElkExtendedEdge, ElkNode, ElkPort } from 'elkjs/lib/elk-api';
+import type { ElkExtendedEdge, ElkNode, ElkPort } from 'elkjs/lib/elk-api.js';
+import { coursesOf } from './courses.ts';
 
 /** Between the ends of two lines on one side of a box. */
 const GAP = 40;
@@ -51,20 +52,10 @@ export function withSpine(graph: ElkNode, first: ElkNode, main: ReadonlySet<stri
 
 /** Where each edge starts and ends, from the left of the picture, by edge id and side. */
 function endsOf(root: ElkNode): Map<string, number> {
-  const origins = new Map<string, number>();
-  const nodes: ElkNode[] = [];
-  const walk = (node: ElkNode, x: number) => {
-    origins.set(node.id, x);
-    nodes.push(node);
-    node.children?.forEach((child) => walk(child, x + child.x!));
-  };
-  walk(root, 0);
-  const out = new Map<string, number>();
-  for (const node of nodes)
-    for (const edge of (node.edges ?? []) as (ElkExtendedEdge & { container?: string })[]) {
-      const x = origins.get(edge.container ?? node.id)!;
-      out.set(`${edge.id} SOUTH`, x + edge.sections![0]!.startPoint.x);
-      out.set(`${edge.id} NORTH`, x + edge.sections!.at(-1)!.endPoint.x);
-    }
-  return out;
+  return new Map(
+    [...coursesOf(root).lines].flatMap(([id, points]): [string, number][] => [
+      [`${id} SOUTH`, points[0]![0]],
+      [`${id} NORTH`, points.at(-1)![0]],
+    ]),
+  );
 }

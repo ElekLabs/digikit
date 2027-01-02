@@ -59,7 +59,7 @@ test.each(pictures)('lines cross no more often than they did: $view', ({ view, p
   const found = pairs(picture).flatMap(({ one, two }) =>
     one.flatMap((piece) => two.filter((other) => crosses(piece, other))),
   );
-  expect(found).toHaveLength(crossings[view] ?? 0);
+  expect(found).toHaveLength(view in crossings ? crossings[view]! : 0);
 });
 
 test.each(pictures)('no box and no frame lies on another, and a frame holds its boxes: $view', ({ picture }) => {

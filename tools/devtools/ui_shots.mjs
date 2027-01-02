@@ -278,7 +278,7 @@ const signalPathShot = async (p) => {
   if (await p.eval("location.search.includes('modules')")) {
     await p.eval("window.__sim.selectTarget({ kind: 'emulator' })");
     await p.eval(
-      "window.__sim.sim.effects = [{ name: 'digikit/freqshift', route: 'send' }, { name: 'digikit/freqshift', route: 'master' }]",
+      "window.__sim.sim.effects = [{ name: 'test/demo-fx', route: 'send' }, { name: 'test/demo-fx', route: 'master' }]",
     );
   }
   await p.click('Path', '[role=radio]');

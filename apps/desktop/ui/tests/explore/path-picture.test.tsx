@@ -7,7 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import type { ExploreItem, Exploration } from '../../src/explore/exploration';
 import PathPicture from '../../src/explore/path/PathPicture';
 
-const picture = pictureOf(topologies['digitakt-ii']!, 'digitakt-ii', 'digital')!;
+const picture = pictureOf(topologies['digitakt-ii'], 'digitakt-ii', 'digital')!;
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -28,7 +28,7 @@ function mount() {
 
 const box = (id: string) => document.querySelector<HTMLButtonElement>(`[data-node="${id}"]`)!;
 const line = (name: string) => document.querySelector(`[data-line="${name}"]`)!;
-const places = () => [...document.querySelectorAll('[data-node]')].map((el) => el.getAttribute('style'));
+const places = () => [...document.querySelectorAll('[data-node]')].map((el) => String(el.getAttribute('style')));
 
 test('selecting a box lights what it is connected with, dims the rest and moves nothing', () => {
   mount();

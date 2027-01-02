@@ -7,11 +7,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { topologies } from '@digi/devices/topology';
-import Elk from 'elkjs/lib/elk.bundled.js';
+import type { ELK, ELKConstructorArguments } from 'elkjs/lib/elk-api.js';
+import bundled from 'elkjs/lib/elk.bundled.js';
 import { graphOf } from '../src/path/graph.ts';
 import { layOut, type Places } from '../src/path/layout.ts';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '../src/path/gen/places.json');
+// its types give the module, not the constructor that Node's default import is
+const Elk = bundled as unknown as new (args?: ELKConstructorArguments) => ELK;
 const elk = new Elk();
 const places: Record<string, Record<string, Places>> = {};
 for (const [stem, topology] of Object.entries(topologies))

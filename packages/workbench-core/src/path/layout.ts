@@ -1,13 +1,14 @@
 // Where the boxes, the frames and the lines of a graph stand. elkjs places them, from top to bottom; the caller
 // brings it, so that the app can run on places that were calculated before.
-import type { ELK, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
+import type { ELK, ElkNode } from 'elkjs/lib/elk-api.js';
 import { boxSize } from './box-size.ts';
+import { coursesOf, type Point } from './courses.ts';
 import type { Graph } from './graph.ts';
 import { lineKey } from './lines.ts';
 import { mainAtLeft } from './mirror.ts';
 import { withSpine } from './spine.ts';
 
-export type Point = [number, number];
+export type { Point };
 /** x, y, width, height. */
 export type Rect = [number, number, number, number];
 
@@ -69,29 +70,16 @@ export async function layOut(graph: Graph, elk: ELK): Promise<Places> {
   const root = await elk.layout(withSpine(input, first, main));
 
   const places: Places = { width: round(root.width!), height: round(root.height!), boxes: {}, frames: {}, lines: {} };
-  /** Where the children of a node count from. */
-  const origins = new Map<string, Point>();
-  const nodes: ElkNode[] = [];
-  const walk = (node: ElkNode, x: number, y: number) => {
-    origins.set(node.id, [x, y]);
-    nodes.push(node);
-    for (const child of node.children ?? []) {
-      const into = child.children ? places.frames : places.boxes;
-      into[child.id] = [round(x + child.x!), round(y + child.y!), round(child.width!), round(child.height!)];
-      walk(child, x + child.x!, y + child.y!);
-    }
-  };
-  walk(root, 0, 0);
-  for (const node of nodes)
-    for (const edge of (node.edges ?? []) as (ElkExtendedEdge & { container?: string })[]) {
-      const [x, y] = origins.get(edge.container ?? node.id)!;
-      const line = graph.lines[Number(edge.id.slice('line'.length))]!;
-      places.lines[lineKey(line)] = (edge.sections ?? []).flatMap((section) =>
-        [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map((point): Point => [
-          round(x + point.x),
-          round(y + point.y),
-        ]),
-      );
-    }
+  const { nodes, lines } = coursesOf(root);
+  for (const { node, x, y } of nodes)
+    (node.children ? places.frames : places.boxes)[node.id] = [
+      round(x),
+      round(y),
+      round(node.width!),
+      round(node.height!),
+    ];
+  graph.lines.forEach((line, at) => {
+    places.lines[lineKey(line)] = lines.get(`line${at}`)!.map(([x, y]): Point => [round(x), round(y)]);
+  });
   return mainAtLeft(places, [...new Set(graph.lines.flatMap((line) => (line.main ? [line.from, line.to] : [])))]);
 }
