@@ -92,6 +92,26 @@ impl Dev {
         std::format!("{}-{}", self.name, stem.rsplit("OS").next().unwrap())
     }
 
+    /// Whether the service `nx` has an object of its own for this device, built with other cargo features. Its file then carries only the entries for this device, and the
+    /// host's build of the glue (the common features) does not stand for it in the slot fills.
+    fn has_own_build(&self, nx: &str) -> bool {
+        let Some(dir) = nx.strip_prefix("core/") else {
+            return false;
+        };
+        let manifest = repo().join(dir).join("dks/module.toml");
+        let Ok(text) = std::fs::read_to_string(&manifest) else {
+            return false;
+        };
+        let text: toml::Table = text.parse().unwrap();
+        let objects = text.get("object").and_then(|o| o.as_array());
+        objects.into_iter().flatten().any(|o| {
+            o.get("features").is_some()
+                && o.get("devices")
+                    .and_then(|d| d.as_array())
+                    .is_some_and(|d| d.iter().any(|d| d.as_str() == Some(self.name)))
+        })
+    }
+
     /// False (with a note) when the firmware is not here: its images are not made, and nothing of this device can be assembled.
     pub(crate) fn has_firmware(&self) -> bool {
         let ok = repo().join(self.firmware).exists();
@@ -457,6 +477,15 @@ impl Image {
             tables,
             modules: set_modules(dev, set),
         }
+    }
+
+    /// This image as one from before the flashed part of the sample pool: without its module, its tables and its DSP slot.
+    fn before_the_pool_part(mut self) -> Image {
+        self.modules.retain(|m| m != "core/sample-pool");
+        self.entries.retain(|(name, ..)| {
+            !["sample_port_info", "store_reader_info", "pool_rx"].contains(&name.as_str())
+        });
+        self
     }
 
     /// The platform of the device with this image's table.
@@ -1467,7 +1496,7 @@ unsafe fn imports_resolve(l: &mut Boot, image: &Image, file: &[u8], what: &str) 
 
 /// The `dyndsp_info` table of the host tests for the providers of `plan` that have a DSP part: the device word of their DSP header, a wide area and one import per
 /// `DSP_IMPORT` line of the dyndsp source of the device. `None` when no provider has a DSP part.
-fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan) -> Option<Vec<u32>> {
+fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan, without: Option<&str>) -> Option<Vec<u32>> {
     let mut device = None;
     for j in 0..plan.np {
         let path = l.found.path(j);
@@ -1489,6 +1518,7 @@ fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan) -> Option<Vec<u32>> {
         .lines()
         .filter_map(|t| t.trim().strip_prefix("DSP_IMPORT "))
         .map(str::trim)
+        .filter(|n| !without.is_some_and(|prefix| n.starts_with(prefix)))
         .collect();
     let mut t = vec![0u32; dkrt_abi::dsp::I_IMPORTS];
     t[dkrt_abi::dsp::I_MAGIC] = dkrt_abi::dsp::INFO_MAGIC;
@@ -1521,7 +1551,15 @@ pub(super) struct DspEnv {
 }
 
 pub(super) unsafe fn dsp_env(dev: Dev, l: &Boot, plan: &Plan) -> Option<DspEnv> {
-    let info = dsp_info_of(dev, l, plan)?;
+    dsp_env_over(dsp_info_of(dev, l, plan, None)?)
+}
+
+/// [`dsp_env`] of a core whose import table lacks the names that start with `prefix`.
+unsafe fn dsp_env_without(dev: Dev, l: &Boot, plan: &Plan, prefix: &str) -> Option<DspEnv> {
+    dsp_env_over(dsp_info_of(dev, l, plan, Some(prefix))?)
+}
+
+unsafe fn dsp_env_over(info: Vec<u32>) -> Option<DspEnv> {
     let guard = crate::package::cleanup_tests::VoiceInfoGuard::set(info.as_ptr());
     let script = crate::package::cleanup_tests::LinkScript::new(true);
     Some(DspEnv {
@@ -2454,29 +2492,36 @@ fn a_sample_pool_user_is_refused_without_the_samples_service_file() {
     }
 }
 
-/// `samples.dks` is on the card and the image set has no sample-pool adapter (the DN2 device set): the plan refuses the user of the samples service with a reason, and
-/// nothing is loaded.
+/// `samples.dks` of today on a Digitone II core from before the flashed part of the sample pool (no `core/sample-pool`, and none of its names in the DSP import table):
+/// the service file is refused at its DSP imports with `E_DSP_IMPORT`, whose text says to flash, and the user of the service is refused for it.
 #[test]
-fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
+fn the_samples_service_file_on_a_core_without_the_flashed_pool_part_is_refused_with_e_dsp_import() {
     let _g = clean();
     for dev in DEVICES
         .iter()
         .filter(|d| d.has_firmware() && d.name == "dn2")
     {
-        let image = Image::read(*dev, "device");
-        assert!(
-            !image.modules.iter().any(|r| r == "core/sample-pool"),
-            "the set is expected to leave the adapter out"
-        );
+        let image = Image::read(*dev, "device").before_the_pool_part();
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &SERVICES);
-            // the search finds the file and cannot tell what the image lacks: the file fills a slot of the sample-pool adapter, the image has no such slot, so the file is refused at its activation (`E_FORMAT`) and the module then misses its service; the stand-in address of its optional imports plays no part
-            assert_eq!(plan.np, 1);
+            let samples = (0..plan.np)
+                .find(|j| l.found.path(*j) == b"services/samples.dks")
+                .map(|j| PackageId((PROVIDER_BASE + j) as u8))
+                .expect("the search finds the samples service");
+            // the names of the pool's part came with the flashed part: an older core's table has none of them
+            let _dsp = dsp_env_without(*dev, &l, &plan, "_sp_");
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
+            let why = run
+                .report
+                .refused()
+                .iter()
+                .find(|r| r.package == samples)
+                .expect("samples.dks is refused")
+                .reason;
             assert_eq!(
-                records::module(PROVIDER_BASE).used,
-                0,
-                "{}: samples.dks loaded without the sample-pool adapter",
+                crate::package::lifecycle::code_of(&why),
+                E_DSP_IMPORT,
+                "{}",
                 dev.name
             );
             assert!(
@@ -2485,6 +2530,7 @@ fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
                 dev.name,
                 run.verdict(0)
             );
+            assert_eq!(l.installer.count(), 0, "{}", dev.name);
         }
         let _ = clean_state();
     }
@@ -2827,14 +2873,18 @@ fn every_service_of_the_card_loads_together_on_the_emulator_and_the_device_image
                 &LFO_SHAPE,
                 &SVC_USER,
                 &SHORTCUT_DEMO,
-                &PROJECT_USER
+                &PROJECT_USER,
+                &TRACK_SELECT
             ];
-            let mut want = std::vec!["machines", "fx", "lfo", "svc-test", "shortcuts", "project"];
-            // the samples service file needs the sample-pool adapter (`requires`), which the DN2 device image leaves out (the DN2 pool is not proven on hardware)
-            if !(dev.name == "dn2" && set == "device") {
-                modules.push(&TRACK_SELECT);
-                want.push("samples");
-            }
+            let want = [
+                "machines",
+                "fx",
+                "lfo",
+                "svc-test",
+                "shortcuts",
+                "project",
+                "samples",
+            ];
             if dev.name == "dn2" {
                 modules.push(&DYN_MACHINE);
             }
@@ -3713,29 +3763,31 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             // as absent when it is `optional` (`declared_offsets`), so it is not compared; a required hook that the port lacks stays and is refused by the load. A fill of another device is dropped the same way. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
             for i in 0..header.n {
                 let h = header.items[i];
-                let absent = dkheader::hook_is_optional(h.b)
+                let absent = h.tag == Declare::HOOK
+                    && dkheader::hook_is_optional(h.b)
                     && port
                         .find_site(h.a)
                         .is_some_and(|x| x.flags & dkheader::FLAG_ABSENT != 0);
-                if h.tag == Declare::HOOK
-                    && (absent || !dkheader::hook_for_device(h.b, dev.profile.id))
-                {
+                let dropped = match h.tag {
+                    t if t == Declare::HOOK => {
+                        absent || !dkheader::hook_for_device(h.b, dev.profile.id)
+                    }
+                    t if t == Declare::SLOT => !dkheader::slot_for_device(h.b, dev.profile.id),
+                    _ => false,
+                };
+                if dropped {
                     let (g, w) = (
-                        got.iter()
-                            .filter(|x| x.0 == Declare::HOOK && x.1 == h.a)
-                            .count(),
-                        want.iter()
-                            .filter(|x| x.0 == Declare::HOOK && x.1 == h.a)
-                            .count(),
+                        got.iter().filter(|x| x.0 == h.tag && x.1 == h.a).count(),
+                        want.iter().filter(|x| x.0 == h.tag && x.1 == h.a).count(),
                     );
                     if g > w {
-                        let at = got
-                            .iter()
-                            .position(|x| x.0 == Declare::HOOK && x.1 == h.a)
-                            .unwrap();
+                        let at = got.iter().position(|x| x.0 == h.tag && x.1 == h.a).unwrap();
                         got.remove(at);
                     }
                 }
+            }
+            if dev.has_own_build(s.nx) {
+                got.retain(|x| x.0 != Declare::SLOT || want.contains(x));
             }
             got.sort();
             want.sort();
