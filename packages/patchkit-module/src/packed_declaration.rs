@@ -7,13 +7,14 @@ mod refusal;
 
 pub use against_manifest::ID_LIST;
 
+use crate::declaration_feature::{DeclarationFeature, DeclarationFeatures};
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::module_shortcuts::TableSizes;
 use crate::packed_table::{EntrySizes, PackedTable};
 use dkrt_sdk::choice::{GLYPH_OFF_KIND, narrow_number};
 use dkrt_sdk::declaration as layout;
-use module_tables::{Declaration, RecordSizes, TableKind, check};
+use module_tables::{Declaration, Memory, ParameterDef, RecordSizes, TableKind, check};
 
 /// One machine or effect, with the routes of an effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,8 +30,8 @@ pub struct PackedDeclaration {
     /// (the unit's id, `-` for a setting of the module; the parameter's id; `DK_PARAM_KEEPS_LEVEL`), in table order
     parameters: Vec<(String, String, bool)>,
     pages: u32,
-    /// Whether a setting names its word.
-    setting_words: bool,
+    /// The newer fields and flags that the parameters use.
+    features: DeclarationFeatures,
     exports: Vec<(u32, u32)>,
     /// (the parameter's id, how many values): the narrow numbers of the machines, which the firmware smooths
     gliding: Vec<(String, i32)>,
@@ -76,6 +77,22 @@ fn tables() -> [(TableKind, PackedTable); 4] {
             max.machine_pages as u32,
         ),
     ]
+}
+
+/// The newer fields and flags that one parameter uses.
+fn features_of<M: Memory>(p: &ParameterDef<M>) -> impl Iterator<Item = DeclarationFeature> {
+    use DeclarationFeature::*;
+    let [offered, retired] = p.options();
+    let keeps_level = u32::from(p.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0;
+    [
+        (SettingWord, p.unit().is_none() && p.has_word()),
+        (Offered, offered != 0),
+        (Retired, retired != 0),
+        (Depends, p.depends().is_some()),
+        (KeepsLevel, keeps_level),
+    ]
+    .into_iter()
+    .filter_map(|(feature, used)| used.then_some(feature))
 }
 
 impl PackedDeclaration {
@@ -124,7 +141,7 @@ impl PackedDeclaration {
         }
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
-            out.setting_words |= parameter.unit().is_none() && parameter.has_word();
+            features_of(&parameter).for_each(|f| out.features.add(f));
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
             let glyph = parameter
                 .glyph()
@@ -188,8 +205,8 @@ impl PackedDeclaration {
         !self.machines.is_empty()
     }
 
-    pub fn names_setting_words(&self) -> bool {
-        self.setting_words
+    pub fn features(&self) -> DeclarationFeatures {
+        self.features
     }
 
     pub fn declares_effects(&self) -> bool {

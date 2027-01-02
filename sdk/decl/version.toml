@@ -18,7 +18,6 @@ large_arena = "0.21.3" # minimum runtime for a file whose load does not fit the 
 parameters_part = "0.21.4" # minimum runtime for a service file that carries the parameter store part (PART_PARAMETERS = 11): an older runtime would not find its parameters. As `command_part`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`
 device_knobs_part = "0.21.10" # minimum runtime for a service file that carries the knob store part (PART_DEVICE_KNOBS = 14): an older runtime would load it and never ask it, so every knob of the device would be missing. As `parameters_part`
 action_numbers = "0.21.10" # minimum runtime for a content module with a numbered action (`count` of `dk_action_def`): an older runtime reads that word as reserved and refuses the module with E_FORMAT, so the file must meet a version refusal first. As `module_bindings`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`
-setting_words = "0.21.11" # minimum runtime for a content module with a setting that names its word (`arg` of a `dk_parameter_def` with no unit): an older runtime refuses that field on a setting, so the file must meet a version refusal first. As `action_numbers`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`
 version = "0.21.12"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
 # (`since` is a runtime version, or "next" for a call that is not in a release yet: it counts as `version`, and `nx release version` of the group `runtime` writes the new number in its place), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
@@ -34,3 +33,10 @@ version = "0.21.12"  # 0.x (stable is 1.0.0): a MINOR may break (an import chang
 runtime = "0.21.6"
 machines = "0.15.0"
 fx = "0.11.0"
+
+[declaration_features] # the newer fields and flags of the declaration tables: the first `runtime` that takes each one, and the first `machines` where that service acts on it. `patchkit pack` requires both of a module that uses the feature: an older runtime refuses the field or does not see it, and an older service does not act on it. `patchkit gen` refuses a floor on another MAJOR.MINOR than its owner's version, or above it
+setting_words = { runtime = "0.21.11" }                    # a setting that names its word (`arg` with no unit)
+offered = { runtime = "0.21.12", machines = "0.15.1" }     # `offered`
+retired = { runtime = "0.21.12", machines = "0.15.1" }     # `retired`
+depends = { runtime = "0.21.12", machines = "0.15.1" }     # `depends`
+keeps_level = { runtime = "0.21.12", machines = "0.15.1" } # DK_PARAM_KEEPS_LEVEL
