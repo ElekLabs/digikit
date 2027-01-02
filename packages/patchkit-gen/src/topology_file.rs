@@ -69,6 +69,7 @@ fn device(topology: &Topology) -> Value {
         }
     }
     json!({
+        "readOn": topology.read_on(),
         "nodes": topology.nodes().iter().map(node).collect::<Vec<_>>(),
         "edges": topology.edges().iter().map(edge).collect::<Vec<_>>(),
         "paths": paths,

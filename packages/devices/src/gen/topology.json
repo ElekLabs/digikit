@@ -417,6 +417,7 @@
         "master.output"
       ]
     },
+    "readOn": "1.17",
     "shared": [
       "input.lr",
       "send.chorus",
@@ -837,6 +838,7 @@
         "master.output"
       ]
     },
+    "readOn": "1.12",
     "shared": [
       "input.lr",
       "send.chorus",
@@ -1314,6 +1316,7 @@
         "master.output"
       ]
     },
+    "readOn": "1.42",
     "shared": [
       "input.lr",
       "send.delay",

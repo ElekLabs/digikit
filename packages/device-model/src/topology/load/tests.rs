@@ -7,6 +7,8 @@ fn declared(anchor: &str) -> bool {
 }
 
 const DEVICE: &str = r#"
+[[firmware]]
+version = "1.0"
 [[track]]
 kind = "digital"
 count = 2
@@ -44,6 +46,9 @@ bus = "master"
 [chain.slots]
 total = 1
 send = 0
+
+[topology]
+read_on = "1.0"
 
 [[topology.node]]
 id = "track.filter"
@@ -170,6 +175,22 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
             .to_string();
         assert!(error.contains(said), "{said}: {error}");
     }
+}
+
+#[test]
+fn the_facts_name_a_release_of_the_device() {
+    for (from, to) in [
+        ("read_on = \"1.0\"", ""),
+        ("read_on = \"1.0\"", "read_on = \"2.0\""),
+    ] {
+        let text = CHAIN.replacen(from, to, 1);
+        let error = Topology::from_toml(&text, DEVICE, &declared)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("read_on"), "{error}");
+    }
+    let topology = Topology::from_toml(CHAIN, DEVICE, &declared).unwrap();
+    assert_eq!(topology.read_on(), "1.0");
 }
 
 #[test]

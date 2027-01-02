@@ -42,6 +42,8 @@ export interface TopologyEdge {
 }
 
 export interface Topology {
+  /** The OS release on which the facts were read. */
+  readOn: string;
   nodes: readonly TopologyNode[];
   edges: readonly TopologyEdge[];
   /** The node ids of each kind of track, in the order of the sound. */

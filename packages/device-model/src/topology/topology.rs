@@ -83,15 +83,30 @@ impl std::error::Error for TopologyError {}
 pub struct Topology {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
+    read_on: String,
 }
 
 impl Topology {
+    pub(crate) fn with_read_on(mut self, release: String) -> Topology {
+        self.read_on = release;
+        self
+    }
+
+    /// The OS release on which the facts were read; empty for a topology that no file gave.
+    pub fn read_on(&self) -> &str {
+        &self.read_on
+    }
+
     /// Check the nodes and lines, and put the nodes in signal order: a node comes after all that flow into it, and else stays in the
     /// order given.
     pub fn build(nodes: Vec<Node>, edges: Vec<Edge>) -> Result<Topology, TopologyError> {
         check_lines(&nodes, &edges)?;
         let nodes = in_signal_order(nodes, &edges)?;
-        let topology = Topology { nodes, edges };
+        let topology = Topology {
+            nodes,
+            edges,
+            read_on: String::new(),
+        };
         topology.check_feedback()?;
         topology.check_or_after()?;
         for node in &topology.nodes {

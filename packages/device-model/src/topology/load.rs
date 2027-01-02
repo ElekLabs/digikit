@@ -33,6 +33,8 @@ impl std::error::Error for TopologyLoadError {}
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Table {
+    /// The OS release of the device on which the facts were read.
+    read_on: Option<String>,
     #[serde(default)]
     node: Vec<NodeRow>,
 }
@@ -90,6 +92,30 @@ struct File {
     topology: Table,
 }
 
+#[derive(Deserialize)]
+struct Releases {
+    #[serde(default)]
+    firmware: Vec<Release>,
+}
+
+#[derive(Deserialize)]
+struct Release {
+    version: String,
+}
+
+/// The release of the facts is one that the device file lists.
+fn read_on(word: Option<String>, device_file: &str) -> Result<String, TopologyLoadError> {
+    let releases: Releases =
+        toml::from_str(device_file).map_err(|e| TopologyLoadError::Node(e.to_string()))?;
+    word.filter(|word| releases.firmware.iter().any(|r| &r.version == word))
+        .ok_or_else(|| {
+            TopologyLoadError::Node(
+                "[topology] read_on = \"the OS release of the facts\", one of the device file"
+                    .into(),
+            )
+        })
+}
+
 /// A fact that was not read from the firmware says what would settle it there, and one that was has nothing open.
 fn settled(
     id: &str,
@@ -117,15 +143,17 @@ impl Topology {
     /// this device have an anchor of a name.
     pub fn from_toml(
         chain: &str,
-        device: &str,
+        device_file: &str,
         declared: &dyn Fn(&str) -> bool,
     ) -> Result<Topology, TopologyLoadError> {
         let data = ChainData::from_chain_toml(chain).map_err(TopologyLoadError::Chain)?;
         let stages = data.chain().map_err(TopologyLoadError::Chain)?;
-        let device = DeviceTracks::from_device_toml(device).map_err(TopologyLoadError::Tracks)?;
+        let device =
+            DeviceTracks::from_device_toml(device_file).map_err(TopologyLoadError::Tracks)?;
         let (tracks, parts) = (device.tracks(), device.parts());
         let file: File =
             toml::from_str(chain).map_err(|e| TopologyLoadError::Node(e.to_string()))?;
+        let read_on = read_on(file.topology.read_on, device_file)?;
         let (mut nodes, mut edges) = (vec![], vec![]);
         for row in file.topology.node {
             let id = row.id;
@@ -245,7 +273,9 @@ impl Topology {
                 )));
             }
         }
-        Topology::build(nodes, edges).map_err(TopologyLoadError::Topology)
+        Topology::build(nodes, edges)
+            .map(|topology| topology.with_read_on(read_on))
+            .map_err(TopologyLoadError::Topology)
     }
 }
 

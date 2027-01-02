@@ -208,6 +208,9 @@ send = 2
 # default), "manual" or "none" (drawn as unproven); `open` says what would settle in the firmware what was not read from it. `or_after`: the routing knob
 # can move the step there. `feedback`: the line leads back to a node that the sound already passed. Nodes come in signal order; positions are the view's.
 
+[topology]
+read_on = "1.17" # the OS release on which the facts below were read
+
 [[topology.node]]
 id = "track.machine"
 name = "Machine"
