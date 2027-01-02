@@ -59,19 +59,10 @@
 .path-load p {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 8px;
   margin: 6px 0;
   color: var(--ink-2);
   font-size: var(--t-xs);
-}
-.path-load .path-shared {
-  display: block;
-}
-.path-load .seg-boxes {
-  background: var(--ink-3);
-}
-.path-load .seg-others {
-  background: var(--line-2);
 }
 .path-picture {
   position: relative;

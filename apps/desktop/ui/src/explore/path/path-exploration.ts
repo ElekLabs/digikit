@@ -5,6 +5,7 @@ import { topologies } from '@digi/devices/topology';
 import { errorText } from '@digi/error-text';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { boxCosts } from '@digi/workbench-core/path/box-costs.ts';
+import { namesOf } from '@digi/workbench-core/path/names.ts';
 import { pictureOf } from '@digi/workbench-core/path/picture.ts';
 import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import type { TargetCapture, TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
@@ -105,5 +106,7 @@ export function createPathExploration(deps: PathExplorationDeps) {
     failure: () => answer()?.failure,
     modulesAt: (site?: string) => effects.latest?.get(site ?? '') ?? [],
     node: (id: string) => topology()?.nodes.find((node) => node.id === id),
+    /** The name of a step on a page. */
+    nameOf: (id: string) => namesOf(topology()?.nodes ?? [])(id),
   };
 }

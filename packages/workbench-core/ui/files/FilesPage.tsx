@@ -342,7 +342,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
   const usageParts = (u: StoreUsage): UsagePart[] => [
     ...u.used.map((x) => ({
       key: x.key,
-      size: x.bytes,
+      bytes: x.bytes,
       title: `${x.label} ${formatBytes(x.bytes)}, ${plural(x.files, 'file')}`,
       legend: `${x.label} ${formatBytes(x.bytes)} · ${plural(x.files, 'file')}`,
     })),
@@ -350,13 +350,13 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       ? [
           {
             key: 'overhead',
-            size: u.overhead ?? 0,
+            bytes: u.overhead ?? 0,
             title: `Overhead ${formatBytes(u.overhead ?? 0)}`,
             legend: `Overhead ${formatBytes(u.overhead ?? 0)}`,
           },
         ]
       : []),
-    { key: 'free', size: u.free, title: `Free ${formatBytes(u.free)}`, legend: `Free ${formatBytes(u.free)}` },
+    { key: 'free', bytes: u.free, title: `Free ${formatBytes(u.free)}`, legend: `Free ${formatBytes(u.free)}` },
   ];
   const usageText = (): string => {
     const u = snap()?.usage;

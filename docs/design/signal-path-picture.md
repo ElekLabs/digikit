@@ -24,8 +24,8 @@ Frames, the main way and the sizes come from the topology's data. Nothing is dec
 
 Each step and each frame has a line icon beside its name. The chain file says what a step does (`kind` of a
 `[[topology.node]]`, a closed set in `packages/device-model`); `apps/desktop/ui/src/path-icons.ts` has a drawing for each kind,
-and does not compile when one is missing. A box shows a number when a capture has one for it; "Shared" when its function's
-count also holds other steps.
+and does not compile when one is missing. A box shows the number that a capture has for it alone, or "Shared" when it has only a part of a count with other steps; its
+page names them. One line above the picture says what the numbers are, from when, and how much of the load is in no step.
 
 ## Where the layout runs
 
@@ -50,7 +50,7 @@ with the main way at the right is turned over (`mirror.ts`).
 ## Where the numbers come from
 
 No live source measures the sound chip today: "Running now" has the main processor only. So the first version shows the last capture of
-this target and says so beside the bar ("From capture, 14:32"). A live source for the sound chip is a step of its own, behind the same
+this target and says so above the picture ("From capture, 14:32"). A live source for the sound chip is a step of its own, behind the same
 `LiveSource`.
 
 ## Later, each with its own yes

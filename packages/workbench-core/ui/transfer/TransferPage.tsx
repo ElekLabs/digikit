@@ -168,7 +168,7 @@ export default function TransferPage(props: {
     const b = storageBar(usage, activeMode(), added);
     const parts: UsagePart[] = b.segments.map((x) => ({
       key: x.key,
-      size: x.bytes,
+      bytes: x.bytes,
       title: `${x.label} ${formatBytes(x.bytes)}`,
       legend: `${x.label} ${formatBytes(x.bytes)}`,
     }));

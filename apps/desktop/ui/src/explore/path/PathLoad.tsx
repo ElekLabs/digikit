@@ -1,52 +1,41 @@
-// The load above the picture, and where the numbers are from.
-import { For, Show, type JSX } from 'solid-js';
+// The line above the picture: what the numbers on the boxes are, and where they are from.
+import { Show, type JSX } from 'solid-js';
 import { percent } from '@digi/workbench-core/path/box-costs.ts';
-import UsageBar from '@digi/workbench-core/ui/components/UsageBar.tsx';
 import type { PathExploration } from './path-exploration';
 
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-const part = (key: string, size: number, name: string) => {
-  const legend = `${name} ${percent(size)}`;
-  return { key, size, title: legend, legend };
-};
-
 export default function PathLoad(props: { path: PathExploration }): JSX.Element {
-  const names = (ids: string[]) => ids.map((id) => props.path.node(id)?.name ?? id).join(', ');
+  /** With a calibration the whole load is known; else the numbers are shares of what was measured. */
+  const whole = () => {
+    const costs = props.path.costs();
+    if (!costs) return;
+    return costs.ofBlock ? `Total load: ${percent(costs.inBoxes + costs.notInBoxes)}.` : 'Share of the measured load.';
+  };
   return (
     <div class="path-load">
-      <Show when={props.path.costs()}>
-        {(costs) => (
-          <UsageBar
-            parts={[part('boxes', costs().inBoxes, 'In a box'), part('others', costs().notInBoxes, 'Not in a box')]}
-            base={100}
-            label="DSP load"
-          />
-        )}
-      </Show>
       <p>
-        <strong>
-          Total load:{' '}
-          {props.path.costs()?.ofBlock
-            ? percent(props.path.costs()!.inBoxes + props.path.costs()!.notInBoxes)
-            : 'not measured'}
-        </strong>
-        <Show when={!props.path.takenAt()}>
-          <span>Record a profile to see the load.</span>
+        <Show
+          when={props.path.takenAt()}
+          fallback={
+            <>
+              <strong>Total load: not measured.</strong>
+              <span>Record a profile to see the load.</span>
+            </>
+          }
+        >
+          {(at) => (
+            <>
+              <Show when={whole()}>{(text) => <strong>{text()}</strong>}</Show>
+              <span>From capture, {clock(at())}.</span>
+              <Show when={props.path.costs()}>
+                {(costs) => <span>{Math.round(costs().notInBoxes)} % elsewhere</span>}
+              </Show>
+            </>
+          )}
         </Show>
-        <Show when={props.path.costs()?.ofBlock === false}>
-          <span>Share of the measured load</span>
-        </Show>
-        <Show when={props.path.takenAt()}>{(at) => <span>From capture, {clock(at())}</span>}</Show>
       </p>
       <Show when={props.path.failure()}>{(why) => <p role="alert">{why()}</p>}</Show>
-      <For each={props.path.costs()?.shared}>
-        {(sum) => (
-          <p class="path-shared">
-            <strong>{percent(sum.value)}</strong> shared by {names(sum.nodes)}
-          </p>
-        )}
-      </For>
     </div>
   );
 }

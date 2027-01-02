@@ -27,13 +27,20 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
     const far = near === 'from' ? 'to' : 'from';
     const all = (model().path()?.lines ?? []).flatMap((line) => line.edges);
     const edges = all.filter((edge) => edge[near] === node()!.id);
-    return edges.map((edge) => model().node(edge[far])?.name).join(', ');
+    return edges.map((edge) => model().nameOf(edge[far])).join(', ');
   };
   const own = () => {
     const value = model().costs()?.boxes.get(node()!.id);
     return typeof value === 'number' ? percent(value) : undefined;
   };
   const shared = () => (model().costs()?.shared ?? []).filter((sum) => sum.nodes.includes(node()!.id));
+  const together = (ids: string[]) =>
+    ids
+      .filter((id) => id !== node()!.id)
+      .map((id) => model().nameOf(id))
+      .join(', ');
+  /** What to say where the capture has nothing for the step. */
+  const none = () => (model().costs() ? 'Not measured on its own.' : 'Not measured');
   return (
     <Show when={node()} fallback={<p class="explore-note">Not in this signal path.</p>}>
       {(shown) => (
@@ -65,7 +72,7 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
             )}
           </Show>
           <h3>Load</h3>
-          <Show when={own() !== undefined || shared().length > 0} fallback={<p>Not measured</p>}>
+          <Show when={own() !== undefined || shared().length > 0} fallback={<p>{none()}</p>}>
             <ul>
               <Show when={own()}>
                 <li>{own()} for this step</li>
@@ -73,7 +80,7 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
               <For each={shared()}>
                 {(sum) => (
                   <li>
-                    {percent(sum.value)} shared by {sum.nodes.map((id) => model().node(id)?.name ?? id).join(', ')}
+                    {percent(sum.value)} together with {together(sum.nodes)}
                   </li>
                 )}
               </For>
