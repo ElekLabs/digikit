@@ -116,6 +116,7 @@
         "{workspaceRoot}/sdk/include/**/*.h",
         "{workspaceRoot}/**/*_screen.{c,h}",
         "{workspaceRoot}/modules/**/*.{c,h}",
+        "{workspaceRoot}/.github/workflows/*.{yml,yaml}",
         { "externalDependencies": ["@ast-grep/cli", "oxlint", "smol-toml"] }
       ],
       "outputs": [],

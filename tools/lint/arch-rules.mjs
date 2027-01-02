@@ -57,7 +57,8 @@ const inTracked = (cases) => {
 
 /** The cases of the ast-grep rules, `only` limiting the files. Each is `{ key: 'file: rule', line, message, note }` (message and note are the rule's own). */
 export const astGrepCases = (only = []) => {
-  const done = run('ast-grep', ['scan', '-c', SGCONFIG, '--json=stream', ...only]);
+  // `.github` is a hidden folder; only tracked files count anyway
+  const done = run('ast-grep', ['scan', '-c', SGCONFIG, '--json=stream', '--no-ignore', 'hidden', ...only]);
   // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule
   if (done.status !== 0 && done.status !== 1)
     throw new Error(`ast-grep failed (${done.status}): ${done.stderr.slice(0, 500)}`);
