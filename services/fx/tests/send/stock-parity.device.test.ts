@@ -24,6 +24,7 @@ import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-captur
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { alignedCompare, readPcm } from '@digi/regression/runtime/pcm-files.ts';
+import { uiPasses } from '@digi/regression/runtime/ui-passes.ts';
 import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 
@@ -44,37 +45,35 @@ const BLOCK_INSNS = 88_000;
 const NOTES = 15;
 const momentOf = (first: number, k: number) => ({ frame: first + k * 1613, offset: (k * 13_007) % BLOCK_INSNS });
 
-// An idle UI pass of the runtime with no module loaded: about 15 600 instructions on DN2 and 14 900 on DT2 at the median. A pass that works
-// with nothing waiting (more than twice this before #1593) delays the notes.
+// An idle UI pass of the runtime with no module loaded: about 15 800 instructions on DN2 and 15 100 on DT2 at the median. A pass that works
+// with nothing waiting (more than twice this before #1593) delays the notes, and so do passes that come more often than the firmware's own.
 const IDLE_PASS_INSNS = 20_000;
 const IDLE_PASSES = 30;
+// The firmware's and ours come at the same rhythm (one in 50 DSP blocks); the margin is for where the counted passes start and end.
+const IDLE_GAP_OF_STOCK = 0.9;
 
 /**
- * The instructions of each UI pass at rest, counted by the daemon outside the guest: from the runtime's call in the UI loop to the stock queue
- * pop it ends with, on the same task. Interrupts inside a pass count too; fewer than half of the passes meet one, so the median has none.
+ * The UI passes at rest, counted by the daemon outside the guest. A pass runs from the UI loop's hook site to the stock queue pop that it ends
+ * with: on our image that is the runtime's call, on the untouched firmware next to nothing. The passes come in step with the DSP blocks, so that
+ * more than half of them can meet a block interrupt: `uiPasses` leaves those out. Other interrupts count, and the median has none.
  */
-async function idlePasses(device: Device, runtime: TestRuntime): Promise<number[]> {
+async function idlePasses(device: Device, runtime: TestRuntime) {
   const { session } = runtime;
-  const anchor = (name: string) => portAnchorAddress(device, session.options.firmware, name);
+  const anchor = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);
+  await rpc(session, 'run.mode', { mode: 'free' }); // a capture leaves the daemon paused
   await armTrace(session, {
     taskPtr: anchor('cf.rtos.value.current_tcb'),
-    keep: 4000,
+    keep: 20_000,
     probes: [
+      { pc: anchor('cf.link.fn.block_isr'), label: 'block' },
       { pc: anchor('cf.view.site.ui_loop'), label: 'pass' },
       { pc: anchor('cf.rtos.fn.queue_pop'), label: 'pop' },
     ],
   });
-  const passes = async () => {
-    const { hits } = await readTrace(session, { allowTruncated: true });
-    return hits.flatMap((hit, i) => {
-      if (hit.label !== 'pass') return [];
-      const pop = hits.slice(i + 1).find((next) => next.label === 'pop' && next.task === hit.task);
-      return pop ? [pop.icount - hit.icount] : [];
-    });
-  };
-  const counted = await pollEmulated(session, passes, (found) => found.length >= IDLE_PASSES, {
+  const passes = async () => uiPasses((await readTrace(session, { allowTruncated: true })).hits);
+  const counted = await pollEmulated(session, passes, (found) => found.instructions.length >= IDLE_PASSES, {
     emulatedMs: 30_000,
-    message: 'the UI passes are not in the trace',
+    message: `fewer than ${IDLE_PASSES} UI passes without a block interrupt in them`,
     retry: true,
   });
   await session.client.pcProbeClear();
@@ -209,9 +208,7 @@ for (const device of DEVICES) {
       await drainInputs(ours.session);
       expect((await ours.dk.modules()).map((module) => module.name), 'no content module').toEqual([]);
       const idle = await idlePasses(device, ours);
-      record(artifacts, 'idle-pass', { instructions: idle });
-      console.info(`${device} idle UI pass, instructions at the median of ${idle.length}:`, median(idle));
-      expect(median(idle), 'instructions of an idle UI pass, at the median').toBeLessThan(IDLE_PASS_INSNS);
+      expect(median(idle.instructions), 'instructions of an idle UI pass, at the median').toBeLessThan(IDLE_PASS_INSNS);
       const our = await stockSound(device, ours, artifacts, 'digikit');
 
       const emulator = await startEmulator(device, {
@@ -228,6 +225,13 @@ for (const device of DEVICES) {
         const untouched = withWaitApi({ session: emulator.session, dk, close: async () => {} });
         await drainInputs(emulator.session);
         const stock = await stockSound(device, untouched, artifacts, 'stock');
+        // after the sound: its onsets are at DSP frames that the count would run past
+        const stockIdle = await idlePasses(device, untouched);
+        record(artifacts, 'idle-pass', { digikit: idle, untouched: stockIdle });
+        console.info(`${device} UI pass and gap to the next, instructions, ours and untouched:`, median(idle.instructions), median(idle.gaps), median(stockIdle.instructions), median(stockIdle.gaps));
+        expect(median(idle.gaps), 'instructions from one idle UI pass to the next').toBeGreaterThan(
+          IDLE_GAP_OF_STOCK * median(stockIdle.gaps),
+        );
 
         expect(new Set(stock.pages).size, 'FX1, DEL, REV and CHO are four pages').toBe(4);
         expect(our.pages, 'FX1, DEL, REV and CHO pixels').toEqual(stock.pages);
