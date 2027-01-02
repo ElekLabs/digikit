@@ -4,7 +4,10 @@ import type { Target } from '../transfer/target.ts';
 
 export interface TargetCapture {
   /** A `dk.profile/1` document. */
-  profile: { run?: { target?: string; firmware_sha256?: string }; sharc?: unknown };
+  profile: {
+    run?: { target?: string; firmware_sha256?: string };
+    metrics?: readonly { name: string; value?: number }[];
+  };
   takenAt: number;
 }
 
@@ -17,8 +20,7 @@ export function createTargetCaptures(now: () => number = Date.now) {
   return {
     /** Keeps the capture in place of the one before; a profile without DSP blocks of the sound chip is not one. */
     keep(target: Target, profile: TargetCapture['profile']) {
-      const sharc = profile.sharc as { metrics?: { name: string; value?: number }[] } | undefined;
-      if (!sharc?.metrics?.some((metric) => metric.name === 'sharc.blocks' && (metric.value ?? 0) > 0)) return;
+      if (!profile.metrics?.some((metric) => metric.name === 'sharc.blocks' && (metric.value ?? 0) > 0)) return;
       setLast((before) => new Map(before).set(targetKey(target), { profile, takenAt: now() }));
     },
     last: (target: Target) => last().get(targetKey(target)),

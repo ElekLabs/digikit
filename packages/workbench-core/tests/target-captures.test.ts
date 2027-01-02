@@ -1,7 +1,21 @@
 import { expect, test } from 'vitest';
+import { buildProfile, sharcPart } from '../src/profile/profile-artifact.ts';
 import { createTargetCaptures } from '../src/profile/target-captures.ts';
 
-const profile = (blocks: number) => ({ sharc: { metrics: [{ name: 'sharc.blocks', value: blocks }] } });
+/** A profile as the recorder and `wb profile record` build it. */
+const profile = (blocks: number) =>
+  buildProfile({
+    run: { id: 'emu-1' },
+    sharc: sharcPart({
+      clock: {},
+      raw: [],
+      blocks,
+      icount: 0,
+      idle_skipped: 0,
+      counted: { fast: 0, block: 0, interpreted: 0 },
+      host: { cpu_ns: 0, cycles: null, insns: null },
+    }),
+  });
 
 test('the last capture of the sound chip is kept for each target', () => {
   let time = 0;
