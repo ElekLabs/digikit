@@ -1,11 +1,12 @@
-// What the signal path of one kind of track shows: its nodes, the frames around them and the lines between them.
-// All of it comes from the topology; no device and no node is named here.
+// What the signal path of one source shows: the nodes that its sound can pass, the frames around them and the
+// lines between them. All of it comes from the topology; no device and no node is named here.
 import type { Topology, TopologyEdge, TopologyNode } from '@digi/devices/topology';
 import { framesOf, type Frame } from './frames.ts';
 import { linesOf, type Line } from './lines.ts';
+import { pathOf } from './sources.ts';
 
 export interface Graph {
-  /** The nodes of the path in its order, then the inputs that feed it. */
+  /** The nodes in signal order. */
   nodes: TopologyNode[];
   frames: Frame[];
   lines: Line[];
@@ -13,21 +14,11 @@ export interface Graph {
   edges: TopologyEdge[];
 }
 
-export function graphOf(topology: Topology, kind: string): Graph {
+export function graphOf(topology: Topology, picture: string): Graph {
   const byId = new Map(topology.nodes.map((node) => [node.id, node]));
-  const path = (topology.paths[kind] ?? []).flatMap((id) => byId.get(id) ?? []);
-  const onPath = new Set(path.map((node) => node.id));
-  /** The inputs: nodes that nothing feeds and that feed the path. */
-  const inputs = topology.nodes.filter(
-    (node) =>
-      !node.tracks.length &&
-      !onPath.has(node.id) &&
-      !topology.edges.some((edge) => edge.to === node.id) &&
-      topology.edges.some((edge) => edge.from === node.id && onPath.has(edge.to)),
-  );
-  const nodes = [...path, ...inputs];
+  const nodes = pathOf(topology, picture).flatMap((id) => byId.get(id) ?? []);
   const shown = new Set(nodes.map((node) => node.id));
   const edges = topology.edges.filter((edge) => shown.has(edge.from) && shown.has(edge.to));
-  const frames = framesOf(path, edges);
-  return { nodes, frames, lines: linesOf(nodes, [...onPath], frames, edges), edges };
+  const frames = framesOf(nodes, edges);
+  return { nodes, frames, lines: linesOf(nodes, frames, edges), edges };
 }

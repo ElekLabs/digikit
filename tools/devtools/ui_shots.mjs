@@ -267,7 +267,7 @@ const explore = async (p, text) => {
 };
 
 /** The Path view, at rest unless the scene asks for a box; `--capture FILE` gives the numbers of that recording to the emulator target.
- * `modules`: an effect module runs in each place; `analog`: the first analog track is chosen; `device`: the target
+ * `modules`: an effect module runs in each place; `analog`: the first analog track is chosen; `lineIn`: the audio input; `device`: the target
  * is a device on a MIDI port. */
 const signalPathShot = async (p) => {
   await explore(p);
@@ -288,7 +288,8 @@ const signalPathShot = async (p) => {
   const want = await p.eval('location.search');
   if (want.includes('device=midi'))
     await p.eval("window.__sim.selectTarget({ kind: 'midi', port: 'Elektron Digitakt II' })");
-  if (want.includes('analog')) await p.click(/^Track 9/, '.path-tracks [role=option]');
+  if (want.includes('analog')) await p.click(/^Track 9/, '.path-sources [role=option]');
+  if (want.includes('lineIn')) await p.click(/^(Inputs L\/R|External in)/, '.path-sources [role=option]');
   if (want.includes('block')) await p.click(/^Amp/, '[data-node="fx.amp"]');
   if (want.includes('delay')) await p.click(/^Delay/, '.path-box');
   await p.wait(600);
@@ -349,6 +350,8 @@ const SCENES = [
     dn2: 'dn2',
     st: 'st',
     'st-analog': 'st&analog',
+    'dt2-input': 'dt2&lineIn',
+    'st-input': 'st&lineIn',
   }).map(([name, q]) => ({
     name: `path-full-${name}`,
     q: `page=explore&pathDevice=${q}`,

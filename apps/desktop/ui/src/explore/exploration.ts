@@ -242,8 +242,8 @@ export function createExploration(deps: ExploreDeps) {
     },
   });
 
-  // a selected step belongs to one picture, that of a release and a kind of track, and ends with it
-  const picture = createMemo(() => [mode(), release(), path.kind()].join(' '));
+  // a selected step belongs to one picture, that of a release and a source, and ends with it
+  const picture = createMemo(() => [mode(), release(), path.picture()].join(' '));
   createComputed(on(picture, () => setItem((shown) => (shown?.kind === 'stage' ? undefined : shown)), { defer: true }));
 
   const running = createRunning(

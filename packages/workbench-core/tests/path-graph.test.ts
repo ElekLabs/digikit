@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { topologies, type Topology, type TopologyEdge, type TopologyNode } from '@digi/devices/topology';
 import { graphOf, type Graph } from '../src/path/graph.ts';
+import { picturesOf } from '../src/path/sources.ts';
 
 const views = Object.entries(topologies).flatMap(([device, topology]) =>
-  Object.keys(topology.paths).map((kind) => ({ device, kind, topology })),
+  picturesOf(topology).map((source) => ({ device, source, topology })),
 );
 
 /** The boxes at one end of a line: a box, or the boxes of a frame that the line leaves or enters. */
@@ -14,8 +15,8 @@ function ends(graph: Graph, id: string, end: 'from' | 'to'): string[] {
   return end === 'from' ? frame.members.slice(-1) : frame.members.slice(0, 1);
 }
 
-test.each(views)('the lines show every edge of the picture and no other: $device, $kind', ({ topology, kind }) => {
-  const graph = graphOf(topology, kind);
+test.each(views)('the lines show every edge of the picture and no other: $device, $source', ({ topology, source }) => {
+  const graph = graphOf(topology, source);
   const shown = new Set(graph.nodes.map((node) => node.id));
   const claimed = graph.lines.flatMap((line) =>
     ends(graph, line.from, 'from').flatMap((a) => ends(graph, line.to, 'to').map((b) => `${a}>${b}`)),
@@ -66,6 +67,7 @@ const made: Topology = {
     edge('master.mixer', 'master.output'),
   ],
   paths: { digital: path },
+  inputPaths: { 'input.lr': ['input.lr', 'master.mixer', 'master.compressor', 'master.output'] },
 };
 
 test('steps with shared lines and the shared analog effects stand in frames, each under its name', () => {
@@ -74,10 +76,20 @@ test('steps with shared lines and the shared analog effects stand in frames, eac
     ['sends', ['send.delay', 'send.reverb'], false],
     ['analogFx', ['fx.drive', 'fx.amp'], true],
   ]);
-  expect(nodes.at(-1)!.id).toBe('input.lr');
+  // what the sound of the track does not pass is not there
+  expect(nodes.map((each) => each.id)).toEqual(path);
 });
 
-test('the main way leaves out the sends, the inputs and the way past a step', () => {
+test("an input's picture is what its own sound passes", () => {
+  expect(graphOf(made, 'input.lr').nodes.map((each) => each.id)).toEqual([
+    'input.lr',
+    'master.mixer',
+    'master.compressor',
+    'master.output',
+  ]);
+});
+
+test('the main way leaves out the sends and the way past a step', () => {
   const main = graphOf(made, 'digital').lines.filter((line) => line.main);
   expect(main.map((line) => `${line.from}>${line.to}`).toSorted()).toEqual([
     'master.compressor>master.output',

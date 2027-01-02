@@ -1,4 +1,4 @@
-// What the signal path shows of the release that Explore looks at: the chosen track, its boxes and the sums of the
+// What the signal path shows of the release that Explore looks at: the chosen source, its boxes and the sums of the
 // selected target's last capture.
 import { createComputed, createMemo, createResource, createSignal, on } from 'solid-js';
 import { topologies } from '@digi/devices/topology';
@@ -9,7 +9,7 @@ import { boxCosts } from '@digi/workbench-core/path/box-costs.ts';
 import { loadLine } from '@digi/workbench-core/path/load-line.ts';
 import { pictureOf } from '@digi/workbench-core/path/picture.ts';
 import { stepPage } from '@digi/workbench-core/path/step-page.ts';
-import { tracksOf } from '@digi/workbench-core/path/tracks.ts';
+import { sourcesOf } from '@digi/workbench-core/path/sources.ts';
 import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import {
   givesSoundChipLoad,
@@ -43,13 +43,16 @@ export function createPathExploration(deps: PathExplorationDeps) {
     return registry.devices.find((candidate) => candidate.id === id);
   });
   const topology = createMemo(() => topologies[device()?.stem ?? '']);
-  const tracks = createMemo(() => tracksOf(device()?.tracks ?? [], topology()?.paths ?? {}));
+  const sources = createMemo(() => {
+    const of = topology();
+    return of ? sourcesOf(device()!.tracks, of) : [];
+  });
   const [chosen, choose] = createSignal(0);
   createComputed(on(device, () => choose(0), { defer: true }));
   const path = createMemo(() => {
     const of = topology();
-    const track = tracks()[chosen()];
-    return of && track ? pictureOf(of, device()!.stem, track.kind) : undefined;
+    const source = sources()[chosen()];
+    return of && source ? pictureOf(of, device()!.stem, source.picture) : undefined;
   });
 
   /** Whether a hash names the release on the page: the one rule for what of a target may show on it. */
@@ -112,11 +115,11 @@ export function createPathExploration(deps: PathExplorationDeps) {
       const last = found.latest;
       return last && last.name === openNode()?.fn && last.release === deps.release()?.sha256 ? last.item : undefined;
     },
-    tracks,
+    sources,
     chosen,
     choose,
-    /** The kind of the chosen track, which names the picture with the release. */
-    kind: () => tracks()[chosen()]?.kind,
+    /** What names the picture with the release. */
+    picture: () => sources()[chosen()]?.picture,
     path,
     costs: () => answer()?.costs,
     failure: () => answer()?.failure,
@@ -135,7 +138,8 @@ export function createPathExploration(deps: PathExplorationDeps) {
       const of = topology();
       if (!picture || !of) return;
       const edges = picture.lines.flatMap((line) => line.edges);
-      const input = { topology: of, edges, frames: picture.frames, costs: answer()?.costs };
+      const shown = new Set(picture.boxes.map((box) => box.node.id));
+      const input = { topology: of, shown, edges, frames: picture.frames, costs: answer()?.costs };
       return stepPage({ ...input, targetCounts: targetCounts() }, id);
     },
   };

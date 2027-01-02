@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { stepPage } from '../src/path/step-page.ts';
-import { tracksOf } from '../src/path/tracks.ts';
+import { sourcesOf } from '../src/path/sources.ts';
 
 const node = (id: string, name: string, proof: 'firmware' | 'manual' = 'firmware') => ({
   id,
@@ -14,15 +14,17 @@ const node = (id: string, name: string, proof: 'firmware' | 'manual' = 'firmware
 const topology = {
   readOn: '1.17',
   nodes: [node('a', 'Machine'), node('send.b', 'Delay'), node('c', 'Filter', 'manual')],
-  edges: [],
-  paths: {},
+  edges: [{ from: 'in', to: 'send.b', proof: 'firmware' as const }],
+  paths: { digital: ['a', 'send.b'] },
+  inputPaths: { in: ['in', 'send.b'] },
 };
+topology.nodes.push(node('in', 'Line in'));
 const edges = [
   { from: 'a', to: 'send.b', proof: 'firmware' as const },
   { from: 'c', to: 'send.b', proof: 'firmware' as const, feedback: true },
 ];
 const frames = [{ id: 'frame', members: ['send.b'], chain: false, group: 'sends' as const }];
-const input = { topology, edges, frames };
+const input = { topology, shown: new Set(['a', 'send.b', 'c']), edges, frames };
 
 test('the page names the release that a fact was read on, and the step that a line goes back to', () => {
   expect(stepPage(input, 'a')?.facts).toEqual([
@@ -36,6 +38,8 @@ test('the page names the release that a fact was read on, and the step that a li
     'From the manual.',
   ]);
   expect(stepPage(input, 'nowhere')).toBeUndefined();
+  // a source that feeds the step from outside the picture is said on its page
+  expect(stepPage(input, 'send.b')?.facts).toContain('Also from: Line in');
 });
 
 test('a step lists its own sum and the shared ones, and else says why it has none', () => {
@@ -51,11 +55,10 @@ test('a step lists its own sum and the shared ones, and else says why it has non
   expect(stepPage({ ...input, targetCounts: true }, 'a')?.noLoad).toBe('Not measured');
 });
 
-test('the tracks with a path of sound are numbered from 1', () => {
+test('the sources are the tracks with a path, numbered from 1, and then the inputs', () => {
   const groups = [
     { kind: 'midi', count: 1, name: 'M{n}' },
     { kind: 'digital', count: 2, name: 'Track {n}' },
-    { kind: 'fx', count: 1, name: 'FX' },
   ];
-  expect(tracksOf(groups, { digital: [], fx: [] }).map((track) => track.name)).toEqual(['Track 1', 'Track 2', 'FX']);
+  expect(sourcesOf(groups, topology).map((source) => source.name)).toEqual(['Track 1', 'Track 2', 'Line in']);
 });

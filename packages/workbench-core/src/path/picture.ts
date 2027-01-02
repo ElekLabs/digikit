@@ -1,4 +1,4 @@
-// One picture of a signal path, ready to draw: the graph of the topology with the places that
+// One picture of a source's signal path, ready to draw: the graph of the topology with the places that
 // `scripts/path-layout.ts` calculated for it.
 import type { Topology, TopologyNode } from '@digi/devices/topology';
 import file from './gen/places.json' with { type: 'json' };
@@ -31,10 +31,10 @@ export interface Picture {
 const places = file as unknown as Record<string, Record<string, Places>>;
 
 /** `stem`: the file stem of the device. */
-export function pictureOf(topology: Topology, stem: string, kind: string): Picture | undefined {
-  const at = places[stem]?.[kind];
+export function pictureOf(topology: Topology, stem: string, source: string): Picture | undefined {
+  const at = places[stem]?.[source];
   if (!at) return;
-  const graph = graphOf(topology, kind);
+  const graph = graphOf(topology, source);
   const fed = new Set(graph.edges.map((edge) => edge.to));
   const boxes = graph.nodes
     .map((node) => ({ node, at: at.boxes[node.id]!, small: smallStage(node, !fed.has(node.id)) }))

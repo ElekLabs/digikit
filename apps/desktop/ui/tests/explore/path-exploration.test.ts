@@ -33,15 +33,15 @@ test('the modules of the target show only on the release that it runs', async ()
   expect(exploration.path.modulesAt('send')).toEqual([]);
 });
 
-test('a selected step ends with its picture: another view, kind of track or release', async () => {
+test('a selected step ends with its picture: another view, source or release', async () => {
   const exploration = await pathView();
   const select = () => exploration.open({ kind: 'stage', id: 'send.delay' });
-  const fxTrack = exploration.path.tracks().findIndex((track) => track.kind !== 'digital');
+  const lineIn = exploration.path.sources().findIndex((source) => !source.kind);
 
   select();
   exploration.path.choose(1);
   expect(exploration.item()).toBeDefined();
-  exploration.path.choose(fxTrack);
+  exploration.path.choose(lineIn);
   expect(exploration.item()).toBeUndefined();
 
   select();

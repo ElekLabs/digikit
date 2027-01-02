@@ -5,7 +5,6 @@ import { boxSize } from './box-size.ts';
 import { coursesOf, type Point } from './courses.ts';
 import type { Graph } from './graph.ts';
 import { lineKey } from './lines.ts';
-import { mainAtLeft } from './mirror.ts';
 import { withSpine } from './spine.ts';
 
 export type { Point };
@@ -84,5 +83,5 @@ export async function layOut(graph: Graph, elk: ELK): Promise<Places> {
   graph.lines.forEach((line, at) => {
     places.lines[lineKey(line)] = lines.get(`line${at}`)!.map(([x, y]): Point => [round(x), round(y)]);
   });
-  return mainAtLeft(places, [...new Set(graph.lines.flatMap((line) => (line.main ? [line.from, line.to] : [])))]);
+  return places;
 }

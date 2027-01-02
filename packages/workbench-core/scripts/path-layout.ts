@@ -1,4 +1,4 @@
-// Writes where the signal path of every device and kind of track stands (src/path/gen/places.json).
+// Writes where the signal path of every device and source of sound stands (src/path/gen/places.json).
 //
 //   node packages/workbench-core/scripts/path-layout.ts          write the file
 //   node packages/workbench-core/scripts/path-layout.ts --check  fail when it is stale (Nx target
@@ -11,6 +11,7 @@ import type { ELK, ELKConstructorArguments } from 'elkjs/lib/elk-api.js';
 import bundled from 'elkjs/lib/elk.bundled.js';
 import { graphOf } from '../src/path/graph.ts';
 import { layOut, type Places } from '../src/path/layout.ts';
+import { picturesOf } from '../src/path/sources.ts';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '../src/path/gen/places.json');
 // its types give the module, not the constructor that Node's default import is
@@ -18,8 +19,8 @@ const Elk = bundled as unknown as new (args?: ELKConstructorArguments) => ELK;
 const elk = new Elk();
 const places: Record<string, Record<string, Places>> = {};
 for (const [stem, topology] of Object.entries(topologies))
-  for (const kind of Object.keys(topology.paths))
-    (places[stem] ??= {})[kind] = await layOut(graphOf(topology, kind), elk);
+  for (const picture of picturesOf(topology))
+    (places[stem] ??= {})[picture] = await layOut(graphOf(topology, picture), elk);
 
 /** A point and a box on one line each. */
 const text = `${JSON.stringify(places, null, 2).replace(/\[[\d.,\s-]+\]/g, (list) => list.replace(/\s+/g, ''))}\n`;

@@ -5,15 +5,18 @@ one flow from top to bottom, at full size. Step 3 of [the device model](device-m
 
 ## What a user sees
 
-Explore gets a third view: List | Map | **Path**. At the left the tracks, in the middle the selected track's way from its machine
-to the outputs, one number on each box. It scrolls; it is never shrunk. A click selects a box: its lines and the boxes at their
+Explore gets a third view: List | Map | **Path**. At the left the tracks and, under them, the audio inputs; in the middle the way of
+the selected one's sound to the outputs, one number on each box. It scrolls; it is never shrunk. A click selects a box: its lines and the boxes at their
 other ends light, the rest is dimmed, nothing moves, and its page opens at the right with "From" and "To" in words.
 
 The main way of the sound stands at the left and is the brightest line; sends and returns are fainter. Boxes that share their
 lines stand in a frame with one line in and one out. A line that goes back (an analog FX block into the sends) is drawn upward,
 and the page of the box that it leaves says "Back to Sends".
 
-A selected step belongs to one picture (release and kind of track) and ends with it, also when the view changes.
+A selected step belongs to one picture (release and source) and ends with it, also when the view changes.
+
+A picture shows what the sound of its source passes: every node that its lines lead to (`Topology::path` for a kind of track,
+`path_from` for an input). A box that another source feeds too says so on its page ("Also from: Inputs L/R").
 
 ## Who does what
 
@@ -38,8 +41,10 @@ stale. elkjs is a development dependency; the app gets only the places. `layOut`
 places a graph, so it can move to run time if a picture ever depends on the target.
 
 elk spreads the ends of a box's lines along its side, which bends the main way. So `layOut` runs elk twice: the second run has
-fixed ends, the main line in the middle of the box and the others beside it in the order of the first run (`spine.ts`). A layout
-with the main way at the right is turned over (`mirror.ts`).
+fixed ends, the main line in the middle of the box and the others beside it in the order of the first run (`spine.ts`).
+
+No picture is wider than 580 px, what stands beside the list in a window of 1200 px (`path-picture.test.ts`). In a narrower window
+it scrolls sideways, with a shade at the edge beyond which it goes on.
 
 ## Rules
 

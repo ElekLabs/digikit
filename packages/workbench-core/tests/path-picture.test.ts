@@ -2,11 +2,12 @@ import { expect, test } from 'vitest';
 import { topologies } from '@digi/devices/topology';
 import type { Point, Rect } from '../src/path/layout.ts';
 import { pictureOf, type Picture } from '../src/path/picture.ts';
+import { picturesOf } from '../src/path/sources.ts';
 
 const pictures = Object.entries(topologies).flatMap(([device, topology]) =>
-  Object.keys(topology.paths).map((kind) => ({
-    view: `${device} ${kind}`,
-    picture: pictureOf(topology, device, kind)!,
+  picturesOf(topology).map((source) => ({
+    view: `${device} ${source}`,
+    picture: pictureOf(topology, device, source)!,
   })),
 );
 
@@ -49,7 +50,7 @@ test.each(pictures)('lines with different targets never run on top of each other
 });
 
 /** The crossings that the layout could not avoid; a change of the topology or the layout states its own. */
-const crossings: Record<string, number> = { 'syntakt analog': 1, 'syntakt digital': 3 };
+const crossings: Record<string, number> = { 'syntakt analog': 1, 'syntakt digital': 1, 'syntakt input.lr': 1 };
 
 test.each(pictures)('lines cross no more often than they did: $view', ({ view, picture }) => {
   const found = pairs(picture).flatMap(({ one, two }) =>
@@ -86,8 +87,10 @@ test.each(pictures)('the main way stands at the left and its long run is straigh
   const main = picture.lines.filter((line) => line.main);
   /** The lines of the main way that step sideways: where a second way joins it. */
   const bent = main.filter((line) => centre(at.get(line.from)!) !== centre(at.get(line.to)!));
-  expect(bent.length).toBeLessThanOrEqual(view === 'syntakt analog' ? 3 : view === 'syntakt digital' ? 2 : 0);
-  expect(centre(at.get(main[0]!.to)!)).toBeLessThan(picture.width / 2);
+  expect(bent.length).toBeLessThanOrEqual(view === 'syntakt analog' ? 2 : 0);
+  expect(centre(at.get(main[0]!.to)!)).toBeLessThanOrEqual(picture.width / 2);
+  // it fits beside the list in a window of 1200 px
+  expect(picture.width).toBeLessThanOrEqual(580);
 });
 
 test.each(pictures)('each box is drawn once, and one in a frame counts from its corner: $view', ({ picture }) => {

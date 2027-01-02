@@ -8,16 +8,14 @@ export interface Line {
   from: string;
   to: string;
   edges: TopologyEdge[];
-  /** A step of the main way of the sound: not a send, a return, an input or a way past a step. */
+  /** A step of the main way of the sound: not a send, a return or a way past a step. */
   main: boolean;
 }
 
 export const lineKey = (line: { from: string; to: string }) => `${line.from} ${line.to}`;
 
-/** `path`: the ids of the steps of the path, without the inputs. */
 export function linesOf(
   nodes: readonly TopologyNode[],
-  path: readonly string[],
   frames: readonly Frame[],
   edges: readonly TopologyEdge[],
 ): Line[] {
@@ -32,9 +30,8 @@ export function linesOf(
     ...loose.map((id) => ({ id, out: [id], in: [id] })),
   ];
   const between = (from: string, to: string) => edges.find((edge) => edge.from === from && edge.to === to);
-  const steps = loose.filter((id) => path.includes(id));
   const main = (from: string, to: string) =>
-    steps.includes(from) && steps.includes(to) && !steps.some((step) => between(from, step) && between(step, to));
+    loose.includes(from) && loose.includes(to) && !loose.some((step) => between(from, step) && between(step, to));
 
   const shown = new Set<TopologyEdge>();
   const lines: Line[] = [];

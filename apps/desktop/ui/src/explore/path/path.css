@@ -16,7 +16,7 @@
   padding: 16px;
   border-left: 1px solid var(--line);
 }
-.path-tracks {
+.path-sources {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
@@ -26,7 +26,7 @@
   list-style: none;
   border-right: 1px solid var(--line);
 }
-.path-tracks button {
+.path-sources button {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -40,11 +40,15 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.path-tracks button[aria-selected='true'] {
+.path-sources button[aria-selected='true'] {
   border-color: var(--action);
   background: var(--panel-3);
 }
-.path-tracks small {
+/* the inputs stand apart, under the tracks */
+.path-sources button:not(.input) + .input {
+  margin-top: 12px;
+}
+.path-sources small {
   color: var(--ink-3);
 }
 .path-main {
@@ -52,6 +56,10 @@
   min-width: 0;
   padding: 12px 8px;
   overflow: auto;
+  /* a shade at an edge beyond which the picture goes on: the cover moves with the content and hides it at the end */
+  background:
+    linear-gradient(var(--panel), var(--panel)) right / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--line-2), transparent) right / 24px 100% no-repeat scroll;
 }
 .explore-split.path .explore-page p {
   margin: 8px 0;
@@ -233,7 +241,11 @@
   .path-view {
     flex-direction: column;
   }
-  .path-view .path-tracks {
+  .path-sources button:not(.input) + .input {
+    margin-top: 0;
+    margin-left: 12px;
+  }
+  .path-view .path-sources {
     flex-direction: row;
     flex-wrap: wrap;
     overflow: visible;

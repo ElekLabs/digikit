@@ -4,10 +4,12 @@ import type { Topology, TopologyEdge, TopologyNode } from '@digi/devices/topolog
 import { percent, type BoxCosts } from './box-costs.ts';
 import { GROUPS, type Frame } from './frames.ts';
 import { namesOf } from './names.ts';
+import { alsoFrom } from './sources.ts';
 
 export interface StepPageInput {
   topology: Topology;
-  /** The edges and frames of the picture that has the step. */
+  /** The node ids, edges and frames of the picture that has the step. */
+  shown: ReadonlySet<string>;
   edges: readonly TopologyEdge[];
   frames: readonly Frame[];
   costs?: BoxCosts;
@@ -42,6 +44,7 @@ export function stepPage(input: StepPageInput, id: string): StepPage | undefined
   const to = list(out.filter((edge) => !edge.feedback).map((edge) => nameOf(edge.to)));
   const back = list(out.filter((edge) => edge.feedback).map((edge) => backName(edge.to)));
 
+  const also = list(alsoFrom(input.topology, id, input.shown));
   const own = input.costs?.boxes.get(id);
   const shared = (input.costs?.shared ?? []).filter((sum) => sum.nodes.includes(id));
   return {
@@ -49,6 +52,7 @@ export function stepPage(input: StepPageInput, id: string): StepPage | undefined
     facts: [
       whatIs(node),
       from && `From: ${from}`,
+      also && `Also from: ${also}`,
       to && `To: ${to}`,
       back && `Back to ${back}`,
       whatMoves(node, nameOf),
