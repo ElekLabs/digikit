@@ -27,7 +27,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { cardPortFile, neededServices, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { LEVEL, OURS, RECORD_BYTES, TRAILER, peek, takeRecords } from '@digi/regression/runtime/reply-record.ts';
+import { LEVEL, OURS, TRAILER, peek, takeRecords, trailerBytesWritten } from '@digi/regression/runtime/reply-record.ts';
 import { afterAll, expect, test } from 'vitest';
 import {
   REPLY_HEADER_BYTES,
@@ -89,9 +89,7 @@ function expectNoWordsInSound(ours: number[][], stock: number[][]) {
   const at = (taken: number[][], byte: number) => pattern(taken.map((r) => r[byte]!));
   const differing = LOW_BYTES.filter((byte) => at(ours, byte) !== 'audio' && at(ours, byte) !== at(stock, byte));
   expect(differing.map((byte) => `byte ${byte}: ${at(ours, byte)}, stock ${at(stock, byte)}`), 'low bytes that look written').toEqual([]);
-  const zero = (taken: number[][], byte: number) => taken.every((r) => r[byte] === 0);
-  const trailer = Array.from({ length: RECORD_BYTES - TRAILER }, (_, k) => TRAILER + k);
-  expect(trailer.filter((byte) => zero(stock, byte) && !zero(ours, byte)), 'trailer bytes that stock holds at zero').toEqual([]);
+  expect(trailerBytesWritten(ours, stock), 'trailer bytes that stock holds at zero').toEqual([]);
 }
 
 /** Every parameter of the FX page full up and a note held; then some records of it. */

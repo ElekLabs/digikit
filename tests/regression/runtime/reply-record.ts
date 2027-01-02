@@ -26,6 +26,14 @@ export async function readRecord(session: Session, record: number): Promise<numb
   return words.flatMap((value) => [24, 16, 8, 0].map((s) => (value >>> s) & 0xff));
 }
 
+/** The trailer bytes that stock holds at zero in `stock` and ours does not in `ours`. With sound the other trailer bytes move with it (meters). */
+export function trailerBytesWritten(ours: number[][], stock: number[][]): number[] {
+  const zero = (taken: number[][], at: number) => taken.every((r) => r[at] === 0);
+  return Array.from({ length: RECORD_BYTES - TRAILER }, (_, k) => TRAILER + k).filter(
+    (at) => zero(stock, at) && !zero(ours, at),
+  );
+}
+
 /** The records of `blocks` consecutive blocks of a paused session. */
 export async function takeRecords(session: Session, record: number, blocks: number): Promise<number[][]> {
   const out: number[][] = [];

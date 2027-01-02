@@ -337,24 +337,33 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
   );
 
   it(
-    'with no request the record is left as it was, and the request stays up for a while after the last frame',
+    'with no request the record is left as it was',
     withPool(async (p) => {
       p.fillReply();
       await p.init();
       await p.tail({ I4: REPLY });
       expect((await p.reply()).every((w) => w === STOCK)).toBe(true);
+    }),
+  );
+
+  it(
+    'the acknowledgement stays up for 750 blocks (0.5 s) after the last frame, and not one more',
+    withPool(async (p) => {
+      const record = Array.from({ length: REPLY_WORDS }, () => STOCK);
+      await p.init();
       await p.ask();
-      await p.tail({ I4: REPLY });
-      const before = Array.from({ length: REPLY_WORDS }, () => STOCK);
-      expect(strayBytes(before, await p.reply(), REPLY_POOL + REPLY_POOL_WORDS), 'only our bytes of the rows').toEqual([]);
-      expect(decoded(await p.replyWords())).toEqual([1, 0, 0, 0, 0]);
-      expect(await p.val('_sp_report'), 'one block less').toBe(749);
-      p.rig.poke(p.rig.data._sp_report! / 4, 1);
-      await p.tail({ I4: REPLY });
+      for (let block = 1; block < 100; block++) await p.tail({ I4: REPLY });
+      await p.sendPage(tag(1, 0)); // a page counts as a frame of the sender: the blocks count from it
+      for (let block = 1; block < 750; block++) await p.tail({ I4: REPLY });
       p.fillReply();
-      await p.tail({ I4: REPLY });
+      await p.tail({ I4: REPLY }); // block 750
+      expect(strayBytes(record, await p.reply(), REPLY_POOL + REPLY_POOL_WORDS), 'only our bytes of the rows').toEqual([]);
+      expect(decoded(await p.replyWords())).toEqual([1, 0, 0, 1, 1 << 8]);
+      p.fillReply();
+      await p.tail({ I4: REPLY }); // block 751
       expect((await p.reply()).every((w) => w === STOCK), 'the request ran out').toBe(true);
     }),
+    60_000,
   );
 
   it(
