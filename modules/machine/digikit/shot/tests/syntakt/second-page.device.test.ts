@@ -42,14 +42,17 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const turns = scheduledTurns(rt.session, rt.clock);
       const all = ['smp', 'start', 'end', 'play'] as const;
       const read = async () => Promise.all(all.map((k) => word(SHOT_TRACK, POSITION[k])));
-      // PLAY (default FWD, 3 of 0..3) and END start at their maximum, so they turn down; SMP and START turn up
+      // PLAY (default FWD, the last the knob offers) and END start at their maximum, so they turn down; SMP and START turn up
+      // what the knob offers, in its order, as stored: REV, REV.L, FWD.L, FWD
+      const offered = [0, 6, 7, 3];
       const turn = { play: -1, smp: 1, start: 1, end: -1 } as const;
       for (const k of ['play', 'smp', 'start', 'end'] as const) {
         const before = await read();
         // the stock encoder filter (finding 201) swallows the first counts: turn until the word moves, and assert the direction, not a step
         const at = all.indexOf(k);
         const moved = await turns.turnUntilMoved(enc(ENCODER[k]), async () => (await read())[at]!, turn[k] * 4);
-        expect(Math.sign(moved.value - before[at]!), `ENC ${'ABCDEFGH'[ENCODER[k]]} turns ${k.toUpperCase()} ${turn[k] > 0 ? 'up' : 'down'}`).toBe(turn[k]);
+        const rank = (value: number) => (k === 'play' ? offered.indexOf(value) : value);
+        expect(Math.sign(rank(moved.value) - rank(before[at]!)), `ENC ${'ABCDEFGH'[ENCODER[k]]} turns ${k.toUpperCase()} ${turn[k] > 0 ? 'up' : 'down'}`).toBe(turn[k]);
         const after = await read();
         const others = all.map((o, i) => i).filter((i) => all[i] !== k);
         expect(others.map((i) => after[i]), `a turn of ${k.toUpperCase()} leaves the other three`).toEqual(others.map((i) => before[i]));
@@ -104,7 +107,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
     });
   });
 
-  test('ZOOM (ENC G, a local control of the wave page) turns on the Syntakt and repaints the readout', async () => {
+  test('ZOOM (ENC C, a local control of the wave page) turns on the Syntakt and repaints the readout', async () => {
     await withShot([SHOT_TRACK], async ({ rt }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt);
