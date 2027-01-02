@@ -7,11 +7,15 @@ import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
 
 /**
  * Does a sample load move a stock note or a sample of the stock sound? A measurement, run by hand twice from the same boot script, once with no load and once with loads
- * while the pattern plays, and compared with tools/devtools/load_timing.py (docs/design/dn2-sample-pool.md section 9). It is no gate test (`.manual.`).
+ * while the pattern plays, and compared (docs/design/dn2-sample-pool.md section 9). It is no gate test (`.manual.`).
  *
  *     for L in 0 1; do SHOT_TIMING_LOADS=$L SHOT_TIMING_OUT=out/shot-timing/$L DIGI_DSPI_LOG=$PWD/out/shot-timing/$L/dspi.bin \
  *       pnpm vitest run modules/machine/digikit/shot/tests/shot-load-timing.manual.device.test.ts; done
- *     uv run python -m tools.devtools.load_timing out/shot-timing/0 out/shot-timing/1
+ *     uv run python -m tools.emulator.dspi_log compare out/shot-timing/{0,1}/run.json    # frames, note starts, block times
+ *     cmp out/shot-timing/{0,1}/play.wav                                                  # no output: every sample is the same
+ *
+ * The default split (0xa80) and mask bytes are those of the DN2 1.12 frame: before 0xa80 lies the stock firmware's part, from it the
+ * tail of core/dsp-link (docs/findings/31).
  *
  * The pattern: tracks 2 to 16, stock machines with a trig on all 16 steps and their effect sends and effect settings turned up. Track 1 holds SHOT and has no trig, so
  * the samples that load are not played: every sample of the output is stock sound. The run with no load sends as many requests, so both see the same SysEx traffic.
