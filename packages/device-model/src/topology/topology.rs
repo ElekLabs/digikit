@@ -1,12 +1,12 @@
-//! [`SignalGraph`]: the nodes in signal order, the lines between them, and the questions the picture asks.
+//! [`Topology`]: the nodes in signal order, the lines between them, and the questions the picture asks.
 
 use super::{Edge, Node};
 use crate::track::Kind;
 use std::fmt;
 
-/// Why nodes and lines are not a signal path. Each one names the node.
+/// Why nodes and lines are not a topology. Each one names the node.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum GraphError {
+pub enum TopologyError {
     DuplicateNode(String),
     /// A line comes from a node that does not exist.
     UnknownFrom {
@@ -33,9 +33,9 @@ pub enum GraphError {
     NoWayOut(Kind),
 }
 
-impl fmt::Display for GraphError {
+impl fmt::Display for TopologyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use GraphError::*;
+        use TopologyError::*;
         match self {
             DuplicateNode(id) => write!(f, "{id}: two nodes have this id"),
             UnknownFrom { to, from } => write!(f, "{to}: a line from {from}, which is no node"),
@@ -54,30 +54,30 @@ impl fmt::Display for GraphError {
     }
 }
 
-impl std::error::Error for GraphError {}
+impl std::error::Error for TopologyError {}
 
-/// The signal path of one device. Immutable after [`SignalGraph::build`], the one place that checks it.
+/// The topology of one device. Immutable after [`Topology::build`], the one place that checks it.
 #[derive(Clone, Debug, Default)]
-pub struct SignalGraph {
+pub struct Topology {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
 }
 
-impl SignalGraph {
+impl Topology {
     /// Check the nodes and lines, and put the nodes in signal order: a node comes after all that flow into it, and else stays in the
     /// order given.
-    pub fn build(nodes: Vec<Node>, edges: Vec<Edge>) -> Result<SignalGraph, GraphError> {
+    pub fn build(nodes: Vec<Node>, edges: Vec<Edge>) -> Result<Topology, TopologyError> {
         check_lines(&nodes, &edges)?;
         let nodes = in_signal_order(nodes, &edges)?;
-        let graph = SignalGraph { nodes, edges };
-        for node in &graph.nodes {
+        let topology = Topology { nodes, edges };
+        for node in &topology.nodes {
             for kind in node.kinds() {
-                if !graph.path(*kind).iter().any(|n| n.is_sink()) {
-                    return Err(GraphError::NoWayOut(*kind));
+                if !topology.path(*kind).iter().any(|n| n.is_sink()) {
+                    return Err(TopologyError::NoWayOut(*kind));
                 }
             }
         }
-        Ok(graph)
+        Ok(topology)
     }
 
     /// Every node, in signal order.
@@ -125,38 +125,38 @@ impl SignalGraph {
     }
 }
 
-fn check_lines(nodes: &[Node], edges: &[Edge]) -> Result<(), GraphError> {
+fn check_lines(nodes: &[Node], edges: &[Edge]) -> Result<(), TopologyError> {
     let find = |id: &str| nodes.iter().find(|n| n.id() == id);
     for (i, n) in nodes.iter().enumerate() {
         if nodes[..i].iter().any(|o| o.id() == n.id()) {
-            return Err(GraphError::DuplicateNode(n.id().into()));
+            return Err(TopologyError::DuplicateNode(n.id().into()));
         }
     }
     for (i, e) in edges.iter().enumerate() {
         let (to, from) = (e.to().to_string(), e.from().to_string());
         let (Some(a), Some(b)) = (find(e.from()), find(e.to())) else {
-            return Err(GraphError::UnknownFrom { to, from });
+            return Err(TopologyError::UnknownFrom { to, from });
         };
         if edges[..i].iter().any(|o| o.from == e.from && o.to == e.to) {
-            return Err(GraphError::DuplicateLine { to, from });
+            return Err(TopologyError::DuplicateLine { to, from });
         }
         if !a.is_shared() && !b.is_shared() && !a.kinds().iter().any(|k| b.serves(*k)) {
-            return Err(GraphError::KindsNeverMeet { to, from });
+            return Err(TopologyError::KindsNeverMeet { to, from });
         }
     }
     for n in nodes {
         if edges.iter().any(|e| e.to() == n.id()) == n.is_source() {
-            return Err(GraphError::Inputs(n.id().into()));
+            return Err(TopologyError::Inputs(n.id().into()));
         }
         if edges.iter().any(|e| e.from() == n.id()) == n.is_sink() {
-            return Err(GraphError::Outputs(n.id().into()));
+            return Err(TopologyError::Outputs(n.id().into()));
         }
     }
     Ok(())
 }
 
 /// Take, again and again, the first node in the given order whose inputs were all taken.
-fn in_signal_order(mut rest: Vec<Node>, edges: &[Edge]) -> Result<Vec<Node>, GraphError> {
+fn in_signal_order(mut rest: Vec<Node>, edges: &[Edge]) -> Result<Vec<Node>, TopologyError> {
     let mut order: Vec<Node> = Vec::with_capacity(rest.len());
     while !rest.is_empty() {
         let ready = rest.iter().position(|n| {
@@ -167,7 +167,7 @@ fn in_signal_order(mut rest: Vec<Node>, edges: &[Edge]) -> Result<Vec<Node>, Gra
         });
         match ready {
             Some(i) => order.push(rest.remove(i)),
-            None => return Err(GraphError::Cycle(on_a_loop(&rest, edges))),
+            None => return Err(TopologyError::Cycle(on_a_loop(&rest, edges))),
         }
     }
     Ok(order)

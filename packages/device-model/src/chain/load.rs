@@ -46,7 +46,7 @@ impl std::error::Error for LoadError {}
 struct File {
     chain: Option<Table>,
     #[serde(default)]
-    signal: crate::signal::Table,
+    topology: crate::topology::Table,
 }
 
 #[derive(Deserialize)]
@@ -90,7 +90,7 @@ struct StageRow {
 struct CostGroupRow {
     id: String,
     fns: Vec<String>,
-    /// The nodes of `[[signal.node]]` that the functions run for, or else `outside`.
+    /// The nodes of `[[topology.node]]` that the functions run for, or else `outside`.
     nodes: Option<Vec<String>>,
     /// Why the group is no step of the sound.
     outside: Option<String>,
@@ -174,8 +174,8 @@ impl ChainData {
                 let refuse = |why: &str| LoadError::CostGroups(format!("{}.{}: {why}", s.id, g.id));
                 let share = match (g.nodes, g.outside) {
                     (Some(nodes), None) if !nodes.is_empty() => {
-                        if let Some(id) = nodes.iter().find(|id| !file.signal.has(id)) {
-                            return Err(refuse(&format!("{id} is no node of [[signal.node]]")));
+                        if let Some(id) = nodes.iter().find(|id| !file.topology.has(id)) {
+                            return Err(refuse(&format!("{id} is no node of [[topology.node]]")));
                         }
                         OwnedShare::Nodes(nodes)
                     }

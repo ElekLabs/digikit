@@ -1,7 +1,7 @@
 //! The model of a device as a musician sees it (docs/design/device-model.md).
 //!
 //! It says what a device is: [`track`] has its tracks and their parts, [`chain`] its stages and where digikit may take over one,
-//! `signal` (std only) the audio path through them as a graph. It holds no firmware address (`ports/`
+//! `topology` (std only) the audio path through them as a graph. It holds no firmware address (`ports/`
 //! knows where something lies), no device name and no state, calls no firmware and does no I/O.
 //!
 //! Without the `std` feature it is `no_std` with no allocation: `services/fx` runs the route decision of [`chain`] on the device so.
@@ -12,5 +12,5 @@
 
 pub mod chain;
 #[cfg(feature = "std")]
-pub mod signal;
+pub mod topology;
 pub mod track;

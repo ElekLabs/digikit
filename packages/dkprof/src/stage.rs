@@ -17,7 +17,7 @@ pub struct PartRow {
     pub stage: String,
     pub id: String,
     pub fns: Vec<String>,
-    /// The nodes of the signal path that share this sum.
+    /// The nodes of the topology that share this sum.
     pub nodes: Vec<String>,
     /// Why the part is in no node.
     pub outside: Option<String>,
@@ -237,7 +237,7 @@ impl StageCount {
 pub struct StageRow {
     pub stage: String,
     pub part: String,
-    /// The nodes of the signal path whose sum this is; several are shown together, the sum is never divided.
+    /// The nodes of the topology whose sum this is; several are shown together, the sum is never divided.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub nodes: Vec<String>,
     /// Why the count is in no node.

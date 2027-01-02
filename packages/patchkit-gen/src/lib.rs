@@ -19,7 +19,7 @@ pub mod modgen;
 mod peer_wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
-mod signal_paths;
+mod topology_file;
 mod track_facts;
 mod track_names;
 #[cfg(not(target_arch = "wasm32"))]

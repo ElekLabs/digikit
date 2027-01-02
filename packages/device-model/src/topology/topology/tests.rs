@@ -35,8 +35,8 @@ const D: &[Kind] = &[Kind::Digital];
 const A: &[Kind] = &[Kind::Analog];
 
 /// Two kinds of track into one mix, which also takes an input and feeds a send that returns to it by way of `bus`.
-fn made_up() -> SignalGraph {
-    SignalGraph::build(
+fn made_up() -> Topology {
+    Topology::build(
         vec![
             sink("out"),
             node("mix", &[]),
@@ -104,9 +104,9 @@ fn shared_nodes_are_those_of_no_kind_of_track() {
 
 #[test]
 fn what_is_not_a_path_is_refused_with_the_node() {
-    use GraphError::*;
+    use TopologyError::*;
     let refused =
-        |nodes: Vec<Node>, edges: Vec<Edge>| SignalGraph::build(nodes, edges).expect_err("refused");
+        |nodes: Vec<Node>, edges: Vec<Edge>| Topology::build(nodes, edges).expect_err("refused");
     let s = || source("s", D);
     assert_eq!(
         refused(vec![s(), s(), sink("out")], vec![]),
@@ -178,7 +178,7 @@ fn what_is_not_a_path_is_refused_with_the_node() {
 #[test]
 fn a_track_that_reaches_no_output_is_refused() {
     // the analog source flows into a node that only digital tracks have
-    let got = SignalGraph::build(
+    let got = Topology::build(
         vec![
             source("s", D),
             source("a", A),
@@ -188,12 +188,12 @@ fn a_track_that_reaches_no_output_is_refused() {
         vec![line("s", "mix"), line("mix", "out"), line("a", "mix")],
     );
     assert!(got.is_ok());
-    let got = SignalGraph::build(
+    let got = Topology::build(
         vec![source("s", D), node("d", D), source("x", &[]), sink("out")],
         vec![line("s", "d"), line("d", "out"), line("x", "out")],
     );
     assert!(got.is_ok());
-    let got = SignalGraph::build(
+    let got = Topology::build(
         vec![
             source("s", D),
             node("mix", &[]),
@@ -208,5 +208,5 @@ fn a_track_that_reaches_no_output_is_refused() {
             line("a", "out"),
         ],
     );
-    assert_eq!(got.unwrap_err(), GraphError::NoWayOut(Kind::Analog));
+    assert_eq!(got.unwrap_err(), TopologyError::NoWayOut(Kind::Analog));
 }

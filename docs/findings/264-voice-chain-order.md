@@ -1,7 +1,7 @@
 # 264: the order of a voice's chain: drive, reduction, filter, amp envelope (DT2 1.17, DN2 1.12)
 
 Marks: **[D]** read once from the disassembly in the SHARC database, **[O]** open, **[C]** corrects an earlier claim. Nothing here is **[V]**: no second agent has checked the
-image bytes. Static only: no emulator, no device. Reader: `[[signal.node]]` of the chain files.
+image bytes. Static only: no emulator, no device. Reader: `[[topology.node]]` of the chain files.
 
 ## Order **[D]**
 

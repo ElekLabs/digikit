@@ -18,7 +18,7 @@ export interface StageReport {
   rows: ({
     stage: string;
     part: string;
-    /** The nodes of the signal path that share this sum (`[[signal.node]]`); none for a part that `outside` explains. */
+    /** The nodes of the topology that share this sum (`[[topology.node]]`); none for a part that `outside` explains. */
     nodes?: string[];
     outside?: string;
   } & Counts)[];

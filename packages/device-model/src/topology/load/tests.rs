@@ -1,5 +1,5 @@
 use super::*;
-use crate::signal::Owner;
+use crate::topology::Owner;
 
 const DEVICE: &str = r#"
 [[track]]
@@ -40,7 +40,7 @@ bus = "master"
 total = 1
 send = 0
 
-[[signal.node]]
+[[topology.node]]
 id = "track.filter"
 name = "Filter"
 stage = "master"
@@ -50,7 +50,7 @@ set_by = "Routing"
 source = true
 evidence = "e"
 
-[[signal.node]]
+[[topology.node]]
 id = "master.module"
 name = "Effect"
 stage = "master"
@@ -58,7 +58,7 @@ site = "master"
 evidence = "e"
 from = [{ node = "track.filter", checked = false, open = "a capture" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "box"
 name = "Box"
 analog = true
@@ -71,7 +71,7 @@ from = [{ node = "master.module" }]
 
 #[test]
 fn a_node_says_whose_it_is_and_what_is_unproven() {
-    let g = SignalGraph::from_toml(CHAIN, DEVICE).unwrap();
+    let g = Topology::from_toml(CHAIN, DEVICE).unwrap();
     let filter = g.node("track.filter").unwrap();
     assert_eq!(filter.owner(), Owner::Stock);
     assert_eq!(filter.part(), Some("track.filter"));
@@ -112,8 +112,8 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
         ),
         ("analog = true\n", "", "only an analog node has no stage"),
         (
-            "evidence = \"e\"\n\n[[signal.node]]\nid = \"master",
-            "evidence = \"\"\n\n[[signal.node]]\nid = \"master",
+            "evidence = \"e\"\n\n[[topology.node]]\nid = \"master",
+            "evidence = \"\"\n\n[[topology.node]]\nid = \"master",
             "needs its evidence",
         ),
         (
@@ -134,9 +134,7 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
     ] {
         assert!(CHAIN.contains(from), "the file has no \"{from}\"");
         let text = CHAIN.replacen(from, to, 1);
-        let error = SignalGraph::from_toml(&text, DEVICE)
-            .unwrap_err()
-            .to_string();
+        let error = Topology::from_toml(&text, DEVICE).unwrap_err().to_string();
         assert!(error.contains(said), "{said}: {error}");
     }
 }
@@ -154,11 +152,11 @@ fn every_track_of_every_device_file_reaches_an_output() {
         let chain = std::fs::read_to_string(&path).unwrap();
         let device = std::fs::read_to_string(format!("{devices}/{stem}.toml")).unwrap();
         // the loader refuses a node with no way in or out that is no source or output, and a cost group that names no node
-        let graph =
-            SignalGraph::from_toml(&chain, &device).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let topology =
+            Topology::from_toml(&chain, &device).unwrap_or_else(|e| panic!("{name}: {e}"));
         let tracks = DeviceTracks::from_device_toml(&device).unwrap();
         for track in tracks.tracks().all().filter(|t| t.kind().has_sound()) {
-            let path = graph.path(track.kind());
+            let path = topology.path(track.kind());
             assert!(
                 path.iter().any(|n| n.is_sink()),
                 "{name}: track {}",

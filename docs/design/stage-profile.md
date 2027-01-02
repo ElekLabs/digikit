@@ -27,7 +27,7 @@ id = "tracks"
   fns = ["dsp.filter.fn.coef.svf", "dsp.filter.fn.process.svf"]   # anchors, not addresses
 ```
 
-Each group also says what it belongs to: `nodes = [..]`, the nodes of the signal path (`[[signal.node]]`, [device model](device-model.md)) that its
+Each group also says what it belongs to: `nodes = [..]`, the nodes of the topology (`[[topology.node]]`, [device model](device-model.md)) that its
 functions run for, or `outside = "reason"` for a group that is no step of the sound. A group with neither is refused. A row of the report carries the
 same, so a view shows a sum that several nodes share with all their names and never divides it. The sends are split into the driver, chorus, delay and
 reverb, the master into mix and compressor, and the voice chain into saturator, amp, srr and level (2027-01-02; the groups cover the same functions as

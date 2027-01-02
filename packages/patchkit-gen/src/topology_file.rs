@@ -1,14 +1,14 @@
-//! The signal path of every device with a chain file, for code that cannot read one: the Workbench draws it. It holds the nodes in
+//! The topology of every device with a chain file, for code that cannot read one: the Workbench draws it. It holds the nodes in
 //! signal order, the lines, and the path of each kind of track, so that its readers ask nothing of their own (`patchkit gen`).
 
 use crate::devgen::GenFile;
 use crate::error::*;
-use dkdevice_model::signal::{Edge, Node, Owner, SignalGraph};
+use dkdevice_model::topology::{Edge, Node, Owner, Topology};
 use dkdevice_model::track::Kind;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-pub const OUT: &str = "packages/devices/src/gen/signal-paths.json";
+pub const OUT: &str = "packages/devices/src/gen/topology.json";
 
 fn kind_name(kind: Kind) -> &'static str {
     match kind {
@@ -52,26 +52,28 @@ fn edge(e: &Edge) -> Value {
     o
 }
 
-fn device(graph: &SignalGraph) -> Value {
+fn device(topology: &Topology) -> Value {
     let mut paths = Map::new();
     for kind in Kind::ALL {
-        let path: Vec<&str> = graph.path(kind).iter().map(|n| n.id()).collect();
+        let path: Vec<&str> = topology.path(kind).iter().map(|n| n.id()).collect();
         if !path.is_empty() {
             paths.insert(kind_name(kind).into(), path.into());
         }
     }
     json!({
-        "nodes": graph.nodes().iter().map(node).collect::<Vec<_>>(),
-        "edges": graph.edges().iter().map(edge).collect::<Vec<_>>(),
+        "nodes": topology.nodes().iter().map(node).collect::<Vec<_>>(),
+        "edges": topology.edges().iter().map(edge).collect::<Vec<_>>(),
         "paths": paths,
-        "shared": graph.shared().map(Node::id).collect::<Vec<_>>(),
+        "shared": topology.shared().map(Node::id).collect::<Vec<_>>(),
     })
 }
 
-/// The file with the signal path of every device, by the stem of its chain file.
-pub fn file(graphs: &BTreeMap<String, SignalGraph>) -> Result<GenFile> {
-    let devices: BTreeMap<&String, Value> =
-        graphs.iter().map(|(stem, g)| (stem, device(g))).collect();
+/// The file with the topology of every device, by the stem of its chain file.
+pub fn file(topologies: &BTreeMap<String, Topology>) -> Result<GenFile> {
+    let devices: BTreeMap<&String, Value> = topologies
+        .iter()
+        .map(|(stem, t)| (stem, device(t)))
+        .collect();
     let text = serde_json::to_string_pretty(&devices).map_err(|e| err!("{OUT}: {e}"))?;
     Ok((OUT.to_string(), format!("{text}\n")))
 }

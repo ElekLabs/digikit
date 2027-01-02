@@ -1,4 +1,4 @@
-//! [`Node`]: one box of the signal path.
+//! [`Node`]: one box of the topology.
 
 use crate::track::Kind;
 
@@ -75,7 +75,7 @@ impl Node {
         }
     }
 
-    /// The knob that moves this node in the path. The graph draws its place at the knob's default.
+    /// The knob that moves this node in the path. The topology has it at its place at the knob's default.
     pub fn set_by(&self) -> Option<&str> {
         self.set_by.as_deref()
     }

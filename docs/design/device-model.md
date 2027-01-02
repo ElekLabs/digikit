@@ -56,11 +56,11 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
    or holder joins them by id.
 3. **The picture in the Workbench.** The signal path of the connected device, what of ours sits where, the knobs of a stage. First
    thing that a user sees of it. Reader of stages, sites and step 2. No firmware change.
-   - **3a. The path as a graph.** Done. `[[signal.node]]` of each chain file lists the boxes: the parts of a track, the stages all
+   - **3a. The topology.** Done. What is connected with what. `[[topology.node]]` of each chain file lists the boxes: the parts of a track, the stages all
      tracks share and the places where a module can sit; `from` lists the audio that flows into one. Each node has its evidence;
-     `checked = false` marks what was not read from the firmware, with what would settle it (`open`). `signal::SignalGraph` answers
+     `checked = false` marks what was not read from the firmware, with what would settle it (`open`). `topology::Topology` answers
      what flows into a node, what comes next, the path of a kind of track and what all tracks share, and refuses a loop, a line from
-     nothing and a track with no way out. `patchkit gen` writes the graphs to `packages/devices/src/gen/signal-paths.json`: the
+     nothing and a track with no way out. `patchkit gen` writes the topologies to `packages/devices/src/gen/topology.json`: the
      Workbench only draws. It holds no position; the view places boxes by order and column. The cost groups of the stage profile
      name their nodes ([stage profile](stage-profile.md)). The order of a voice's chain is
      [finding 264](../findings/264-voice-chain-order.md).
@@ -77,7 +77,7 @@ Edit the files by hand, then run `mise run gen:modules`, which writes the genera
 | To add | Edit by hand | The check |
 | --- | --- | --- |
 | A part of a track | `[[part]]` in each `devices/<device>.toml` that has it; a row in [finding 259](../findings/259-parts-of-a-track.md) with the owners read from each image | the loader refuses an unknown key or word, an owner in two parts and a range that does not fit |
-| A node or a line of the signal path | `[[signal.node]]` in `devices/<device>-chain.toml`, with its evidence | the loader names the node or line it refuses |
+| A node or a line of the topology | `[[topology.node]]` in `devices/<device>-chain.toml`, with its evidence | the loader names the node or line it refuses |
 | A fact of a track or a part | the field in `packages/device-model/src/track/` (`track_group.rs` or `part.rs`, and `load.rs`), the device files, and its reader (for generated code `packages/patchkit-gen/src/track_facts.rs` or `devgen.rs`) | a unit test beside the type; a fact that nothing reads does not go in (rule 1) |
 | A device | `devices/<device>.toml` with `[[track]]` and `[[part]]`, beside what [device data](device-data.md) asks for | the tests that walk all device files: no analog track is written |
 
@@ -90,7 +90,7 @@ The sequencer's numbers, long parameter lists, the stock knobs' names (they stay
 
 ## Open
 
-- Signal path: the Syntakt's analog order and routes through the board, whether its delay feeds its reverb, and where its external
+- Topology: the Syntakt's analog order and routes through the board, whether its delay feeds its reverb, and where its external
   input goes; the Digitone II's pan against its sends; bit reduction on the Digitakt II has no node. Each is `checked = false` or
   absent in the chain files.
 - The Syntakt's analog tracks: whether they have the machine, portamento and LFO owners was not read.

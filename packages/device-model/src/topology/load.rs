@@ -1,35 +1,35 @@
-//! The loader of the `[[signal.node]]` tables of a chain file, checked against the chain's stages and sites and the device's parts.
+//! The loader of the `[[topology.node]]` tables of a chain file, checked against the chain's stages and sites and the device's parts.
 
-use super::{Edge, GraphError, Node, SignalGraph};
+use super::{Edge, Node, Topology, TopologyError};
 use crate::chain::{ChainData, LoadError};
 use crate::track::{DeviceTracks, Kind, TrackLoadError};
 use serde::Deserialize;
 use std::fmt;
 
-/// Why the signal path of a device did not load.
+/// Why the topology of a device did not load.
 #[derive(Debug)]
-pub enum SignalLoadError {
+pub enum TopologyLoadError {
     Chain(LoadError),
     Tracks(TrackLoadError),
     /// A node that says something wrong; the text names it.
     Node(String),
-    Graph(GraphError),
+    Topology(TopologyError),
 }
 
-impl fmt::Display for SignalLoadError {
+impl fmt::Display for TopologyLoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SignalLoadError::Chain(e) => write!(f, "{e}"),
-            SignalLoadError::Tracks(e) => write!(f, "{e}"),
-            SignalLoadError::Node(e) => write!(f, "[[signal.node]] {e}"),
-            SignalLoadError::Graph(e) => write!(f, "[[signal.node]] {e}"),
+            TopologyLoadError::Chain(e) => write!(f, "{e}"),
+            TopologyLoadError::Tracks(e) => write!(f, "{e}"),
+            TopologyLoadError::Node(e) => write!(f, "[[topology.node]] {e}"),
+            TopologyLoadError::Topology(e) => write!(f, "[[topology.node]] {e}"),
         }
     }
 }
 
-impl std::error::Error for SignalLoadError {}
+impl std::error::Error for TopologyLoadError {}
 
-/// The `[signal]` table of a chain file.
+/// The `[topology]` table of a chain file.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Table {
@@ -79,7 +79,7 @@ struct FromRow {
 #[derive(Deserialize)]
 struct File {
     #[serde(default)]
-    signal: Table,
+    topology: Table,
 }
 
 /// An unproven fact says what would settle it, and a proven one has nothing open.
@@ -87,28 +87,29 @@ fn settled(
     id: &str,
     checked: Option<bool>,
     open: &Option<String>,
-) -> Result<bool, SignalLoadError> {
+) -> Result<bool, TopologyLoadError> {
     let checked = checked.unwrap_or(true);
     if checked == open.is_some() {
-        return Err(SignalLoadError::Node(format!(
+        return Err(TopologyLoadError::Node(format!(
             "{id}: checked = false and open = \"what would settle it\" go together"
         )));
     }
     Ok(checked)
 }
 
-impl SignalGraph {
-    /// Read the signal path from a chain file (`devices/<stem>-chain.toml`) and its device file.
-    pub fn from_toml(chain: &str, device: &str) -> Result<SignalGraph, SignalLoadError> {
-        let data = ChainData::from_chain_toml(chain).map_err(SignalLoadError::Chain)?;
-        let stages = data.chain().map_err(SignalLoadError::Chain)?;
-        let device = DeviceTracks::from_device_toml(device).map_err(SignalLoadError::Tracks)?;
+impl Topology {
+    /// Read the topology from a chain file (`devices/<stem>-chain.toml`) and its device file.
+    pub fn from_toml(chain: &str, device: &str) -> Result<Topology, TopologyLoadError> {
+        let data = ChainData::from_chain_toml(chain).map_err(TopologyLoadError::Chain)?;
+        let stages = data.chain().map_err(TopologyLoadError::Chain)?;
+        let device = DeviceTracks::from_device_toml(device).map_err(TopologyLoadError::Tracks)?;
         let (tracks, parts) = (device.tracks(), device.parts());
-        let file: File = toml::from_str(chain).map_err(|e| SignalLoadError::Node(e.to_string()))?;
+        let file: File =
+            toml::from_str(chain).map_err(|e| TopologyLoadError::Node(e.to_string()))?;
         let (mut nodes, mut edges) = (vec![], vec![]);
-        for row in file.signal.node {
+        for row in file.topology.node {
             let id = row.id;
-            let refuse = |why: String| Err(SignalLoadError::Node(format!("{id}: {why}")));
+            let refuse = |why: String| Err(TopologyLoadError::Node(format!("{id}: {why}")));
             let mut kinds = vec![];
             for word in &row.tracks {
                 match Kind::from_name(word) {
@@ -167,7 +168,7 @@ impl SignalGraph {
                 open: row.open,
             });
         }
-        SignalGraph::build(nodes, edges).map_err(SignalLoadError::Graph)
+        Topology::build(nodes, edges).map_err(TopologyLoadError::Topology)
     }
 }
 

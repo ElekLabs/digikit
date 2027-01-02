@@ -45,11 +45,11 @@ writes = "ring"
 total = 0
 send = 0
 
-# The signal path as a graph (docs/design/device-model.md step 3a): the boxes are parts of a track and the stages all tracks share, `from` lists the audio that
+# The topology, what is connected with what (docs/design/device-model.md step 3a): the boxes are parts of a track and the stages all tracks share, `from` lists the audio that
 # flows into one. `tracks`: each track of these kinds has the node of its own. `site`: a place where a module can sit. `checked = false`: not read from
 # the firmware, drawn as unproven; `open` says what would settle it. Nodes come in signal order; positions are the view's.
 
-[[signal.node]]
+[[topology.node]]
 id = "track.machine"
 name = "Machine"
 stage = "voice"
@@ -58,7 +58,7 @@ part = "track.machine"
 source = true
 evidence = "finding 197: the machine stage of the peer audio interrupt"
 
-[[signal.node]]
+[[topology.node]]
 id = "track.overdrive"
 name = "Overdrive"
 stage = "voice"
@@ -66,7 +66,7 @@ tracks = ["digital"]
 evidence = "finding 197: a soft saturator after the machine stage, before the filter"
 from = [{ node = "track.machine" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "track.filter"
 name = "Filter"
 stage = "voice"
@@ -75,7 +75,7 @@ part = "track.filter"
 evidence = "finding 197: the filter loop"
 from = [{ node = "track.overdrive" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "track.amp"
 name = "Amp envelope"
 stage = "voice"
@@ -84,7 +84,7 @@ part = "track.amp_sends"
 evidence = "finding 197: the amp after the filter"
 from = [{ node = "track.filter" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "track.pan"
 name = "Level and pan"
 stage = "mixer"
@@ -93,7 +93,7 @@ part = "track.amp_sends"
 evidence = "finding 136: MAIN applies level, pan and send gains"
 from = [{ node = "track.amp" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "analog.machine"
 name = "Analog voice"
 tracks = ["analog"]
@@ -101,7 +101,7 @@ analog = true
 source = true
 evidence = "finding 143: MAIN sends a control frame to the board"
 
-[[signal.node]]
+[[topology.node]]
 id = "analog.filter"
 name = "Filter"
 tracks = ["analog"]
@@ -112,7 +112,7 @@ open = "a capture or the schematic of the analog board"
 evidence = "parameter owners of finding 259"
 from = [{ node = "analog.machine", checked = false, open = "a capture or the schematic of the analog board" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "analog.amp"
 name = "Amp"
 tracks = ["analog"]
@@ -123,21 +123,21 @@ open = "a capture or the schematic of the analog board"
 evidence = "parameter owners of finding 259"
 from = [{ node = "analog.filter", checked = false, open = "a capture or the schematic of the analog board" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "input.lr"
 name = "External in"
 stage = "mixer"
 source = true
 evidence = "SETTINGS > AUDIO ROUTING row EXTERNAL IN"
 
-[[signal.node]]
+[[topology.node]]
 id = "send.delay"
 name = "Delay"
 stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Delay Send"
 from = [{ node = "track.pan" }]
 
-[[signal.node]]
+[[topology.node]]
 id = "send.reverb"
 name = "Reverb"
 stage = "mixer"
@@ -147,7 +147,7 @@ from = [
     { node = "send.delay", checked = false, open = "whether the delay has a send to the reverb: read the owners of the ST parameter table" },
 ]
 
-[[signal.node]]
+[[topology.node]]
 id = "fx.analog"
 name = "Analog FX block"
 set_by = "ROUTING: TRACKS + EFFECTS"
@@ -163,7 +163,7 @@ from = [
     { node = "input.lr", checked = false, open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)" },
 ]
 
-[[signal.node]]
+[[topology.node]]
 id = "master.mixer"
 name = "Main mix"
 stage = "mixer"
@@ -175,7 +175,7 @@ from = [
     { node = "input.lr", checked = false, open = "where the external input joins: a capture with a signal at the input" },
 ]
 
-[[signal.node]]
+[[topology.node]]
 id = "master.output"
 name = "Outputs"
 stage = "main"
