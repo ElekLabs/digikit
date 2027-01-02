@@ -492,6 +492,8 @@ Moving a branch that edits `sdk/sdk.toml` onto the declaration folder `sdk/decl/
 Usage of the module DSP analysis (`wb module analyse`): [packages/dksharc/README.md](../packages/dksharc/README.md#usage).
 Usage of profiles (`wb profile report`, `wb profile record`, the peer CPU frame split `wb profile report --peer-frames` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)), the `dk.profile/1` artifact, `wb profile calibrate`: [Calibration](INSTRUMENTATION.md#calibration-wb-profile-calibrate)): [INSTRUMENTATION.md](INSTRUMENTATION.md#profiles). Calibration runs (`wb profile calibrate run`, the step and profile files of `devices/calibration/`): [INSTRUMENTATION.md](INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
 
+Whether a sample load moves a stock note or changes a sample of the stock sound (DN2, emulator with the SHARC core): the two runs and `tools.devtools.load_timing` are in the head of `modules/machine/digikit/shot/tests/shot-load-timing.manual.device.test.ts`; results in [dn2-sample-pool](design/dn2-sample-pool.md#96-timing-what-was-measured).
+
 ### ColdFire UI candidate review
 
 After building both atlases and their catalogues, generate the complete inventories:

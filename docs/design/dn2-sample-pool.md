@@ -235,30 +235,48 @@ Proven:
 - No stock read or write there in six scenarios with a watch (2027-01-01): the four machine and effect auditions and the project save and load scripts.
 - DRAM content is undefined at power-on, so stock code cannot depend on a value in the range that it did not write [inference].
 
-Missing: computed pointers (1,136 stores of the static pass have no known address), a long FM DRUM run, and any observation on a unit. Call the range "not seen in use", not "free", until step 5 below has passed.
+Missing: computed pointers (1,136 stores of the static pass have no known address), a long FM DRUM run, and any observation on a unit. Call the range "not seen in use", not "free", until steps 5 and 6 below have passed.
 
-### 9.6 Proof on the device
+### 9.6 Timing: what was measured
 
-Needed: the Digitone II, a USB cable, a MIDI DIN interface, the stock `Digitone_II_OS1.12.syx`, a +Drive backup. Do the steps in order. Stop at the first failure, keep the screen text and `dk/fault`, and do not go on.
+Nothing of ours may change the firmware's sound or note timing. Measured on 2027-01-02, DN2 1.12, the emulator with the SHARC core, the same image and key sequence twice: tracks 2 to 16 play stock machines with a trig on every step and their effect sends up; once with no load, once while six files (1,155 pages) load into SHOT's pool one after the other. Track 1 holds SHOT with no trig, so every output sample is stock sound. Commands: the head of `shot-load-timing.manual.device.test.ts` [D].
 
-The probe `test/ddr-probe` (an effect with DSP code from the card) fills the range with an address pattern, reads it back again and again, and logs each pass. It needs no pool code. One command builds it, puts it on the unit and follows the log:
+| Over 10 s (15,000 blocks of the window, 16,650 frames) | No load | While loading |
+| --- | --- | --- |
+| Output, 532,800 stereo frames | reference | bit for bit the same |
+| Note-on frames and their masks | 133 | 133, the same frames |
+| Stock bytes of the frames to the DSP | reference | the same in every frame (only the `core/dsp-link` tail differs: the track table) |
+| Largest block, mean block (instructions) | 348,820, 334,920 | 348,498, 334,920 |
+| Frames lost, pages rejected | none, none | none, none |
 
-```sh
-mise run dk:run -- test/ddr-probe --port Digitone
-```
+The worst moment, on the rig: a page arrives just before the block handler. The callback copies 1,024 words with interrupts off and runs 2,255 instructions, so the handler starts up to that much later (0.65% of the largest block's work); the copy writes only pool memory and gives every register back, so the handler computes what it would have. No sample and no note moves in the emulator, so the copy was not cut up.
 
-Lines of the log: `ddr pass N` (passes read back), `ddr wrong words` (0 is good), `ddr first wrong` (a DDR address; 0 none). Its knob BAD above 0 writes one wrong word before each pass after the first: the count then rises and the address is `0x80532348`, which shows that the probe can fail. A fill and one pass take about 3 minutes. Take the probe off before SHOT loads a sample: it writes the whole range.
+What the emulator cannot show [O]: the caches, the real DMA and the cost in cycles of the noncacheable reads and DDR writes. Step 8 below measures the largest block and the overruns on the unit.
 
-| # | Do | Read back | Stop if |
-| --- | --- | --- | --- |
-| 0 | Before any digikit flash: hold FUNC at power-on, TRIG 4, send the stock OS over MIDI DIN | the unit boots stock | recovery does not work: flash nothing |
-| 1 | Flash. Boot. Load one DSP machine or effect from the card | INFO, MODULES ACTIVE, sound | boot hang, no sound |
-| 1b | The Overbridge check below, nothing playing and with a pattern | as there | as there |
-| 2 | Probe: wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | 0 wrong words, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on |
-| 3 | Probe loaded: play each machine, each effect high; save, load, new project, change patterns, menus | the count stays as after step 2 | a new wrong word, halt or noise |
-| 4 | Leave a busy pattern playing for an hour; power off and on; run the probe again | the same; normal boot | a new wrong word, boot problem |
-| 5 | Remove the probe. SHOT on 1 track: one mono and one stereo file; reselect; save and load the project | the right sound, no stall | wrong sound, load error, halt |
-| 6 | SHOT on 16 tracks, all trigging, stereo files; play 10 minutes. Then the whole Overbridge check | no dropout; as there | any dropout or buzz |
+### 9.7 The first unit, step by step
+
+You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (a computer output to the unit's MIDI IN), a computer with this checkout and Elektron Transfer, and the stock file `firmware/Digitone_II_OS1.12.syx`. The whole session takes about 3 hours, of which 1 hour is waiting. Do the steps in order. **Stop at the first "stop if"**: write down what the screen shows, copy `dk/fault` from Workbench, and do not go on. Every command runs in the repository root.
+
+**Before the day** (about 10 minutes, no unit): `mise run flash -- firmware/Digitone_II_OS1.12.syx --dry-run` ends without an error, and `mise x -- node_modules/.bin/nx run digikit/shot:pack` builds the SHOT module.
+
+| # | Do | Good | Stop if | Time |
+| --- | --- | --- | --- | --- |
+| A | **Back up the +Drive.** In Elektron Transfer open the +Drive of the unit and copy every project and every sound to a new folder on the computer. Count the projects on the unit (LOAD PROJECT) and the files | the same count, and no file of 0 bytes | a file is missing, or Transfer reports an error | 20 min |
+| B | **Check the backup.** Transfer one project from the folder back to an empty slot, load it and play it | it plays as the original | it does not load | 5 min |
+| C | In the stock OS set USB CONFIG to Overbridge; record 10 seconds of silence and of a pattern in your DAW (the reference for the Overbridge check) | the unit records | no recording: fix the computer first | 10 min |
+| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: its image id is in the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml`, or you will flash it anyway | no answer | 2 min |
+| 0 | **Try the way back first, on the stock unit.** Power off. Hold FUNC, power on, press TRIG 4 (OS UPGRADE). Send the stock `.syx` over **MIDI DIN** | the unit takes it and boots stock | it does not work: flash nothing | 15 min |
+| 1 | **Flash.** `mise run flash -- firmware/Digitone_II_OS1.12.syx --port Digitone --set device --modules digikit/shot --yes`. It flashes the core, puts the services and SHOT on the card, writes the system package and restarts. Keep power and cable in | `Card files updated: N.` and no `Not updated` line | boot hang, no sound, a refused step | 15 min |
+| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is the last one of the `[dn2] cores` list; SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
+| 3 | Make a **new scratch project**. Never open a project you care about until step 9. Play stock machines and effects for 5 minutes | stock sounds as before | noise, halt, stuck note | 5 min |
+| 4 | The Overbridge check below, without SHOT | as there | as there | 5 min |
+| 5 | The memory probe. `mise run dk:run -- test/ddr-probe --port Digitone`. Wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | `ddr wrong words 0`, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on | 10 min |
+| 6 | With the probe loaded: play each machine and each effect at high levels; save, load, new project, change patterns, open menus. Then leave a busy pattern for an hour; power off and on; run the probe again | the count stays as after step 5; normal boot | a new wrong word, halt or noise | 75 min |
+| 7 | Remove the probe (MODULES). Put SHOT on track 1. Load one mono and one stereo file, select each again, zoom the waveform, save and load the project | the right sound, the zoomed waveform draws, no stall | wrong sound, load error, halt | 10 min |
+| 8 | **Timing, measured.** In Workbench, Performance drawer, set **Include DSP block costs**. Program a trig on every step of all 16 tracks, effects up. Record 30 seconds without a load, then 30 seconds while you load six long files into SHOT, one after the other | overruns 0 in both recordings; the largest block with loads is not larger than without | any overrun, or a larger block | 15 min |
+| 9 | SHOT on 16 tracks, all trigging, stereo files; play 10 minutes. Then the whole Overbridge check | no dropout; as there | any dropout or buzz | 20 min |
+
+Take the probe off before SHOT loads a sample: it writes the whole range. A fill and one pass of it take about 3 minutes.
 
 #### Overbridge check (about 5 minutes)
 
@@ -279,11 +297,19 @@ USB is not proven in the emulator: it has no host, so the packets are never buil
 
 Stop means: stop the recording, save it, restore the stock OS (the way back below).
 
-**Worst case.** The unit does not boot: a DSP image that the SHARC boot ROM or core does not accept hangs the boot, because the ColdFire waits with no timeout. The flash changes the MAIN OS and the DSP image; patchkit never changes the bootstrap, updater or section 8, so the STARTUP menu stays. A wrong DDR assumption corrupts only SHARC memory [inference]; a power cycle clears it.
+#### The way back to the stock OS
 
-**Way back.** MAIN runs: restore the stock OS over USB (the Workbench Firmware page, or SETTINGS > SYSTEM > OS UPGRADE). MAIN does not run: hold FUNC at power-on, TRIG 4 (OS UPGRADE), send the stock `.syx` over **MIDI DIN**; USB does not work in that menu. The STARTUP menu was never rehearsed on a Digitone II: that is step 0.
+1. The unit runs (digikit starts): Workbench, Firmware page, **Restore stock**; or `uv run python -m tools.patchkit.patchkit flash firmware/Digitone_II_OS1.12.syx --port Digitone --restore`; or SETTINGS > SYSTEM > OS UPGRADE with the stock `.syx`.
+2. The unit does not start: hold FUNC at power-on, press TRIG 4 (OS UPGRADE), send the stock `.syx` over **MIDI DIN**. USB does not work in that menu. About 13 minutes.
+3. Afterwards: `wb info` shows no digikit fields, and your projects load.
 
-### 9.7 Open
+**Worst case.** The unit does not boot: a DSP image that the SHARC does not accept hangs the boot, because the ColdFire waits with no timeout. The flash changes the MAIN OS and the DSP image; patchkit never changes the bootstrap, the updater or section 8, so the STARTUP menu stays. A wrong assumption about the memory damages only SHARC memory [inference]; a power cycle clears it.
+
+#### Projects with SHOT tracks, on the stock OS
+
+WAYBACK_RESULT
+
+### 9.8 Open
 
 - [O] Whether the stock LP0 driver on silicon takes the sender's frames as the emulator does (ready polling, a frame dropped with no receive pending).
 - [O] Whether bytes that the DSP writes into the record arrive when the core's cache is on (finding 257).
