@@ -27,6 +27,7 @@ import {
   w2f,
   type Context,
 } from './context.ts';
+import { AMT0, CONTROL, DESC, ENABLED, MIX, NFAULT, P0, PC, ROUTE, ROW_WORDS, STATE } from './fx-row.ts';
 import { OpQueue, hex, realRig, type RigOpener } from './ops.ts';
 import {
   CODE_BASE,
@@ -45,24 +46,12 @@ import { PyRandom } from './prng.ts';
 import type { CallResult, RigPort } from './rig.ts';
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
-export const ROW_WORDS = 24;
 const FREE_PC = 0xffffffff; // the pc of a free row (core/dynfx): the adapter skips it
 const POISON = 0x7fc00001; // the initial word of every .PKBSS
+export * from './fx-row.ts';
 export const TRACKS = 16;
 export const MAX_ROWS = 4;
 export const FX_STATE_GUARD_WORDS = 16;
-// the row words (core/fx module.toml)
-export const PC = 0;
-export const DESC = 1;
-export const STATE = 2;
-export const ENABLED = 3;
-export const P0 = 4;
-export const WAS = 12;
-export const MIX = 13;
-export const DIS = 14;
-export const NFAULT = 17;
-export const ROUTE = 18;
-export const AMT0 = 19;
 const ROUTE_MASTER = 0;
 export const ROUTE_SEND = 1;
 const ONE = 0x3f800000; // 1.0f: the default mix of a row
@@ -113,6 +102,8 @@ export interface Row {
   route?: number;
   /** row words 19 to 22: the send amounts of the 16 tracks, bytes 0 to 127 (fewer than 16: the rest 0) */
   amounts?: number[];
+  /** bit j: knob j is `DK_PARAM_STEPPED`, so the smoother gives the module each of its values at once; default 0 */
+  stepped?: number;
 }
 
 /** The 4 words that hold 16 amount bytes, track 4w + b in byte b of word w. */
@@ -166,6 +157,7 @@ export class FxRig {
   readonly built: FxBuilt;
   readonly stepLimit: number;
   lastCtx: Context = {};
+  private jumps = 0;
   private readonly rows: Row[];
   private readonly extendedStates = new Map<number, Range>();
   /** The declared size of each state that the rig reserved: the effect may write that far and no further. */
@@ -231,6 +223,7 @@ export class FxRig {
       q.poke(base + STATE, this.stateAddress(i));
       q.poke(base + ENABLED, r.enabled ?? 1);
       q.poke(base + MIX, r.mix ?? ONE);
+      q.poke(base + CONTROL, r.stepped ?? 0);
       q.poke(base + ROUTE, r.route ?? ROUTE_MASTER);
       amountWords(r.amounts ?? []).forEach((word, w) => q.poke(base + AMT0 + w, word));
       (r.params ?? [0, 0, 0, 0]).forEach((p, j) => q.poke(base + P0 + j, p));
@@ -308,6 +301,15 @@ export class FxRig {
 
   setRowWord(i: number, word: number, value: number): void {
     this.q.poke(nw(TABLE) + i * ROW_WORDS + word, value);
+  }
+
+  /**
+   * The next block of row I takes every knob word and MIX as written, as after a new kit (the control word of the fx service's smoother). A check of a module
+   * calls it after it writes words, so that the module gets them at once; the smoother has its own contract test (runtime/platform/fx/tests).
+   */
+  jump(i: number): void {
+    this.jumps += 1;
+    this.setRowWord(i, CONTROL, this.jumps * 0x100 + (this.rows[i]?.stepped ?? 0));
   }
 
   setEnabled(i: number, on: boolean): void {

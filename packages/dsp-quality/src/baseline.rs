@@ -44,7 +44,12 @@ pub(crate) fn run(
     let linked = built.hash();
     let process = module.process();
     let desc = module.desc();
-    let open = || FxRig::open(core, built, &process, &desc, &[], 1.0_f32.to_bits(), true);
+    let stepped = module.stepped_mask()?;
+    let open = || {
+        let mut rig = FxRig::open(core, built, &process, &desc, &[], 1.0_f32.to_bits(), true)?;
+        rig.set_stepped(stepped)?;
+        Ok(rig)
+    };
     let rig = open()?;
     let n_params = rig.desc()[2] as usize;
     let cases = matrix

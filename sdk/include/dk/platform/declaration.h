@@ -59,6 +59,11 @@
 #define DK_PARAM_LATCHED DK_PARAMETER_FLAG_LATCHED
 /** `flags` of a parameter: an LFO cannot move it. */
 #define DK_PARAM_NO_LFO DK_PARAMETER_FLAG_NO_LFO
+/**
+ * `flags` of a parameter of an effect: the knob has steps (a switch or a list). The effect gets each
+ * value at once. The value of a knob without this flag glides to its new position.
+ */
+#define DK_PARAM_STEPPED DK_PARAMETER_FLAG_STEPPED
 /** `flags` of a parameter of a machine: it never takes the knob that is the track's level. Parameters take the knob places of a device in the order of the table, then the
  * places with no knob; this one passes the level's knob by. Its place follows from the parameters before it: declare a new parameter last. Do not change the flag of a
  * parameter that has saved values. */
@@ -120,12 +125,13 @@ typedef struct dk_parameter_def {
     uint16_t feel;         /**< machine: how the knob behaves, DK_ROW_* */
     uint8_t role;          /**< machine: DK_ROLE_NONE or DK_ROLE_TUNE */
     uint8_t display;       /**< effect: DK_PERCENT or DK_BIPOLAR */
-    uint16_t flags;        /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO, DK_PARAM_KEEPS_LEVEL */
-    uint8_t scope;         /**< setting only: DK_SCOPE_TRACK or DK_SCOPE_KIT */
-    uint8_t reserved;      /**< 0 */
-    float dsp_min;         /**< effect: the value at the lowest knob position */
-    float dsp_max;         /**< effect: the value at the highest knob position */
-    float dsp_def;         /**< effect: the default */
+    uint16_t
+        flags;     /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO, DK_PARAM_STEPPED, DK_PARAM_KEEPS_LEVEL */
+    uint8_t scope; /**< setting only: DK_SCOPE_TRACK or DK_SCOPE_KIT */
+    uint8_t reserved; /**< 0 */
+    float dsp_min;    /**< effect: the value at the lowest knob position */
+    float dsp_max;    /**< effect: the value at the highest knob position */
+    float dsp_def;    /**< effect: the default */
     const char
         *above; /**< machine: the id of an earlier parameter that this one stays above, or NULL */
     uint32_t min_gap; /**< the smallest distance to `above`, in raw units, 1 to 255 */

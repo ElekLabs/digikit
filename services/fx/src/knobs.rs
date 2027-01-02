@@ -6,6 +6,8 @@ mod kit_values;
 mod knob_glyphs;
 mod lease;
 mod module_values;
+mod row_controls;
+mod row_words;
 mod seed;
 #[cfg(test)]
 mod tests;
@@ -19,9 +21,11 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 use dkrt_svc_rows::RowTable;
+use row_controls::RowControls;
 
 /// The owner of the knobs. All-zero bytes are its start state (no row leased, no value in force, nothing parked, the table closed): `Fx` makes it in place. The verbs are `lease` (write
-/// the parameter rows of an effect), `seed` (give the kit the effect's defaults, or keep the user's values), `tick` (the UI-loop pass), `park` and `release` (an effect leaves).
+/// the parameter rows of an effect), `seed` (give the kit the effect's defaults, or keep the user's values), `tick` (the UI-loop pass), `jump` (the values are a new kit's or
+/// project's), `park` and `release` (an effect leaves).
 pub struct Knobs {
     polls: u32,
     changes: u32,
@@ -39,6 +43,9 @@ pub struct Knobs {
     def: [[i32; WORDS]; MAX_FX],
     /// The effect ID of each row (the record's; 0: no effect), as the kit hooks have it.
     id: [u32; MAX_FX],
+    /// The knobs of each row whose value has changed since the effect arrived (bit `j`). The DSP word of any other knob is the declared default, bit for bit: the
+    /// float of its raw value can differ from it in the last bit.
+    turned: [u8; MAX_FX],
     /// The float range of knob j: its minimum and its span max - min (f32 bits).
     min: [[u32; KNOBS]; MAX_FX],
     span: [[u32; KNOBS]; MAX_FX],
@@ -47,6 +54,8 @@ pub struct Knobs {
     short: [[u8; 16]; MAX_FX * WORDS],
     /// The knob values the project keeps, by the effect each row holds (placed or parked).
     kept: Kept,
+    /// The control word of each row, for the DSP's smoother.
+    controls: RowControls,
     /// The platform table of the effects' knob rows, opened in `start_in`. A row is leased to the module whose effect it is, so the table says who has it; all-zero bytes are a
     /// closed table.
     rows: RowTable,

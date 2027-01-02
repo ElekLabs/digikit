@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./suite": "./src/suite.ts",
+    "./fx-row": "./src/fx-row.ts",
     "./pins": "./src/pcmpin.ts"
   },
   "scripts": {

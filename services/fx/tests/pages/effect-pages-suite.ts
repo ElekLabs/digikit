@@ -5,7 +5,7 @@ import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { word, type Device } from '@digi/test-support';
 import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
-import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { rows, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { GAIN, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
 import {
@@ -119,7 +119,7 @@ for (const device of devices ?? DEVICES) {
         };
         const rowWords = async (runtime: TestRuntime) => {
           const row = (await rows(runtime.session, plan, slots))[0]!;
-          return [row[4], row[13]];
+          return [row[FXR.P0], row[FXR.MIX]];
         };
 
         const stock = fixture.runtime;

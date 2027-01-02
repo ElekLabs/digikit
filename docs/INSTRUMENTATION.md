@@ -1115,8 +1115,9 @@ for information loudness, true peak, idle noise, THD+N, inharmonic energy, retri
 stealing.
 
 By default a knob takes the device path: a machine word passes the ColdFire's one-pole filter
-([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are not
-filtered and are updated at an assumed 30 Hz. Each result says `device path` or `rig only`.
+([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are
+updated at an assumed 30 Hz and smoothed by the fx service's DSP code, which the rig runs. Each
+result says `device path` or `rig only`.
 
 The measures (`packages/dsp-quality/src/measure.rs`) work on sample arrays. For knob faults the
 output is predicted sample by sample from the samples before it, so that tones and their slow
@@ -1130,7 +1131,8 @@ not finite or under 400 ms has no loudness: the result says `not measured`.
 
 A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
 and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only) when its
-word is latched at note-on or its range holds 16 positions or fewer: no declaration says so yet.
+word is latched at note-on, its range holds 16 positions or fewer, or it is an effect knob declared
+`DK_PARAM_STEPPED`.
 
 ### DSP test files
 
@@ -1167,6 +1169,10 @@ effect is `sine`, `recording` (float32 words in a file beside the test file, 32 
 each block), `squareAndNoise` or `unrepeating` (no two blocks are equal). The input of a machine is
 `note('C4', { velocity })`; the velocity is 100 when none is given. A time is `'1 s'`, `'200 ms'`
 or `'40 blocks'` (1500 blocks in a second).
+
+An effect gets each value of a case at once, the MIX in a ramp over one block: a case sets knobs as a
+new kit does, not as a turn does. A movement goes through the smoother, and the smoother has its own
+test (`runtime/platform/fx/tests/fx-smoother.rig.test.ts`).
 
 For a machine, time 0 is the first block that the voice puts out for a note, on every device.
 `module.voice.channels` and `module.voice.delay` say how the voice of the device differs. Values are

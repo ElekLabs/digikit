@@ -30,12 +30,12 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 517120,
-      "reason": "2027-01-02: 515,792 B. The sample drawing, the chooser view and the other draws of one kind of user are linked into the modules that use them (-19.2 KB), which takes the package under the 533,168 B of main before SHOT's loop offers (+1.9 KB)."
+      "limit": 519168,
+      "reason": "2027-01-02: 517,608 B. Smooth effect knobs send a run of live words in one link transfer (+1.8 KB on main)."
     },
     "service/fx": {
-      "limit": 96256,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 99328,
+      "reason": "2027-01-02: 97,464 B. Smooth effect knobs add the DSP smoother and the row transfer."
     },
     "service/device-knobs": {
       "limit": 20736,

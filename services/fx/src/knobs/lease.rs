@@ -25,6 +25,7 @@ impl Knobs {
         let first = Self::row_code(core, k, 0);
         // the page's nine codes: 0 where no knob stands
         let mut codes = [0u32; 9];
+        let mut stepped = 0u8;
         let mut j = 0;
         while j < WORDS {
             let wi = k * WORDS + j;
@@ -37,7 +38,11 @@ impl Knobs {
                 copy_text(self.name[wi].as_mut_ptr(), kr.add(20), TEXT);
                 copy_text(self.short[wi].as_mut_ptr(), kr.add(20 + TEXT), 8);
                 let pos = rd32(kr) as usize;
-                let tpl = if rd32(kr.add(4)) == 1 {
+                let display = rd32(kr.add(4));
+                if display & KNOB_STEPPED != 0 {
+                    stepped |= 1 << j;
+                }
+                let tpl = if display & KNOB_BIPOLAR != 0 {
                     iw(inf, w::TPL_BIPOLAR)
                 } else {
                     iw(inf, w::TPL_PERCENT)
@@ -69,6 +74,8 @@ impl Knobs {
             }
             j += 1;
         }
+        self.controls.arrive(k, stepped);
+        self.turned[k] = 0;
         Ok(codes)
     }
 

@@ -84,12 +84,14 @@ fn features_of<M: Memory>(p: &ParameterDef<M>) -> impl Iterator<Item = Declarati
     use DeclarationFeature::*;
     let [offered, retired] = p.options();
     let keeps_level = u32::from(p.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0;
+    let stepped = u32::from(p.flags()) & layout::PARAMETER_FLAG_STEPPED != 0;
     [
         (SettingWord, p.unit().is_none() && p.has_word()),
         (Offered, offered != 0),
         (Retired, retired != 0),
         (Depends, p.depends().is_some()),
         (KeepsLevel, keeps_level),
+        (Stepped, stepped),
     ]
     .into_iter()
     .filter_map(|(feature, used)| used.then_some(feature))

@@ -27,11 +27,17 @@ pub(super) fn render(
         first.mix.unwrap_or(1.0).to_bits(),
         true,
     )?;
+    rig.set_stepped(module.stepped_mask()?)?;
     let mut trace = Trace::default();
-    for step in &case.steps {
+    // The values of a case reach the module at once: a jump follows each write after the first block, which jumps by
+    // itself. The smoother has its own contract test (runtime/platform/fx/tests).
+    for (si, step) in case.steps.iter().enumerate() {
         rig.set_params(&step.values)?;
         if let Some(mix) = step.mix {
             rig.set_mix(mix.to_bits())?;
+        }
+        if si > 0 {
+            rig.jump()?;
         }
         for n in 0..step.blocks {
             if let Some(each) = &step.each {
@@ -43,6 +49,7 @@ pub(super) fn render(
                     .get(n)
                     .ok_or("a step has no value for each block")?;
                 rig.set_params(&values)?;
+                rig.jump()?;
             }
             let k = trace.output.len();
             let input = source.block(k)?;

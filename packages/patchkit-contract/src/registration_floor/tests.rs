@@ -150,3 +150,10 @@ fn a_feature_of_the_tables_raises_the_runtime_and_the_machines_service() {
     let needs: Vec<_> = declaration_needs(true, false, features).collect();
     assert_eq!(needs, [("machines", features.machines())]);
 }
+
+#[test]
+fn a_stepped_knob_raises_the_fx_service_of_a_module_with_effects() {
+    let features: DeclarationFeatures = [DeclarationFeature::Stepped].into_iter().collect();
+    let needs: Vec<_> = declaration_needs(false, true, features).collect();
+    assert_eq!(needs, [("fx", features.fx())]);
+}

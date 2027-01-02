@@ -382,6 +382,9 @@ impl CoreApi for RealCore {
     fn link_set(&self, slot: Slot, value: u32) {
         crate::package::link::lk().set(slot, value)
     }
+    fn link_set_run(&self, slot: Slot, words: &[u32]) {
+        crate::package::link::lk().set_run(slot, words)
+    }
     fn link_confirmed(&self, slot: Slot) -> Option<u32> {
         crate::package::link::lk().confirmed(slot)
     }

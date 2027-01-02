@@ -120,6 +120,11 @@ impl Knobs {
         (!inf.is_null()).then(|| (&mut self.kept, KitArrays::new(core, inf, kits)))
     }
 
+    /// The values of the kit or the project are new: every row jumps to them, it does not glide.
+    pub(crate) fn jump(&mut self) {
+        self.controls.jump_all();
+    }
+
     /// The effects whose knob values the part keeps free room for.
     pub(crate) fn placed(&self) -> usize {
         self.kept.placed()

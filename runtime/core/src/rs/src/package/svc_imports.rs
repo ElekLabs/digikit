@@ -352,6 +352,10 @@ pub mod shims {
         REAL_CORE.link_set(*slot, value)
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_link_set_run(slot: *const Slot, words: *const u32, count: u32) {
+        REAL_CORE.link_set_run(*slot, core::slice::from_raw_parts(words, count as usize))
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_link_confirmed(slot: *const Slot, out: *mut u32) -> bool {
         match REAL_CORE.link_confirmed(*slot) {
             Some(v) => {

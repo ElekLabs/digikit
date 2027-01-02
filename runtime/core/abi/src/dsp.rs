@@ -45,13 +45,14 @@ pub use dkheader::FX_LEN as FX_REC;
 pub const FX_ROW_WORDS: u32 = 24;
 pub const FX_FREE_PC: u32 = 0xffff_ffff;
 pub const FX_STEPS: u32 = 18;
-/// The words of an effect row (`core/fx` module.toml): pc, desc, state, enabled, p0 (to p7), and the adapter's was, dis, fault window start, count and total.
+/// The words of an effect row (`core/fx` module.toml): pc, desc, state, enabled, p0 (to p7), the control word, MIX, and the adapter's dis, fault window start, count, total and was.
 pub const FXW_PC: u32 = 0;
 pub const FXW_DESC: u32 = 1;
 pub const FXW_STATE: u32 = 2;
 pub const FXW_ENABLED: u32 = 3;
 pub const FXW_P0: u32 = 4;
-pub const FXW_WAS: u32 = 12;
+/// The knobs' word to the adapter's smoother (stepped knobs, jump number), inside the run of words `FXW_P0` to `FXW_MIX` that the fx service writes together.
+pub const FXW_CONTROL: u32 = 12;
 /// The row's dry/wet blend (a float; 1.0 is the wet signal, 0 the dry one), owned by the adapter and set by the MIX knob of the effect's page.
 pub const FXW_MIX: u32 = 13;
 /// 1.0f: the mix of a row without a page.
@@ -59,6 +60,8 @@ pub const MIX_ONE: u32 = 0x3f80_0000;
 pub const FXW_DIS: u32 = 14;
 pub const FXW_WSTART: u32 = 15;
 pub const FXW_WCOUNT: u32 = 16;
+/// The adapter's own: the row was enabled in its last block.
+pub const FXW_WAS: u32 = 23;
 /// The send route (finding 62): 0 master, 1 send bus; then the 16 amounts as 4 words, track t in word `FXW_AMT0 + t / 4`, byte `t % 4` (little endian).
 pub const FXW_ROUTE: u32 = 18;
 pub const FXW_AMT0: u32 = 19;

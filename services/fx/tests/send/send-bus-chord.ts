@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect } from 'vitest';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { dspBytes, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
+import { dspBytes, runToFrame, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { addedFactorOf, pcmStats } from '@digi/regression/runtime/pcm-files.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -64,9 +64,9 @@ async function captureChord(session: Session, slotBus: number, trigger: number, 
 async function patchAmounts(session: Session, rows: number, words: number[], row: () => Promise<number[]>): Promise<void> {
   await rpc(session, 'run.mode', { mode: 'paused' });
   await rpc(session, 'dsp.patch', {
-    text: words.map((word, i) => `DM ${(rows + 4 * (19 + i)).toString(16)} ${word.toString(16).padStart(8, '0')}\n`).join(''),
+    text: words.map((word, i) => `DM ${(rows + 4 * (FXR.AMT0 + i)).toString(16)} ${word.toString(16).padStart(8, '0')}\n`).join(''),
   });
-  expect((await row()).slice(19, 23), 'amounts read back').toEqual(words);
+  expect((await row()).slice(FXR.AMT0, FXR.AMT0 + 4), 'amounts read back').toEqual(words);
 }
 
 export interface ChordCase {
@@ -92,7 +92,7 @@ export async function chordCase({ boot, row, rows, slotBus, trigger, artifacts }
     const words = [amount, 0, 0, 0];
     await patchAmounts(session, rows, words, row);
     const file = await captureChord(session, slotBus, trigger, artifacts, tag);
-    expect((await row()).slice(19, 23), 'the amounts held over the capture').toEqual(words);
+    expect((await row()).slice(FXR.AMT0, FXR.AMT0 + 4), 'the amounts held over the capture').toEqual(words);
     return { session, file };
   };
   const dry = await chord('chord-dry', 0);
@@ -116,11 +116,11 @@ export async function chordCase({ boot, row, rows, slotBus, trigger, artifacts }
     noPress: true,
   });
   const after = await row();
-  expect(after.slice(19, 23), 'the amounts held over the capture').toEqual(all);
+  expect(after.slice(FXR.AMT0, FXR.AMT0 + 4), 'the amounts held over the capture').toEqual(all);
   // the silence is not that of a dead effect
-  expect(after[12], 'the send effect ran').toBe(1);
-  expect(after[14], 'the send effect is still on').toBe(0);
-  expect(after[17], 'the send effect has no fault').toBe(0);
+  expect(after[FXR.WAS], 'the send effect ran').toBe(1);
+  expect(after[FXR.DIS], 'the send effect is still on').toBe(0);
+  expect(after[FXR.NFAULT], 'the send effect has no fault').toBe(0);
   const idle = pcmStats(file);
   record(artifacts, 'idle-pcm', idle);
   expect(idle.samples).toBeGreaterThan(1000);

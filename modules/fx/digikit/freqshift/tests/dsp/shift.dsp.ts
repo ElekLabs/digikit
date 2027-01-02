@@ -92,8 +92,9 @@ export default dspTest('Shift', () => {
     play(unrepeating())
       .set({ SHIFT: 25 })
       .for('6 blocks')
-      .expect(instructions({ atMost: 4799, of: 'idle' }))
-      .named('costs no more than 4799 instructions a block'),
+      // core/fx around one call is about 680 instructions, the knob smoother of a row at rest included
+      .expect(instructions({ atMost: 4880, of: 'idle' }))
+      .named('costs no more than 4880 instructions a block'),
 
     play(carrier)
       .set({ SHIFT: 33.3 })

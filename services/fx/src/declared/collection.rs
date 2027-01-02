@@ -40,6 +40,8 @@ pub struct CParam {
     pub fmin: u32,
     pub fmax: u32,
     pub fdef: u32,
+    /// declared `DK_PARAM_STEPPED`
+    pub stepped: bool,
     /// the module's `dk_glyph` of the knob (an address in its image, 0: none)
     pub glyph: u32,
 }
@@ -60,6 +62,7 @@ pub(crate) const P0: CParam = CParam {
     fmin: 0,
     fmax: 0,
     fdef: 0,
+    stepped: false,
     glyph: 0,
 };
 

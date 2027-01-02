@@ -3,12 +3,13 @@ pub(crate) const F_LIVE: u8 = 1;
 pub(crate) const F_CHUNK: u8 = 2;
 pub(crate) const F_STEP: u8 = 3;
 pub(crate) const F_UNDO: u8 = 4;
+pub(crate) const F_RUN: u8 = 5;
 
 /// The transfer in flight.
 #[derive(Clone, Copy)]
 pub(crate) struct Flight {
     pub(crate) kind: u8,
-    /// The live slot or the request index.
+    /// The live slot, the run or the request index.
     pub(crate) idx: u8,
     pub(crate) win: u8,
     pub(crate) ver: u16,

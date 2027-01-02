@@ -196,6 +196,10 @@ fn packed(parameters: Vec<Fields>) -> Dkm {
         ]],
     );
     object.table("dk_module_parameters", layout::PARAMETER_DEF_BYTES, parameters);
+    pack(object)
+}
+
+fn pack(object: Tables) -> Dkm {
     let mut object = object.finish();
     object.stamp_isa();
     let options = dkm::Options {
@@ -256,4 +260,39 @@ fn a_file_with_a_newer_feature_asks_for_the_runtime_and_the_service_that_take_it
     let newer = needs(&packed(vec![list(false)]));
     assert_eq!(newer, (listed.runtime(), listed.machines()));
     assert!(newer.0 >= plain.0 && newer.1 > plain.1, "{plain:?} {newer:?}");
+}
+
+#[test]
+fn a_stepped_knob_of_an_effect_is_a_feature_of_the_file() {
+    let mut object = Tables::default();
+    object.section(".rodata.dk_module", "dk_module", vec![0; 16]);
+    object.table(
+        "dk_module_effects",
+        layout::EFFECT_DEF_BYTES,
+        vec![vec![
+            text(layout::IDENTITY_DEF_ID, "e"),
+            text(layout::IDENTITY_DEF_LABEL, "E"),
+            text(layout::IDENTITY_DEF_SHORT_LABEL, "E"),
+        ]],
+    );
+    let stepped = vec![
+        text(layout::PARAMETER_DEF_ID, "s"),
+        text(layout::PARAMETER_DEF_UNIT, "e"),
+        text(layout::PARAMETER_DEF_LABEL, "K"),
+        text(layout::PARAMETER_DEF_SHORT_LABEL, "K"),
+        (layout::PARAMETER_DEF_FEEL, Word::Number(layout::PERCENT)),
+        (layout::PARAMETER_DEF_DSP_MAX, Word::Number(1.0f32.to_bits())),
+        (
+            layout::PARAMETER_DEF_FLAGS,
+            Word::Number(layout::PARAMETER_FLAG_STEPPED << 16),
+        ),
+    ];
+    object.table(
+        "dk_module_parameters",
+        layout::PARAMETER_DEF_BYTES,
+        vec![stepped],
+    );
+    let declaration = PackedDeclaration::of_packed(&pack(object)).unwrap();
+    let used: DeclarationFeatures = [DeclarationFeature::Stepped].into_iter().collect();
+    assert_eq!(declaration.features(), used);
 }

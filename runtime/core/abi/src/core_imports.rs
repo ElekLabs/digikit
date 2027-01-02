@@ -112,6 +112,8 @@ macro_rules! core_imports {
             fn dkc_module_title(owner: u8, out: *mut u8) -> bool;
             // ---- appended: `CoreApi::module_changes_pending`: 1 or 0
             fn dkc_module_changes_pending() -> u32;
+            // ---- appended: `CoreApi::link_set_run`: `words` points at `count` words
+            fn dkc_link_set_run(slot: *const $crate::link::Slot, words: *const u32, count: u32);
         } }
     };
 }

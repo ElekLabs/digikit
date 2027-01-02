@@ -4,7 +4,7 @@ import { plainItem, readChoiceWindow, type ChoiceWindow } from './choice-window.
 import { REDRAW, type Rt } from './panel-waits.ts';
 import { openDigikitRow } from './flows/menu.ts';
 import { stackChanged } from './ui.ts';
-import { rows } from './dsp-state.ts';
+import { rows, FXR } from './dsp-state.ts';
 import { shot, withPausedFxProtocol } from './fx-session.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
 import fs from 'node:fs';
@@ -116,11 +116,11 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
     },
     waitChoice,
     /** The route word of the first `count` DSP rows (0 master, 1 send). */
-    routes: async (count: number) => (await rows(session, plan, slots)).slice(0, count).map((row) => row[18]!),
+    routes: async (count: number) => (await rows(session, plan, slots)).slice(0, count).map((row) => row[FXR.ROUTE]!),
     /** Wait until the first `count` rows run on `want`. */
     waitRoutes: (count: number, want: number[]) =>
       runtime.ui.wait({
-        state: async () => (await rows(session, plan, slots)).slice(0, count).map((row) => row[18]!),
+        state: async () => (await rows(session, plan, slots)).slice(0, count).map((row) => row[FXR.ROUTE]!),
         done: (now: number[]) => JSON.stringify(now) === JSON.stringify(want),
         withinMs: 30_000,
         what: `the DSP rows run on routes ${want}`,

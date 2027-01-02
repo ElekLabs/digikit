@@ -5,7 +5,7 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { rows, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { GAIN } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi, type FxKitObservation } from '@digi/regression/runtime/fx-kit-ui.ts';
@@ -73,11 +73,13 @@ for (const device of DEVICES) {
       };
       const stock = async () => halfword(session, (await kitBase()) + 64);
       const rowWords = async () => {
-        const words = (await rows(session, plan, count)).slice(0, 1).map((row) => [row[4], row[13]]);
+        const words = (await rows(session, plan, count)).slice(0, 1).map((row) => [row[FXR.P0], row[FXR.MIX]]);
         // on the link responder a word the ColdFire did not write reads NaN, which `toEqual` accepts against NaN: the words must be known
         expect(words.flat().every(Number.isFinite), 'the row words are ColdFire-written').toBe(true);
         return words;
       };
+      // the jump number of row 0's control word: a new one makes the DSP's smoother take the row's words at once instead of gliding (fx-smooth.inc)
+      const jump = async () => (await rows(session, plan, count))[0]![FXR.CONTROL]! >>> 8;
       const ui = () => createFxKitUi(runtime, plan, profile, artifacts);
       const noZero = (tag: string, seen: FxKitObservation[]) => {
         record(artifacts, `${tag}-row-transitions`, seen);
@@ -163,6 +165,7 @@ for (const device of DEVICES) {
         await page('fx-page4-turned');
         await mainPage(runtime);
         const firstKit = await word(session, fx.kit_ptr);
+        const jumpBefore = await jump();
         await runtime.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
         await runtime.ui.tap('TRIG 2', { until: { ms: 300, why: REDRAW } });
         await runtime.ui.wait({ ms: 800, why: SETTLE });
@@ -170,6 +173,7 @@ for (const device of DEVICES) {
         // every kit got the values of the placed effect when it arrived: another pattern's kit holds the defaults, with no pass of the effect pages over it
         expect(isDefault(await values(), defaultsOne)).toBe(true);
         expect((await values()).slice(0, 8)).not.toEqual(saved.slice(0, 8));
+        expect(await jump(), 'the kit of another pattern makes the knobs jump').toBeGreaterThan(jumpBefore);
         await runtime.ui.wait({ ms: 1200, why: SETTLE });
         await runtime.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
         await runtime.ui.tap('TRIG 1', { until: { ms: 1500, why: REDRAW } });
@@ -186,8 +190,10 @@ for (const device of DEVICES) {
         // the row words the hook feeds the DSP follow the changed values: they are not the saved ones, so the load below has to restore them
         expect(await rowWords(), 'the registry row words follow the changed values').not.toEqual(wordsSaved);
         const loads = await cell('fxp_nload');
+        const jumpLoad = await jump();
         const loaded = await ui().loadKit(2, 'k2');
         expect(await cell('fxp_nload')).toBeGreaterThan(loads);
+        expect(await jump(), 'a loaded kit makes the knobs jump').toBeGreaterThan(jumpLoad);
         // the kit file holds the stock fields only: the kit that Save Kit wrote and Load Kit read gives the module values their defaults, not the turned ones
         expect(isDefault(await values(), defaultsOne)).toBe(true);
         expect((await values()).slice(0, 8)).not.toEqual(saved.slice(0, 8));

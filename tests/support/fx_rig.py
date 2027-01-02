@@ -61,7 +61,7 @@ PC, DESC, STATE, ENABLED, P0, WAS, MIX, DIS, WSTART, WCOUNT, NFAULT, ROUTE, AMT0
     2,
     3,
     4,
-    12,
+    23,
     13,
     14,
     15,
@@ -70,6 +70,7 @@ PC, DESC, STATE, ENABLED, P0, WAS, MIX, DIS, WSTART, WCOUNT, NFAULT, ROUTE, AMT0
     18,
     19,
 )
+CONTROL = 12
 ROUTE_MASTER, ROUTE_SEND = 0, 1
 ONE = 0x3F800000  # 1.0f: the default mix of a row
 # registers the stock function expects back (callee-saved, its arguments) and the markers they carry into the hook
@@ -250,6 +251,7 @@ class FxRig:
         record_stores: bool = False,
         device: str = "dt2",
     ) -> None:
+        self.jumps = 0
         if len(rows) > 4:
             raise ValueError("a chain has at most 4 effects")
         self.built = build(sources, device)
@@ -316,6 +318,11 @@ class FxRig:
 
     def set_row_word(self, i: int, word: int, value: int) -> None:
         self.sess.poke(nw(TABLE) + i * ROW_WORDS + word, value & 0xFFFFFFFF)
+
+    def jump(self, i: int) -> None:
+        """The next block of row i takes every knob word and MIX as written (the control word of the fx service's smoother); MIX ramps inside that block."""
+        self.jumps += 1
+        self.set_row_word(i, CONTROL, self.jumps * 0x100)
 
     def set_enabled(self, i: int, on: bool) -> None:
         self.set_row_word(i, ENABLED, 1 if on else 0)

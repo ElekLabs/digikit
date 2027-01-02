@@ -90,6 +90,11 @@ pub enum ServiceCall {
         slot: Slot,
         value: u32,
     },
+    /// `CoreApi::link_set_run`: the words that go in one transfer from `slot`.
+    SetRun {
+        slot: Slot,
+        words: Vec<u32>,
+    },
     /// `CoreApi::link_forget`: the live values of `count` words from `first` of window `win` were dropped.
     LinkForget {
         win: u32,
@@ -1403,6 +1408,13 @@ impl CoreApi for FakeCore {
     fn link_set(&self, slot: Slot, value: u32) {
         self.rec(ServiceCall::Set { slot, value });
         self.link.borrow_mut().set(slot, value)
+    }
+    fn link_set_run(&self, slot: Slot, words: &[u32]) {
+        self.rec(ServiceCall::SetRun {
+            slot,
+            words: words.to_vec(),
+        });
+        self.link.borrow_mut().set_run(slot, words)
     }
     fn link_confirmed(&self, slot: Slot) -> Option<u32> {
         self.link.borrow().confirmed(slot)

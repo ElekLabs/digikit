@@ -7,6 +7,8 @@
 //!   Several sets between two sends give one write of the newest value. The link reports DONE when the DSP has taken and copied the bytes, so the confirmed
 //!   version is the version that was sent, kept here on the ColdFire side. A write that failed stays dirty and is sent again after a short hold. A DSP
 //!   restart marks every word dirty again (`dsp_restarted`).
+//! - **Live runs**: `set_run(slot, words)` is the same for consecutive words that must change together: one transfer carries all of them, and the DSP copies a
+//!   transfer of one chunk in the block tail, after the code that reads it (`run.rs`).
 //! - **Requests with an owner**: `submit(owner, stream)` gives a `Ticket`; `result(ticket)` answers its owner only. A request is a bulk (bytes, sent in chunks
 //!   of `CHUNK` so a live value can go between two chunks) or a sequence (word writes in order; the last word publishes). When a transfer of a sequence fails,
 //!   the steps that have an undo word are undone in reverse order and the request fails. Requests are sent oldest first, so every owner's requests stay in order.
@@ -32,6 +34,7 @@ mod link_counters;
 mod live;
 mod poll;
 mod req;
+mod run;
 mod sent;
 pub mod stats;
 #[cfg(test)]
@@ -49,17 +52,19 @@ use flight::*;
 use limits::*;
 use live::*;
 use req::*;
+use run::*;
 
 pub struct Link<T: Transport> {
     pub t: T,
     live: [Live; SLOT_MAX],
     reqs: [Req; REQ_MAX],
+    runs: [Run; RUN_MAX],
     next_id: u16,
     next_order: u32,
     cursor: u8,
     flight: Flight,
     /// The bytes of the transfer in flight when they are not in the request (a word, an owned write).
-    buf: [u8; OWNED_MAX],
+    buf: [u8; BUF_BYTES],
     pub stats: Stats,
     /// Polls a blocking wait spins before it gives up (0: `SPIN`; a host test sets a small bound).
     pub spin: u32,
@@ -71,11 +76,12 @@ impl<T: Transport> Link<T> {
             t,
             live: [LIVE0; SLOT_MAX],
             reqs: [REQ0; REQ_MAX],
+            runs: [RUN0; RUN_MAX],
             next_id: 0,
             next_order: 0,
             cursor: 0,
             flight: FLIGHT0,
-            buf: [0; OWNED_MAX],
+            buf: [0; BUF_BYTES],
             stats: Stats {
                 live_sent: 0,
                 live_errors: 0,
@@ -170,7 +176,8 @@ impl<T: Transport> Link<T> {
     pub fn confirmed(&self, slot: Slot) -> Option<u32> {
         match self.find_live(slot) {
             Some(i) if self.live[i].has_conf => Some(self.live[i].conf_value),
-            _ => None,
+            Some(_) => None,
+            None => self.run_confirmed(slot),
         }
     }
 
@@ -178,7 +185,7 @@ impl<T: Transport> Link<T> {
     pub fn dirty(&self, slot: Slot) -> bool {
         match self.find_live(slot) {
             Some(i) => self.live[i].dirty,
-            None => false,
+            None => self.run_dirty(slot),
         }
     }
 
@@ -186,7 +193,7 @@ impl<T: Transport> Link<T> {
         self.stats.live_errors
     }
 
-    /// Drop the live values of `count` words from `first` of window `win`.
+    /// Drop the live values of `count` words from `first` of window `win`, and the runs that start there.
     pub fn forget(&mut self, win: u32, first: u32, count: u32) {
         let mut i = 0;
         while i < SLOT_MAX {
@@ -196,6 +203,7 @@ impl<T: Transport> Link<T> {
             }
             i += 1;
         }
+        self.forget_runs(win, first, count);
     }
 
     /// The DSP restarted: it holds none of the values. Every word is dirty again and none counts as confirmed.
@@ -210,6 +218,7 @@ impl<T: Transport> Link<T> {
             }
             i += 1;
         }
+        self.restart_runs();
     }
 
     // ---- requests ----------------------------------------------------------------------------------------------------------
@@ -471,6 +480,10 @@ impl<T: Transport> Link<T> {
             }
             return;
         }
+        if f.kind == F_RUN {
+            self.settle_run(f, ok, code);
+            return;
+        }
         let r = &mut self.reqs[ix];
         if r.cancel {
             r.state = R_FREE;
@@ -528,6 +541,34 @@ impl<T: Transport> Link<T> {
         }
     }
 
+    /// Send the live word of slot `j`; true when the link took it.
+    unsafe fn send_live(&mut self, j: usize) -> bool {
+        let e = self.live[j];
+        self.buf[..4].copy_from_slice(&e.value.to_le_bytes());
+        let ok = self.t.send(e.win as u32, e.word, self.buf.as_ptr(), 4);
+        if ok == Sent::Accepted {
+            if e.failed {
+                self.t
+                    .event(EV_RESEND, [j as u32, e.ver as u32, e.tries as u32 + 1, 0]);
+                self.live[j].tries = e.tries.saturating_add(1);
+            }
+            self.flight = Flight {
+                kind: F_LIVE,
+                idx: j as u8,
+                win: e.win,
+                ver: e.ver,
+                word: e.word,
+                value: e.value,
+            };
+            return true;
+        }
+        if ok == Sent::Hard {
+            self.live[j].hold = HOLD;
+            self.stats.live_errors += 1;
+        }
+        false
+    }
+
     unsafe fn start(&mut self) {
         // 1. an undo: a half-published row must not stay visible
         let mut best = REQ_MAX;
@@ -558,7 +599,7 @@ impl<T: Transport> Link<T> {
             }
             return;
         }
-        // 2. a dirty live word
+        // 2. a dirty live word or run, in one round over both
         let mut i = 0;
         while i < SLOT_MAX {
             if self.live[i].hold > 0 {
@@ -566,35 +607,25 @@ impl<T: Transport> Link<T> {
             }
             i += 1;
         }
+        self.age_runs();
         let mut n = 0;
         let mut j = self.cursor as usize;
-        while n < SLOT_MAX {
-            let e = self.live[j];
-            if e.used && e.dirty && e.hold == 0 {
-                self.buf[..4].copy_from_slice(&e.value.to_le_bytes());
-                let ok = self.t.send(e.win as u32, e.word, self.buf.as_ptr(), 4);
-                if ok == Sent::Accepted {
-                    if e.failed {
-                        self.t
-                            .event(EV_RESEND, [j as u32, e.ver as u32, e.tries as u32 + 1, 0]);
-                        self.live[j].tries = e.tries.saturating_add(1);
+        while n < LIVE_ROUND {
+            let next = if j + 1 == LIVE_ROUND { 0 } else { j + 1 };
+            if j >= SLOT_MAX {
+                if self.run_ready(j - SLOT_MAX) {
+                    if self.send_run(j - SLOT_MAX) {
+                        self.cursor = next as u8;
                     }
-                    self.flight = Flight {
-                        kind: F_LIVE,
-                        idx: j as u8,
-                        win: e.win,
-                        ver: e.ver,
-                        word: e.word,
-                        value: e.value,
-                    };
-                    self.cursor = if j + 1 == SLOT_MAX { 0 } else { j as u8 + 1 };
-                } else if ok == Sent::Hard {
-                    self.live[j].hold = HOLD;
-                    self.stats.live_errors += 1;
+                    return;
+                }
+            } else if self.live[j].used && self.live[j].dirty && self.live[j].hold == 0 {
+                if self.send_live(j) {
+                    self.cursor = next as u8;
                 }
                 return;
             }
-            j = if j + 1 == SLOT_MAX { 0 } else { j + 1 };
+            j = next;
             n += 1;
         }
         // 3. the oldest request

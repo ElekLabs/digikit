@@ -25,15 +25,29 @@ _fxs_ml: F9 = F10 + F13, DM(I2, M6) = R8;
     RTS;
 
 // Adds the effect's output times its MIX to the FX return bus: return[k] += wet[k] * w_k * mix, w_k = 1 (steady), (k + 1) / 32 (fade in) or 1 - (k + 1) / 32
-// (fade out), the same weights as the master blend of fx.s. Mix 0 adds nothing. The row is at `_fx_c + 0`, the mode at `_fx_c + 4`.
+// (fade out), the same weights as the master blend of fx.s; mix is the smoothed MIX, ramped over the block when it moves (fx-smooth.inc). Mix 0 adds nothing.
+// The row is at `_fx_c + 0`, the mode at `_fx_c + 4`.
 _fxs_ret:
     R0 = DM(_fx_c + 0);
     I4 = R0;
-    R9 = DM(FX_MIX, I4);
+    CALL _fx_state;
+    R9 = DM(FXSM_MIX, I1);
+    R8 = DM(FXSM_MIX_WAS, I1);
+    R5 = DM(_fx_c + 4);
+    R5 = PASS R5;
+    IF NE JUMP _fxs_mixed;                // a fade has the new MIX from its first sample
+    COMP(R9, R8);
+    IF EQ JUMP _fxs_mixed;
+    F6 = F9 - F8;                         // MIX moves: from the last value to this one over the block, as a weight
+    R0 = 0x3d000000;                      // 1/32
+    F6 = F6 * F0;
+    R7 = R8;
+    R9 = 0x3f800000;
+    JUMP _fxs_rw;
+_fxs_mixed:
     R0 = 0x7fffffff;
     R0 = R9 AND R0;
     IF EQ RTS;
-    R5 = DM(_fx_c + 4);
     R5 = PASS R5;
     IF EQ JUMP _fxs_steady;
     R6 = 0x3d000000;                      // +1/32

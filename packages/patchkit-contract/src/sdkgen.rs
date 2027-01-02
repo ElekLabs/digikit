@@ -1353,6 +1353,7 @@ struct DeclarationFeatureFloors {
     retired: FeatureFloorToml,
     depends: FeatureFloorToml,
     keeps_level: FeatureFloorToml,
+    stepped: FeatureFloorToml,
 }
 
 #[derive(Deserialize)]
@@ -1361,6 +1362,8 @@ struct FeatureFloorToml {
     runtime: String,
     /// Only a feature that the machines service acts on.
     machines: Option<String>,
+    /// Only a feature that the fx service acts on.
+    fx: Option<String>,
 }
 
 impl DeclarationFeatureFloors {
@@ -1371,6 +1374,7 @@ impl DeclarationFeatureFloors {
             DeclarationFeature::Retired => &self.retired,
             DeclarationFeature::Depends => &self.depends,
             DeclarationFeature::KeepsLevel => &self.keeps_level,
+            DeclarationFeature::Stepped => &self.stepped,
         }
     }
 }
@@ -1476,6 +1480,8 @@ pub struct FeatureFloor {
     pub runtime: u32,
     /// 0: the machines service has no part in it.
     pub machines: u32,
+    /// 0: the fx service has no part in it.
+    pub fx: u32,
 }
 
 pub fn declaration_feature_floor(feature: DeclarationFeature) -> FeatureFloor {
@@ -1485,6 +1491,7 @@ pub fn declaration_feature_floor(feature: DeclarationFeature) -> FeatureFloor {
     FeatureFloor {
         runtime: version(&floor.runtime),
         machines: floor.machines.as_deref().map_or(0, version),
+        fx: floor.fx.as_deref().map_or(0, version),
     }
 }
 
@@ -1554,7 +1561,13 @@ fn declaration_floor_met(sdk: &Sdk, service: &str, version: u32) -> Result<()> {
                     .filter_map(|f| sdk.declaration_features.of(f).machines.as_ref()),
             )
             .collect(),
-        "fx" => vec![&sdk.declaration_tables.fx],
+        "fx" => std::iter::once(&sdk.declaration_tables.fx)
+            .chain(
+                DeclarationFeature::ALL
+                    .into_iter()
+                    .filter_map(|f| sdk.declaration_features.of(f).fx.as_ref()),
+            )
+            .collect(),
         _ => return Ok(()),
     };
     for floor in floors {

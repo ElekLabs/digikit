@@ -642,7 +642,9 @@ A declared effect always has a page: its `label` is the title (1 to 23 character
 the default of the MIX knob (without it, 127). A parameter's `label` has 1 to 23 characters, its `short_label` 1 to 6; `display` is
 `DK_PERCENT` or `DK_BIPOLAR`; `dsp_min`, `dsp_max` and `dsp_def` are the floats the routine reads.
 
-An effect may have up to 7 knobs. The parameter order is the word order: the first is word p0. Knob placement is the same on both devices. The
+An effect may have up to 7 knobs. A knob with steps (a switch, a list of modes) sets `flags = DK_PARAM_STEPPED`: the effect gets each value at once. The
+value of every other knob glides to its new position (section 7.2 "Knob smoothing"). The flag is for effects only, and a module that uses it needs runtime
+0.22.1. The parameter order is the word order: the first is word p0. Knob placement is the same on both devices. The
 device profile does not change it. The runtime checks lengths, ranges, routes and the effect id at commit and refuses the module on a failure.
 
 MIX, the route and the send amounts belong to the framework. Never declare them as parameters. The effect writes the wet signal only.
@@ -1072,9 +1074,15 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
 - Switching on or off is a linear crossfade over one block that the adapter makes. While the effect is off it is not called.
 - Data stack: `stack_bytes` below `I7`. Include `dk_fx.inc`, not together with `dk_machine.inc`.
 - The runtime reserves the state behind your image. There is no state symbol. A page needs no ColdFire code beyond `init`.
-- Values arrive in `params` as the float `min + (max - min) * raw / 0x7f00`, about 3 ms after a turn. At load every word is its knob's `def`.
-  Choose the range so that a turn is audible.
-- The adapter makes `master = dry + mix * (wet - dry)` per sample, with mix = raw / 127. MIX 127 is exactly the wet signal and 0 is exactly the
+- Values arrive in `params` as the float `min + (max - min) * raw / 0x7f00`, one user-interface pass after a turn. At load every word is its knob's
+  `def`. Choose the range so that a turn is audible.
+- **Knob smoothing.** The fx service smooths p0 to p7 and MIX in the DSP: one pole, one step each block, time 22 ms (as the stock machine knobs). A
+  turn reaches 63 % after 33 blocks and the exact value after about 0.2 s. An exact value, for example 0, arrives exact. The words jump (no glide) in
+  the first block after a load or a switch-on, for a new kit or project, and for a `DK_PARAM_STEPPED` knob.
+- A word still changes in steps, one each block. Where a step is heard (a gain, a mix, a delay time), ramp from the last value to the new one over
+  the block (`sdk/dsp/util/ramp.inc`; the template's GAIN does it). To smooth a value that the module computes itself, use
+  `sdk/dsp/util/smooth.inc`, the same step and time as the service.
+- The adapter makes `master = dry + mix * (wet - dry)` per sample, with mix = raw / 127; while MIX moves it changes from sample to sample. MIX 127 is exactly the wet signal and 0 is exactly the
   dry one. It costs about 7 DSP instructions a block at mix 1.0 and about 400 at another mix.
 - Kits keep the knob values and MIX of each loaded effect, with an effect ID made from the module id and the effect `id`. Load Kit gives an
   effect its stored values only when the stored ID for its row is its own. Otherwise the effect gets its declared defaults. Effects count by row,

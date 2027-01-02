@@ -46,8 +46,13 @@ pub fn records_json(bytes: &[u8]) -> Result<Value> {
                 .knobs
                 .iter()
                 .map(|k| {
-                    json!({"position": k.position, "display": k.display, "min": f32_of(k.min),
-                           "max": f32_of(k.max), "default": f32_of(k.default), "name": k.name, "short": k.short})
+                    // the display word of the fx service's record: bit 0 bipolar, bit 1 stepped (`DK_PARAM_STEPPED`)
+                    let mut knob = json!({"position": k.position, "display": k.display & 1, "min": f32_of(k.min),
+                           "max": f32_of(k.max), "default": f32_of(k.default), "name": k.name, "short": k.short});
+                    if k.display & 2 != 0 {
+                        knob["stepped"] = json!(true);
+                    }
+                    knob
                 })
                 .collect();
             json!({"fx": e.fx, "id": e.id, "mix": e.mix, "tab": e.tab, "title": e.title, "knobs": knobs})

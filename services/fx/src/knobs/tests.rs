@@ -29,6 +29,7 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
     unsafe {
         s.min[2][1] = 0f32.to_bits();
         s.span[2][1] = 1f32.to_bits();
+        s.nknob[2] = 2;
         assert_eq!(
             s.write_knob_row(&core, 1, 2, 1, 120, 7, 33, 0x4000),
             dkrt_sdk::OK
@@ -37,34 +38,27 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
             (s.cur[2][1], s.def[2][1], s.dsp[2][1], s.want[2][1]),
             (0x4000, 0x4000, 0x4000, 0x4000)
         );
-        assert!(s.set_knob(&core, 2, 1, 0x7f00));
+        s.cur[2][1] = 0x7f00;
+        s.send_row(&core, 2, [7; 8]);
         assert_eq!(s.want[2][1], 0x7f00);
-        // a knob is word 4 + j of its row, MIX word 13, whatever its place among the knobs; the rows are 24 words apart
-        s.set_knob(&core, 3, WORDS - 1, 0x7f00);
     }
     assert_eq!(
         unsafe { dkrt_abi::mem::FwMem::rd(&core, 0x1000 + 120 * 0x40 + 4) },
         33,
         "the effect knob's row has the kit's value index as its mirror index"
     );
-    let calls: std::vec::Vec<ServiceCall> = core
+    // knob j is word 4 + j of its row, MIX word 13; the transfer starts at word 4 and the rows are 24 words apart
+    let sent: std::vec::Vec<ServiceCall> = core
         .calls()
         .into_iter()
-        .filter(|c| !matches!(c, ServiceCall::Wr(..)))
+        .filter(|c| matches!(c, ServiceCall::SetRun { .. }))
         .collect();
     assert!(matches!(
-        calls[0],
-        ServiceCall::Set {
-            slot: dkrt_abi::link::Slot { win: 2, word: 53 },
-            ..
-        }
-    ));
-    assert!(matches!(
-        calls[1],
-        ServiceCall::Set {
-            slot: dkrt_abi::link::Slot { win: 2, word: 85 },
-            ..
-        }
+        &sent[..],
+        [ServiceCall::SetRun {
+            slot: dkrt_abi::link::Slot { win: 2, word: 52 },
+            words,
+        }] if words.len() == 10 && words[0] == 7 && words[1] == 1.0f32.to_bits()
     ));
 }
 
@@ -97,7 +91,7 @@ fn a_failure_part_way_through_an_effects_knob_rows_leaves_none_leased_and_a_retr
     assert_eq!(leased(&s), 3);
 }
 
-/// Several turns before the link is free end as one write of the newest value, and the word counts as the DSP's when the link confirms it.
+/// Several changes before the link is free end as one transfer of the newest words, and a word counts as the DSP's when the link confirms it.
 #[test]
 fn a_fast_turn_sends_the_last_value_and_the_dsp_value_follows_the_confirmation() {
     let mut s: std::boxed::Box<Knobs> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
@@ -105,16 +99,17 @@ fn a_fast_turn_sends_the_last_value_and_the_dsp_value_follows_the_confirmation()
     unsafe {
         s.min[2][1] = 0f32.to_bits();
         s.span[2][1] = 1f32.to_bits();
+        s.nknob[2] = 2;
         s.write_knob_row(&core, 1, 2, 1, 120, 7, 33, 0x4000);
         for n in [0x100, 0x200, 0x300] {
-            s.set_knob(&core, 2, 1, n);
+            s.cur[2][1] = n;
+            s.send_row(&core, 2, [0; 8]);
         }
         for _ in 0..50 {
             core.link.borrow_mut().pump();
         }
         let slot = fx_slot(&core, 2, 5).unwrap();
-        let wire = core.link.borrow().t.words();
-        assert_eq!(wire.len(), 1);
+        assert_eq!(core.link.borrow().t.wire.len(), 1);
         assert_eq!(
             core.link_confirmed(slot),
             Some(knob_value(s.min[2][1], s.span[2][1], 0x300))

@@ -54,7 +54,7 @@ pub struct RegistrationFloor {
 
 /// The services a content module's declaration tables require, each at the first version that takes them (an older one would load the module with nothing in it):
 /// `machines` for a module that declares a machine, `fx` for one that declares an effect.
-/// A feature of the tables can ask for a newer `machines`.
+/// A feature of the tables can ask for a newer `machines` or `fx`.
 pub fn declaration_needs(
     machines: bool,
     effects: bool,
@@ -63,7 +63,7 @@ pub fn declaration_needs(
     let (machines_floor, fx_floor) = declaration_tables_services();
     [
         machines.then_some(("machines", machines_floor.max(features.machines()))),
-        effects.then_some(("fx", fx_floor)),
+        effects.then_some(("fx", fx_floor.max(features.fx()))),
     ]
     .into_iter()
     .flatten()

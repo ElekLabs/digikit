@@ -8,7 +8,8 @@
 #define FX_STATE 2
 #define FX_EN 3
 #define FX_P0_BYTES 16
-#define FX_WAS 12
+#define FX_CONTROL 12
+#define FX_WAS 23
 #define FX_MIX 13
 #define FX_DIS 14
 #define FX_WSTART 15

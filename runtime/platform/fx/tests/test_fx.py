@@ -219,6 +219,7 @@ def test_the_process_routine_gets_the_row_parameters_and_the_block_number():
         )  # dk_fx_in.block counts the blocks that ran a chain
     assert b.master == (7.0,) * 64
     rig.set_row_word(0, P0, 3)
+    rig.jump(0)
     assert rig.block(RAMP).master == (3.0,) * 64
 
 
@@ -363,11 +364,15 @@ def test_the_mix_can_change_between_blocks():
     rig = FxRig([Row("_te_half", "_te_state_a")])
     rig.block(RAMP)
     assert rig.block(RAMP).master == tuple(HALF)
-    rig.set_row_word(0, MIX, f2w(0.5))
-    assert rig.block(RAMP).master == blend(RAMP, HALF, 0.5)
-    rig.set_row_word(0, MIX, 0)
-    assert rig.block(RAMP).master == tuple(RAMP)
+    # the block of the change ramps (runtime/platform/fx/tests/fx-smoother.rig.test.ts); the next has the new MIX
+    for mix, want in ((f2w(0.5), blend(RAMP, HALF, 0.5)), (0, tuple(RAMP))):
+        rig.set_row_word(0, MIX, mix)
+        rig.jump(0)
+        rig.block(RAMP)
+        assert rig.block(RAMP).master == want
     rig.set_row_word(0, MIX, ONE)
+    rig.jump(0)
+    rig.block(RAMP)
     assert rig.block(RAMP).master == tuple(HALF)
 
 

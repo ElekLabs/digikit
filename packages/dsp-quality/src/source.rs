@@ -45,6 +45,9 @@ pub(crate) struct KnobRange {
     pub(crate) max: f32,
     #[serde(default)]
     pub(crate) default: f32,
+    /// Declared `DK_PARAM_STEPPED`.
+    #[serde(default)]
+    pub(crate) stepped: bool,
 }
 
 /// A source module that the SHARC rig can load.
@@ -139,6 +142,13 @@ impl QualityModule {
             .into_iter()
             .map(|knob| [knob.min, knob.max])
             .collect())
+    }
+
+    /// Bit `j` for each knob `j` that is declared `DK_PARAM_STEPPED`.
+    pub(crate) fn stepped_mask(&self) -> Result<u8, String> {
+        Ok(crate::fx::stepped_mask(
+            self.knobs()?.iter().map(|knob| knob.stepped),
+        ))
     }
 
     pub(crate) fn knobs(&self) -> Result<Vec<KnobRange>, String> {

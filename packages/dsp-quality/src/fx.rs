@@ -1,5 +1,9 @@
 //! Run the real master hook for one effect on a persistent SHARC rig.
 
+mod row_control;
+
+pub(crate) use row_control::stepped_mask;
+use row_control::RowControl;
 use sharc_native::{GenCore, vectors};
 use sharc_rig::{Call, CallResult, Op, Request, Session};
 
@@ -25,6 +29,7 @@ const DESC: u32 = 1;
 const STATE: u32 = 2;
 const ENABLED: u32 = 3;
 const P0: u32 = 4;
+const CONTROL: u32 = 12;
 const MIX: u32 = 13;
 const NFAULT: u32 = 17;
 
@@ -64,6 +69,7 @@ pub(crate) struct FxRig {
     block_count: u32,
     nearby: [(u32, u32, &'static str); 4],
     faults: u32,
+    control: RowControl,
 }
 
 impl FxRig {
@@ -197,6 +203,7 @@ impl FxRig {
             block_count,
             nearby,
             faults: 0,
+            control: RowControl::default(),
         };
         rig.set_params(params)?;
         Ok(rig)
@@ -245,6 +252,24 @@ impl FxRig {
         for ((_, _, value), (_, next)) in self.registers.iter_mut().zip(context) {
             *value = next;
         }
+    }
+
+    /// Bit `j` of MASK makes knob `j` stepped: the module gets each of its values at once.
+    pub(crate) fn set_stepped(&mut self, mask: u8) -> Result<(), String> {
+        self.control.set_stepped(mask);
+        self.write_control()
+    }
+
+    /// The next block takes every knob word and MIX as written, as after a new kit.
+    pub(crate) fn jump(&mut self) -> Result<(), String> {
+        self.control.jump();
+        self.write_control()
+    }
+
+    fn write_control(&mut self) -> Result<(), String> {
+        self.session
+            .ops(&[Op::Poke(vec![(nw(TABLE) + CONTROL, self.control.word())])])?;
+        Ok(())
     }
 
     pub(crate) fn set_mix(&mut self, mix: u32) -> Result<(), String> {

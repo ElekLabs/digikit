@@ -28,11 +28,12 @@
 //   * enabled and was: it runs and its output replaces the master block.
 //   * not enabled and was: it runs once more and fades out over the block (the process routine is not called while off).
 //   The fade is linear per channel: master[k] = dry + (wet - dry) * w_k, w_k = (k + 1) / 32 (in) or 1 - (k + 1) / 32 (out).
-//   MIX (row word 13, a float): the dry/wet blend of the row, owned by the adapter, not by the effect. The effect writes only the wet signal; the
+//   MIX (row word 13, a float): the dry/wet blend of the row, owned by the adapter, not by the effect. The adapter smooths it and p0 to p7 (fx-smooth.inc).
+//   The effect writes only the wet signal; the
 //   master becomes dry + mix * (wet - dry) (linear), in the fades the weight w_k is multiplied by the mix. mix == 1.0 (the default of a row) is the
 //   plain copy (the wet signal bit for bit); mix == 0 leaves the master as it was (the dry signal bit for bit; the effect still runs and is checked).
 //   A run-time effect gets its mix from the knob on its page (docs/design/digikit-registry.md).
-//   * process(R4 = state, R8 = dk_fx_in {in = master, out = scratch, block}, R12 = the row's parameter words) is entered with
+//   * process(R4 = state, R8 = dk_fx_in {in = master, out = scratch, block}, R12 = the row's parameter words, smoothed) is entered with
 //     `I13 = return; JUMP (M13, I12)`. Register rules for the effect: sdk/dsp/REGISTERS.md.
 //   * the output is checked: a negative result, a non-finite sample or a magnitude above 8.0 is a fault: the master block stays as it was (dry,
 //     no fade), the effect's state is zeroed and `was` is cleared. The 8th fault within 1500 blocks sets `dis` until the next start.
@@ -40,7 +41,7 @@
 // M5 = 0, M6 = 1, M7 = -1, M13 = 0, M14 = 1, M15 = -1, L0-L3 = L5 = 0, MODE1: PEYEN, TRUNCATE and ALUSAT clear, RND32 set, for the chain
 // and restores them at the end. The code before the pin uses immediate offsets and no modify register; L4 is 0 for the whole call.
 
-.SECTION/PM seg_pmco;
+#include "fx-smooth.inc"
 
 _fx_dispatch:
     M13 = DM(_fx_sv_m13);                 // what the stub saved: from here on the registers are as the firmware left them (R0 is in _fx_s_r0)
@@ -178,11 +179,24 @@ _fx_row:
     CALL _fx_exec;
     R0 = PASS R0;
     IF EQ JUMP _fx_skip;                  // nothing to blend: off, switched off or a fault (counted by _fx_exec)
-    R9 = DM(FX_MIX, I4);                  // I4 is still the row
+    CALL _fx_state;                       // I4 is still the row
+    R9 = DM(FXSM_MIX, I1);                // the MIX of this block
+    R8 = DM(FXSM_MIX_WAS, I1);            // and of the last one
+    R5 = DM(_fx_c + 4);
+    R5 = PASS R5;
+    IF NE JUMP _fx_mixed;                 // a fade has the new MIX from its first sample
+    COMP(R9, R8);
+    IF EQ JUMP _fx_mixed;
+    F6 = F9 - F8;                         // MIX moves: from the last value to this one over the block, as a weight
+    R0 = 0x3d000000;                      // 1/32
+    F6 = F6 * F0;
+    R7 = R8;
+    R9 = 0x3f800000;
+    JUMP _fx_xf;
+_fx_mixed:
     R0 = 0x7fffffff;
     R0 = R9 AND R0;
     IF EQ JUMP _fx_ok;                    // mix 0: the master stays dry, bit for bit
-    R5 = DM(_fx_c + 4);
     R0 = 0x3f800000;
     COMP(R9, R0);
     IF NE JUMP _fx_xfade;                 // mix not 1.0: the blend (also in the steady mode)
@@ -259,6 +273,7 @@ _fx_off:
     R5 = 2;                               // mode: fade out
 _fx_go:
     DM(_fx_c + 4) = R5;
+    CALL _fx_smooth;
     R0 = DM(FX_ROUTE, I4);                // the site's beat: word 4 (master, route 0) or word 5 (send, route 1) of _fx_diag
     R0 = LSHIFT R0 BY 2;
     R3 = _fx_diag;
@@ -273,9 +288,8 @@ _fx_go:
     DK_SPAN_BEGIN(_fx_sp0, _fx_diag + 28, R3, I1);   // the module's span (profiling 13.1): R3 and I1 are free here
     R4 = DM(FX_STATE, I4);
     R8 = _fx_in;
-    R12 = I4;
-    R0 = FX_P0_BYTES;
-    R12 = R12 + R0;
+    CALL _fx_state;                       // the row's parameter words, smoothed (R0, R1: clobbered)
+    R12 = I1;
     I12 = DM(FX_PC, I4);
     I13 = _fx_ret;
     JUMP (M13, I12);                      // process returns with JUMP (M13, I13)

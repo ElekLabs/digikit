@@ -1,4 +1,4 @@
-use super::DeclarationFeature::{Depends, KeepsLevel, Offered, Retired, SettingWord};
+use super::DeclarationFeature::{Depends, KeepsLevel, Offered, Retired, SettingWord, Stepped};
 use super::*;
 
 fn version(major: u32, minor: u32, patch: u32) -> u32 {
@@ -21,10 +21,17 @@ fn each_feature_needs_the_versions_that_first_take_it() {
         (Retired, lists),
         (Depends, lists),
         (KeepsLevel, lists),
+        (Stepped, (version(0, 22, 1), 0)),
     ] {
         let one: DeclarationFeatures = [feature].into_iter().collect();
         assert_eq!((one.runtime(), one.machines()), needs, "{feature:?}");
     }
+}
+
+#[test]
+fn a_stepped_knob_needs_the_fx_service_that_smooths_the_others() {
+    let stepped: DeclarationFeatures = [Stepped].into_iter().collect();
+    assert_eq!(stepped.fx(), version(0, 11, 1));
 }
 
 #[test]

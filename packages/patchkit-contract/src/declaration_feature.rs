@@ -16,15 +16,18 @@ pub enum DeclarationFeature {
     Depends,
     /// A parameter passes the level's knob by (`DK_PARAM_KEEPS_LEVEL`).
     KeepsLevel,
+    /// A knob of an effect has steps, so its value is not smoothed (`DK_PARAM_STEPPED`).
+    Stepped,
 }
 
 impl DeclarationFeature {
-    pub const ALL: [DeclarationFeature; 5] = [
+    pub const ALL: [DeclarationFeature; 6] = [
         Self::SettingWord,
         Self::Offered,
         Self::Retired,
         Self::Depends,
         Self::KeepsLevel,
+        Self::Stepped,
     ];
 }
 
@@ -55,6 +58,14 @@ impl DeclarationFeatures {
     pub fn machines(self) -> u32 {
         self.iter()
             .map(|f| declaration_feature_floor(f).machines)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The least fx service that takes them all, packed (0: none of them is the service's).
+    pub fn fx(self) -> u32 {
+        self.iter()
+            .map(|f| declaration_feature_floor(f).fx)
             .max()
             .unwrap_or(0)
     }

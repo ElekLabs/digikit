@@ -314,6 +314,8 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.
     fn link_set(&self, slot: Slot, value: u32);
+    /// Set the live values of the consecutive words from `slot` (at most `RUN_WORDS`), sent in one transfer: the DSP reads all of them old or all new.
+    fn link_set_run(&self, slot: Slot, words: &[u32]);
     /// The value of `slot` that the DSP has taken (`None`: none yet, or the DSP restarted since).
     fn link_confirmed(&self, slot: Slot) -> Option<u32>;
     /// Live writes that failed so far (each is sent again).

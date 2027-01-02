@@ -362,9 +362,9 @@ impl EffectPage {
         for k in &self.knobs {
             text_ok("knob name", &k.name, EFFECT_NAME - 1)?;
             text_ok("knob short", &k.short, EFFECT_SHORT_MAX)?;
-            if k.position >= KNOBS as u32 || seen & (1 << k.position) != 0 || k.display > 1 {
+            if k.position >= KNOBS as u32 || seen & (1 << k.position) != 0 || k.display > 3 {
                 return Err(err!(
-                    "knob {}: a position 0 to 7 that no other knob has, display 0 or 1",
+                    "knob {}: a position 0 to 7 that no other knob has, display 0 to 3 (bit 1: stepped)",
                     k.name
                 ));
             }

@@ -21,14 +21,14 @@ impl FxSubject {
 
     pub(crate) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
-        let knob = |name: &str, lo: f64, hi: f64, default: f64| Knob {
+        let knob = |name: &str, lo: f64, hi: f64, default: f64, stepped: bool| Knob {
             name: name.into(),
             short: None,
             lo,
             hi,
             default,
             grid: (hi - lo) / 127.0,
-            stepped: false,
+            stepped,
             unit: 1.0,
             stock_tune: false,
         };
@@ -42,10 +42,11 @@ impl FxSubject {
                     f64::from(k.min),
                     f64::from(k.max),
                     f64::from(k.default),
+                    k.stepped,
                 )
             })
             .collect();
-        knobs.push(knob("MIX (runtime)", 0.0, 1.0, 1.0));
+        knobs.push(knob("MIX (runtime)", 0.0, 1.0, 1.0, false));
         Ok(Self {
             core: core(device)?,
             built,
@@ -88,6 +89,10 @@ impl Subject for FxSubject {
             setting(mix_knob).to_bits(),
             false,
         )?;
+        // as the fx service says it: the DSP's smoother gives a stepped knob each value at once
+        rig.set_stepped(crate::fx::stepped_mask(
+            self.knobs[..mix_knob].iter().map(|knob| knob.stepped),
+        ))?;
         let (mut left, mut right) = (Vec::new(), Vec::new());
         for k in 0..drive.blocks {
             if let Some((knob, value)) = drive.change(k) {

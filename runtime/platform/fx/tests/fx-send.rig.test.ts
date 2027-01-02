@@ -509,6 +509,7 @@ describe('core/fx send route: the send hook', () => {
             ['_fxs_gnew', 64],
             ['_fxs_prev', 256],
             ['_fxs_c', 16],
+            ['_fxsm', 384],
             ['_te_state_a', 16],
           ] as [string, number][]
         ).map(([n, size]) => [d[n]!, size]);
@@ -546,9 +547,10 @@ describe('core/fx send route: the send hook', () => {
     console.log(
       `one send effect (the half test effect, about 210): steady, all amounts 0 ${none}, one track ${one}, 16 tracks ${all16}; 16 tracks mix 0.5 ${halfMix} instructions per block`,
     );
-    expect(none).toBeLessThan(1400);
+    // both include the knob smoother of the row at rest (fx-smooth.inc)
+    expect(none).toBeLessThan(1500);
     expect(one - none).toBeLessThan(170);
-    expect(all16).toBeLessThan(3800);
+    expect(all16).toBeLessThan(3900);
     expect(halfMix).toBe(all16);
   });
 });

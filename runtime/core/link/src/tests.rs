@@ -459,3 +459,66 @@ fn a_dsp_restart_sends_the_playhead_track_again() {
     assert_eq!(l.t.words(), vec![(3, playhead::LINK_WORD, 5); 2]);
     assert_eq!(l.confirmed(slot), Some(5));
 }
+
+#[test]
+fn a_run_goes_as_one_transfer_with_the_newest_words() {
+    let mut l = link();
+    let first = Slot::new(2, 28);
+    l.set_run(first, &[1, 2, 3]);
+    l.set_run(first, &[1, 5, 3]);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.wire.len(), 1);
+    assert_eq!(l.t.transfer(0), vec![1, 5, 3]);
+    assert_eq!(l.confirmed(Slot::new(2, 29)), Some(5));
+    assert!(!l.dirty(Slot::new(2, 29)));
+    l.set_run(first, &[1, 5, 3]);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.wire.len(), 1, "the same words again send nothing");
+}
+
+#[test]
+fn a_run_changed_in_flight_goes_out_again_and_counts_as_taken_after_that() {
+    let mut l = link();
+    let first = Slot::new(2, 28);
+    l.set_run(first, &[1, 1]);
+    unsafe { l.pump() };
+    l.set_run(first, &[2, 2]);
+    for _ in 0..3 {
+        unsafe { l.pump() };
+    }
+    assert_eq!(
+        l.confirmed(first),
+        None,
+        "the newest words are not the DSP's yet"
+    );
+    assert!(l.dirty(first));
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.transfer(1), vec![2, 2]);
+    assert_eq!(l.confirmed(first), Some(2));
+}
+
+#[test]
+fn a_failed_run_is_sent_again_and_a_forgotten_one_is_not() {
+    let mut l = link();
+    let first = Slot::new(2, 28);
+    l.t.script.push_back(Some(92));
+    l.set_run(first, &[7]);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.wire.len(), 2);
+    l.dsp_restarted();
+    l.forget(2, 24, 24);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.wire.len(), 2);
+    assert_eq!(l.confirmed(first), None);
+}
+
+#[test]
+fn live_words_and_runs_share_the_round() {
+    let mut l = link();
+    l.set(S, 1);
+    l.set_run(Slot::new(2, 28), &[2, 3]);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.wire.len(), 2);
+    assert_eq!(l.t.transfer(0), vec![1]);
+    assert_eq!(l.t.transfer(1), vec![2, 3]);
+}

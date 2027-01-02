@@ -6,13 +6,13 @@
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "1897d93e1a9ee32a", "481a84c9c524af4f"]
-hash = "30a571d8379f2bfc"
-reason = "code and bss are as in main's listed core; the constants differ by the runtime version in the identity record and by their order, with 5 B more padding"
+hash = "91fff85aaa074788"
+reason = "the flashed code is as on main; only core/fx renames two row words, and the new link run is in the system package"
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "5174b91a630144b7", "8727aadc554c0c22"]
-hash = "2cc270e9aada06b4"
-reason = "code and bss are as in main's listed core; the constants differ by the runtime version in the identity record and by their order, with 5 B more padding"
+hash = "8e2b742f893a2f9b"
+reason = "the flashed code is as on main; only core/fx renames two row words, and the new link run is in the system package"
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["0b48bab3e1277d1d", "adc0b5b1795c5ad7", "bb6f4fe8cbbcb389"]

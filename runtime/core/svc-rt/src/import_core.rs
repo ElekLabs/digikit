@@ -356,6 +356,9 @@ impl CoreApi for ImportCore {
     fn link_set(&self, slot: Slot, value: u32) {
         unsafe { dkc_link_set(&slot, value) }
     }
+    fn link_set_run(&self, slot: Slot, words: &[u32]) {
+        unsafe { dkc_link_set_run(&slot, words.as_ptr(), words.len() as u32) }
+    }
     fn link_confirmed(&self, slot: Slot) -> Option<u32> {
         let mut v = 0u32;
         if unsafe { dkc_link_confirmed(&slot, &mut v) } {

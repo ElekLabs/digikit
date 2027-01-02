@@ -4,10 +4,10 @@ import { encoder, pollUntil } from '@digi/test-support';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { hasSlotBus, slotBusAddress } from '@digi/regression/runtime/device-data.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { dspWords, runFrames } from '@digi/regression/runtime/dsp-state.ts';
+import { dspWords, runFrames, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { FX, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
 import { selectSine } from '@digi/regression/runtime/fx-session.ts';
-import { amountShown, selectTrack } from '@digi/regression/runtime/fx-track-ui.ts';
+import { amountShown, pokeHalfword, soundWordAddress } from '@digi/regression/runtime/fx-track-ui.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { awaitSilentOutput, captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { addedFactorOf, alignedCompare, readPcm } from '@digi/regression/runtime/pcm-files.ts';
@@ -81,10 +81,10 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(Math.abs(factor / 0.5 - 1), 'a full send adds half the input').toBeLessThan(0.001);
 
     const row = (await chain(runtime))[0]!;
-    expect(row[18], 'the effect is routed to the send bus').toBe(1);
-    expect(row[12], 'send effect ran').toBe(1);
-    expect(row[14], 'send effect remains active').toBe(0);
-    expect(row[17], 'send effect has no fault').toBe(0);
+    expect(row[FXR.ROUTE], 'the effect is routed to the send bus').toBe(1);
+    expect(row[FXR.WAS], 'send effect ran').toBe(1);
+    expect(row[FXR.DIS], 'send effect remains active').toBe(0);
+    expect(row[FXR.NFAULT], 'send effect has no fault').toBe(0);
     const calls = async () => (await dspWords(session, row[2]!, 1))[0]!;
     // paused: the only frames between the two reads are the 100 run here
     await rpc(session, 'run.mode', { mode: 'paused' });
@@ -96,10 +96,11 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(ran).toBeLessThanOrEqual(110);
 
     // the same amount on track 2 instead: track 1's note does not reach the send bus
+    // Track 2 gets its amount in its Sound word, not from the knob: a track is selected with TRK held, the firmware hands a turn to the UI some
+    // ticks after it takes it, and a turn that arrives while TRK is down changes every track (stock Control All). turnTo can leave one such
+    // turn on the way, and an amount at its end shows nothing that says it arrived. The knob on track 2 is in track-send-knobs.device.test.ts.
     await turnTo(0, 0);
-    await selectTrack(runtime, 2);
-    await turnTo(1, 127);
-    await selectTrack(runtime, 1);
+    await pokeHalfword(session, await soundWordAddress(session, profile, 1, profile.fx.send_indices[0]!), 127 << 8);
     await amountsRead([0, 127, ...noTrack.slice(2)]);
     // sample for sample from the onsets on; where the onset falls moves by whole DSP blocks from note to note (stock-parity.device.test.ts
     // holds the timing against the untouched firmware), so only its parity is checked: an odd shift swaps left and right

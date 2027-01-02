@@ -25,8 +25,12 @@ for (const device of DEVICES) {
         if (block === 2320) {
           rig.setRowWord(0, P0, f2w(0.3));
           rig.setRowWord(0, P0 + 1, f2w(-64));
+          rig.jump(0);
         }
-        if (block === 2352) rig.setRowWord(0, P0 + 3, f2w(0));
+        if (block === 2352) {
+          rig.setRowWord(0, P0 + 3, f2w(0));
+          rig.jump(0);
+        }
         rig.setTrack(2, input);
         rig.setReturn(zero);
         const result = await rig.sendBlock(input, 'friendly');

@@ -17,7 +17,7 @@ import {
   type ProtocolRun,
 } from '@digi/regression/runtime/project-kit.ts';
 import { idHash } from '@digi/regression/runtime/project-store.ts';
-import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { rows, FXR } from '@digi/regression/runtime/dsp-state.ts';
 
 // The route of an effect is saved in the project (docs/design/digikit-project.md section 9, "Routes for each project"): two projects with different routes, loaded one after the
 // other, move the effect. The firmware facts are the stock project load that brings the settings, the route word of the DSP row the move changes, the page lists of the effect
@@ -60,7 +60,7 @@ cardRigs(
       /** Waits until the effect runs on `route`, its pages are listed there and track 1 of the kit sends `amount`. */
       const expectState = async (route: number, amount: number, why: string) => {
         const read = async () => ({
-          route: (await rows(rt.session, run.plan, slots))[0]![18]!,
+          route: (await rows(rt.session, run.plan, slots))[0]![FXR.ROUTE]!,
           sendPages: (await viewPages(rt)).key.length - 1,
           amount: (await halfword(rt.session, sendAt)) >>> 8,
         });
@@ -144,7 +144,7 @@ cardRigs(
       await live('unload', FX);
       await log.until('PROJECT_MODULE', restored(2), { since, what: 'the effect of A is loaded again' });
       expect(await loaded()).toContain(WANTS_SEND);
-      expect((await rows(rt.session, run.plan, slots))[0]![18]!).toBe(SEND_ROUTE);
+      expect((await rows(rt.session, run.plan, slots))[0]![FXR.ROUTE]!).toBe(SEND_ROUTE);
     });
   },
 );

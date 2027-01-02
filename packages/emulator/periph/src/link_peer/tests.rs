@@ -244,7 +244,8 @@ fn the_words_the_dsp_writes_are_not_claimed() {
     let mut row = [0u32; 24];
     row[0] = 0x1234; // pc
     row[2] = 0x2400; // the state: its first word is the call counter the DSP counts
-    row[12] = 5;
+    row[12] = 5; // the smoother's control word, which the ColdFire writes
+    row[23] = 8;
     row[14] = 6;
     row[17] = 7;
     row[18] = 1;
@@ -267,7 +268,8 @@ fn the_words_the_dsp_writes_are_not_claimed() {
     assert_eq!(got[0], Some(0x1234));
     assert_eq!(got[2], Some(0x2400));
     assert_eq!(got[18], Some(1));
-    for dsp in [12, 14, 17] {
+    assert_eq!(got[12], Some(5));
+    for dsp in [14, 17, 23] {
         assert_eq!(got[dsp], None, "word {dsp}");
     }
     assert_eq!(peek(&p, 0x2400, 1), [None]);

@@ -55,6 +55,11 @@ impl FakeLink {
             })
             .collect()
     }
+    /// Every word of the transfer `i`.
+    pub fn transfer(&self, i: usize) -> Vec<u32> {
+        let (words, _) = self.wire[i].bytes.as_chunks::<4>();
+        words.iter().map(|b| u32::from_le_bytes(*b)).collect()
+    }
 }
 
 impl Transport for FakeLink {
