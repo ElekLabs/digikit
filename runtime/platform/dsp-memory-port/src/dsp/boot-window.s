@@ -12,6 +12,8 @@
 .GLOBAL _memory_boot_hook;
 .GLOBAL _memory_page_entry;
 .GLOBAL _memory_page_leave;
+.GLOBAL _memory_arm;
+.EXTERN _lp0_submit;
 .EXTERN _dl_slots;
 .EXTERN _memory_boot_back;
 .EXTERN _memory_cache_range;
@@ -331,8 +333,19 @@ _memory_boot_refuse_simd:
 // The callback the stock LP0 driver holds: this flashed entry, never code from the card. It jumps to the receiver in the slot `memory_page` of
 // the slot block, which core/dsp-link fills when the samples service is up and zeroes before that code is freed. It runs with interrupts
 // off from the read of the slot until _memory_page_leave, so the block handler, which writes the slot, cannot come in between: once the zero is
-// acknowledged nothing is in the old code and nothing enters it. With no receiver the frame is dropped and no receive is submitted again.
-// The page receiver is entered with the caller's R4, R8 and R12 and M13 = 0, saves R3 in its frame's slot 2 and ends in `JUMP _memory_page_leave`.
+// acknowledged nothing is in the old code and nothing enters it.
+//
+// Registers of _memory_page_entry (called by the driver, in the interrupt):
+//   in      R4 context, R8 event (4: a receive is complete), R12 address of the buffer; I6, I7 the C stack; M5 = 0, M6 = 1, M7 = -1,
+//           M14 = 1 (the driver's C environment)
+//   kept    everything that the C convention keeps (R3 is saved here); MODE1 and M13 are as on entry at the return
+//   a receiver in the slot is entered with R4, R8 and R12 as above, M13 = 0 and interrupts off; it saves R3 in slot 2 of its own
+//   frame and ends in `JUMP _memory_page_leave`
+//
+// With no receiver in the slot the frame is dropped, counted in _memory_dropped, and the receive is submitted again, so that the port
+// goes on by itself: no order of the card's writes, and no card that leaves, can stop it until a restart. The sender sends a frame
+// without an answer again (services/sound-memory). Only a complete receive on a port that is not dead is submitted again: one more
+// interrupt then needs one more whole frame from the ColdFire, so this cannot loop.
 _memory_page_entry:
     R0 = MODE1;
     BIT CLR MODE1 0x1000;
@@ -352,6 +365,19 @@ _memory_page_entry:
 _memory_page_drop:
     DK_ENTER(1);
     DK_SAVE(2, R3);
+    BIT CLR MODE1 0x200000;               // one condition flag, whatever the interrupted code used
+    NOP; NOP;
+    R0 = DM(_memory_dropped);
+    R0 = R0 + 1;
+    DM(_memory_dropped) = R0;
+    R0 = 4;
+    COMP(R8, R0);
+    IF NE JUMP _memory_page_leave;
+    R0 = DM(_memory_status);
+    R4 = 3;
+    COMP(R0, R4);
+    IF EQ JUMP _memory_page_leave;
+    DK_CALL(_memory_arm, _memory_after_drop);
 _memory_page_leave:
     DK_RETADDR;
     R0 = DM(_memory_entry_m13);
@@ -359,6 +385,58 @@ _memory_page_leave:
     R0 = DM(_memory_entry_mode);
     MODE1 = R0;
     NOP; NOP;
+    DK_LEAVE(R3, 2);
+
+// _memory_arm: submit one receive of a frame (a tag word and 1,024 words) into the buffer of the port block. The one place that does
+// it: the entry above after a dropped frame, and the receiver on the card when it opens the port and after each frame. The port must
+// be open (_memory_handle and _memory_descriptor are set).
+//   call    DK_CALL, with interrupts off, from the driver's callback or the block tail; M5 = 0, M6 = 1, M7 = -1, M13 = 0, M14 = 1
+//   in      nothing
+//   out     accepted: _memory_armed = 1, and _memory_status 0 becomes 1. Refused by the driver: _memory_error = 9, _memory_status = 3
+//   clobbers what a C call may (R0, R1, R2, R4, R8, R12, I4, I12, M4); R3 is kept
+_memory_arm:
+    DK_ENTER(1);
+    DK_SAVE(2, R3);
+    // the descriptor, all seven words: the driver may have changed them
+    I4 = DM(_memory_descriptor);
+    R0 = 0;
+    DM(0, I4) = R0;
+    R0 = DM(_memory_buffer);
+    DM(1, I4) = R0;
+    R0 = 0x00100000;
+    DM(2, I4) = R0;
+    R0 = 0x401;
+    DM(3, I4) = R0;
+    R0 = 4;
+    DM(4, I4) = R0;
+    R0 = 0;
+    DM(5, I4) = R0;
+    DM(6, I4) = R0;
+    R4 = DM(_memory_handle);
+    R8 = DM(_memory_descriptor);
+    R12 = 1;
+    DM(I7, M7) = R0;
+    DK_CALL(_lp0_submit, _memory_after_submit);
+    MODIFY(I7, 1) (NW);
+    R0 = PASS R0;
+    IF NE JUMP _memory_arm_refused;
+    R0 = 1;
+    DM(_memory_armed) = R0;
+    // an armed port is at least "armed and idle": no frame can complete while the status still says "not armed"
+    R0 = DM(_memory_status);
+    R0 = PASS R0;
+    IF NE JUMP _memory_arm_done;
+    R0 = 1;
+    DM(_memory_status) = R0;
+    JUMP _memory_arm_done;
+_memory_arm_refused:
+    R0 = 9;
+    DM(_memory_error) = R0;
+    R0 = 3;
+    DM(_memory_status) = R0;
+_memory_arm_done:
+    DK_RETADDR;
+    NOP; NOP; NOP;
     DK_LEAVE(R3, 2);
 
 .SECTION/DM seg_dmda;
@@ -399,3 +477,5 @@ _memory_page_leave:
 .GLOBAL _memory_page_count; .VAR _memory_page_count = DSP_MEMORY_PAGES;
 // DK_MEMORY_SPARE_WORDS words
 .GLOBAL _memory_spare; .VAR _memory_spare = 0; .VAR = 0; .VAR = 0; .VAR = 0;
+// Frames that completed with no receiver in the slot, since boot.
+.GLOBAL _memory_dropped; .VAR _memory_dropped = 0;

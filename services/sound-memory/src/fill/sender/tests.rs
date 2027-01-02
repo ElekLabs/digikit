@@ -42,6 +42,26 @@ fn a_lost_page_and_a_late_acknowledgement_are_sent_again_and_counted_once() {
 }
 
 #[test]
+fn a_lost_request_is_asked_again_and_the_fill_goes_on_or_ends_in_time() {
+    // the DSP drops a frame that arrives while it has no receiver: the request is asked again every 50 ms
+    let mut link = FakeLink::armed();
+    link.receiver().lost_asks = 2;
+    assert_eq!(send(&mut link, &mut Bytes::pages(4), || false), Ok(()));
+    let r = link.receiver();
+    assert_eq!((r.asks, r.count), (1, 4));
+    drop(r);
+
+    // 200 ms without an answer ends the fill with its reason
+    let mut link = FakeLink::armed();
+    link.receiver().lost_asks = 100;
+    assert_eq!(
+        send(&mut link, &mut Bytes::pages(4), || false),
+        Err(Failed::NoAnswer)
+    );
+    assert_eq!(link.receiver().tags.len(), 0);
+}
+
+#[test]
 fn faults_end_the_fill() {
     let run = |fault: fn(&FakeLink)| {
         let mut link = FakeLink::armed();

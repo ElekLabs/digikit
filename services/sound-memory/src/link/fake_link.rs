@@ -31,6 +31,8 @@ pub struct Receiver {
     pub pages: BTreeMap<u32, Vec<u8>>,
     /// Faults: lose the next frames, reject the next page, show no reply until this time, break the checksum.
     pub drop: u32,
+    /// Lose the next requests: nothing answers them, as when no receiver was in the port's slot.
+    pub lost_asks: u32,
     pub reject: bool,
     pub silent_from_page: Option<(usize, u64)>,
     silent_until: u64,
@@ -40,6 +42,10 @@ pub struct Receiver {
 impl Receiver {
     fn take(&mut self, tag: u32, page: &[u8]) {
         if self.status == 0 {
+            return;
+        }
+        if tag == TAG_ASK && self.lost_asks > 0 {
+            self.lost_asks -= 1;
             return;
         }
         self.asked_until = self.us / BLOCK_US + REPORT_BLOCKS;

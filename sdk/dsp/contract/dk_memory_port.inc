@@ -11,7 +11,7 @@
 #define DK_MEMORY_PORT_INC
 
 #define DK_MEMORY_VERSION_NUMBER 1
-#define DK_MEMORY_BLOCK_BYTES 88
+#define DK_MEMORY_BLOCK_BYTES 92
 // One receive buffer holds a frame of this many bytes: the 4,352 bytes of the noncacheable window less the buffer's offset of 192 in it.
 #define DK_MEMORY_BUFFER_ROOM 4160
 // Receive buffers ("slots") that the core reserves.
@@ -35,7 +35,8 @@
 #define DK_MEMORY_HANDLE 52
 // 1 once the port was opened and the flashed callback registered: once a boot.
 #define DK_MEMORY_OPENED 56
-// 1 while a receive is submitted: a receiver that starts submits one only when none is.
+// 1 while a receive is submitted: the flashed part keeps it so, also with no receiver, and a receiver that starts submits one only
+// when none is.
 #define DK_MEMORY_ARMED 60
 // The memory of this core, fixed at its build: its first NW32 word address and its 4 KiB pages.
 #define DK_MEMORY_BASE 64
@@ -43,4 +44,6 @@
 // Four words for the card's code, zero at boot: state that has to outlive a service file. No receiver of today uses them.
 #define DK_MEMORY_SPARE 72
 #define DK_MEMORY_SPARE_WORDS 4
+// Frames that completed with no receiver in the slot `memory_page`, since boot: the flashed entry dropped each and submitted again.
+#define DK_MEMORY_DROPPED 88
 #endif

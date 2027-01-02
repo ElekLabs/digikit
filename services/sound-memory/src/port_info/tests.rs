@@ -1,7 +1,7 @@
 use super::*;
 
 /// The table of a core of this version.
-const TODAY: [u32; 8] = [MAGIC, 32, 1, 88, 4160, 1, 0x8053_1000, 0x0ff8_0000];
+const TODAY: [u32; 8] = [MAGIC, 32, 1, 92, 4160, 1, 0x8053_1000, 0x0ff8_0000];
 
 fn read(table: &[u32]) -> Result<PortInfo, i32> {
     PortInfo::read(|i| table[i])

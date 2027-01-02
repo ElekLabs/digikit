@@ -42,6 +42,7 @@ devices = ["dn2"]
 [object.externs]
 _memory_boot_back = "hook.dsp.cache.site.cache_enable.return"
 _memory_cache_range = "dsp.cache.fn.cache_range"
+_lp0_submit = "dsp.link.fn.lp0_submit"
 
 # The boot-only noncacheable window of the receive buffer (finding 95).
 [[op]]

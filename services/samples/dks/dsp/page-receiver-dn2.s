@@ -2,7 +2,7 @@
 //
 // The ColdFire sends 4,100-byte LP0 frames: a tag word and 1,024 payload words, one 4 KiB page. The stock LP0 driver fills the armed receive
 // descriptor and calls _page_receiver_page in interrupt context. The callback checks the tag, copies the page into DDR through the NW32 alias
-// and arms the descriptor again. Tag, rules and acknowledgement are in services/sound-memory/src/link/wire.rs. The range comes from the
+// and submits the next receive (the flashed _memory_arm). Tag, rules and acknowledgement are in services/sound-memory/src/link/wire.rs. The range comes from the
 // flashed port block.
 //   tag = 0xD0000000 | seq8 << 20 | page_index20        the page index counts 4 KiB pages from the start of the memory
 //   accept   prefix 0xD, page index < the pages of the memory, seq == last seq + 1 (mod 256): copy, count, remember the tag
@@ -27,7 +27,7 @@
 .EXTERN _dl_chain_ret;
 .EXTERN _lp0_open;
 .EXTERN _lp0_set_callback;
-.EXTERN _lp0_submit;
+.EXTERN _memory_arm;
 .EXTERN _lp0_record;
 .EXTERN _memory_port_block;
 .EXTERN _memory_page_entry;
@@ -258,20 +258,15 @@ _pr_opened_port:
     R1 = 3;
     COMP(R0, R1);
     IF EQ JUMP _pr_reply;
-    // A receive the last receiver submitted is still pending when no frame came since: do not submit a second one.
+    // A receive is pending when the last receiver or the flashed entry submitted it: do not submit a second one.
     PR_LOCK(R3);
     R0 = DM(_memory_port_block + DK_MEMORY_ARMED);
     R0 = PASS R0;
     IF NE JUMP _pr_pending;
-    DK_CALL(_pr_arm, _pr_after_arm);
+    DK_CALL(_memory_arm, _pr_after_arm);
 _pr_pending:
     PR_UNLOCK(R3);
     // armed: the ColdFire may send from here on. A failed submit has set the status to dead.
-    R0 = DM(_memory_port_block + DK_MEMORY_STATUS);
-    R0 = PASS R0;
-    IF NE JUMP _pr_reply;
-    R0 = 1;
-    DM(_memory_port_block + DK_MEMORY_STATUS) = R0;
     JUMP _pr_reply;
 _pr_bad_boot:
     R0 = 8;
@@ -486,44 +481,6 @@ _pr_unasked:
     R15 = DM(_pr_save + 60);
     JUMP _dl_chain_ret;
 
-// Normal stock calling convention. Rebuild all seven words before each submit.
-_pr_arm:
-    DK_ENTER(1);
-    DK_SAVE(2, R3);
-    I4 = DM(_memory_port_block + DK_MEMORY_DESCRIPTOR);
-    R0 = 0;
-    DM(0, I4) = R0;
-    R0 = DM(_memory_port_block + DK_MEMORY_BUFFER);
-    DM(1, I4) = R0;
-    R0 = 0x00100000;
-    DM(2, I4) = R0;
-    R0 = 0x401;
-    DM(3, I4) = R0;
-    R0 = 4;
-    DM(4, I4) = R0;
-    R0 = 0;
-    DM(5, I4) = R0;
-    DM(6, I4) = R0;
-    R4 = DM(_memory_port_block + DK_MEMORY_HANDLE);
-    R8 = DM(_memory_port_block + DK_MEMORY_DESCRIPTOR);
-    R12 = 1;
-    DM(I7, M7) = R0;
-    DK_CALL(_lp0_submit, _pr_after_submit);
-    MODIFY(I7, 1) (NW);
-    R0 = PASS R0;
-    IF NE JUMP _pr_arm_failed;
-    R0 = 1;
-    DM(_memory_port_block + DK_MEMORY_ARMED) = R0;
-    JUMP _pr_arm_done;
-_pr_arm_failed:
-    R0 = 9;
-    DM(_memory_port_block + DK_MEMORY_ERROR) = R0;
-    R0 = 3;
-    DM(_memory_port_block + DK_MEMORY_STATUS) = R0;
-_pr_arm_done:
-    DK_RETADDR;
-    NOP; NOP; NOP;
-    DK_LEAVE(R3, 2);
 // Callback arguments: R4=context (&_memory_status), R8=event (4), R12=normalized RX byte address. The stock driver calls _memory_page_entry (flashed) in
 // interrupt context, which comes here with interrupts off; the exit is _memory_page_leave.
 _page_receiver_page:
@@ -633,7 +590,7 @@ _pr_cb_err:
     R0 = 2;
     DM(_memory_port_block + DK_MEMORY_STATUS) = R0;
 _pr_cb_rearm:
-    DK_CALL(_pr_arm, _pr_after_rearm);
+    DK_CALL(_memory_arm, _pr_after_rearm);
     JUMP _pr_cb_done;
 _pr_cb_bad:
     R0 = 4;

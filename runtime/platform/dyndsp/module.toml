@@ -67,7 +67,7 @@ sources = ["src/cf/dyndsp-dn2.s"]
 place = "cf.expansion"
 devices = ["dn2"]
 # the port block of core/dsp-memory-port; 0 in an image without it
-optional = ["_memory_port_block", "_memory_page_entry", "_memory_page_leave"]
+optional = ["_memory_port_block", "_memory_page_entry", "_memory_page_leave", "_memory_arm"]
 
 [object.externs]
 _dd_area = "_dl_area"

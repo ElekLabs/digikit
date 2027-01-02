@@ -102,6 +102,7 @@ dyndsp_info:
     DSP_IMPORT _memory_port_block
     DSP_IMPORT _memory_page_entry
     DSP_IMPORT _memory_page_leave
+    DSP_IMPORT _memory_arm
     DSP_IMPORT _lp0_open
     DSP_IMPORT _lp0_set_callback
     DSP_IMPORT _lp0_submit

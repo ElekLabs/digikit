@@ -23,8 +23,9 @@ const DDR_PAGES = Number(/#define DSP_MEMORY_PAGES (\d+)/.exec(GEN)![1]);
 const CONSTS = { M5: 0, M6: 1, M7: 0xffffffff, M13: 0, M14: 1, M15: 0xffffffff };
 const REGS: Record<string, number> = { ...CONSTS, I6: STACK, I7: STACK, MODE1: 0x10000, IMASKP: 0 };
 const REPLY = 0x20050000;
-// The slot block of core/dsp-link, and in it the word of the slot `memory_page` (DK_SLOT_MEMORY_PAGE of dk_image_slots.inc).
+// The slot block of core/dsp-link, and in it the words of the slots `block_tail` and `memory_page` (dk_image_slots.inc).
 const SLOTS = 0x20040000;
+const TAIL_SLOT = (SLOTS + 16) / 4;
 const RX_SLOT = (SLOTS + 20) / 4;
 const REPLY_WORDS = (REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES) / 4;
 const STOCK = 0xcafe1234;
@@ -77,6 +78,7 @@ class Port {
     for (const address of [0x30ffe000, 0x30fff008]) rig.poke(address, 0);
     const pool = new Port(rig);
     pool.fill();
+    rig.poke(TAIL_SLOT, rig.symbols._page_receiver_block!);
     return pool;
   }
 
@@ -87,6 +89,31 @@ class Port {
 
   release(): void {
     this.rig.poke(RX_SLOT, 0);
+  }
+
+  /** One of core/dsp-link's writes: slot `memory_page` or `block_tail`, filled or zeroed. */
+  write(slot: 'page' | 'tail', filled: boolean): void {
+    const [word, symbol] = slot === 'page' ? [RX_SLOT, '_page_receiver_page'] : [TAIL_SLOT, '_page_receiver_block'];
+    this.rig.poke(word, filled ? this.rig.symbols[symbol]! : 0);
+  }
+
+  /** A block of the DSP: the tail runs the receiver only while its slot is filled. */
+  async block(): Promise<void> {
+    if ((await this.rig.peek(TAIL_SLOT, 1))[0] !== 0) await this.tail({ I4: REPLY });
+  }
+
+  /** The sender's request, which can complete only while a receive is submitted. */
+  async askIfArmed(): Promise<void> {
+    if ((await this.val('_memory_armed')) === 1) await this.ask();
+  }
+
+  /** A DSP that has just booted with nothing of the card: the port closed, the receiver's words as the file has them. */
+  powerOn(): void {
+    for (const name of ['_memory_status', '_memory_armed', '_memory_opened', '_memory_error', '_pr_started'])
+      this.rig.poke(this.rig.data[name]! / 4, 0);
+    this.rig.poke((PORT + 20) / 4, 0);
+    this.write('page', false);
+    this.write('tail', false);
   }
 
   /** A receiver loaded again: its own words are as the file has them; the port block stays. */
@@ -245,8 +272,9 @@ describe('the DN2 page receiver on the rig', () => {
       await p.boot();
       const block = p.rig.data._memory_port_block!;
       const [bytes, , room, buffers] = await p.rig.peek(block / 4, 4);
-      // the block ends after its last word, the four spare words
-      expect(bytes).toBe(p.rig.data._memory_spare! + 16 - block);
+      // the block ends after its last word, the count of dropped frames (after the four spare words)
+      expect(bytes).toBe(p.rig.data._memory_dropped! + 4 - block);
+      expect(p.rig.data._memory_dropped! - p.rig.data._memory_spare!).toBe(16);
       expect(room).toBe((await p.val('_memory_dma_limit')) - (await p.val('_memory_buffer')));
       expect(buffers).toBe(1);
     }),
@@ -447,8 +475,97 @@ describe('the DN2 page receiver on the rig', () => {
     }),
   );
 
+  // The orders in which the card's code can reach the port. A receiver is two slot writes of core/dsp-link, in either order, with blocks
+  // and completed requests before, between and after them; it leaves the same way.
+  const WRITES = [
+    ['page', 'tail'],
+    ['tail', 'page'],
+  ] as const;
+  const GAPS = ['', 'B', 'BA'] as const;
+
+  async function between(p: Port, gap: string): Promise<void> {
+    for (const step of gap) await (step === 'B' ? p.block() : p.askIfArmed());
+  }
+
+  /** The two writes of `order`, filling or zeroing, with `gaps` around them. */
+  async function writes(p: Port, order: (typeof WRITES)[number], filled: boolean, gaps: readonly string[]): Promise<void> {
+    await between(p, gaps[0]!);
+    for (const [i, slot] of order.entries()) {
+      p.write(slot, filled);
+      await between(p, gaps[i + 1]!);
+    }
+  }
+
+  /** The road is alive: one block after the receiver is there, a receive is submitted and the next page is taken. */
+  async function alive(p: Port, what: string): Promise<void> {
+    await p.block();
+    const v = await p.vals('_memory_armed', '_memory_status', '_memory_received', '_memory_last_tag');
+    expect([v._memory_armed, v._memory_status], what).toEqual([1, 1]);
+    const seq = ((v._memory_last_tag >>> 20) + 1) & 0xff;
+    await p.sendPage(tag(seq, 3));
+    expect(await p.val('_memory_received'), what).toBe(v._memory_received + 1);
+  }
+
+  const threeGaps = GAPS.flatMap((a) => GAPS.flatMap((b) => GAPS.map((c) => [a, b, c] as const)));
+
   it(
-    'a frame that completes after the release enters no code of the receiver, and arms nothing',
+    'in every order of the two writes the road is alive once both stand',
+    withPool(async (p) => {
+      await p.boot();
+      for (const order of WRITES)
+        for (const gaps of threeGaps) {
+          p.powerOn();
+          await writes(p, order, true, gaps);
+          await alive(p, `${order.join(' then ')}, [${gaps.join('][')}]`);
+        }
+    }),
+    120_000,
+  );
+
+  it(
+    'in every order of unload and load again the road stays alive',
+    withPool(async (p) => {
+      await p.boot();
+      p.powerOn();
+      await writes(p, WRITES[0], true, ['', '', '']);
+      await alive(p, 'the first load');
+      for (const out of WRITES)
+        for (const back of WRITES)
+          for (const gaps of threeGaps) {
+            const what = `zero ${out.join(' then ')}, fill ${back.join(' then ')}, [${gaps.join('][')}]`;
+            await writes(p, out, false, gaps);
+            p.rig.poke(p.rig.data._pr_started! / 4, 0); // the new file's own words
+            await writes(p, back, true, gaps);
+            await alive(p, what);
+          }
+    }),
+    120_000,
+  );
+
+  it(
+    'with no receiver a frame is counted and the receive submitted again, only for a complete receive on a port that lives',
+    withPool(async (p) => {
+      await p.init();
+      p.release();
+      const state = () => p.vals('_memory_dropped', '_memory_armed', '_test_submit_calls', '_memory_status');
+      const seen = async () => Object.values(await state());
+      await p.ask();
+      expect(await seen()).toEqual([1, 1, 2, 1]);
+      await p.sendPage(tag(1, 0), { event: 3 }); // not a completed receive: a submit could answer with the same again, for ever
+      expect(await seen()).toEqual([2, 0, 2, 1]);
+      p.rig.poke(p.rig.data._memory_status! / 4, 3);
+      await p.ask(); // a dead port stays dead
+      expect(await seen()).toEqual([3, 0, 2, 3]);
+      p.rig.poke(p.rig.data._memory_status! / 4, 1);
+      p.rig.poke(p.rig.data._test_submit_result! / 4, 5); // the driver refuses
+      await p.ask();
+      expect(await seen()).toEqual([4, 0, 3, 3]);
+      expect(await p.val('_memory_error')).toBe(9);
+    }),
+  );
+
+  it(
+    'a frame that completes after the release enters no code of the receiver',
     withPool(async (p) => {
       await p.init();
       await p.sendPage(tag(1, 0));
@@ -456,8 +573,8 @@ describe('the DN2 page receiver on the rig', () => {
       p.release(); // the interrupt for the armed receive is still to come
       await p.sendPage(tag(2, 5));
       expect(await p.dest(5), 'nothing copied').toEqual(before);
-      const v = await p.vals('_memory_received', '_memory_status', '_memory_armed', '_test_submit_calls');
-      expect([v._memory_received, v._memory_status, v._memory_armed, v._test_submit_calls]).toEqual([1, 1, 0, 2]);
+      const v = await p.vals('_memory_received', '_memory_status', '_memory_armed', '_test_submit_calls', '_memory_dropped');
+      expect([v._memory_received, v._memory_status, v._memory_armed, v._test_submit_calls, v._memory_dropped]).toEqual([1, 1, 1, 3, 1]);
     }),
   );
 
@@ -471,7 +588,7 @@ describe('the DN2 page receiver on the rig', () => {
       await p.reload();
       let c = await p.vals('_test_open_calls', '_test_setcb_calls', '_test_submit_calls');
       expect([c._test_open_calls, c._test_setcb_calls, c._test_submit_calls]).toEqual([1, 1, 2]);
-      // a frame was dropped meanwhile: the new one submits again, and goes on from the counters
+      // a frame was dropped meanwhile: the flashed entry has submitted again, and the new one goes on from the counters
       p.release();
       await p.sendPage(tag(2, 1));
       await p.reload();
