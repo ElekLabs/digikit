@@ -12,6 +12,7 @@
 import { LOG_KIND } from './gen_proto.ts';
 import type { DkInfoFull, DkLogEvent, DkSession, Quick } from './dkupload-core.ts';
 import { nameHash } from './lifecycle-event.ts';
+import { providerFailureLine, rootProviderFailures } from './provider-failures.ts';
 import { runtimeEvent, type RuntimeEvent } from './runtime-log.ts';
 import { BOOT_WAIT_MS, type Clock, type WaitRecord } from './waits.ts';
 
@@ -153,14 +154,17 @@ export const UPLOAD_EVENT = {
 /** `RuntimeEvents.until` ran out of time: the event was not seen. */
 export class EventTimeout extends Error {}
 
-/** The runtime refused or failed to load the module at `index` of the selection: `result` is its load code (E_IMPORT -7: `needs` names the core module the image lacks). */
+/**
+ * The runtime refused or failed to load the module at `index` of the selection: `result` is its load code (E_IMPORT -7: `needs` names the core module the image lacks).
+ * `providers` names the services that failed in the same boot, and why: a module refused with E_MISSING says only that one did not load.
+ */
 export class ModuleLoadRefused extends Error {
   readonly index: number;
   readonly result: number;
   readonly needs: string | undefined;
-  constructor(index: number, result: number, needs?: string) {
+  constructor(index: number, result: number, needs?: string, providers: readonly string[] = []) {
     super(
-      `module ${index} of the selection did not load: result ${result}${needs ? `, the image lacks core/${needs}` : ''}`,
+      `module ${index} of the selection did not load: result ${result}${needs ? `, the image lacks core/${needs}` : ''}${providers.map((p) => `; ${p}`).join('')}`,
     );
     this.name = 'ModuleLoadRefused';
     this.index = index;
@@ -324,6 +328,7 @@ export class RuntimeEvents {
     const result = new Map<number, number>();
     const dsp = new Set<number>();
     const needs = new Map<number, string>();
+    const failedProviders: RuntimeEvent[] = [];
     const complete = () => {
       for (let i = 0; i < count; i++) if (!result.has(i) || dsp.has(i)) return false;
       return true;
@@ -331,7 +336,10 @@ export class RuntimeEvents {
     await this.until(
       ['MOD_LOAD', 'MOD_DSP', 'MOD_NEEDS'],
       (e) => {
-        if (e.fields.provider) return false;
+        if (e.fields.provider) {
+          if (Number(e.fields.result) < 0) failedProviders.push(e);
+          return false;
+        }
         const index = Number(e.fields.index);
         if (index >= count) return false;
         if (e.kind === 'MOD_LOAD') {
@@ -356,7 +364,8 @@ export class RuntimeEvents {
         const e = await this.tryUntil('MOD_NEEDS', (x) => Number(x.fields.index) === i, { withinMs: 500 });
         if (e) needs.set(i, String(e.fields.needs));
       }
-      throw new ModuleLoadRefused(i, r, needs.get(i) ?? (r === E_IMPORT ? '' : undefined));
+      const providers = rootProviderFailures(failedProviders).map((e) => providerFailureLine(e.args));
+      throw new ModuleLoadRefused(i, r, needs.get(i) ?? (r === E_IMPORT ? '' : undefined), providers);
     }
   }
 
