@@ -5,6 +5,7 @@
      note NOTE VEL                      the pitch (NOTE << 8) and velocity of the next note
      params SMP START END PLAY PITCH [LOOP XFD]    the parameter words
      trig                               note_on (the state is cleared as the host adapter does, the pool records stay)
+     seek INDEX                         put the cursor of the note at frame INDEX (a long loop without playing to it)
      render N                           N blocks; prints `B STATUS HEX...` (32 words of float bits) for each and stops the voice at DK_DONE
    A block after the end is printed with status 1 and zeros. A read of PCM through a handle that no entry published aborts the run. */
 #include <assert.h>
@@ -76,6 +77,9 @@ int main(void)
             memset(&state, 0, offsetof(shot_state, pool));
             assert(shot_note_on(&state, &in, params) == 0);
             running = 1;
+        } else if (!strcmp(cmd, "seek") && sscanf(line, "%*s %u", &a) == 1) {
+            state.index = (int32_t)a;
+            state.frac = 0;
         } else if (!strcmp(cmd, "render") && sscanf(line, "%*s %d", &n) == 1) {
             while (n-- > 0) {
                 int32_t status = DK_DONE;
