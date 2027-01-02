@@ -2,9 +2,11 @@ import path from 'node:path';
 import { emulatorClock, waitClock } from '@digi/test-support';
 import { stepWithProgress, type Session } from '@digi/test-support/device';
 import { record } from './artifacts.ts';
-import { frames, runToFrame } from './dsp-state.ts';
+import { assertSilentStart, BLOCK_SAMPLES } from './capture-start.ts';
+import { frames, runFrames, runToFrame } from './dsp-state.ts';
 import { rpc } from './guest-access.ts';
 import { pickSine, type Rt } from './panel-waits.ts';
+import { readFloatWav } from './pcm-files.ts';
 
 export interface NoteOptions {
   /** WAV file for the PCM capture. */
@@ -32,7 +34,35 @@ export async function pausedTrigger(session: Session, lead = 300): Promise<{ cur
   return { current, trigger: current + lead };
 }
 
-/** The shared note sequence: run to `trigger`, capture `length` frames with TRIG 1 held, then check for faults. */
+/** DSP frames of one look at the output: well over one block. */
+const SILENT_FRAMES = 16;
+/** 30 s of audio. A tail that is longer is a note that does not end. */
+const SILENT_LIMIT_FRAMES = 45_000;
+
+/**
+ * Runs until the output was zero over a whole block: a capture that starts here holds no tail of an earlier note. Call it before the
+ * trigger is chosen. Leaves the run paused.
+ */
+export async function awaitSilentOutput(session: Session): Promise<void> {
+  session.requireDsp('awaitSilentOutput');
+  await rpc(session, 'run.mode', { mode: 'paused' });
+  await rpc(session, 'pcm.tap', { action: 'start' });
+  const report = () =>
+    rpc<{ samples: number; nonzero: number; peak: number }>(session, 'pcm.tap', { action: 'report' });
+  let before = await report();
+  for (let run = 0; run < SILENT_LIMIT_FRAMES; run += SILENT_FRAMES) {
+    await runFrames(session, SILENT_FRAMES);
+    const now = await report();
+    if (now.samples - before.samples >= BLOCK_SAMPLES && now.nonzero === before.nonzero) return;
+    before = now;
+  }
+  throw new Error(`the output is still not silent after ${SILENT_LIMIT_FRAMES} DSP frames, peak ${before.peak}`);
+}
+
+/**
+ * The shared note sequence: run to `trigger`, capture `length` frames with TRIG 1 held, then check for faults. A capture that starts
+ * in sound is refused (`assertSilentStart`).
+ */
 export async function captureNote(session: Session, opts: NoteOptions): Promise<void> {
   const { file, trigger, tag, length = 1500 } = opts;
   session.requireDsp('captureNote');
@@ -55,6 +85,7 @@ export async function captureNote(session: Session, opts: NoteOptions): Promise<
   }
   await waitClock(emulatorClock(session), 50); // the last frames of the note reach the capture
   await session.expectNoFault(tag);
+  assertSilentStart(readFloatWav(file), tag);
 }
 
 /** Future-frame choice follows the legacy restarted-note path; boundary offset and 1500-frame hold are unchanged. */
