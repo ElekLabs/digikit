@@ -2,6 +2,7 @@ import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { emulatorClock, scheduledTurns, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
+import { playOffered } from '../play-offered.ts';
 import { ENCODER, overlayAt } from './overlay-screen.ts';
 import { POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, onScreen, overlay, pageTo, secondPageRig, settled, sourceView } from './second-page-rig.ts';
 
@@ -43,14 +44,15 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const all = ['smp', 'start', 'end', 'play'] as const;
       const read = async () => Promise.all(all.map((k) => word(SHOT_TRACK, POSITION[k])));
       // PLAY (default FWD, the last the knob offers) and END start at their maximum, so they turn down; SMP and START turn up
-      // what the knob offers, in its order, as stored: REV, REV.L, FWD.L, FWD
-      const offered = [0, 6, 7, 3];
+      const offered = playOffered();
       const turn = { play: -1, smp: 1, start: 1, end: -1 } as const;
       for (const k of ['play', 'smp', 'start', 'end'] as const) {
         const before = await read();
         // the stock encoder filter (finding 201) swallows the first counts: turn until the word moves, and assert the direction, not a step
         const at = all.indexOf(k);
         const moved = await turns.turnUntilMoved(enc(ENCODER[k]), async () => (await read())[at]!, turn[k] * 4);
+        // `indexOf` gives -1 for a value that PLAY does not offer, which would pass as turned down
+        if (k === 'play') expect(offered, 'PLAY is turned to a value that it offers').toContain(moved.value);
         const rank = (value: number) => (k === 'play' ? offered.indexOf(value) : value);
         expect(Math.sign(rank(moved.value) - rank(before[at]!)), `ENC ${'ABCDEFGH'[ENCODER[k]]} turns ${k.toUpperCase()} ${turn[k] > 0 ? 'up' : 'down'}`).toBe(turn[k]);
         const after = await read();
