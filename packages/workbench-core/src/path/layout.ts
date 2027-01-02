@@ -22,6 +22,9 @@ export interface Places {
 }
 
 const OPTIONS = {
+  // every place counts from the left top corner of the picture
+  'elk.json.shapeCoords': 'ROOT',
+  'elk.json.edgeCoords': 'ROOT',
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
@@ -71,10 +74,10 @@ export async function layOut(graph: Graph, elk: ELK): Promise<Places> {
 
   const places: Places = { width: round(root.width!), height: round(root.height!), boxes: {}, frames: {}, lines: {} };
   const { nodes, lines } = coursesOf(root);
-  for (const { node, x, y } of nodes)
+  for (const node of nodes)
     (node.children ? places.frames : places.boxes)[node.id] = [
-      round(x),
-      round(y),
+      round(node.x!),
+      round(node.y!),
       round(node.width!),
       round(node.height!),
     ];
