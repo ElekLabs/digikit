@@ -4,18 +4,27 @@ import { createComputed, createMemo, createResource, createSignal, on } from 'so
 import { topologies } from '@digi/devices/topology';
 import { errorText } from '@digi/error-text';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
+import { sameRelease } from '@digi/workbench-core/data/firmware-hash.ts';
 import { boxCosts } from '@digi/workbench-core/path/box-costs.ts';
-import { namesOf } from '@digi/workbench-core/path/names.ts';
+import { loadLine } from '@digi/workbench-core/path/load-line.ts';
 import { pictureOf } from '@digi/workbench-core/path/picture.ts';
+import { stepPage } from '@digi/workbench-core/path/step-page.ts';
+import { tracksOf } from '@digi/workbench-core/path/tracks.ts';
 import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
-import type { TargetCapture, TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
+import {
+  givesSoundChipLoad,
+  type TargetCapture,
+  type TargetCaptures,
+} from '@digi/workbench-core/profile/target-captures.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { ExploreItem } from '../exploration';
 
 export interface PathExplorationDeps {
-  release(): { device: string; sha256: string } | undefined;
+  release(): { device: string; firmware: string; sha256: string } | undefined;
   /** The selected target; none without one. */
   target(): Target | undefined;
+  /** The hash of the image that the selected target runs, once it is identified. */
+  targetImage(): string | undefined;
   captures?: TargetCaptures;
   stagesOf?(capture: TargetCapture): Promise<StageReport>;
   /** The id of the box whose page is open. */
@@ -34,15 +43,7 @@ export function createPathExploration(deps: PathExplorationDeps) {
     return registry.devices.find((candidate) => candidate.id === id);
   });
   const topology = createMemo(() => topologies[device()?.stem ?? '']);
-  /** The tracks that have a path of sound. */
-  const tracks = createMemo(() => {
-    let number = 0;
-    return (device()?.tracks ?? []).flatMap(({ kind, count, name }) =>
-      topology()?.paths[kind]
-        ? Array.from({ length: count }, () => ({ kind, name: name.replace('{n}', String(++number)) }))
-        : [],
-    );
-  });
+  const tracks = createMemo(() => tracksOf(device()?.tracks ?? [], topology()?.paths ?? {}));
   const [chosen, choose] = createSignal(0);
   createComputed(on(device, () => choose(0), { defer: true }));
   const path = createMemo(() => {
@@ -51,17 +52,14 @@ export function createPathExploration(deps: PathExplorationDeps) {
     return of && track ? pictureOf(of, device()!.stem, track.kind) : undefined;
   });
 
+  /** Whether a hash names the release on the page: the one rule for what of a target may show on it. */
+  const shownRelease = (hash?: string) => sameRelease(device()?.firmware ?? [], hash, deps.release()?.sha256);
+
   /** The last capture of the target, when it is of the release on the page. */
   const capture = createMemo(() => {
     const target = deps.target();
-    const release = deps.release();
     const last = target && deps.captures?.last(target);
-    const sha256 = last?.profile.run?.firmware_sha256;
-    const same = device()?.firmware.some((firmware) => {
-      const hashes = [firmware.sha256, firmware.boot?.mainSha256];
-      return hashes.includes(sha256) && hashes.includes(release?.sha256);
-    });
-    return same ? last : undefined;
+    return shownRelease(last?.profile.run?.firmware_sha256) ? last : undefined;
   });
   const [read] = createResource(capture, async (of) => {
     try {
@@ -76,10 +74,27 @@ export function createPathExploration(deps: PathExplorationDeps) {
     return last && last.of === capture() ? last : undefined;
   };
 
-  const [effects] = createResource(
-    () => deps.effects(),
-    (asked) => asked.catch(() => new Map<string, string[]>()),
-  );
+  const asked = createMemo(() => deps.effects());
+  const [effects] = createResource(asked, async (question) => ({
+    question,
+    sites: await question.catch(() => new Map<string, string[]>()),
+  }));
+  /** The modules of the target, when it runs the release on the page; an answer of another target is gone. */
+  const modulesAt = (site?: string) => {
+    const last = effects.latest;
+    const current = last && last.question === asked() && shownRelease(deps.targetImage());
+    return (current && last.sites.get(site ?? '')) || [];
+  };
+
+  const targetCounts = () => {
+    const target = deps.target();
+    return target && givesSoundChipLoad(target);
+  };
+  /** The release on which the picture was checked, when the page shows another one. */
+  const checkedOn = () => {
+    const read = topology()?.readOn;
+    return read === deps.release()?.firmware ? undefined : read;
+  };
 
   const openNode = () => topology()?.nodes.find((node) => node.id === deps.open());
   const [found] = createResource(
@@ -100,13 +115,28 @@ export function createPathExploration(deps: PathExplorationDeps) {
     tracks,
     chosen,
     choose,
+    /** The kind of the chosen track, which names the picture with the release. */
+    kind: () => tracks()[chosen()]?.kind,
     path,
-    takenAt: () => capture()?.takenAt,
     costs: () => answer()?.costs,
     failure: () => answer()?.failure,
-    modulesAt: (site?: string) => effects.latest?.get(site ?? '') ?? [],
-    node: (id: string) => topology()?.nodes.find((node) => node.id === id),
-    /** The name of a step on a page. */
-    nameOf: (id: string) => namesOf(topology()?.nodes ?? [])(id),
+    modulesAt,
+    nameOf: (id: string) => topology()?.nodes.find((node) => node.id === id)?.name,
+    load: () =>
+      loadLine({
+        takenAt: capture()?.takenAt,
+        costs: answer()?.costs,
+        targetCounts: targetCounts(),
+        targetRunsRelease: shownRelease(deps.targetImage()),
+        checkedOn: checkedOn(),
+      }),
+    step: (id: string) => {
+      const picture = path();
+      const of = topology();
+      if (!picture || !of) return;
+      const edges = picture.lines.flatMap((line) => line.edges);
+      const input = { topology: of, edges, frames: picture.frames, costs: answer()?.costs };
+      return stepPage({ ...input, targetCounts: targetCounts() }, id);
+    },
   };
 }

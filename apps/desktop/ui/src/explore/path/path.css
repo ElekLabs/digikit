@@ -73,9 +73,10 @@
   position: absolute;
   box-sizing: border-box;
 }
-/* the boxes that share their lines, under one name */
+/* the boxes that share their lines, under one name; an outline keeps their places counted from its corner */
 .path-group {
-  border: 1px solid var(--line-2);
+  outline: 1px solid var(--line-2);
+  outline-offset: -1px;
   border-radius: var(--r-s);
 }
 .path-group h3 {
@@ -127,8 +128,15 @@
 .path-box.one-line .path-name {
   white-space: nowrap;
 }
+/* only the frame and the icon of a box fade: its words stay readable */
 .path-box.dim {
+  border-color: var(--line);
+}
+.path-box.dim svg {
   opacity: 0.4;
+}
+.path-box.dim .path-name {
+  color: var(--ink-2);
 }
 .path-name {
   display: -webkit-box;

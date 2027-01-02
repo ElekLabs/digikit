@@ -1,6 +1,6 @@
 // What is searched and open on the Explore page, and the answers about it. It lives as long as the app, so another
 // page does not lose it.
-import { createMemo, createResource, createSignal } from 'solid-js';
+import { createComputed, createMemo, createResource, createSignal, on } from 'solid-js';
 import type {
   FirmwareCpu,
   FirmwareDatabase,
@@ -81,10 +81,11 @@ export function createExploration(deps: ExploreDeps) {
   );
   const imageRequest = createMemo(() => {
     const source = deps.source;
-    if (!visited() || chosen() || !source || source.target.kind === 'none') return;
+    if (!visited() || !source || source.target.kind === 'none') return;
     return { source, revision: deps.imageRevision };
   });
   const [image] = createResource(imageRequest, async (request) => ({
+    source: request.source,
     hash: await deps.imageFor(request.source).catch(() => undefined),
   }));
   const release = createMemo(() =>
@@ -211,6 +212,10 @@ export function createExploration(deps: ExploreDeps) {
   const path = createPathExploration({
     release: () => (settled(releases) ?? []).find((entry) => entry.sha256 === release()),
     target: () => (deps.source?.target.kind === 'none' ? undefined : deps.source?.target),
+    targetImage: () => {
+      const last = imageRequest() ? settled(image) : undefined;
+      return last && last.source === deps.source ? last.hash?.toLowerCase() : undefined;
+    },
     get captures() {
       return deps.captures;
     },
@@ -236,6 +241,10 @@ export function createExploration(deps: ExploreDeps) {
       return source.session().then(async (session) => loadedEffects(await session.modules()));
     },
   });
+
+  // a selected step belongs to one picture, that of a release and a kind of track, and ends with it
+  const picture = createMemo(() => [mode(), release(), path.kind()].join(' '));
+  createComputed(on(picture, () => setItem((shown) => (shown?.kind === 'stage' ? undefined : shown)), { defer: true }));
 
   const running = createRunning(
     deps.liveRun,

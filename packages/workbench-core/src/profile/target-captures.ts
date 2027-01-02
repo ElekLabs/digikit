@@ -1,5 +1,6 @@
 // The last capture of the sound chip of each target, for as long as the app runs.
 import { createSignal } from 'solid-js';
+import { targetKey } from '../transfer/session-core.ts';
 import type { Target } from '../transfer/target.ts';
 
 export interface TargetCapture {
@@ -13,7 +14,8 @@ export interface TargetCapture {
 
 export type TargetCaptures = ReturnType<typeof createTargetCaptures>;
 
-export const targetKey = (target: Target) => (target.kind === 'midi' ? `midi:${target.port}` : target.kind);
+/** Only the emulator counts the blocks of the sound chip: a device gives no capture that `keep` takes. */
+export const givesSoundChipLoad = (target: Target) => target.kind === 'emulator';
 
 export function createTargetCaptures(now: () => number = Date.now) {
   const [last, setLast] = createSignal<ReadonlyMap<string, TargetCapture>>(new Map());

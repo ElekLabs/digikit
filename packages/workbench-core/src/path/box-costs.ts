@@ -4,8 +4,8 @@ import type { StageReport } from '../profile/stage-table.ts';
 export interface BoxCosts {
   /** Percent of a block with a calibration, else percent of the measured load. */
   ofBlock: boolean;
-  /** The sum of a box alone; `shared` for a box that has only a part of sums with others. */
-  boxes: ReadonlyMap<string, number | 'shared'>;
+  /** The sum of each box that has one alone. */
+  boxes: ReadonlyMap<string, number>;
   shared: { nodes: string[]; value: number }[];
   inBoxes: number;
   notInBoxes: number;
@@ -15,7 +15,7 @@ export function boxCosts(report: StageReport): BoxCosts {
   const ofBlock = report.total.pct_of_block !== undefined;
   const value = (count: { share: number; pct_of_block?: number }) =>
     ofBlock ? (count.pct_of_block ?? 0) : count.share;
-  const boxes = new Map<string, number | 'shared'>();
+  const boxes = new Map<string, number>();
   const shared = new Map<string, { nodes: string[]; value: number }>();
   let inBoxes = 0;
   let notInBoxes = value(report.unassigned);
@@ -27,15 +27,21 @@ export function boxCosts(report: StageReport): BoxCosts {
     }
     inBoxes += value(row);
     if (nodes.length === 1) {
-      const before = boxes.get(nodes[0]!);
-      boxes.set(nodes[0]!, (typeof before === 'number' ? before : 0) + value(row));
+      boxes.set(nodes[0]!, (boxes.get(nodes[0]!) ?? 0) + value(row));
       continue;
     }
     const key = nodes.join();
     shared.set(key, { nodes, value: (shared.get(key)?.value ?? 0) + value(row) });
-    for (const node of nodes) if (!boxes.has(node)) boxes.set(node, 'shared');
   }
   return { ofBlock, boxes, shared: [...shared.values()], inBoxes, notInBoxes };
 }
 
 export const percent = (value: number) => `${value.toFixed(1)} %`;
+
+/** What a box says of its load: its own sum, and that it also has a part in a shared one; none where neither. */
+export function boxLoad(costs: BoxCosts, id: string): string | undefined {
+  const own = costs.boxes.get(id);
+  const shared = costs.shared.some((sum) => sum.nodes.includes(id));
+  if (own === undefined) return shared ? 'Shared' : undefined;
+  return shared ? `${percent(own)} + shared` : percent(own);
+}

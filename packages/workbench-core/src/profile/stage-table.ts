@@ -1,6 +1,7 @@
 // The stage profile's input and rows (packages/dkprof `stage`, docs/design/stage-profile.md). dkprof.wasm reads the chain file and the port's
 // `dsp/stage` file and adds the counts up; this file only fetches the two texts and lists the rows (or the reason there are none) for a table.
 import type { ProfileReportRequest } from '@digi/dk-session/dkprof';
+import { firmwareOf } from '../data/firmware-hash.ts';
 
 /** The `stages` request of `dp_profile_report`: the texts of the chain file and of the port's `dsp/stage` file, or the reason there are none. */
 export type StageInput = NonNullable<ProfileReportRequest['stages']>;
@@ -96,7 +97,7 @@ export async function stageInputOf(
     const name = profile.target ?? 'this profile';
     return { device: name, unavailable: `no device ${name} in the registry` };
   }
-  const firmware = device.firmware.find((f) => [f.sha256, f.boot?.mainSha256].includes(profile.sha256?.toLowerCase()));
+  const firmware = firmwareOf(device.firmware, profile.sha256);
   if (!firmware) return { device: device.id, unavailable: `no ${device.id} firmware with the hash of this profile` };
   const name = `${device.id}-${firmware.version}`;
   try {

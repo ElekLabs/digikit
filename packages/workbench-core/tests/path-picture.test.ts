@@ -89,3 +89,13 @@ test.each(pictures)('the main way stands at the left and its long run is straigh
   expect(bent.length).toBeLessThanOrEqual(view.startsWith('syntakt') ? 2 : 0);
   expect(centre(at.get(main[0]!.to)!)).toBeLessThan(picture.width / 2);
 });
+
+test.each(pictures)('each box is drawn once, and one in a frame counts from its corner: $view', ({ picture }) => {
+  const drawn = picture.parts.flatMap((part) =>
+    part.frame
+      ? part.boxes.map(({ node, at: [x, y] }) => [node.id, part.frame.at[0] + x, part.frame.at[1] + y])
+      : [[part.box.node.id, part.box.at[0], part.box.at[1]]],
+  );
+  const placed = picture.boxes.map(({ node, at: [x, y] }) => [node.id, x, y]);
+  expect(drawn.toSorted()).toEqual(placed.toSorted());
+});

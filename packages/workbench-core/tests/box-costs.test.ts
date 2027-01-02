@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boxCosts } from '../src/path/box-costs.ts';
+import { boxCosts, boxLoad } from '../src/path/box-costs.ts';
 import type { StageReport } from '../src/profile/stage-table.ts';
 
 const count = (share: number, pct?: number) => ({ self_count: share, share, pct_of_block: pct });
@@ -17,10 +17,8 @@ test('a shared sum is shown once and is never divided over its boxes', () => {
     total: count(100),
   };
   const costs = boxCosts(report);
-  expect([...costs.boxes]).toEqual([
-    ['a', 25],
-    ['b', 'shared'],
-  ]);
+  expect([...costs.boxes]).toEqual([['a', 25]]);
+  expect(['a', 'b', 'c'].map((id) => boxLoad(costs, id))).toEqual(['25.0 % + shared', 'Shared', undefined]);
   expect(costs.shared).toEqual([{ nodes: ['a', 'b'], value: 40 }]);
   expect([costs.inBoxes, costs.notInBoxes, costs.ofBlock]).toEqual([65, 35, false]);
 });

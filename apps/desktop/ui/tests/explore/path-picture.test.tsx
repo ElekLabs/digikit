@@ -21,7 +21,7 @@ function mount() {
     item,
     open: setItem,
     close: () => setItem(undefined),
-    path: { costs: () => undefined, modulesAt: () => [], node: () => undefined },
+    path: { costs: () => undefined, modulesAt: () => [], nameOf: () => undefined },
   } as unknown as Exploration;
   dispose = render(() => createComponent(PathPicture, { exploration, picture }), document.body);
 }
@@ -49,4 +49,11 @@ test('the picture is one stop for Tab, and an arrow moves to the next box', () =
   box('track.machine').focus();
   box('track.machine').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   expect((document.activeElement as HTMLElement).dataset.node).toBe('track.bit_reduction');
+});
+
+test('a screen reader hears the boxes of a frame inside its group', () => {
+  mount();
+  const group = document.querySelector('[role="group"][aria-label="Sends"]')!;
+  expect(group.contains(box('send.delay'))).toBe(true);
+  expect(group.contains(box('track.machine'))).toBe(false);
 });

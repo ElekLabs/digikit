@@ -1,7 +1,6 @@
 // One box of the signal path: its name, one number, and a word for what it is when it is not a step of the firmware.
 import { Show, type JSX } from 'solid-js';
 import type { TopologyNode } from '@digi/devices/topology';
-import { percent } from '@digi/workbench-core/path/box-costs.ts';
 import { ONE_LINE } from '@digi/workbench-core/path/box-size.ts';
 import { wordsOf } from '@digi/workbench-core/path/box-words.ts';
 import type { Rect } from '@digi/workbench-core/path/layout.ts';
@@ -14,7 +13,7 @@ export default function PathBox(props: {
   at: Rect;
   small: boolean;
   /** None where nothing was measured for this box alone or with others; its page says so. */
-  value?: number | 'shared';
+  load?: string;
   nameOf(id: string): string | undefined;
   /** The modules that run in this place. */
   modules: string[];
@@ -25,10 +24,6 @@ export default function PathBox(props: {
   open(): void;
 }): JSX.Element {
   const name = () => props.modules.join(', ') || props.node.name;
-  const number = () => {
-    const value = props.value;
-    return value === 'shared' ? 'Shared' : value !== undefined && percent(value);
-  };
   const words = () => (props.modules.length ? '◆ Module' : wordsOf(props.node, props.nameOf));
   return (
     <button
@@ -51,10 +46,10 @@ export default function PathBox(props: {
       <Icon d={PATH_ICONS[props.node.kind]} width={NAV_STROKE} />
       <span class="path-text">
         <span class="path-name">{name()}</span>
-        <Show when={!!words() || !!number()}>
+        <Show when={!!words() || !!props.load}>
           <span class="path-facts">
             <small>{words()}</small>
-            <span class="path-number">{number()}</span>
+            <span class="path-number">{props.load}</span>
           </span>
         </Show>
       </span>
