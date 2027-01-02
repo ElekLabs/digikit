@@ -40,23 +40,33 @@ const SILENT_FRAMES = 16;
 const SILENT_LIMIT_FRAMES = 45_000;
 
 /**
- * Runs until the output was zero over a whole block: a capture that starts here holds no tail of an earlier note. Call it before the
- * trigger is chosen. Leaves the run paused.
+ * Runs until the output was zero for longer than `longestGapFrames`, and over a whole block at least: a capture that starts here holds
+ * no tail of an earlier note. `longestGapFrames` is the longest silence that the test's effects leave inside a tail (a delay: its
+ * time; a gain: 0). Call it before the trigger is chosen. Leaves the run paused.
  */
-export async function awaitSilentOutput(session: Session): Promise<void> {
+export async function awaitSilentOutput(session: Session, longestGapFrames: number): Promise<void> {
   session.requireDsp('awaitSilentOutput');
   await rpc(session, 'run.mode', { mode: 'paused' });
   await rpc(session, 'pcm.tap', { action: 'start' });
   const report = () =>
     rpc<{ samples: number; nonzero: number; peak: number }>(session, 'pcm.tap', { action: 'report' });
   let before = await report();
+  let silentFrames = 0;
   for (let run = 0; run < SILENT_LIMIT_FRAMES; run += SILENT_FRAMES) {
     await runFrames(session, SILENT_FRAMES);
     const now = await report();
-    if (now.samples - before.samples >= BLOCK_SAMPLES && now.nonzero === before.nonzero) return;
+    const silent = now.samples - before.samples >= BLOCK_SAMPLES && now.nonzero === before.nonzero;
+    silentFrames = silent ? silentFrames + SILENT_FRAMES : 0;
+    if (silentFrames > longestGapFrames) return;
     before = now;
   }
-  throw new Error(`the output is still not silent after ${SILENT_LIMIT_FRAMES} DSP frames, peak ${before.peak}`);
+  // the tap's peak covers the whole wait: a new tap gives the present level
+  await rpc(session, 'pcm.tap', { action: 'start' });
+  await runFrames(session, SILENT_FRAMES);
+  throw new Error(
+    `the output is still not silent after ${SILENT_LIMIT_FRAMES} DSP frames: a note still sounds, or something hums ` +
+      `(peak ${(await report()).peak} over the last ${SILENT_FRAMES} frames)`,
+  );
 }
 
 /**

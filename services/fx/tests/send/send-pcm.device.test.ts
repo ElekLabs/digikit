@@ -23,6 +23,9 @@ import { trackRouteSuite } from './track-send-support.ts';
 // send cell, the send limit and the capacity refusal (services/fx/tests/row_wants.rs, bound_table.rs, refusals.rs). The knob words, pages and
 // settings are in track-send-knobs.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
+/** The longest silence inside a tail of this card's effect (`FX`): a gain keeps no samples. */
+const LONGEST_GAP_FRAMES = 0;
+
 trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['send'], dsp: 'sharc' /* PCM compares */ }, (t) => {
   const { device, context, chain, amounts, capacity, pageTwo } = t;
   const boot = t.booter('send');
@@ -35,7 +38,7 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     await selectSine(runtime, profile);
     const slotBus = hasSlotBus(device, FIRMWARE[device]) ? slotBusAddress(device, FIRMWARE[device]) : undefined;
     const note = async (tag: string) => {
-      await awaitSilentOutput(session); // the sine's release goes on after the key
+      await awaitSilentOutput(session, LONGEST_GAP_FRAMES); // the sine's release goes on after the key
       const file = path.join(artifacts, `${tag}.wav`);
       await captureNote(session, { file, trigger: (await pausedTrigger(session)).trigger, tag });
       await rpc(session, 'run.mode', { mode: 'free' });

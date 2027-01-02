@@ -16,6 +16,6 @@ export function assertSilentStart(samples: ArrayLike<number>, tag: string): void
   if (!sounding.length) return;
   throw new Error(
     `${tag} capture starts in sound: ${sounding.length} nonzero samples of its first ${BLOCK_SAMPLES} (${sounding[0]} to ${sounding.at(-1)}), ` +
-      `peak ${peak.toExponential(3)} (${(20 * Math.log10(peak)).toFixed(1)} dBFS); wait with awaitSilentOutput first`,
+      `peak ${peak.toExponential(3)} (${(20 * Math.log10(peak)).toFixed(1)} dBFS): a note still sounds, or something hums`,
   );
 }

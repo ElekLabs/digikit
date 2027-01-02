@@ -91,8 +91,13 @@ export async function setAmount(rt: Rt, profile: FxProfile, enc: string, track: 
 }
 
 /** Already-selected input: legacy note boundary offset and 1500-frame hold, without reopening the machine list. */
-export async function trackNote(runtime: TestRuntime, file: string, triggerFrame: number): Promise<void> {
-  await awaitSilentOutput(runtime.session); // a second note of the same runtime starts after the first has ended
+export async function trackNote(
+  runtime: TestRuntime,
+  file: string,
+  triggerFrame: number,
+  longestGapFrames: number,
+): Promise<void> {
+  await awaitSilentOutput(runtime.session, longestGapFrames); // a second note of the same runtime starts after the first has ended
   // the fixed frame when the setup (boot and UI legs) is done before it; otherwise a trigger a lead past the stopped clock, never a wait for a later fixed frame
   const now = await frames(runtime.session);
   const trigger = now < triggerFrame - 20 ? triggerFrame : (await pausedTrigger(runtime.session)).trigger;
