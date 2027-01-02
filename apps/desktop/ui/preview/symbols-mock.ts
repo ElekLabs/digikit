@@ -20,14 +20,26 @@ const releases = [
   },
 }));
 
-/** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
-export function createPreviewSymbols(withReleases = false, noMain = false, pathDevice?: string | null): SymbolsHost {
-  const explore = createFakeExplore({ noMain, filler: 1500 });
-  const device = registry.devices.find((candidate) => candidate.id === pathDevice);
+/** The signal path is of a real release: the fake emulator runs the newest one of the device, and `other`
+ * shows another one beside it. A capture names the firmware by its hash. */
+function showPathDevice(explore: ReturnType<typeof createFakeExplore>, id?: string | null, other?: string | null) {
+  const device = registry.devices.find((candidate) => candidate.id === id);
   const stock = device && stockFirmware(device);
-  // the signal path is of a real release: a capture names the firmware by its hash
-  if (device && stock)
-    explore.releases = async () => [{ device: device.id, firmware: stock.version, sha256: stock.sha256 }];
+  if (!device || !stock) return;
+  Object.assign(previewSymbolImage, { device: device.id, firmware: stock.version, sha256: stock.sha256 });
+  const shown = device.firmware.find((firmware) => firmware.version === other) ?? stock;
+  explore.releases = async () => [{ device: device.id, firmware: shown.version, sha256: shown.sha256 }];
+}
+
+/** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
+export function createPreviewSymbols(
+  withReleases = false,
+  noMain = false,
+  pathDevice?: string | null,
+  pathRelease?: string | null,
+): SymbolsHost {
+  const explore = createFakeExplore({ noMain, filler: 1500 });
+  showPathDevice(explore, pathDevice, pathRelease);
   return { ...createSymbols(withReleases), explore };
 }
 

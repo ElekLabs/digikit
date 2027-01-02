@@ -267,7 +267,8 @@ const explore = async (p, text) => {
 };
 
 /** The Path view, at rest unless the scene asks for a box; `--capture FILE` gives the numbers of that recording to the emulator target.
- * `modules`: an effect module runs in each place; `analog`: the first analog track is chosen. */
+ * `modules`: an effect module runs in each place; `analog`: the first analog track is chosen; `device`: the target
+ * is a device on a MIDI port. */
 const signalPathShot = async (p) => {
   await explore(p);
   const capture = opt('capture');
@@ -285,6 +286,8 @@ const signalPathShot = async (p) => {
   await p.until("document.querySelector('.path-box')", 'No signal path');
   if (await p.eval("location.search.includes('noTarget')")) await p.eval("window.__sim.selectTarget({ kind: 'none' })");
   const want = await p.eval('location.search');
+  if (want.includes('device=midi'))
+    await p.eval("window.__sim.selectTarget({ kind: 'midi', port: 'Elektron Digitakt II' })");
   if (want.includes('analog')) await p.click(/^Track 9/, '.path-tracks [role=option]');
   if (want.includes('block')) await p.click(/^Amp/, '[data-node="fx.amp"]');
   if (want.includes('delay')) await p.click(/^Delay/, '.path-box');
@@ -337,14 +340,21 @@ const SCENES = [
   { name: 'path-st-block', q: 'page=explore&pathDevice=st&block', size: [1200, 800], steps: signalPathShot },
   { name: 'path-dt2-delay', q: 'page=explore&pathDevice=dt2&delay', size: [1200, 800], steps: signalPathShot },
   // the whole picture in one shot
-  ...Object.entries({ dt2: 'dt2', 'dt2-delay': 'dt2&delay', dn2: 'dn2', st: 'st', 'st-analog': 'st&analog' }).map(
-    ([name, q]) => ({
-      name: `path-full-${name}`,
-      q: `page=explore&pathDevice=${q}`,
-      size: [1200, 1500],
-      steps: signalPathShot,
-    }),
-  ),
+  ...Object.entries({
+    dt2: 'dt2',
+    'dt2-delay': 'dt2&delay',
+    'dt2-modules': 'dt2&modules',
+    'dt2-release': 'dt2&pathRelease=1.16',
+    'dt2-device': 'dt2&device=midi&delay',
+    dn2: 'dn2',
+    st: 'st',
+    'st-analog': 'st&analog',
+  }).map(([name, q]) => ({
+    name: `path-full-${name}`,
+    q: `page=explore&pathDevice=${q}`,
+    size: [1200, 1500],
+    steps: signalPathShot,
+  })),
   { name: 'path-no-target', q: 'page=explore&pathDevice=dt2&noTarget', size: [1200, 800], steps: signalPathShot },
   {
     name: 'performance-emulator',

@@ -61,7 +61,12 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     rpc,
     library: fixture.library,
     analyzer: createPreviewAnalyzer(),
-    symbols: createPreviewSymbols(query.has('symbolReleases'), query.has('noMainDb'), query.get('pathDevice')),
+    symbols: createPreviewSymbols(
+      query.has('symbolReleases'),
+      query.has('noMainDb'),
+      query.get('pathDevice'),
+      query.get('pathRelease'),
+    ),
   };
   const storage = localStorageKeyValue();
   if (sim.folder === 'none') storage.remove(SAMPLE_FOLDER_KEY);

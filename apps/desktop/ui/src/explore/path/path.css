@@ -156,6 +156,14 @@
   line-height: 14px;
   white-space: nowrap;
 }
+/* words and a load together need the room under the icon too */
+.path-facts:has(small:not(:empty)):has(.path-number:not(:empty)) {
+  margin-left: -22px;
+}
+.path-box:has(small:not(:empty)):has(.path-number:not(:empty)) > svg {
+  align-self: flex-start;
+  margin-top: 5px;
+}
 .path-facts small {
   overflow: hidden;
   text-overflow: ellipsis;
