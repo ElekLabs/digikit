@@ -49,7 +49,7 @@ test.each(pictures)('lines with different targets never run on top of each other
 });
 
 /** The crossings that the layout could not avoid; a change of the topology or the layout states its own. */
-const crossings: Record<string, number> = { 'syntakt analog': 1, 'syntakt digital': 1 };
+const crossings: Record<string, number> = { 'syntakt analog': 1, 'syntakt digital': 3 };
 
 test.each(pictures)('lines cross no more often than they did: $view', ({ view, picture }) => {
   const found = pairs(picture).flatMap(({ one, two }) =>
@@ -86,7 +86,7 @@ test.each(pictures)('the main way stands at the left and its long run is straigh
   const main = picture.lines.filter((line) => line.main);
   /** The lines of the main way that step sideways: where a second way joins it. */
   const bent = main.filter((line) => centre(at.get(line.from)!) !== centre(at.get(line.to)!));
-  expect(bent.length).toBeLessThanOrEqual(view.startsWith('syntakt') ? 2 : 0);
+  expect(bent.length).toBeLessThanOrEqual(view === 'syntakt analog' ? 3 : view === 'syntakt digital' ? 2 : 0);
   expect(centre(at.get(main[0]!.to)!)).toBeLessThan(picture.width / 2);
 });
 

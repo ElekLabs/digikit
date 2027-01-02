@@ -5,10 +5,11 @@ use dkdevice_model::chain::{BuildError, Bus, Chain, Context, Cpu, Format, Layout
 pub const FRAMES: u16 = 32;
 pub const SLOTS: Slots = Slots::new(0, 0);
 
-pub const BUSES: [Bus<'static>; 3] = [
+pub const BUSES: [Bus<'static>; 4] = [
     Bus::new("lanes", Format::Q31, Layout::Lanes, 1),
     Bus::new("mix", Format::Q31, Layout::Interleaved, 2),
-    Bus::new("ring", Format::Q23, Layout::Interleaved, 2),
+    Bus::new("mix_rout", Format::Q31, Layout::Interleaved, 2),
+    Bus::new("ring", Format::Q23, Layout::Interleaved, 8),
 ];
 
 pub const STAGES: [Stage<'static>; 3] = [

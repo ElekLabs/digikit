@@ -916,15 +916,18 @@
       },
       {
         "from": "analog.pan",
-        "open": "a capture or the schematic of the analog board",
-        "proof": "manual",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
         "feedback": true,
         "from": "fx.amp",
-        "open": "a capture or the schematic of the analog board",
-        "proof": "manual",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
@@ -934,26 +937,28 @@
       },
       {
         "from": "send.delay",
-        "open": "the delay's reverb send in the frame that MAIN reads",
-        "proof": "manual",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
         "from": "analog.pan",
-        "open": "a capture or the schematic of the analog board",
-        "proof": "manual",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
         "feedback": true,
         "from": "fx.amp",
-        "open": "a capture or the schematic of the analog board",
-        "proof": "manual",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
         "from": "track.pan",
-        "open": "a capture or the schematic of the analog board",
+        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
@@ -965,19 +970,19 @@
       },
       {
         "from": "send.delay",
-        "open": "a capture or the schematic of the analog board",
+        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "send.reverb",
-        "open": "a capture or the schematic of the analog board",
+        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "input.lr",
-        "open": "a capture or the schematic of the analog board",
+        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
@@ -1016,7 +1021,7 @@
       },
       {
         "from": "master.mixer",
-        "open": "a capture or the schematic of the analog board",
+        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "master.main"
       },

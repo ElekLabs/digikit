@@ -17,6 +17,20 @@ input of a later one **[D]**:
 The gains come from the frame unpack (`FUN_1c2b24` on DT2, `FUN_1c2712` on DN2), which reads Delay Send and Reverb Send of the chorus and Reverb Send
 of the delay at the frame offsets of their parameter descriptors (DT2 1762, 1764, 1780; DN2 2562, 2564, 2580). The driver squares each gain.
 
-The external inputs enter the same driver: on DT2 the unpack makes a gain from each of the six In Send knobs (`0x255fee` to `0x255ff8`), and the
-driver reads gains from that block (`0x2526f8` to `0x252714`, from `0x1c1a26`) before the chorus **[D]**. **[O]** Each gain was not followed to its
-input and send bus, and the DN2 side of this was not traced; there the three lines from the input rest on the knobs' names.
+## The external inputs **[D]**
+
+The sends driver pans the two input buffers (the frame driver's second argument) by Input L and R Pan and adds each into the three send
+buses, by a gain of its own per side and bus. The unpack reads the In Send knobs from the frame; the driver squares each and ramps it.
+
+| In Send | Frame offset, DT2 / DN2 | Gain word DT2 / DN2 | Send bus, DT2 / DN2 |
+| --- | --- | --- | --- |
+| Chorus L, R | 1810, 1812 / 2610, 2612 | `0x252710`, `0x252714` / `0x257a9c`, `0x257aa0` | `0x254478` / `0x25b568` |
+| Delay L, R | 1814, 1816 / 2614, 2616 | `0x252700`, `0x252704` / `0x257a8c`, `0x257a90` | `0x253e78` / `0x25af68` |
+| Reverb L, R | 1818, 1820 / 2618, 2620 | `0x252708`, `0x25270c` / `0x257a94`, `0x257a98` | `0x254178` / `0x25b268` |
+
+The first sample of each bus is written at `0x1c1b78` (chorus), `0x1c1be8` (reverb), `0x1c1bfc` (delay) on DT2 and at `0x1c1a1c`,
+`0x1c1a8c`, `0x1c1aa0` on DN2, and the loop after it does the rest of the block. The delay and reverb buses are the input pointers of the
+effect calls above (static pointer tables `0x2567e0` DT2, `0x25d6c8` DN2). So the lines from the inputs to the three effects are read from
+the firmware on both devices.
+
+**[C]** An earlier text here said that the DN2 side was not traced and that its lines rested on the knobs' names.

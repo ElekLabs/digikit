@@ -228,7 +228,7 @@ kind = "bit_reduction"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
-evidence = "finding 266: a quantizer on the machine's block, before the overdrive; Digitakt II manual 4.1"
+evidence = "finding 266: a quantizer on the machine's block, before the overdrive, by the BR knob; Digitakt II manual 4.1"
 from = [{ node = "track.machine" }]
 
 [[topology.node]]
@@ -317,7 +317,7 @@ name = "Inputs L/R"
 kind = "input"
 stage = "sends"
 source = true
-evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses; finding 265: the sends driver"
+evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses; finding 265: the In Send knobs gain them into the three send buses"
 
 [[topology.node]]
 id = "send.chorus"
@@ -383,7 +383,7 @@ fn = "dsp.voice.fn.overdrive"
 evidence = "finding 53: clip and overdrive after the dynamics"
 from = [
     { node = "master.compressor" },
-    { node = "master.mixer", evidence = "finding 266: COMPRESSOR ROUTING takes tracks, inputs and returns past it; Digitakt II manual 4.2" },
+    { node = "master.mixer", evidence = "finding 266: COMPRESSOR ROUTING takes tracks, inputs and the FX return past it; Digitakt II manual 4.2" },
 ]
 
 [[topology.node]]

@@ -150,6 +150,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | The flashed part, the system package and each service file stay within limits that rise only with a dated reason | `size-budget`, a CI step ([Size budget](#size-budget)) | the limits of `config/size-budget.json` |
 | A module includes the SDK header of a call and does not declare `dk_*` by hand | ast-grep `no-hand-declared-sdk-call` | 1 |
 | A module leaves the repository only with the label `module-removal`; a pull request from a fork changes one module or shared code, not both (label `agreed-scope`) | `tools/lint/pr-scope.mjs`, run by the workflow `pr-scope.yml` | none allowed |
+| Only `pr-scope.yml` runs on `pull_request_target`, which has the rights of the repository | ast-grep `one-pull-request-target` | none allowed |
 | State is private; a part of a service is its own module | the compiler | none |
 | Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |
 

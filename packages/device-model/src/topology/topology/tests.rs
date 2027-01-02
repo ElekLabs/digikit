@@ -155,6 +155,20 @@ fn what_is_not_a_path_is_refused_with_the_node() {
         ),
         Outputs("dead".into())
     );
+    assert_eq!(
+        refused(
+            vec![s(), source("t", &[]), sink("out")],
+            vec![line("s", "t"), line("t", "out")]
+        ),
+        Inputs("t".into())
+    );
+    assert_eq!(
+        refused(
+            vec![s(), sink("k"), sink("out")],
+            vec![line("s", "k"), line("k", "out")]
+        ),
+        Outputs("k".into())
+    );
     // "after" waits for the loop but is not on it
     assert_eq!(
         refused(

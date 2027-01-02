@@ -17,6 +17,7 @@ pub mod link_probe;
 pub mod link_shadow;
 pub mod midi;
 mod nor_records;
+mod panel_input;
 pub mod panel_leds;
 #[cfg(feature = "play")]
 pub mod pcm_play;

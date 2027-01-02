@@ -1,0 +1,26 @@
+id: one-pull-request-target
+snapshots:
+  "on:\n  \"pull_request_target\":\n":
+    labels:
+      - source: '"pull_request_target"'
+        style: primary
+        start: 6
+        end: 27
+  "on:\n  pull_request_target:\n    types: [opened]\n":
+    labels:
+      - source: pull_request_target
+        style: primary
+        start: 6
+        end: 25
+  "on: [push, pull_request_target]\n":
+    labels:
+      - source: pull_request_target
+        style: primary
+        start: 11
+        end: 30
+  "on: pull_request_target\n":
+    labels:
+      - source: pull_request_target
+        style: primary
+        start: 4
+        end: 23
