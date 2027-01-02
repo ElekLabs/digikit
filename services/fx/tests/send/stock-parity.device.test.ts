@@ -5,7 +5,6 @@ import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
 import { type Device, repoRoot } from '@digi/test-support';
 import { stepWithProgress } from '@digi/test-support/device';
-import { emulatorRead } from '@digi/test-support/device/boot-window-emulator';
 import { startEmulator } from '@digi/test-support/device/start-emulator';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { peak } from '@digi/signal';
@@ -53,29 +52,20 @@ const IDLE_PASSES = 30;
 // The firmware's and ours come at the same rhythm (one in 50 DSP blocks); the margin is for where the counted passes start and end.
 const IDLE_GAP_OF_STOCK = 0.9;
 
-/** The address of the `rte` of the handler that starts at `entry`: its first, and the only one. */
-async function handlerReturn(runtime: TestRuntime, entry: number): Promise<number> {
-  const code = await emulatorRead(runtime.session)(entry, 0x2000);
-  for (let at = 0; at < code.length; at += 2) if (code[at] === 0x4e && code[at + 1] === 0x73) return entry + at;
-  throw new Error('no rte in the DSP block handler');
-}
-
 /**
  * The UI passes at rest, counted by the daemon outside the guest. A pass runs from the UI loop's hook site to the stock queue pop that it ends
- * with: on our image that is the runtime's call, on the untouched firmware next to nothing. The handler of a DSP block interrupt is the
- * firmware's and runs for about three times as long as a pass, and the passes come in step with the blocks, so that more than half of them can
- * meet one: its instructions are taken out. Other interrupts count, and the median has none.
+ * with: on our image that is the runtime's call, on the untouched firmware next to nothing. The passes come in step with the DSP blocks, so that
+ * more than half of them can meet a block interrupt: `uiPasses` leaves those out. Other interrupts count, and the median has none.
  */
 async function idlePasses(device: Device, runtime: TestRuntime) {
   const { session } = runtime;
   const anchor = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);
-  const entry = anchor('cf.link.fn.block_isr');
+  await rpc(session, 'run.mode', { mode: 'free' }); // a capture leaves the daemon paused
   await armTrace(session, {
     taskPtr: anchor('cf.rtos.value.current_tcb'),
     keep: 20_000,
     probes: [
-      { pc: entry, label: 'block' },
-      { pc: await handlerReturn(runtime, entry), label: 'end' },
+      { pc: anchor('cf.link.fn.block_isr'), label: 'block' },
       { pc: anchor('cf.view.site.ui_loop'), label: 'pass' },
       { pc: anchor('cf.rtos.fn.queue_pop'), label: 'pop' },
     ],
@@ -83,7 +73,7 @@ async function idlePasses(device: Device, runtime: TestRuntime) {
   const passes = async () => uiPasses((await readTrace(session, { allowTruncated: true })).hits);
   const counted = await pollEmulated(session, passes, (found) => found.instructions.length >= IDLE_PASSES, {
     emulatedMs: 30_000,
-    message: 'the UI passes are not in the trace',
+    message: `fewer than ${IDLE_PASSES} UI passes without a block interrupt in them`,
     retry: true,
   });
   await session.client.pcProbeClear();
@@ -234,19 +224,14 @@ for (const device of DEVICES) {
         await emulator.session.client.call('run.mode', { mode: 'free' });
         const untouched = withWaitApi({ session: emulator.session, dk, close: async () => {} });
         await drainInputs(emulator.session);
+        const stock = await stockSound(device, untouched, artifacts, 'stock');
+        // after the sound: its onsets are at DSP frames that the count would run past
         const stockIdle = await idlePasses(device, untouched);
         record(artifacts, 'idle-pass', { digikit: idle, untouched: stockIdle });
-        for (const [who, passes] of Object.entries({ digikit: idle, untouched: stockIdle }))
-          console.info(
-            `${device} ${who}: instructions of a UI pass, between passes and of a block interrupt, at the median:`,
-            median(passes.instructions),
-            median(passes.gaps),
-            median(passes.blocks),
-          );
+        console.info(`${device} UI pass and gap to the next, instructions, ours and untouched:`, median(idle.instructions), median(idle.gaps), median(stockIdle.instructions), median(stockIdle.gaps));
         expect(median(idle.gaps), 'instructions from one idle UI pass to the next').toBeGreaterThan(
           IDLE_GAP_OF_STOCK * median(stockIdle.gaps),
         );
-        const stock = await stockSound(device, untouched, artifacts, 'stock');
 
         expect(new Set(stock.pages).size, 'FX1, DEL, REV and CHO are four pages').toBe(4);
         expect(our.pages, 'FX1, DEL, REV and CHO pixels').toEqual(stock.pages);
