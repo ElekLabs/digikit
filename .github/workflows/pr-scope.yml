@@ -1,0 +1,45 @@
+name: Pull request scope
+
+# The scope of a pull request (tools/lint/pr-scope.mjs). It runs on `pull_request_target`, so it starts with no approval, also on
+# a pull request with conflicts, and a pull request cannot change the check.
+# RULE: never check out, install or run anything from the pull request. Fetch its head as git data only, to list file names.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  # The merge queue waits for every required check. The pull request passed this one before it was queued.
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-scope-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # the base branch; no `ref`, on purpose
+      - uses: actions/checkout@v7.0.1
+        if: github.event_name == 'pull_request_target'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Scope
+        if: github.event_name == 'pull_request_target'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          OUTSIDE: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          git fetch --quiet --filter=blob:none origin "refs/pull/$NUMBER/head"
+          args=(--base HEAD --head FETCH_HEAD)
+          while IFS= read -r name; do args+=(--label "$name"); done < <(jq -r '.[]' <<< "$LABELS")
+          if [ "$OUTSIDE" = true ]; then args+=(--outside); fi
+          node tools/lint/pr-scope.mjs "${args[@]}"
+      - name: In the merge queue
+        if: github.event_name == 'merge_group'
+        run: echo 'The scope was checked on the pull request.'

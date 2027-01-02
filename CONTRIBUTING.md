@@ -20,6 +20,12 @@ A module never contains firmware bytes ([modules/README.md](modules/README.md)).
 public manuals for the SHARC+ ([docs/sharc/SOURCES.md](docs/sharc/SOURCES.md)). Do not name,
 copy or quote the vendor DSP toolchain or its files.
 
+## Sources and licences
+
+In the module's README, say where sounds, curves, tables, presets and ported code come from, how you measured
+them and their licence. Code with no licence or permission cannot be merged. Name the source: "a classic synth"
+is not enough.
+
 ## Results
 
 Reverse-engineering results go in `docs/findings/`, one file per topic, indexed from
@@ -30,8 +36,14 @@ state and next steps, not results.
 
 ## Branches and pull requests
 
-- Work on a branch. `main` takes changes through a pull request; you merge your own PR once its review
-  threads are resolved (squash or merge commit). `main` cannot be force-pushed or deleted.
+- Work on a branch. `main` takes changes through a pull request; a maintainer puts it in the merge queue once
+  CI is green and its review threads are resolved. `main` cannot be force-pushed or deleted.
+- From a fork, change one module in one PR.
+- Put a module and shared code (runtime, services, SDK, ports, devices, packages, tools, apps, config, tests) in separate PRs.
+  CI refuses a mixed PR from a fork.
+- Agree a change of shared code in an issue first.
+- Do not remove a module unless that is the purpose of the PR. List every deletion in the description.
+- A maintainer allows an exception with the label `agreed-scope` or `module-removal`.
 - Keep moves and renames, helper extraction and behaviour changes in separate commits.
 - Keep the PR description short, in plain technical English. Say what was verified.
 
@@ -39,10 +51,12 @@ state and next steps, not results.
 
 - While you work, run the tests for the code you changed (pytest on the test file; see
   [docs/TESTING.md](docs/TESTING.md)).
-- Before a PR, run `mise run test:all`. It selects the Nx tasks your changes affect;
-  `mise run test:plan` explains the selection without running it.
-- `mise run test:all` is also the gate for merging to `main`. Run `mise run test:full` only after changes to the
-  generated SHARC core.
+- Before a PR, run `mise run verify`. It checks the hooks, the fork's base, commit messages and PR scope, then
+  runs level `test`, with no firmware.
+- For a changed module, also run `mise run module:check ID`. For a machine or effect, attach the result of the
+  [DSP baseline](docs/INSTRUMENTATION.md#dsp-baseline-of-a-module).
+- Maintainers run the device gate `mise run test:all` before the merge. Run `mise run test:full` only after
+  changes to the generated SHARC core.
 - New Python files are covered by ruff through `[tool.ruff] include` in `pyproject.toml`. Add typed files to
   `[tool.mypy] files` in `pyproject.toml` where practical.
 - Python tools go in the owner's package under `tools/` (docs/LAYOUT.md); run them with `uv run python -m tools.<owner>.<module>` and never change `sys.path`.
