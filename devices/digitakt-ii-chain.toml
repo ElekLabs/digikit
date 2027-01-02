@@ -29,6 +29,7 @@ writes = "tracks"
 
 [[chain.stage.cost_group]] # the frame copy, the per-track unpack and the block head; fns are anchors of ports/fw/dsp/stage.toml
 id = "frame"
+outside = "frame copy and unpack, no step of the sound"
 fns = [
   "dsp.stage.fn.frame_driver",
   "dsp.stage.fn.track_unpack",
@@ -36,29 +37,56 @@ fns = [
   "dsp.stage.fn.frame_record_setup",
 ]
 
-[[chain.stage.cost_group]] # the voice drivers and the machine engines; fns are anchors of ports/fw/dsp/stage.toml
-id = "voice"
+[[chain.stage.cost_group]] # the voice-loop driver: its loops hold several steps of a voice, so its own cost is not split; fns are anchors of ports/fw/dsp/stage.toml
+id = "voice_driver"
+nodes = ["track.machine", "track.overdrive", "track.srr", "track.base_width", "track.filter", "track.amp", "track.pan"]
 fns = [
   "dsp.stage.fn.voice_driver",
   "dsp.stage.fn.voice_driver_ool",
+]
+
+[[chain.stage.cost_group]] # the machine engines; fns are anchors of ports/fw/dsp/stage.toml
+id = "voice"
+nodes = ["track.machine"]
+fns = [
   "dsp.stage.fn.pitch_rate",
   "dsp.stage.fn.voice_render",
 ]
 
 [[chain.stage.cost_group]] # the filter coefficients and process; fns are anchors of ports/fw/dsp/stage.toml
 id = "filter"
+nodes = ["track.filter"]
 fns = [
   "dsp.stage.fn.filter_process",
   "dsp.stage.fn.filter_coef",
 ]
 
-[[chain.stage.cost_group]] # the voice chain: saturator, gain, sample-rate reducer, level; fns are anchors of ports/fw/dsp/stage.toml
-id = "chain"
+[[chain.stage.cost_group]] # overdrive of the voices and of the master, one function; fns are anchors of ports/fw/dsp/stage.toml
+id = "saturator"
+nodes = ["track.overdrive", "master.overdrive"]
 fns = [
   "dsp.stage.fn.saturator",
+]
+
+[[chain.stage.cost_group]] # the amp envelope; fns are anchors of ports/fw/dsp/stage.toml
+id = "amp"
+nodes = ["track.amp"]
+fns = [
   "dsp.stage.fn.gain_stage",
   "dsp.stage.fn.gain_stage_tail",
+]
+
+[[chain.stage.cost_group]] # sample rate reduction; fns are anchors of ports/fw/dsp/stage.toml
+id = "srr"
+nodes = ["track.srr"]
+fns = [
   "dsp.stage.fn.held_sample",
+]
+
+[[chain.stage.cost_group]] # block copy and fill between the steps; fns are anchors of ports/fw/dsp/stage.toml
+id = "level"
+outside = "copies voice blocks between the steps"
+fns = [
   "dsp.stage.fn.level",
 ]
 
@@ -68,18 +96,37 @@ cpu = "sharc"
 reads = "tracks"
 writes = "return"
 
-[[chain.stage.cost_group]] # the sends driver and the effect trees; fns are anchors of ports/fw/dsp/stage.toml
-id = "sends"
+[[chain.stage.cost_group]] # sums the tracks into the send buses and calls the three effects; fns are anchors of ports/fw/dsp/stage.toml
+id = "send_driver"
+nodes = ["send.chorus", "send.delay", "send.reverb"]
 fns = [
   "dsp.stage.fn.sends_driver",
+]
+
+[[chain.stage.cost_group]] # the chorus, FX tree A; fns are anchors of ports/fw/dsp/stage.toml
+id = "chorus"
+nodes = ["send.chorus"]
+fns = [
   "dsp.stage.fn.fx_a_entry",
   "dsp.stage.fn.fx_a_body",
   "dsp.stage.fn.fx_a_part",
+]
+
+[[chain.stage.cost_group]] # the delay, FX tree B; fns are anchors of ports/fw/dsp/stage.toml
+id = "delay"
+nodes = ["send.delay"]
+fns = [
   "dsp.stage.fn.fx_b_part_1",
   "dsp.stage.fn.fx_b_part_2",
   "dsp.stage.fn.fx_b_part_3",
   "dsp.stage.fn.fx_b_part_4",
   "dsp.stage.fn.fx_b_lead",
+]
+
+[[chain.stage.cost_group]] # the reverb, FX tree C; fns are anchors of ports/fw/dsp/stage.toml
+id = "reverb"
+nodes = ["send.reverb"]
+fns = [
   "dsp.stage.fn.fx_c_part_1",
   "dsp.stage.fn.fx_c_entry",
   "dsp.stage.fn.fx_c_part_2",
@@ -92,11 +139,18 @@ cpu = "sharc"
 reads = "return"
 writes = "master"
 
-[[chain.stage.cost_group]] # the master mix and the master dynamics; fns are anchors of ports/fw/dsp/stage.toml
-id = "master"
+[[chain.stage.cost_group]] # the master mix, with the mixer and the master overdrive in one function; fns are anchors of ports/fw/dsp/stage.toml
+id = "mix"
+nodes = ["master.mixer", "master.overdrive"]
 fns = [
   "dsp.stage.fn.master_mix",
   "dsp.stage.fn.master_mix_tail",
+]
+
+[[chain.stage.cost_group]] # the master dynamics; fns are anchors of ports/fw/dsp/stage.toml
+id = "compressor"
+nodes = ["master.compressor"]
+fns = [
   "dsp.stage.fn.dynamics_entry",
   "dsp.stage.fn.dynamics_tree",
   "dsp.stage.fn.dynamics_part",
@@ -105,6 +159,7 @@ fns = [
 
 [[chain.stage.cost_group]] # the post-master functions and the block tail; fns are anchors of ports/fw/dsp/stage.toml
 id = "output"
+nodes = ["master.output"]
 fns = [
   "dsp.stage.fn.usb_pack",
   "dsp.stage.fn.post_master",
@@ -118,6 +173,7 @@ cost_only = true
 
 [[chain.stage.cost_group]] # helpers that several stages call (powf, log, divide, recurrences); never split by a guess; fns are anchors of ports/fw/dsp/stage.toml
 id = "maths"
+outside = "helpers that several steps call"
 fns = [
   "dsp.stage.fn.powf",
   "dsp.stage.fn.powf_tail",
@@ -146,3 +202,156 @@ bus = "master"
 [chain.slots]
 total = 3
 send = 2
+
+# The signal path as a graph (docs/design/device-model.md step 3a): the boxes are parts of a track and the stages all tracks share, `from` lists the audio that
+# flows into one. `tracks`: each track of these kinds has the node of its own. `site`: a place where a module can sit. `checked = false`: not read from
+# the firmware, drawn as unproven; `open` says what would settle it. Nodes come in signal order; positions are the view's.
+
+[[signal.node]]
+id = "track.machine"
+name = "Machine"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.machine"
+source = true
+evidence = "finding 53: one engine call renders a block of a voice"
+
+[[signal.node]]
+id = "track.overdrive"
+name = "Overdrive"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.sends_and_drive"
+set_by = "OVR Routing"
+evidence = "finding 264: saturator, before the filter at routing 0, after it at 1"
+from = [{ node = "track.machine" }]
+
+[[signal.node]]
+id = "track.srr"
+name = "Sample rate reduction"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.sends_and_drive"
+set_by = "SRR Routing"
+evidence = "finding 264: held sample stage, same two places"
+from = [{ node = "track.overdrive" }]
+
+[[signal.node]]
+id = "track.base_width"
+name = "Base-width filter"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.filter"
+set_by = "BW Routing"
+evidence = "finding 264: block biquad, same two places"
+from = [{ node = "track.srr" }]
+
+[[signal.node]]
+id = "track.filter"
+name = "Filter"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.filter"
+evidence = "finding 264; finding 148: filter dispatch"
+from = [{ node = "track.base_width" }]
+
+[[signal.node]]
+id = "track.amp"
+name = "Amp envelope"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.amp"
+evidence = "finding 264: the envelope player runs on the voice buffer after the filter"
+from = [{ node = "track.filter" }]
+
+[[signal.node]]
+id = "track.pan"
+name = "Level and pan"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.amp"
+evidence = "finding 53: pan into the track bus"
+from = [{ node = "track.amp" }]
+
+[[signal.node]]
+id = "input.lr"
+name = "Inputs L/R"
+stage = "master"
+source = true
+evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses"
+
+[[signal.node]]
+id = "send.chorus"
+name = "Chorus"
+stage = "sends"
+evidence = "parameters Chorus Send and In Chorus Send; finding 53: the sends driver"
+from = [{ node = "track.pan" }, { node = "input.lr" }]
+
+[[signal.node]]
+id = "send.delay"
+name = "Delay"
+stage = "sends"
+evidence = "parameters Delay Send and In Delay Send; Delay Send of the chorus; finding 53: the sends driver"
+from = [{ node = "track.pan" }, { node = "input.lr" }, { node = "send.chorus" }]
+
+[[signal.node]]
+id = "send.reverb"
+name = "Reverb"
+stage = "sends"
+evidence = "parameters Reverb Send and In Reverb Send; Reverb Send of the chorus and of the delay; finding 53: the sends driver"
+from = [{ node = "track.pan" }, { node = "input.lr" }, { node = "send.chorus" }, { node = "send.delay" }]
+
+[[signal.node]]
+id = "send.module"
+name = "Send effect"
+stage = "sends"
+site = "send"
+evidence = "finding 62"
+from = [{ node = "track.pan" }]
+
+[[signal.node]]
+id = "master.mixer"
+name = "Mixer"
+stage = "master"
+evidence = "finding 62: the master mixes the track buses and the FX return"
+from = [
+    { node = "track.pan" },
+    { node = "send.chorus" },
+    { node = "send.delay" },
+    { node = "send.reverb" },
+    { node = "send.module" },
+    { node = "input.lr" },
+]
+
+[[signal.node]]
+id = "master.compressor"
+name = "Compressor"
+stage = "master"
+evidence = "finding 53: dynamics in the master function"
+from = [{ node = "master.mixer" }]
+
+[[signal.node]]
+id = "master.overdrive"
+name = "Overdrive"
+stage = "master"
+evidence = "finding 53: clip and overdrive after the dynamics"
+from = [
+    { node = "master.compressor" },
+    { node = "master.mixer", checked = false, open = "that tracks taken off the compressor (COMPRESSOR ROUTING, finding 211) join after it: capture one with the compressor full" },
+]
+
+[[signal.node]]
+id = "master.module"
+name = "Master effect"
+stage = "master"
+site = "master"
+evidence = "finding 55: the hook after the master mix, before the USB pack and the converter"
+from = [{ node = "master.overdrive" }]
+
+[[signal.node]]
+id = "master.output"
+name = "Outputs and USB"
+stage = "master"
+sink = true
+evidence = "finding 55: USB pack and converter"
+from = [{ node = "master.module" }]

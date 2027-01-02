@@ -27,6 +27,15 @@ impl<'a, S: AsRef<str>> CostGroup<'a, S> {
     }
 }
 
+/// What the cost of a group belongs to. Several nodes share one sum: it is shown for all of them together, never divided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CostShare<'a, S> {
+    /// The nodes of the signal path that the functions run for.
+    Nodes(&'a [S]),
+    /// No step of the sound, with the reason.
+    Outside(&'a str),
+}
+
 /// Why a list of cost groups is not a partition of the functions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostGroupError<'a> {

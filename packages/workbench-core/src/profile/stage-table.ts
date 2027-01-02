@@ -15,7 +15,13 @@ interface Counts {
 
 /** `stages` of a SHARC series of the report (`dkprof::stage::StageReport`). */
 export interface StageReport {
-  rows: ({ stage: string; part: string } & Counts)[];
+  rows: ({
+    stage: string;
+    part: string;
+    /** The nodes of the signal path that share this sum (`[[signal.node]]`); none for a part that `outside` explains. */
+    nodes?: string[];
+    outside?: string;
+  } & Counts)[];
   unassigned: Counts;
   total: Counts;
 }

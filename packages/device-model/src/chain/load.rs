@@ -3,7 +3,7 @@
 use super::build_error::BuildError;
 use super::bus::{Bus, Format, Layout};
 use super::chain::Chain;
-use super::cost_group::{CostGroup, check_cost_groups};
+use super::cost_group::{CostGroup, CostShare, check_cost_groups};
 use super::route::Route;
 use super::site::{Context, Site};
 use super::slots::Slots;
@@ -45,6 +45,8 @@ impl std::error::Error for LoadError {}
 #[derive(Deserialize)]
 struct File {
     chain: Option<Table>,
+    #[serde(default)]
+    signal: crate::signal::Table,
 }
 
 #[derive(Deserialize)]
@@ -88,6 +90,10 @@ struct StageRow {
 struct CostGroupRow {
     id: String,
     fns: Vec<String>,
+    /// The nodes of `[[signal.node]]` that the functions run for, or else `outside`.
+    nodes: Option<Vec<String>>,
+    /// Why the group is no step of the sound.
+    outside: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -136,7 +142,12 @@ struct OwnedBus(String, Format, Layout, u8);
 #[derive(Debug)]
 struct OwnedStage(String, Cpu, Option<String>, Option<String>);
 #[derive(Debug)]
-struct OwnedCostGroup(String, String, Vec<String>);
+struct OwnedCostGroup(String, String, Vec<String>, OwnedShare);
+#[derive(Debug)]
+enum OwnedShare {
+    Nodes(Vec<String>),
+    Outside(String),
+}
 #[derive(Debug)]
 struct OwnedSite(String, String, String, Route, Context, String, Option<u32>);
 
@@ -160,7 +171,18 @@ impl ChainData {
         let mut cost_groups = vec![];
         for s in t.stage {
             for g in s.cost_group {
-                cost_groups.push(OwnedCostGroup(s.id.clone(), g.id, g.fns));
+                let refuse = |why: &str| LoadError::CostGroups(format!("{}.{}: {why}", s.id, g.id));
+                let share = match (g.nodes, g.outside) {
+                    (Some(nodes), None) if !nodes.is_empty() => {
+                        if let Some(id) = nodes.iter().find(|id| !file.signal.has(id)) {
+                            return Err(refuse(&format!("{id} is no node of [[signal.node]]")));
+                        }
+                        OwnedShare::Nodes(nodes)
+                    }
+                    (None, Some(why)) if !why.is_empty() => OwnedShare::Outside(why),
+                    _ => return Err(refuse("say nodes = [..] or outside = \"reason\"")),
+                };
+                cost_groups.push(OwnedCostGroup(s.id.clone(), g.id, g.fns, share));
             }
             if s.cost_only {
                 continue;
@@ -203,6 +225,17 @@ impl ChainData {
         self.cost_groups
             .iter()
             .map(|g| CostGroup::new(&g.0, &g.1, &g.2))
+            .collect()
+    }
+
+    /// What the cost of each of [`ChainData::cost_groups`] belongs to, in the same order.
+    pub fn cost_shares(&self) -> Vec<CostShare<'_, String>> {
+        self.cost_groups
+            .iter()
+            .map(|g| match &g.3 {
+                OwnedShare::Nodes(nodes) => CostShare::Nodes(nodes),
+                OwnedShare::Outside(why) => CostShare::Outside(why),
+            })
             .collect()
     }
 

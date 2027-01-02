@@ -1,0 +1,967 @@
+{
+  "digitakt-ii": {
+    "edges": [
+      {
+        "checked": true,
+        "from": "track.machine",
+        "to": "track.overdrive"
+      },
+      {
+        "checked": true,
+        "from": "track.overdrive",
+        "to": "track.srr"
+      },
+      {
+        "checked": true,
+        "from": "track.srr",
+        "to": "track.base_width"
+      },
+      {
+        "checked": true,
+        "from": "track.base_width",
+        "to": "track.filter"
+      },
+      {
+        "checked": true,
+        "from": "track.filter",
+        "to": "track.amp"
+      },
+      {
+        "checked": true,
+        "from": "track.amp",
+        "to": "track.pan"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "send.chorus"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "send.chorus"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "send.delay"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "send.delay"
+      },
+      {
+        "checked": true,
+        "from": "send.chorus",
+        "to": "send.delay"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "send.chorus",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "send.delay",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "send.module"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.chorus",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.delay",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.reverb",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.module",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "master.mixer",
+        "to": "master.compressor"
+      },
+      {
+        "checked": true,
+        "from": "master.compressor",
+        "to": "master.overdrive"
+      },
+      {
+        "checked": false,
+        "from": "master.mixer",
+        "open": "that tracks taken off the compressor (COMPRESSOR ROUTING, finding 211) join after it: capture one with the compressor full",
+        "to": "master.overdrive"
+      },
+      {
+        "checked": true,
+        "from": "master.overdrive",
+        "to": "master.module"
+      },
+      {
+        "checked": true,
+        "from": "master.module",
+        "to": "master.output"
+      }
+    ],
+    "nodes": [
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.machine",
+        "name": "Machine",
+        "owner": "stock",
+        "part": "track.machine",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "setBy": "OVR Routing",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.srr",
+        "name": "Sample rate reduction",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "setBy": "SRR Routing",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.base_width",
+        "name": "Base-width filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "setBy": "BW Routing",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.amp",
+        "name": "Amp envelope",
+        "owner": "stock",
+        "part": "track.amp",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.pan",
+        "name": "Level and pan",
+        "owner": "stock",
+        "part": "track.amp",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "input.lr",
+        "name": "Inputs L/R",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.chorus",
+        "name": "Chorus",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.delay",
+        "name": "Delay",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.reverb",
+        "name": "Reverb",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.module",
+        "name": "Send effect",
+        "owner": "modulePlace",
+        "site": "send",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.mixer",
+        "name": "Mixer",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.compressor",
+        "name": "Compressor",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.module",
+        "name": "Master effect",
+        "owner": "modulePlace",
+        "site": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.output",
+        "name": "Outputs and USB",
+        "owner": "stock",
+        "tracks": []
+      }
+    ],
+    "paths": {
+      "digital": [
+        "track.machine",
+        "track.overdrive",
+        "track.srr",
+        "track.base_width",
+        "track.filter",
+        "track.amp",
+        "track.pan",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "send.module",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ]
+    },
+    "shared": [
+      "input.lr",
+      "send.chorus",
+      "send.delay",
+      "send.reverb",
+      "send.module",
+      "master.mixer",
+      "master.compressor",
+      "master.overdrive",
+      "master.module",
+      "master.output"
+    ]
+  },
+  "digitone-ii": {
+    "edges": [
+      {
+        "checked": true,
+        "from": "track.machine",
+        "to": "track.overdrive"
+      },
+      {
+        "checked": true,
+        "from": "track.overdrive",
+        "to": "track.srr"
+      },
+      {
+        "checked": true,
+        "from": "track.srr",
+        "to": "track.base_width"
+      },
+      {
+        "checked": true,
+        "from": "track.base_width",
+        "to": "track.filter"
+      },
+      {
+        "checked": true,
+        "from": "track.filter",
+        "to": "track.amp"
+      },
+      {
+        "checked": true,
+        "from": "track.amp",
+        "to": "track.pan"
+      },
+      {
+        "checked": false,
+        "from": "track.pan",
+        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "to": "send.chorus"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "send.chorus"
+      },
+      {
+        "checked": false,
+        "from": "track.pan",
+        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "to": "send.delay"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "send.delay"
+      },
+      {
+        "checked": true,
+        "from": "send.chorus",
+        "to": "send.delay"
+      },
+      {
+        "checked": false,
+        "from": "track.pan",
+        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "send.chorus",
+        "to": "send.reverb"
+      },
+      {
+        "checked": true,
+        "from": "send.delay",
+        "to": "send.reverb"
+      },
+      {
+        "checked": false,
+        "from": "track.pan",
+        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "to": "send.module"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.chorus",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.delay",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.reverb",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.module",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "input.lr",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "master.mixer",
+        "to": "master.compressor"
+      },
+      {
+        "checked": true,
+        "from": "master.compressor",
+        "to": "master.overdrive"
+      },
+      {
+        "checked": false,
+        "from": "master.mixer",
+        "open": "that tracks taken off the compressor (COMPRESSOR ROUTING, finding 211) join after it: capture one with the compressor full",
+        "to": "master.overdrive"
+      },
+      {
+        "checked": true,
+        "from": "master.overdrive",
+        "to": "master.module"
+      },
+      {
+        "checked": true,
+        "from": "master.module",
+        "to": "master.output"
+      }
+    ],
+    "nodes": [
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.machine",
+        "name": "Machine",
+        "owner": "stock",
+        "part": "track.machine",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "setBy": "OVR Routing",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.srr",
+        "name": "Sample rate reduction",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "setBy": "SRR Routing",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.base_width",
+        "name": "Base-width filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "setBy": "BW Routing",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.amp",
+        "name": "Amp envelope",
+        "owner": "stock",
+        "part": "track.amp",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.pan",
+        "name": "Level and pan",
+        "owner": "stock",
+        "part": "track.amp",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "input.lr",
+        "name": "Inputs L/R",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.chorus",
+        "name": "Chorus",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.delay",
+        "name": "Delay",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.reverb",
+        "name": "Reverb",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.module",
+        "name": "Send effect",
+        "owner": "modulePlace",
+        "site": "send",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.mixer",
+        "name": "Mixer",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.compressor",
+        "name": "Compressor",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.module",
+        "name": "Master effect",
+        "owner": "modulePlace",
+        "site": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.output",
+        "name": "Outputs and USB",
+        "owner": "stock",
+        "tracks": []
+      }
+    ],
+    "paths": {
+      "digital": [
+        "track.machine",
+        "track.overdrive",
+        "track.srr",
+        "track.base_width",
+        "track.filter",
+        "track.amp",
+        "track.pan",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "send.module",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ]
+    },
+    "shared": [
+      "input.lr",
+      "send.chorus",
+      "send.delay",
+      "send.reverb",
+      "send.module",
+      "master.mixer",
+      "master.compressor",
+      "master.overdrive",
+      "master.module",
+      "master.output"
+    ]
+  },
+  "syntakt": {
+    "edges": [
+      {
+        "checked": true,
+        "from": "track.machine",
+        "to": "track.overdrive"
+      },
+      {
+        "checked": true,
+        "from": "track.overdrive",
+        "to": "track.filter"
+      },
+      {
+        "checked": true,
+        "from": "track.filter",
+        "to": "track.amp"
+      },
+      {
+        "checked": true,
+        "from": "track.amp",
+        "to": "track.pan"
+      },
+      {
+        "checked": false,
+        "from": "analog.machine",
+        "open": "a capture or the schematic of the analog board",
+        "to": "analog.filter"
+      },
+      {
+        "checked": false,
+        "from": "analog.filter",
+        "open": "a capture or the schematic of the analog board",
+        "to": "analog.amp"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "send.delay"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "send.reverb"
+      },
+      {
+        "checked": false,
+        "from": "send.delay",
+        "open": "whether the delay has a send to the reverb: read the owners of the ST parameter table",
+        "to": "send.reverb"
+      },
+      {
+        "checked": false,
+        "from": "track.pan",
+        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "to": "fx.analog"
+      },
+      {
+        "checked": false,
+        "from": "analog.amp",
+        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "to": "fx.analog"
+      },
+      {
+        "checked": false,
+        "from": "send.delay",
+        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "to": "fx.analog"
+      },
+      {
+        "checked": false,
+        "from": "send.reverb",
+        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "to": "fx.analog"
+      },
+      {
+        "checked": false,
+        "from": "input.lr",
+        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "to": "fx.analog"
+      },
+      {
+        "checked": true,
+        "from": "track.pan",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.delay",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "send.reverb",
+        "to": "master.mixer"
+      },
+      {
+        "checked": false,
+        "from": "input.lr",
+        "open": "where the external input joins: a capture with a signal at the input",
+        "to": "master.mixer"
+      },
+      {
+        "checked": true,
+        "from": "master.mixer",
+        "to": "master.output"
+      },
+      {
+        "checked": false,
+        "from": "analog.amp",
+        "open": "a capture or the schematic of the analog board",
+        "to": "master.output"
+      },
+      {
+        "checked": false,
+        "from": "fx.analog",
+        "open": "a capture or the schematic of the analog board",
+        "to": "master.output"
+      }
+    ],
+    "nodes": [
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.machine",
+        "name": "Machine",
+        "owner": "stock",
+        "part": "track.machine",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.amp",
+        "name": "Amp envelope",
+        "owner": "stock",
+        "part": "track.amp_sends",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "track.pan",
+        "name": "Level and pan",
+        "owner": "stock",
+        "part": "track.amp_sends",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": true,
+        "checked": true,
+        "id": "analog.machine",
+        "name": "Analog voice",
+        "owner": "stock",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "checked": false,
+        "id": "analog.filter",
+        "name": "Filter",
+        "open": "a capture or the schematic of the analog board",
+        "owner": "stock",
+        "part": "analog.filter",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "checked": false,
+        "id": "analog.amp",
+        "name": "Amp",
+        "open": "a capture or the schematic of the analog board",
+        "owner": "stock",
+        "part": "analog.amp",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "input.lr",
+        "name": "External in",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.delay",
+        "name": "Delay",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "send.reverb",
+        "name": "Reverb",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "checked": false,
+        "id": "fx.analog",
+        "name": "Analog FX block",
+        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "owner": "stock",
+        "setBy": "ROUTING: TRACKS + EFFECTS",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.mixer",
+        "name": "Main mix",
+        "owner": "stock",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "checked": true,
+        "id": "master.output",
+        "name": "Outputs",
+        "owner": "stock",
+        "tracks": []
+      }
+    ],
+    "paths": {
+      "analog": [
+        "analog.machine",
+        "analog.filter",
+        "analog.amp",
+        "fx.analog",
+        "master.output"
+      ],
+      "digital": [
+        "track.machine",
+        "track.overdrive",
+        "track.filter",
+        "track.amp",
+        "track.pan",
+        "send.delay",
+        "send.reverb",
+        "fx.analog",
+        "master.mixer",
+        "master.output"
+      ]
+    },
+    "shared": [
+      "input.lr",
+      "send.delay",
+      "send.reverb",
+      "fx.analog",
+      "master.mixer",
+      "master.output"
+    ]
+  }
+}

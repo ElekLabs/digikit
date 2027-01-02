@@ -28,7 +28,7 @@ mod render;
 pub use build_error::BuildError;
 pub use bus::{Bus, Format, Layout};
 pub use chain::{Chain, MAX_BUSES, MAX_SITES, MAX_STAGES};
-pub use cost_group::{CostGroup, CostGroupError, check_cost_groups};
+pub use cost_group::{CostGroup, CostGroupError, CostShare, check_cost_groups};
 pub use placement::Placement;
 pub use planner::Planner;
 pub use reach::Reach;

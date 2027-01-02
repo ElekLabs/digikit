@@ -1,4 +1,5 @@
 use super::*;
+use crate::chain::CostShare;
 use std::path::Path;
 
 /// The one check that the data and the model agree: every `devices/*-chain.toml` loads and builds.
@@ -54,7 +55,7 @@ fn chain_with_cost_groups(groups: &str) -> String {
 #[test]
 fn a_function_in_two_cost_groups_of_the_file_is_refused() {
     let text = chain_with_cost_groups(
-        "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage.cost_group]]\nid = \"b\"\nfns = [\"x\"]\n",
+        "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\noutside = \"o\"\n[[chain.stage.cost_group]]\nid = \"b\"\nfns = [\"x\"]\noutside = \"o\"\n",
     );
     assert!(matches!(
         ChainData::from_chain_toml(&text),
@@ -65,7 +66,7 @@ fn a_function_in_two_cost_groups_of_the_file_is_refused() {
 #[test]
 fn a_cost_only_stage_is_not_in_the_chain_but_its_cost_groups_are_read() {
     let text = chain_with_cost_groups(
-        "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage]]\nid = \"shared\"\ncpu = \"sharc\"\ncost_only = true\n[[chain.stage.cost_group]]\nid = \"maths\"\nfns = [\"y\"]\n",
+        "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\noutside = \"o\"\n[[chain.stage]]\nid = \"shared\"\ncpu = \"sharc\"\ncost_only = true\n[[chain.stage.cost_group]]\nid = \"maths\"\nfns = [\"y\"]\noutside = \"o\"\n",
     );
     let data = ChainData::from_chain_toml(&text).unwrap();
     assert_eq!(data.chain().unwrap().stages().len(), 1);
@@ -77,4 +78,38 @@ fn a_cost_only_stage_is_not_in_the_chain_but_its_cost_groups_are_read() {
             .collect::<Vec<_>>(),
         [("s", "a"), ("shared", "maths")]
     );
+}
+
+#[test]
+fn a_cost_group_names_its_nodes_or_says_why_it_has_none() {
+    let group = |keys: &str| {
+        let text = format!(
+            "{}[[signal.node]]\nid = \"send.delay\"\nname = \"Delay\"\nevidence = \"e\"\n",
+            chain_with_cost_groups(&format!(
+                "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\n{keys}"
+            ))
+        );
+        ChainData::from_chain_toml(&text)
+    };
+    let named = group("nodes = [\"send.delay\"]\n").unwrap();
+    assert_eq!(
+        named.cost_shares(),
+        [CostShare::Nodes(&["send.delay".to_string()][..])]
+    );
+    assert_eq!(
+        group("outside = \"copy\"\n").unwrap().cost_shares(),
+        [CostShare::Outside("copy")]
+    );
+    for wrong in [
+        "",
+        "nodes = []\n",
+        "outside = \"\"\n",
+        "nodes = [\"send.delay\"]\noutside = \"both\"\n",
+        "nodes = [\"send.echo\"]\n",
+    ] {
+        assert!(
+            matches!(group(wrong), Err(LoadError::CostGroups(_))),
+            "{wrong:?}"
+        );
+    }
 }

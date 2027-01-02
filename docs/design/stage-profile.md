@@ -27,6 +27,12 @@ id = "tracks"
   fns = ["dsp.filter.fn.coef.svf", "dsp.filter.fn.process.svf"]   # anchors, not addresses
 ```
 
+Each group also says what it belongs to: `nodes = [..]`, the nodes of the signal path (`[[signal.node]]`, [device model](device-model.md)) that its
+functions run for, or `outside = "reason"` for a group that is no step of the sound. A group with neither is refused. A row of the report carries the
+same, so a view shows a sum that several nodes share with all their names and never divides it. The sends are split into the driver, chorus, delay and
+reverb, the master into mix and compressor, and the voice chain into saturator, amp, srr and level (2027-01-02; the groups cover the same functions as
+before, so the sums do not change).
+
 Placement keeps reading `id`, `reads`, `writes` and ignores `cost_group`. The parts that no stage owns (the frame copy, the maths
 helpers that several stages call) are declared the same way under a stage `shared` (cost only, no buses) so that every row of the
 report has an owner and a name. A function with no part lands in `unassigned`, shown with its share.
@@ -65,7 +71,7 @@ layout or CLI text.
 **Not in this design:** call-graph inclusive costs, per-instruction attribution, the ColdFire side (`cf.profile` has its own
 function split and its own stage question), a stage table for the Syntakt peer (its handler is one function: finding 171).
 
-## Example (DT2 1.17, no module, nothing playing; `out/runs/headroom/dt2/idle.profile.json`, the capture of finding 231)
+## Example (DT2 1.17, no module, nothing playing; `out/runs/headroom/dt2/idle.profile.json`, the capture of finding 231, with the groups before the split)
 
 ```text
 $ wb profile report dt2-idle.profile.json --stages dt2-1.17
