@@ -286,6 +286,7 @@ const signalPathShot = async (p) => {
   if (await p.eval("location.search.includes('noTarget')")) await p.eval("window.__sim.selectTarget({ kind: 'none' })");
   if (await p.eval("location.search.includes('analog')")) await p.click(/^Track 9/, '.path-tracks [role=option]');
   await p.click(/^Filter/, '.path-box');
+  if (await p.eval("location.search.includes('block')")) await p.click(/^Amp/, '[data-node="fx.amp"]');
   await p.wait(600);
 };
 
@@ -332,6 +333,7 @@ const SCENES = [
   ),
   { name: 'path-modules', q: 'page=explore&pathDevice=dt2&modules', size: [1200, 800], steps: signalPathShot },
   { name: 'path-st-analog', q: 'page=explore&pathDevice=st&analog', size: [1200, 800], steps: signalPathShot },
+  { name: 'path-st-block', q: 'page=explore&pathDevice=st&block', size: [1200, 800], steps: signalPathShot },
   { name: 'path-no-target', q: 'page=explore&pathDevice=dt2&noTarget', size: [1200, 800], steps: signalPathShot },
   {
     name: 'performance-emulator',

@@ -2,6 +2,8 @@
 // packages/device-model. This file is the one place that knows the JSON.
 import file from './gen/topology.json' with { type: 'json' };
 
+export type Proof = 'firmware' | 'manual' | 'none';
+
 export interface TopologyNode {
   id: string;
   name: string;
@@ -11,21 +13,23 @@ export interface TopologyNode {
   owner: 'stock' | 'modulePlace';
   /** An analog circuit: digikit never writes it. */
   analog: boolean;
-  /** Read from the firmware. */
-  checked: boolean;
+  /** Where the fact comes from; `none`: neither the firmware nor the manual shows it. */
+  proof: Proof;
+  /** A node that it can also run after. */
+  orAfter?: string;
   part?: string;
   /** Where a module can sit, such as `send`. */
   site?: string;
   /** The knob that moves the node in the path. */
   setBy?: string;
-  /** What would settle a node that is not checked. */
-  open?: string;
 }
 
 export interface TopologyEdge {
   from: string;
   to: string;
-  checked: boolean;
+  proof: Proof;
+  /** A line that goes back to an earlier node; the paths skip it. */
+  feedback?: boolean;
 }
 
 export interface Topology {

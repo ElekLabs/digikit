@@ -1,7 +1,9 @@
-// The page of one box of the signal path: what it is, what is not checked, and its load.
+// The page of one box of the signal path: what it is, where the fact comes from, and its load.
 import { For, Show, type JSX } from 'solid-js';
 import { percent } from '@digi/workbench-core/path/box-costs.ts';
 import type { Exploration } from '../exploration';
+
+const proofs = { firmware: 'Read in the firmware.', manual: 'From the manual.', none: 'Not checked.' };
 
 export default function StagePage(props: { exploration: Exploration }): JSX.Element {
   const model = () => props.exploration.path;
@@ -13,6 +15,14 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
     if (node()!.analog) return 'Analog circuit. digikit never writes here.';
     return node()!.owner === 'modulePlace' ? 'A place for a module.' : 'A step of the Elektron firmware.';
   };
+  /** What moves the step in the path. */
+  const where = () => {
+    const { setBy, orAfter } = node()!;
+    const after = orAfter && model().node(orAfter)?.name;
+    if (after) return setBy ? `${setBy} can also put it after the ${after}.` : `It can also run after the ${after}.`;
+    return setBy && `Moves with ${setBy}.`;
+  };
+  const back = () => model().feedbackFrom(node()!.id);
   const own = () => {
     const value = model().costs()?.boxes.get(node()!.id);
     return typeof value === 'number' ? percent(value) : undefined;
@@ -24,12 +34,13 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
         <>
           <h2>{shown().name}</h2>
           <p>{what()}</p>
-          <Show when={shown().setBy}>
-            <p>Moves with {shown().setBy}.</p>
+          <Show when={where()}>
+            <p>{where()}</p>
           </Show>
-          <Show when={!shown().checked}>
-            <p>Not checked: {shown().open}</p>
+          <Show when={back().length > 0}>
+            <p>Its output also goes back to {back().join(' and ')}.</p>
           </Show>
+          <p>{proofs[shown().proof]}</p>
           <h3>Load</h3>
           <Show when={own() !== undefined || shared().length > 0} fallback={<p>Not measured</p>}>
             <ul>

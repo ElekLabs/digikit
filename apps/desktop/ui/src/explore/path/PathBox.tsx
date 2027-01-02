@@ -7,6 +7,8 @@ export default function PathBox(props: {
   step: PathStep;
   /** `none`: others have numbers and this box has none. Undefined: no box has one. */
   value?: number | 'shared' | 'none';
+  /** The name of the step that it can also run after. */
+  orAfter?: string;
   /** The modules that run in this place. */
   modules: string[];
   selected: boolean;
@@ -22,13 +24,14 @@ export default function PathBox(props: {
   const kind = () => {
     if (node().analog) return 'Analog';
     if (props.modules.length) return '◆ Module';
-    return node().owner === 'modulePlace' && 'Place for a module';
+    if (node().owner === 'modulePlace') return 'Place for a module';
+    return props.step.into ?? (props.orAfter && `or after ${props.orAfter}`);
   };
   return (
     <button
       type="button"
       class="path-box"
-      classList={{ low: props.step.low, module: !!props.modules.length, unchecked: !node().checked }}
+      classList={{ low: props.step.low, module: !!props.modules.length, unproven: node().proof === 'none' }}
       data-node={node().id}
       aria-pressed={props.selected}
       tabindex={props.tabbable ? 0 : -1}

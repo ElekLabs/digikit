@@ -92,7 +92,7 @@
 .path-column ol {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -106,13 +106,13 @@
   position: absolute;
   top: 100%;
   left: 50%;
-  height: 14px;
+  height: 10px;
   border-left: 1px solid var(--ink-3);
 }
 .path-column li[data-next]::after {
   content: '';
   position: absolute;
-  top: calc(100% + 9px);
+  top: calc(100% + 5px);
   left: calc(50% - 3.5px);
   border: 4px solid transparent;
   border-top: 5px solid var(--ink-3);
@@ -127,7 +127,7 @@
   justify-content: center;
   gap: 2px;
   width: 100%;
-  height: 58px;
+  height: 48px;
   padding: 4px 10px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-s);
@@ -136,15 +136,28 @@
   font: inherit;
   text-align: left;
 }
-/* the small steps: all of one form */
+/* the small steps: all of one form, the name and the number, and a short mark below */
 .path-box.low {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 36px;
+  column-gap: 8px;
+  height: 34px;
+  padding-block: 1px;
   font-size: var(--t-xs);
   line-height: 1.15;
+}
+.path-box.low small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: 10px;
+}
+.path-column h4 {
+  margin: 0 0 6px;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  font-weight: 400;
 }
 .path-name {
   font-weight: 600;
@@ -155,7 +168,7 @@
 }
 /* a line above the first send, where the straight line to the mixer passes */
 .path-column.sends ol {
-  padding-top: 72px;
+  padding-top: 58px;
 }
 .path-number {
   color: var(--ink-2);
@@ -174,7 +187,7 @@
   border-top-right-radius: 0;
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
-.path-box.unchecked {
+.path-box.unproven {
   border-style: dashed;
 }
 .path-box[aria-pressed='true'] {
@@ -195,7 +208,7 @@
   stroke: var(--ink-3);
   marker-end: url('#path-arrow');
 }
-.path-line.unchecked {
+.path-line.unproven {
   stroke-dasharray: 4 3;
 }
 .path-lines marker path {
@@ -215,5 +228,8 @@
   }
   .path-view .path-box {
     padding-inline: 6px;
+  }
+  .path-view .path-box.low {
+    height: 44px;
   }
 }

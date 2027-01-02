@@ -11,9 +11,8 @@ const part = (key: string, size: number, name: string) => {
   return { key, size, title: legend, legend };
 };
 
-export default function PathLoad(props: { path: PathExploration }): JSX.Element {
+export default function PathLoad(props: { path: PathExploration; analog: boolean }): JSX.Element {
   const names = (ids: string[]) => ids.map((id) => props.path.node(id)?.name ?? id).join(', ');
-  const analog = () => props.path.tracks()[props.path.chosen()]?.kind === 'analog';
   return (
     <div class="path-load">
       <Show when={props.path.costs()}>
@@ -39,7 +38,7 @@ export default function PathLoad(props: { path: PathExploration }): JSX.Element 
           <span>Share of the measured load</span>
         </Show>
         <Show when={props.path.takenAt()}>{(at) => <span>From capture, {clock(at())}</span>}</Show>
-        <Show when={analog()}>
+        <Show when={props.analog}>
           <span>Analog: digikit never writes here</span>
         </Show>
       </p>

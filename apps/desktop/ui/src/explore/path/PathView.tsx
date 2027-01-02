@@ -23,6 +23,8 @@ export default function PathView(props: { exploration: Exploration }): JSX.Eleme
       ?.columns.flatMap((column) => column.steps.map((step) => step.node.id));
     return ids?.find((id) => id === selected()) ?? ids?.[0];
   });
+  const analog = () =>
+    model().tracks()[model().chosen()]?.kind === 'analog' || !!model().node(selected() ?? '')?.analog;
   const valueOf = (id: string) => {
     const costs = model().costs();
     if (!costs) return;
@@ -47,7 +49,7 @@ export default function PathView(props: { exploration: Exploration }): JSX.Eleme
           <div class="path-view">
             <TrackList path={model()} />
             <div class="path-main">
-              <PathLoad path={model()} />
+              <PathLoad path={model()} analog={analog()} />
               {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- keys of the focused box bubble here */}
               <div class="path-picture" ref={picture} onKeyDown={onKeyDown}>
                 <For each={path().columns}>
@@ -56,12 +58,19 @@ export default function PathView(props: { exploration: Exploration }): JSX.Eleme
                       <h3>{column.title}</h3>
                       <ol>
                         <For each={column.steps}>
-                          {(step) => (
-                            <li data-next={step.next ? (step.next.checked ? 'solid' : 'dashed') : undefined}>
+                          {(step, at) => (
+                            <li data-next={step.next && (step.next.proof === 'none' ? 'dashed' : 'solid')}>
+                              {/* the analog effects stand together under one name */}
+                              <Show
+                                when={column.id === 'sends' && step.node.analog && !column.steps[at() - 1]?.node.analog}
+                              >
+                                <h4>Analog FX block</h4>
+                              </Show>
                               <PathBox
                                 step={step}
                                 value={valueOf(step.node.id)}
                                 modules={model().modulesAt(step.node.site)}
+                                orAfter={step.node.orAfter && model().node(step.node.orAfter)?.name}
                                 selected={selected() === step.node.id}
                                 tabbable={stop() === step.node.id}
                                 open={() => props.exploration.open({ kind: 'stage', id: step.node.id })}

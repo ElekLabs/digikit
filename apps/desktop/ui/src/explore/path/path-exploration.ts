@@ -83,6 +83,11 @@ export function createPathExploration(deps: PathExplorationDeps) {
     takenAt: () => capture()?.takenAt,
     costs: () => answer()?.costs,
     failure: () => answer()?.failure,
+    /** The names of the steps that a node's output goes back to. */
+    feedbackFrom: (id: string) =>
+      (topology()?.edges ?? [])
+        .filter((edge) => edge.feedback && edge.from === id)
+        .flatMap((edge) => topology()?.nodes.find((node) => node.id === edge.to)?.name ?? []),
     modulesAt: (site?: string) => effects.latest?.get(site ?? '') ?? [],
     node: (id: string) => topology()?.nodes.find((node) => node.id === id),
   };

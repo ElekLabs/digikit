@@ -4,7 +4,7 @@ import type { TopologyEdge } from '@digi/devices/topology';
 import { lineRoute } from './line-route';
 
 export default function PathLines(props: { picture(): HTMLElement; edges: readonly TopologyEdge[] }): JSX.Element {
-  const [lines, setLines] = createSignal<{ d: string; checked: boolean }[]>([]);
+  const [lines, setLines] = createSignal<{ d: string; unproven: boolean }[]>([]);
   function measure() {
     const origin = props.picture().getBoundingClientRect();
     const rects = new Map(
@@ -13,11 +13,13 @@ export default function PathLines(props: { picture(): HTMLElement; edges: readon
         return [box.dataset.node!, { x: x - origin.x, y: y - origin.y, w, h }];
       }),
     );
+    // the height of the first row, which the sends leave free
+    const passing = Math.min(...[...rects.values()].map((rect) => rect.y + rect.h / 2));
     setLines(
       props.edges.flatMap((edge) => {
         const from = rects.get(edge.from);
         const to = rects.get(edge.to);
-        return from && to ? [{ d: lineRoute(from, to), checked: edge.checked }] : [];
+        return from && to ? [{ d: lineRoute(from, to, passing), unproven: edge.proof === 'none' }] : [];
       }),
     );
   }
@@ -42,7 +44,7 @@ export default function PathLines(props: { picture(): HTMLElement; edges: readon
         </marker>
       </defs>
       <For each={lines()}>
-        {(line) => <path class="path-line" classList={{ unchecked: !line.checked }} d={line.d} />}
+        {(line) => <path class="path-line" classList={{ unproven: line.unproven }} d={line.d} />}
       </For>
     </svg>
   );
