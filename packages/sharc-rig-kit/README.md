@@ -124,7 +124,7 @@ pnpm nx:pilot run core/services/machines-rows-tests:test-device--machine-rows-an
 
 ## Adapter tests on the rig (`tests/*.rig.test.ts`)
 
-The tests of the SHARC image modules are Vitest files under `runtime/platform/{dsp-voice,fx,sample-pool}/tests/`.
+The tests of the SHARC image modules are Vitest files under `runtime/platform/{dsp-voice,fx,dsp-memory-port}/tests/`.
 They use the kit classes by `import { ... } from '@digi/sharc-rig-kit'` and run with `pnpm nx:pilot run core/<name>:test-dsp`.
 The SDK's own DSP routines are tested the same way in `sdk/tests/dsp/*.rig.test.ts` (`pnpm nx:pilot run sdk:test-dsp`): a small harness object includes the SDK files and calls the routine with `DK_CALL` (the resonator bank, its band and the `DK_EXP2` and `DK_TAN` macros).
 The kit has three rigs for them:

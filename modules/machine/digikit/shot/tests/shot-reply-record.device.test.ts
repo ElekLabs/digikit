@@ -6,7 +6,7 @@ import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { LEVEL, OURS, TRAILER, peek, readRecord, takeRecords, trailerBytesWritten } from '@digi/regression/runtime/reply-record.ts';
 import path from 'node:path';
 import { RATE, captureNote, onset, until } from './shot-support.ts';
-import { REPLY_ACK, REPLY_ACK_WORDS, REPLY_POOL, REPLY_POOL_WORDS } from '../../../../../packages/sharc-rig-kit/src/gen_reply.ts';
+import { REPLY_ACK, REPLY_ACK_WORDS, REPLY_MEMORY_ACK, REPLY_MEMORY_ACK_WORDS } from '../../../../../packages/sharc-rig-kit/src/gen_reply.ts';
 import { replyByte } from '../../../../../packages/sharc-rig-kit/src/reply.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dn2Tests, planePages, type Dn2 } from './shot-dn2-support.ts';
@@ -17,14 +17,14 @@ import { dn2Tests, planePages, type Dn2 } from './shot-dn2-support.ts';
 // modules are unloaded. While SHOT plays, the header but +0x16 and the rows are stock's at rest, and the trailer keeps stock's zeros. While a
 // sample loads, two acknowledgements may stand in the lowest byte of some samples (at most -90 dBFS): the sample pool's, and core/dsp-link's
 // while the load's track table is written. How long they stay (750 blocks after the last frame) is held on the rig
-// (runtime/platform/sample-pool/tests); here they are gone when the wait for stock's bytes ends.
+// (runtime/platform/dsp-memory-port/tests); here they are gone when the wait for stock's bytes ends.
 
 usesRealDspFor('the bytes of the reply record are what the DSP and the sample receiver leave there');
 
 /** The record bytes of the `words` reply words from `first`: the lowest byte of a 24-bit sample each. */
 const lowBytes = (first: number, words: number) =>
   Array.from({ length: words }, (_, w) => [0, 1, 2, 3].map((i) => replyByte(first + w, i))).flat();
-const POOL_BYTES = new Set(lowBytes(REPLY_POOL, REPLY_POOL_WORDS));
+const MEMORY_ACK_BYTES = new Set(lowBytes(REPLY_MEMORY_ACK, REPLY_MEMORY_ACK_WORDS));
 const LINK_BYTES = new Set(lowBytes(REPLY_ACK, REPLY_ACK_WORDS));
 const BLOCKS = 24;
 
@@ -109,8 +109,8 @@ dn2Tests('DN2 reply record with SHOT: idle, playing, loading and unloaded', 'sho
     while ((await api.status(1)).state === 2) records.push(...(await taken(session, record)));
     const bytes = [...new Set(differing(records).flat())];
     log.loading = { bytes };
-    expect(bytes.filter((at) => !POOL_BYTES.has(at) && !LINK_BYTES.has(at)), 'only the low bytes of the two acknowledgements').toEqual([]);
-    expect(bytes.filter((at) => POOL_BYTES.has(at)).length, 'the acknowledgement of the pool was seen').toBeGreaterThan(0);
+    expect(bytes.filter((at) => !MEMORY_ACK_BYTES.has(at) && !LINK_BYTES.has(at)), 'only the low bytes of the two acknowledgements').toEqual([]);
+    expect(bytes.filter((at) => MEMORY_ACK_BYTES.has(at)).length, 'the acknowledgement of the pool was seen').toBeGreaterThan(0);
     expect((await settle(1)).state).toBe(3);
     await stockAgain('after the load');
   });

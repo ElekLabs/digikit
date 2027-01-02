@@ -66,8 +66,8 @@ path = "build/dyndsp-dn2.dko.json"
 sources = ["src/cf/dyndsp-dn2.s"]
 place = "cf.expansion"
 devices = ["dn2"]
-# the port block of core/sample-pool; 0 in an image without it
-optional = ["_sp_descriptor", "_sp_rx_hook", "_sp_rx_leave"]
+# the port block of core/dsp-memory-port; 0 in an image without it
+optional = ["_memory_port_block", "_memory_page_entry", "_memory_page_leave"]
 
 [object.externs]
 _dd_area = "_dl_area"
@@ -88,10 +88,10 @@ _fxs_slotmap = "dsp.fx.value.send.slot_map"
 _fxs_fadetab = "dsp.fx.value.send.slot_fade_flags"
 _fxs_return = "dsp.fx.value.send.return_bus"
 # the stock LP0 receive driver, which a receiver loaded from the card calls: names of this one import table, not of the module that opens the port
-_sp_open = "dsp.link.fn.lp0_open"
-_sp_set_callback = "dsp.link.fn.lp0_set_callback"
-_sp_submit = "dsp.link.fn.lp0_submit"
-_sp_port_record = "dsp.link.value.lp0_record"
+_lp0_open = "dsp.link.fn.lp0_open"
+_lp0_set_callback = "dsp.link.fn.lp0_set_callback"
+_lp0_submit = "dsp.link.fn.lp0_submit"
+_lp0_record = "dsp.link.value.lp0_record"
 
 # The DSP's machine selector (a device whose DSP memory holds it): the table that maps a machine type to the word that picks the sample renderer is in the DSP's memory, and no load-time path writes there, so it stays
 # in the image. The copy has one word per type, the rows of core/rows appended with their clone's word; the literal that loads the table's address follows. (A device without the table has no such patch.)

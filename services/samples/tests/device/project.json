@@ -7,6 +7,7 @@
   "implicitDependencies": [
     "core/services/samples",
     "core/sample-pool",
+    "core/dsp-memory-port",
     "core/runtime-storage",
     "dkrt-svc-samples"
   ],

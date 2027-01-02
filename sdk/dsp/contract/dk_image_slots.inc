@@ -4,5 +4,5 @@
 #ifndef DK_IMAGE_SLOTS_INC
 #define DK_IMAGE_SLOTS_INC
 #define DK_SLOT_BLOCK_TAIL 16
-#define DK_SLOT_POOL_RX 20
+#define DK_SLOT_MEMORY_PAGE 20
 #endif

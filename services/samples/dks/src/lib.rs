@@ -1,19 +1,19 @@
 //! The `samples` service as a service file (`services/samples.dks`): the crate `dkrt-svc-samples` over the `dkc_*` imports, the nine `dk_sample_pool_*` exports
-//! (`exports.rs`, listed in `gen_exports.rs`) and the two pool event slots the sample-pool adapter calls (`pool_done`, `pool_lost`). The adapter's calls come from its table `sample_pool_info`
-//! (`Pool::from_info`), or from the file's own DDR pool (`ddr.rs`, the DN2 object); the file has no ColdFire hook (docs/plans/runtime-slimming.md, RS-S).
+//! (`exports.rs`, listed in `gen_exports.rs`) and the two pool event slots the stock sample-pool adapter calls (`pool_done`, `pool_lost`). The stock adapter's calls come from its table
+//! `sample_pool_info` (`StockPool::from_info`); the DN2 object has the pool over sound memory (`memory.rs`). The file has no ColdFire hook (docs/plans/runtime-slimming.md, RS-S).
 // a host build (the assembly test of the runtime) has std; the file is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]
 
 #[rustfmt::skip]
 mod gen_exports;
-#[cfg(feature = "ddr-pool")]
-mod ddr;
 pub mod exports;
+#[cfg(feature = "sound-memory")]
+mod memory;
 
 pub use exports::Owner;
 
-// The DN2 object (`ddr-pool`) has no stock adapter and so no slot to fill: a file declares only what its header table lists.
-#[cfg(not(feature = "ddr-pool"))]
+// The DN2 object (`sound-memory`) has no stock adapter and so no slot to fill: a file declares only what its header table lists.
+#[cfg(not(feature = "sound-memory"))]
 dkrt_svc_rt::service!(
     Owner,
     "samples",
@@ -28,7 +28,7 @@ dkrt_svc_rt::service!(
     exports = gen_exports::exports()
 );
 
-#[cfg(feature = "ddr-pool")]
+#[cfg(feature = "sound-memory")]
 dkrt_svc_rt::service!(
     Owner,
     "samples",

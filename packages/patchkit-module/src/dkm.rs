@@ -811,9 +811,7 @@ fn bad_name(name: &str) -> String {
 /// Does a section of `obj` hold the table of the part whose static is `table`?
 fn has_part(obj: &Dko, declared: &Declared, table: &str) -> bool {
     obj.sections.iter().any(|s| {
-        let named = declared
-            .section_names
-            .and_then(|n| n.sections.get(&s.name));
+        let named = declared.section_names.and_then(|n| n.sections.get(&s.name));
         named.unwrap_or(&s.name).contains(table)
     })
 }

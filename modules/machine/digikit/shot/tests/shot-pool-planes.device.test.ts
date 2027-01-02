@@ -7,12 +7,12 @@ import { LAYOUTS, PAGE, FOLDER, dn2Tests, physOf, plane, planePages, type Dn2, t
 // One boot, one install and one upload for the two DN2 sample-pool files that shared a setup: the pool (load, planes, dedup, windows, reselect,
 // throughput) and the store read leases. The pool phases run first and need the empty pool; the lease phases select their own files on track 0.
 
-// DN2 OS 1.12, the sample pool (core/sample-pool: allocator, LP0 page transport into DDR) through the runtime sample pool (API 1.5/1.6):
+// DN2 OS 1.12, the sample pool (sound memory: allocator, LP0 page transport into DDR) through the runtime sample pool (API 1.5/1.6):
 // boot state, load, handle, DDR planes, dedup, peak windows, cached reselect, throughput with dsp-link coexistence, a missing path.
 // The audio checks are in shot-stereo-audio, the supersede and SMP checks in shot-supersede (setup: shot-dn2-support.ts).
 
 // [adapter.sample_pool] ddr_base is 0x80531000 in devices/digitone-ii.toml.
-const NW32_BASE = 0x1014c400; // sp_nw32(DDR_BASE), docs/design/dn2-sample-pool.md section 1
+const NW32_BASE = 0x1014c400; // the NW32 address of the memory base, docs/design/dn2-sample-pool.md section 1
 // Pages per second of emulated DSP time (the ceiling is 1500). A guard against a large fall, not a hardware requirement.
 // A page is 2048 mono frames, so a stereo voice streaming at 48 kHz needs about 47 pages/s; 150 is about 3x that.
 // Runs measure 187-193 (204 before 2026-11), and blocks vary about 4% between runs, so the rate is not exact.
@@ -26,12 +26,12 @@ async function poolPhases(c: Dn2) {
 
   // ---- 0. boot state of the pool -------------------------------------------------------------------------------------------
   await phase('boot', async () => {
-    const [boot] = await dspWords('_sp_boot_status', 1);
+    const [boot] = await dspWords('_memory_boot_status', 1);
     const p = await pool();
     log.boot = { bootStatus: boot, ...p };
-    expect(boot, '_sp_boot_status').toBe(1);
-    expect(p.status, '_sp_status (armed, idle)').toBe(1);
-    expect(p.error, '_sp_error').toBe(0);
+    expect(boot, '_memory_boot_status').toBe(1);
+    expect(p.status, '_memory_status (armed, idle)').toBe(1);
+    expect(p.error, '_memory_error').toBe(0);
   });
 
   // ---- 1. A (stereo) and M (mono): QUEUED -> READY, handle, DDR planes -------------------------------------------------------

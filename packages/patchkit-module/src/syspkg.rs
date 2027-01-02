@@ -17,12 +17,13 @@ use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
-mod envelope;
 pub mod core_list;
+mod envelope;
 mod install_plan;
 pub use envelope::{PackageFacts, package_of};
 pub use install_plan::{
-    Answer, Core, FLASH_NEEDED, FlashAdvice, InstallAction, InstallRefusal, answer, flash_advice, install_plan,
+    Answer, Core, FLASH_NEEDED, FlashAdvice, InstallAction, InstallRefusal, answer, flash_advice,
+    install_plan,
 };
 
 /// The entry function the package exports.
@@ -296,11 +297,7 @@ impl Artifact {
 
     /// The package behind its packed runtime version and its flash facts (`envelope::seal`): what `readSystemPackage` reads.
     pub fn envelope(&self) -> Vec<u8> {
-        envelope::seal(
-            self.metadata().runtime_version(),
-            self.facts(),
-            &self.bytes,
-        )
+        envelope::seal(self.metadata().runtime_version(), self.facts(), &self.bytes)
     }
 
     /// The bytes stage 1 asks the heap for: the one measure of what the package takes, `BodyHeader::placed_bytes` (the placer's own function).
@@ -319,7 +316,8 @@ impl Artifact {
 /// Link the same committed system package and menu objects used by `core/runtime:package`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_repo(root: &Path) -> Result<Artifact> {
-    build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))?.with_facts(root)
+    build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))?
+        .with_facts(root)
 }
 
 /// What a package built from the tree `root` says of the flashed cores: what each device's flashed part is built from, and the core list.

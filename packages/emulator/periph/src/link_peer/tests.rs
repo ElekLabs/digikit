@@ -112,9 +112,9 @@ fn page_frame(tag: u32) -> Vec<u8> {
     bytes
 }
 
-/// The pool words of a reply, as the ColdFire reads them.
+/// The acknowledgement words of a reply, as the ColdFire reads them.
 fn pool_words(rx: &[u8]) -> [u32; 4] {
-    std::array::from_fn(|j| reply::get(rx, reply::POOL + j))
+    std::array::from_fn(|j| reply::get(rx, reply::MEMORY_ACK + j))
 }
 
 #[test]

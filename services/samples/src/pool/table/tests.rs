@@ -1,6 +1,6 @@
 use super::*;
 use crate::pool::tracks::Tracks;
-use crate::pool::Pool;
+use crate::pool::StockPool;
 use dkrt_sdk::sample_tracks::QUEUED;
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
@@ -241,7 +241,7 @@ fn the_owner_applies_the_requests_to_the_machine_the_last_one_wins() {
 fn a_released_client_has_no_entries_and_no_requests() {
     let mut r = Rig::new();
     r.add(b"SND/A");
-    r.tracks.release(&r.core, &Pool::none(), 4, |_| {});
+    r.tracks.release(&r.core, &mut StockPool::none(), 4, |_| {});
     r.tracks.mirror(&r.core, r.table);
     assert_eq!(r.status(0), E_NOT_FOUND);
     // the slot is taken by another module: it starts empty

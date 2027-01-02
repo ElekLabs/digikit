@@ -10,9 +10,9 @@ use dkrt_svc_samples::peak_windows::window_ask::WindowAsk;
 use dkrt_svc_samples::peak_windows::{PeakJob, PeakJobs};
 use dkrt_svc_samples::pool::answer::Answer;
 use dkrt_svc_samples::pool::entry::Entry;
+#[cfg(not(feature = "sound-memory"))]
+use dkrt_svc_samples::pool::file_storage::NoMemory;
 use dkrt_svc_samples::pool::table::{self, POOL_TABLE};
-#[cfg(feature = "ddr-pool")]
-use dkrt_svc_samples::pool::Pool;
 use dkrt_svc_samples::samples::Samples;
 use dkrt_svc_samples::service_file::ServiceFile;
 
@@ -36,14 +36,23 @@ pub struct File;
 pub type Owner = Samples<File>;
 
 impl ServiceFile for File {
+    #[cfg(feature = "sound-memory")]
+    type Memory = crate::memory::DspMemoryPool;
+    #[cfg(not(feature = "sound-memory"))]
+    type Memory = NoMemory;
+
     fn job_link() -> JobLink {
         JobLink::new(&DK_PEAK_JOBS, peak_done)
     }
 
-    /// The stock adapter's table, else the DDR pool of the file (`ddr.rs`) on an image with its flashed part.
-    #[cfg(feature = "ddr-pool")]
-    fn adapter<C: CoreApi>(core: &C) -> Pool {
-        Pool::new(crate::ddr::connect(core))
+    fn memory<C: CoreApi>(core: &C) -> Option<Self::Memory> {
+        #[cfg(feature = "sound-memory")]
+        return crate::memory::connect(core);
+        #[cfg(not(feature = "sound-memory"))]
+        {
+            let _ = core;
+            None
+        }
     }
 }
 
@@ -156,7 +165,7 @@ pub unsafe extern "C" fn dk_sample_pool_peaks_window(
 }
 
 /// The slot `pool_done` of the sample-pool adapter: load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).
-#[cfg(not(feature = "ddr-pool"))]
+#[cfg(not(feature = "sound-memory"))]
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn pool_done_fill(req: u32, result: i32) {
     // no owner (after `fini`): the event is dropped, as the adapter does for an empty slot; inside a call of the owner it is queued and runs after it
@@ -164,7 +173,7 @@ pub unsafe extern "C" fn pool_done_fill(req: u32, result: i32) {
 }
 
 /// The slot `pool_lost`: the backing was lost, all handles are invalid.
-#[cfg(not(feature = "ddr-pool"))]
+#[cfg(not(feature = "sound-memory"))]
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn pool_lost_fill() {
     let _ = crate::DK_SVC_OWNER.post(PoolEvent::Lost);

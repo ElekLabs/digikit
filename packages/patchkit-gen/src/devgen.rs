@@ -13,13 +13,15 @@
 //!   macro text, which breaks `0x` literals after `+`).
 //! - `sharc-adapter`: `#define ADM_*` lines for the machine adapter's SHARC+ assembly, one file per device, from `[adapter.machine]`
 //!   and `[modules.frame]` of the device file (docs/design/module-sdk.md 5.2). Only those names, no other constant.
-//! - `gas-sample-pool`: `.equ SP_*` lines for the sample pool adapter's ColdFire assembly, one file per device, from
-//!   `[adapter.sample_pool]` (slot floor and the reserved DDR range; docs/design/sample-api-1.5.md 2.3). Only those names.
+//! - `gas-sample-pool`: `.equ SP_SLOT_FLOOR` for the stock pool adapter's ColdFire assembly, one file per device, from `[adapter.sample_pool]`
+//!   (docs/design/sample-api-1.5.md 2.3). Only that name.
+//! - `gas-dsp-memory`: `.equ DSP_MEMORY_BASE` and `DSP_MEMORY_BYTES`, the DDR range of the DSP that `[adapter.sample_pool]` reserves, for the
+//!   ColdFire table of the memory port, one file per device.
 //! - `gas-card-guard`: `.equ CG_*` lines for the card guard's ColdFire assembly, one file per device, from `[card.guard]` (the allow-list rows; docs/plans/card-write-guard.md). Only those names.
 //! - `gas-peer-audio` / `header-peer-audio`: the adapter's shared mailbox and private PCM bank layout.
 //! - `rust-peer-wire`: the wire's numbers (`peer_wire.rs`) as the Rust module of the emulator's peer wire model; `header-peer-audio` carries the same numbers as `PA_WIRE_*`, `PA_CMD_*` and `PA_REPLY_*`.
-//! - `sharc-sample-pool`: `#define SP_DDR_BASE_NW32` and `SP_DDR_PAGES` for the sample pool's SHARC+ receiver, one file per device that owns a
-//!   DDR range (a device that borrows the stock pool gets no file), from the same fields (docs/design/dn2-sample-pool.md 2.7).
+//! - `sharc-dsp-memory`: `#define DSP_MEMORY_BASE_NW32` and `DSP_MEMORY_PAGES`, the same range as the DSP sees it, for the port block, one file
+//!   per device that owns a range (a device that borrows the stock pool gets no file; docs/design/dn2-sample-pool.md 2.7).
 //!
 //! The files carry no firmware bytes, only numbers of the device files.
 
@@ -1690,22 +1692,25 @@ const RING_R_BYTES: u64 = 16 * 0x8000;
 /// The end of the last stock write seen in the DSP's DDR (finding 106 canary map): a range the adapter owns starts at or above it.
 const SAMPLE_POOL_STOCK_END: u64 = 0x8053_1000;
 
-/// The `SP_*` constants of one device.
+/// The `SP_*` constants of one device: what the stock pool adapter reads.
 fn sample_pool_constants(p: &SamplePoolF) -> Vec<C> {
-    let v = |name, value: u64, note| c(name, value, note);
+    vec![c(
+        "SP_SLOT_FLOOR",
+        p.slot_floor,
+        "[adapter.sample_pool] slot_floor (lowest stock slot the adapter takes; 0: not used)",
+    )]
+}
+
+/// The DSP's memory range of one device, in the ColdFire's byte addresses.
+fn dsp_memory_constants(p: &SamplePoolF) -> Vec<C> {
     vec![
-        v(
-            "SP_SLOT_FLOOR",
-            p.slot_floor,
-            "[adapter.sample_pool] slot_floor (lowest stock slot the adapter takes; 0: not used)",
-        ),
-        v(
-            "SP_DDR_BASE",
+        c(
+            "DSP_MEMORY_BASE",
             p.ddr_base,
             "[adapter.sample_pool] ddr_base (reserved DDR range; 0: not used)",
         ),
-        v(
-            "SP_DDR_BYTES",
+        c(
+            "DSP_MEMORY_BYTES",
             p.ddr_bytes,
             "[adapter.sample_pool] ddr_bytes",
         ),
@@ -1907,16 +1912,15 @@ fn guard_constants(g: &GuardF) -> Vec<C> {
 }
 
 /// The DSP's view of the same range: the NW32 word address of its first byte and its size in 4 KiB pages.
-fn sample_pool_dsp_constants(p: &SamplePoolF) -> Vec<C> {
-    let v = |name, value: u64, note| c(name, value, note);
+fn dsp_memory_dsp_constants(p: &SamplePoolF) -> Vec<C> {
     vec![
-        v(
-            "SP_DDR_BASE_NW32",
+        c(
+            "DSP_MEMORY_BASE_NW32",
             0x1000_0000 + (p.ddr_base - DSP_DDR_BASE) / 4,
             "NW32 word address of ddr_base (0x10000000 + (ddr_base - 0x80000000) / 4)",
         ),
-        v(
-            "SP_DDR_PAGES",
+        c(
+            "DSP_MEMORY_PAGES",
             p.ddr_bytes / 4096,
             "[adapter.sample_pool] ddr_bytes in 4 KiB pages: the page index of a wire tag must be below it",
         ),
@@ -3304,9 +3308,7 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         };
         let by_type = k.filter_types != 0;
         let owners = [k.machine_owners, k.filter_owner_first + k.filter_types];
-        if owners.iter().chain(&k.common).any(|o| *o > 255)
-            || (by_type && k.filter_type_off == 0)
-        {
+        if owners.iter().chain(&k.common).any(|o| *o > 255) || (by_type && k.filter_type_off == 0) {
             return Err(err!(
                 "{dev}: [sound_knobs] owners are below 256, and filter types need filter_type_off"
             ));
@@ -3928,6 +3930,24 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
             }
+            "gas-dsp-memory" => {
+                if !g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `gas-dsp-memory` gen is one file per device: put {{dev}} in the path"
+                    ));
+                }
+                for dev in &devs {
+                    let e = &facts.docs[*dev];
+                    let p = e
+                        .sample_pool
+                        .as_ref()
+                        .ok_or_else(|| err!("{module}: {dev} has no [adapter.sample_pool]"))?;
+                    out.push((
+                        g.path.replace("{dev}", dev),
+                        gas(module, dev, &dsp_memory_constants(p), None),
+                    ));
+                }
+            }
             "gas-peer-audio" | "header-peer-audio" => {
                 let [dev] = devs.as_slice() else {
                     return Err(err!("{module}: peer audio layout needs one device"));
@@ -3982,10 +4002,10 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
             }
-            "sharc-sample-pool" => {
+            "sharc-dsp-memory" => {
                 if !g.path.contains("{dev}") {
                     return Err(err!(
-                        "{module}: a `sharc-sample-pool` gen is one file per device: put {{dev}} in the path"
+                        "{module}: a `sharc-dsp-memory` gen is one file per device: put {{dev}} in the path"
                     ));
                 }
                 for dev in &devs {
@@ -3996,7 +4016,7 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     };
                     out.push((
                         g.path.replace("{dev}", dev),
-                        sharc(module, dev, &sample_pool_dsp_constants(p), None),
+                        sharc(module, dev, &dsp_memory_dsp_constants(p), None),
                     ));
                 }
             }
@@ -4063,9 +4083,12 @@ mod sample_pool_tests {
             ddr_bytes: 0x1000_0000,
             ring_r_base: 0,
         };
-        let c = sample_pool_dsp_constants(&p);
-        assert_eq!((c[0].name, c[0].value), ("SP_DDR_BASE_NW32", 0x1014_c400));
-        assert_eq!((c[1].name, c[1].value), ("SP_DDR_PAGES", 65536));
+        let c = dsp_memory_dsp_constants(&p);
+        assert_eq!(
+            (c[0].name, c[0].value),
+            ("DSP_MEMORY_BASE_NW32", 0x1014_c400)
+        );
+        assert_eq!((c[1].name, c[1].value), ("DSP_MEMORY_PAGES", 65536));
     }
 }
 

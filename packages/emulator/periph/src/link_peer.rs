@@ -92,7 +92,7 @@ impl LinkPeer {
             record.set_ack(a.cum, a.xid, a.status, a.nerr);
         }
         if let Some(words) = self.pool.as_mut().and_then(PoolAck::block) {
-            record.set_pool(words);
+            record.set_memory_ack(words);
         }
         record
     }

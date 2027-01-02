@@ -11,7 +11,8 @@ author = "digikit"
 status = "experimental"
 summary = "The samples service of the runtime as a service file: the per-track sample pools and the peak windows; it exports the nine dk_sample_pool_* functions, takes the pool event slots of the sample-pool adapter and the DSP section parts of the track table"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-requires = ["core/sample-pool"]
+# the flashed part of the storage of each device: the stock pool adapter (DT2), the memory port (DN2)
+requires = ["core/sample-pool", "core/dsp-memory-port"]
 conflicts = []
 
 [targets]
@@ -31,7 +32,7 @@ label = "SMPL"
 unit = "modules"
 
 # The pointer slots of the stock sample-pool adapter (`[[slot]]` of its module.toml): the adapter calls a slot only when it is set; the file writes the address of its
-# routine. A device with a DDR pool has no such adapter: the pool is in the file (`src/ddr.rs`).
+# routine. A device with sound memory has no such adapter: the pool is in the file (`src/memory.rs`).
 [[fill]]
 slot = "pool_done"
 entry = "pool_done_fill"
@@ -42,25 +43,25 @@ slot = "pool_lost"
 entry = "pool_lost_fill"
 when = { sample_pool = "stock" }
 
-# The DSP end of the sample pool on a device that owns a DDR range (docs/design/dn2-sample-pool.md): the page receiver, loaded from the card. It runs
+# The DSP end of sound memory (docs/design/dn2-sample-pool.md): the page receiver, loaded from the card. It runs
 # from the tail slot of core/dsp-link and from the LP0 interrupt; the boot-time cache window, the port block and the interrupt's entry are
-# flashed (core/sample-pool). core/dsp-link writes both slots after the code is acknowledged and zeroes them before it is freed, on every way
+# flashed (core/dsp-memory-port). core/dsp-link writes both slots after the code is acknowledged and zeroes them before it is freed, on every way
 # out: unload, reload, a refused start, a load that failed half way.
 [[fill]]
 slot = "block_tail"
-entry = "_sp_block"
+entry = "_page_receiver_block"
 space = "dsp"
 devices = ["dn2"]
 
 [[fill]]
-slot = "pool_rx"
-entry = "_sp_callback"
+slot = "memory_page"
+entry = "_page_receiver_page"
 space = "dsp"
 devices = ["dn2"]
 
 [[object]]
-path = "build/samples-dsp-dn2.dko.json"
-sources = ["dsp/pool-dn2.s"]
+path = "build/page-receiver-dn2.dko.json"
+sources = ["dsp/page-receiver-dn2.s"]
 place = "dsp.l2"
 devices = ["dn2"]
 
@@ -72,17 +73,17 @@ place = "cf.expansion"
 devices = ["dt2", "st"]
 
 [[object]]
-path = "build/samples-ddr.dko.json"
+path = "build/samples-memory.dko.json"
 sources = ["Cargo.toml"]
 place = "cf.expansion"
-features = ["ddr-pool"]
+features = ["sound-memory"]
 devices = ["dn2"]
 
 [object.externs]
-sp_rec_lit = "cf.link.site.reply_copy_lit"
-sp_stock_sleep = "cf.rtos.fn.sleep_us"
+memory_reply_lit = "cf.link.site.reply_copy_lit"
+memory_stock_sleep = "cf.rtos.fn.sleep_us"
 
-# a name of the DDR pool's object that not every port of the module has
+# a name of the sound memory's object that not every port of the module has
 [[firmware]]
 name = "cf.link.site.reply_copy_lit"
 devices = ["dn2"]

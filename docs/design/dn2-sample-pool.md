@@ -189,29 +189,43 @@ Status 2027-01-02: built and proven on the emulator; not flashed, no unit contac
 
 Before this work SHOT played samples on a Digitone II only in the emulator: `core/sample-pool` was in no flashed patch set and the samples service requires it. A real Digitone II ran an image of ours on 2026-11-01 (`44c2d5d6d0341420`, findings 102 and 103), so this is not its first flash. Which image the owner's unit holds is read by `wb info`.
 
-### 9.1 What is flashed and what comes from the card
+### 9.1 The layers, and what is flashed
 
-| Flashed (`core/sample-pool`, DN2) | Why |
+| Layer | Where | Knows |
+| --- | --- | --- |
+| Modules (SHOT; later wavetables, reverb rooms) | modules | their own use |
+| Sample pool | samples service (`src/pool`) | samples: file, name, length, planes, peaks. For its caller a repository: "give me this sample", never where it lies |
+| Sound memory | samples service, crate `sound-memory` | bytes only: `reserve(bytes)` gives a region; `fill(region, source)`; `state(region)` is waiting, filling, ready, failed or gone; `release(region)` |
+| Flashed part | `core/dsp-memory-port`, with the page receiver on the card | the road into the DSP's memory: boot window, port block, two slots |
+
+The pool has one port for what holds the sample data (`pool/storage.rs`) with three storages, one chosen at start: the stock pool of the Digitakt II,
+sound memory on the Digitone II and the host's SampleStore on the Syntakt. Identity is the pool's: its catalogue maps a file to a region, counts who
+uses it and keeps released regions as a cache. The sound memory gives a region to whoever asks. A stereo sample is one region: the left plane padded
+to whole pages, then the right one. The sound memory owns the queue of fills, the worker task, the link, resends and the abort of a fill: a released
+region stays `filling` until the page in flight is settled, and is `gone` then.
+
+| Flashed (`core/dsp-memory-port`) | Why |
 | --- | --- |
 | DSP boot window: the noncacheable window of the receive buffer, and the port block | it runs before the stock cache enable; the port outlives the service |
-| `_sp_rx_hook`, the callback the stock LP0 driver holds, and its slot `pool_rx`; the tail slot `block_tail` of core/dsp-link | no pointer into code of the card outlives it (9.3) |
-| `sample_port_info` (the range) and `store_reader_info` (the store's leased reads) | a service file cannot link the store calls |
+| `_memory_page_entry`, the callback the stock LP0 driver holds, and its slot `memory_page`; the tail slot `block_tail` of core/dsp-link | no pointer into code of the card outlives it (9.3) |
+| `memory_port_info` (the range) and `store_reader_info` (the store's leased reads) | a service file cannot link the store calls |
 
-Everything else is in the samples service (`services/samples`, DN2 object with the feature `ddr-pool`): allocator, load job, LP0 sender, peaks, and the DSP receiver. The DT2 keeps its flashed adapter and stock pool.
+Everything else is in the samples service (`services/samples`, DN2 object with the feature `sound-memory`). The DT2 keeps its flashed adapter
+`core/sample-pool` and the stock pool.
 
-Sizes [D]: with the pool in the DN2 `device` set, +1,890 B of image and +4,708 B of bss over the same build without it (limits 236,544 and 585,728). The two DSP buffers are reserved, not carried in the image; the receiver zeroes the driver state before it opens the port. The samples service file is 74 KB (58 KB before).
+@SIZES@
 
 ### 9.2 The wire
 
-The acknowledgement is four words in the reply record, in the `pool` words of `[dsp.reply]` (sdk/decl): the least significant bytes of some samples of the slot rows, which also go to USB (finding 257). The DSP writes them only while the sender asks: a frame with tag `0xC…` asks and carries no page, and every frame of the sender keeps the request up for 750 blocks (0.5 s). With no request the record is stock's but for `+0x1a` and `+0x1b`. The wire keeps the stock length. While a sample loads, core/dsp-link's own acknowledgement (its `ack` words) stands in the same way while the load's track table is written. Proof [D]: `digikit/shot` `shot-reply-record` (loaded, playing and loading) and `core/dsp-link-reply-record-tests` (the service loaded and idle), both against stock.
+The acknowledgement is four words in the reply record, in the `memory_ack` words of `[dsp.reply]` (sdk/decl): the least significant bytes of some samples of the slot rows, which also go to USB (finding 257). The DSP writes them only while the sender asks: a frame with tag `0xC…` asks and carries no page, and every frame of the sender keeps the request up for 750 blocks (0.5 s). With no request the record is stock's but for `+0x1a` and `+0x1b`. The wire keeps the stock length. While a sample loads, core/dsp-link's own acknowledgement (its `ack` words) stands in the same way while the load's track table is written. Proof [D]: `digikit/shot` `shot-reply-record` (loaded, playing and loading) and `core/dsp-link-reply-record-tests` (the service loaded and idle), both against stock.
 
 ### 9.3 Release: unload and reload
 
-The stock LP0 driver holds only `_sp_rx_hook` (flashed). It jumps to the receiver through the slot `pool_rx`; the block tail reaches it through `block_tail`. The platform owns both slots: `core/dsp-link` writes them after the code is acknowledged and writes zeros before the code is freed, on unload, on a refused start and on a load that failed half way.
+The stock LP0 driver holds only `_memory_page_entry` (flashed). It jumps to the receiver through the slot `memory_page`; the block tail reaches it through `block_tail`. The platform owns both slots: `core/dsp-link` writes them after the code is acknowledged and writes zeros before the code is freed, on unload, on a refused start and on a load that failed half way.
 
-No interrupt is still inside the old code when the memory is given back: `_sp_rx_hook` masks interrupts from the read of the slot until the flashed return, so the block handler, which writes the zero and acknowledges it, cannot run while the receiver runs, and after the zero nothing enters it.
+No interrupt is still inside the old code when the memory is given back: `_memory_page_entry` masks interrupts from the read of the slot until the flashed return, so the block handler, which writes the zero and acknowledges it, cannot run while the receiver runs, and after the zero nothing enters it.
 
-A live reload of a service with DSP code is refused by the core (`E_BOOT_ONLY`: a restart reloads it). For such a service the "hot reload" of the platform means unload and load: unload the modules that need it, it leaves with them, load them again. The receiver loaded next finds the port open in the flashed block and submits a receive only when none is pending. A load that runs when its modules leave is cancelled, and the service stays until the job has ended; a sample is never shown ready in part. Proof [D]: `digikit/shot` `shot-pool-reload` (a voice held, and a load in flight), and the rig tests of the receiver.
+A live reload of a service with DSP code is refused by the core (`E_BOOT_ONLY`: a restart reloads it). For such a service the "hot reload" of the platform means unload and load: unload the modules that need it, it leaves with them, load them again. The page receiver loaded next finds the port open in the flashed block and submits a receive only when none is pending. A load that fails after some pages are out (the card read fails, the DSP rejects a page or does not answer) frees its region: the entry shows the load error, nothing plays the part that arrived, and the next load goes on from the receiver's counters [D, host tests of the sound memory]. A load that runs when its modules leave is cancelled, and the service stays until the job has ended; a sample is never shown ready in part. Proof [D]: `digikit/shot` `shot-pool-reload` (a voice held, and a load in flight), and the rig tests of the receiver.
 
 On a core without the flashed part the samples service is refused at its DSP imports (`E_DSP_IMPORT`: "the DSP part needs a newer core ... flash digikit"), and SHOT then as `E_MISSING` [D]. The service ABI is unchanged, so older cores keep running the rest of the package; the new DT2 and DN2 cores are declared `still-runs`.
 
@@ -264,10 +278,10 @@ You need: the Digitone II, its power supply, a USB cable, a MIDI DIN interface (
 | A | **Back up the +Drive.** In Elektron Transfer open the +Drive of the unit and copy every project and every sound to a new folder on the computer. Count the projects on the unit (LOAD PROJECT) and the files | the same count, and no file of 0 bytes | a file is missing, or Transfer reports an error | 20 min |
 | B | **Check the backup.** Transfer one project from the folder back to an empty slot, load it and play it | it plays as the original | it does not load | 5 min |
 | C | In the stock OS set USB CONFIG to Overbridge; record 10 seconds of silence and of a pattern in your DAW (the reference for the Overbridge check) | the unit records | no recording: fix the computer first | 10 min |
-| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `dc03ae022ad04432`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
+| D | `node tools/devtools/wb.mjs --port Digitone info` and write the output down | stock: no digikit fields. A digikit core: note its core name or image id; the ids that the package runs on are the `[dn2] cores` list of `packages/patchkit-module/src/syspkg/cores.toml` (`image:6f34213390c9113a`, `0df8ae96a527f45a`, `1897d93e1a9ee32a`, `00a9f94a935a98c8`). SHOT needs the last one, which step 1 flashes | no answer | 2 min |
 | 0 | **Try the way back first, on the stock unit.** Power off. Hold FUNC, power on, press TRIG 4 (OS UPGRADE). Send the stock `.syx` over **MIDI DIN** | the unit takes it and boots stock | it does not work: flash nothing | 15 min |
 | 1 | **Flash.** `mise run flash -- firmware/Digitone_II_OS1.12.syx --port Digitone --set device --modules digikit/shot --yes`. It flashes the core, puts the services and SHOT on the card, writes the system package and restarts. Keep power and cable in | `Card files updated: N.` and no `Not updated` line | boot hang, no sound, a refused step | 15 min |
-| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `dc03ae022ad04432` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
+| 2 | `wb info` again (as in D). SETTINGS > DIGIKIT: INFO and MODULES | the core name is `00a9f94a935a98c8` (the last one of the `[dn2] cores` list); SHOT and the samples service are loaded | SHOT or the service is refused: read the text. "flash digikit": the core is not the one of this package; "update the system package": run `node tools/devtools/wb.mjs --port Digitone transfer update` | 5 min |
 | 3 | Make a **new scratch project**. Never open a project you care about until step 9. Play stock machines and effects for 5 minutes | stock sounds as before | noise, halt, stuck note | 5 min |
 | 4 | The Overbridge check below, without SHOT | as there | as there | 5 min |
 | 5 | The memory probe. `mise run dk:run -- test/ddr-probe --port Digitone`. Wait for `ddr pass 1` with nothing playing; turn BAD up, wait one pass, turn it down | `ddr wrong words 0`, then 1 at `0x80532348` | a wrong word with BAD off, or none with BAD on | 10 min |
@@ -309,7 +323,7 @@ Stop means: stop the recording, save it, restore the stock OS (the way back belo
 
 **Not measured with SHOT** [O]. A try on the emulator (2027-01-02) saved a project with SHOT on track 1 on our image and booted stock 1.12 on a copy of that card; stock listed no saved project, so the copy did not carry it and nothing was learned.
 
-Measured for other machines of ours on the Digitone II 1.11 ([findings/02](../findings/02-machines-and-parameters.md)) [D]: stock loads such a project with no fault, the track is FM TONE, and the parameter values are kept and read as FM TONE's. So expect each SHOT track to come back as FM TONE with other values than you would set, and no sample. Do not save such a project on the stock OS if you want SHOT back: the backup of step A holds the projects as they were before digikit. Before the way back, transfer the projects that use SHOT to the computer too.
+Measured for other machines of ours on the Digitone II 1.11 ([findings/02](../findings/02-machines-and-parameters.md)) [D]: stock loads such a project with no fault, the track is FM TONE, and the parameter values are kept and read as FM TONE's. So expect each SHOT track to come back as FM TONE with other values than you would set, and no sample. The way to avoid the question: put SHOT only in the scratch project of step 3, and delete that project (or take SHOT off its tracks and save) before the way back. Do not save such a project on the stock OS if you want SHOT back: the backup of step A holds the projects as they were before digikit. Before the way back, transfer the projects that use SHOT to the computer too.
 
 ### 9.8 Open
 

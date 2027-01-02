@@ -99,11 +99,11 @@ dyndsp_info:
     DSP_IMPORT _fxs_flg
     DSP_IMPORT _fxs_fbuf
     DSP_IMPORT _dl_chain_ret
-    DSP_IMPORT _sp_descriptor
-    DSP_IMPORT _sp_rx_hook
-    DSP_IMPORT _sp_rx_leave
-    DSP_IMPORT _sp_open
-    DSP_IMPORT _sp_set_callback
-    DSP_IMPORT _sp_submit
-    DSP_IMPORT _sp_port_record
+    DSP_IMPORT _memory_port_block
+    DSP_IMPORT _memory_page_entry
+    DSP_IMPORT _memory_page_leave
+    DSP_IMPORT _lp0_open
+    DSP_IMPORT _lp0_set_callback
+    DSP_IMPORT _lp0_submit
+    DSP_IMPORT _lp0_record
 .Limports_end:

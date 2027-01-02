@@ -1,0 +1,77 @@
+[module]
+id = "core/dsp-memory-port"
+version = "0.1.0"
+name = "DSP memory port"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "The flashed road into the DSP's memory on the Digitone II: the DSP boot window and port block, the slot through which the link interrupt reaches the page receiver on the card, the range of the memory and the store reader"
+ports = ["dn2-1.12"]
+requires = ["core/runtime", "core/dsp-link"]
+
+[targets]
+"dn2-1.12" = "experimental"
+
+# What must be in the image before the card loads (docs/design/dn2-sample-pool.md): the DSP boot window (the noncacheable window of the
+# receive buffer, which exists before the stock cache enable) with the port block, the tail slot of core/dsp-link, the range and the store
+# reader. The page receiver and everything above it is in the samples service (services/samples, loaded from the card). It knows bytes only.
+
+# The range of [adapter.sample_pool] of the device file, for the ColdFire table and (as the DSP sees it) for the port block.
+[[gen]]
+kind = "gas-dsp-memory"
+path = "build/gen/dsp-memory-{dev}.inc"
+
+[[gen]]
+kind = "sharc-dsp-memory"
+path = "build/gen/dsp-memory-dsp-{dev}.inc"
+
+[[object]]
+path = "build/dsp-memory-port-dn2.dko.json"
+sources = ["src/cf/device.s", "src/cf/store_reader.c"]
+place = "cf.expansion"
+devices = ["dn2"]
+
+[[object]]
+path = "build/dsp-memory-port-dsp-dn2.dko.json"
+sources = ["src/dsp/boot-window.s"]
+place = "dsp.l2"
+devices = ["dn2"]
+
+[object.externs]
+_memory_boot_back = "hook.dsp.cache.site.cache_enable.return"
+_memory_cache_range = "dsp.cache.fn.cache_range"
+
+# The boot-only noncacheable window of the receive buffer (finding 95).
+[[op]]
+op = "hook"
+hook = "dsp.cache.hook.cache_enable"
+to = "_memory_boot_hook"
+devices = ["dn2"]
+
+[[claim]]
+resource = "dsp.cache.site.cache_enable"
+devices = ["dn2"]
+
+[[claim]]
+resource = "dsp.cache.rr4"
+devices = ["dn2"]
+
+# Found by the hash of their names (`CoreApi::info`).
+[[info]]
+name = "memory_port_info"
+symbol = "memory_port_info"
+devices = ["dn2"]
+
+[[info]]
+name = "store_reader_info"
+symbol = "store_reader_info"
+devices = ["dn2"]
+
+# The slot through which the LP0 interrupt reaches the page receiver on the card (src/dsp/boot-window.s `_memory_page_entry`); core/dsp-link
+# fills and zeroes it like its own.
+[[slot]]
+name = "memory_page"
+space = "dsp"
+devices = ["dn2"]

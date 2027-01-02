@@ -7,35 +7,22 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The flashed part of the sample backing: DT2 borrows the stock sample pool (dkrt_pool.h, version 1); DN2 carries what the samples service needs for its own DDR range (the DSP boot window and port, the range and the store reader)"
-ports = ["dt2-1.17", "dn2-1.12"]
+summary = "The stock sample pool of the Digitakt II as a storage of the samples service (dkrt_pool.h, version 1)"
+ports = ["dt2-1.17"]
 requires = ["core/runtime", "core/dsp-link"]
 
 [targets]
 "dt2-1.17" = "experimental"
-"dn2-1.12" = "experimental"
 
-# Per device (docs/design/dn2-sample-pool.md):
-#
-# DT2 (src/cf/dt2): the adapter. It borrows the stock pool through the stock loader, queued on the SampleLoaderBgWorker (finding 109), and
-# exports the calls of dkrt_pool.h through `sample_pool_info`. No hook: the samples service calls dkpool_tick from its UI pass.
-#
-# DN2: no adapter here. The pool that owns a DDR range, its transfer over LP0 and its DSP receiver are in the samples service
-# (services/samples, loaded from the card). Flashed is only what must be in the image before that: the DSP boot window (the noncacheable
-# window of the receive buffer, which exists before the stock cache enable) with the port block, the tail slot of core/dsp-link, the range
-# and the store reader. The shared logic that does not touch the firmware is src/cf/pool_core.h (the DT2 stock slot model) and
-# pool_nw32.h (address helpers).
+# The adapter borrows the stock pool through the stock loader, queued on the SampleLoaderBgWorker (finding 109), and exports the calls of
+# dkrt_pool.h through `sample_pool_info`. No hook: the samples service calls dkpool_tick from its UI pass. The shared logic that does not
+# touch the firmware is src/cf/pool_core.h (the stock slot model) and pool_nw32.h (address helpers). A device whose sample data lives in a
+# memory of its own has no such adapter (core/dsp-memory-port).
 
 # The device's slot floor and reserved DDR range, from [adapter.sample_pool] of the device files (`patchkit gen`).
 [[gen]]
 kind = "gas-sample-pool"
 path = "build/gen/sample-pool-{dev}.inc"
-
-# The range as the DSP sees it (NW32 base and page count), for the words of the flashed port block, from which the receiver on the card reads
-# it; written for devices that own a range only.
-[[gen]]
-kind = "sharc-sample-pool"
-path = "build/gen/sample-pool-dsp-{dev}.inc"
 
 [[object]]
 path = "build/sample-pool-dt2.dko.json"
@@ -48,54 +35,12 @@ sp_dsp_pool_base = "dsp.voice.value.sample.pool_base"
 sp_slot_pool_done = "slot.pool_done"
 sp_slot_pool_lost = "slot.pool_lost"
 
-[[object]]
-path = "build/sample-pool-dn2.dko.json"
-sources = ["src/cf/dn2/device.s", "src/cf/dn2/store_reader.c"]
-place = "cf.expansion"
-devices = ["dn2"]
-
-[[object]]
-path = "build/sample-pool-dsp-dn2.dko.json"
-sources = ["src/dsp/dn2/boot-window.s"]
-place = "dsp.l2"
-devices = ["dn2"]
-
-[object.externs]
-_sp_boot_back = "hook.dsp.cache.site.cache_enable.return"
-_sp_cache_range = "dsp.cache.fn.cache_range"
-
-# The boot-only noncacheable window of the receive buffer (finding 95).
-[[op]]
-op = "hook"
-hook = "dsp.cache.hook.cache_enable"
-to = "_sp_boot_hook"
-devices = ["dn2"]
-
-[[claim]]
-resource = "dsp.cache.site.cache_enable"
-devices = ["dn2"]
-
-[[claim]]
-resource = "dsp.cache.rr4"
-devices = ["dn2"]
-
-# The tables exported to the image's info table (`dkrt_info_table`), which the samples service file finds by the hash of their names
-# (`CoreApi::info`): DT2 the calls of dkrt_pool.h with the two pointer slots of their events (src/cf/pool_events.h); DN2 the range of the
-# pool and the store reader.
+# The calls of dkrt_pool.h with the two pointer slots of their events (src/cf/pool_events.h), in the image's info table
+# (`dkrt_info_table`), which the samples service file finds by the hash of the name (`CoreApi::info`).
 [[info]]
 name = "sample_pool_info"
 symbol = "sample_pool_info"
 devices = ["dt2"]
-
-[[info]]
-name = "sample_port_info"
-symbol = "sample_port_info"
-devices = ["dn2"]
-
-[[info]]
-name = "store_reader_info"
-symbol = "store_reader_info"
-devices = ["dn2"]
 
 [[slot]]
 name = "pool_done"
@@ -104,10 +49,3 @@ devices = ["dt2"]
 [[slot]]
 name = "pool_lost"
 devices = ["dt2"]
-
-# The slot through which the LP0 interrupt reaches the receiver on the card (src/dsp/dn2/boot-window.s `_sp_rx_hook`); core/dsp-link fills
-# and zeroes it like its own.
-[[slot]]
-name = "pool_rx"
-space = "dsp"
-devices = ["dn2"]

@@ -9,8 +9,9 @@ use dkrt_svc_rt::{Events, Owner, Post};
 use dkrt_svc_samples::events::PoolEvent;
 use dkrt_svc_samples::peak_windows::job_link::JobLink;
 use dkrt_svc_samples::peak_windows::PeakJobs;
+use dkrt_svc_samples::pool::file_storage::NoMemory;
 use dkrt_svc_samples::pool::table::{PoolCell, PoolTable};
-use dkrt_svc_samples::pool::{self, Pool};
+use dkrt_svc_samples::pool::{self, StockPool};
 use dkrt_svc_samples::samples::Samples;
 use dkrt_svc_samples::service_file::ServiceFile;
 use dkrt_test_support::FakeCore;
@@ -21,6 +22,12 @@ struct TestFile;
 unsafe extern "C" fn ignore_end(_: *mut u8, _: i32) {}
 
 impl ServiceFile for TestFile {
+    type Memory = NoMemory;
+
+    fn memory<C: dkrt_abi::core_api::CoreApi>(_: &C) -> Option<NoMemory> {
+        None
+    }
+
     fn job_link() -> JobLink {
         JobLink::new(Box::leak(Box::new(PeakJobs::new())), ignore_end)
     }
@@ -68,7 +75,7 @@ fn admit(s: &mut Sut, core: &FakeCore, j: &Job) -> Result<(), i32> {
 #[test]
 fn a_module_without_a_track_table_is_not_the_services_business() {
     let core = FakeCore::new();
-    let mut s = Sut::new(Pool::none(), table(), TestFile::job_link());
+    let mut s = Sut::new(StockPool::none(), table(), TestFile::job_link());
     assert_eq!(admit(&mut s, &core, &job(None)), Ok(()));
     let mut other = bank(1);
     other[0] = 3; // another record kind
@@ -89,7 +96,7 @@ fn a_module_without_a_track_table_is_not_the_services_business() {
 #[test]
 fn a_track_table_is_admitted_claimed_loaded_and_released() {
     let core = FakeCore::new();
-    let mut s = Sut::new(Pool::none(), table(), TestFile::job_link());
+    let mut s = Sut::new(StockPool::none(), table(), TestFile::job_link());
     let (b0, b1, b2) = (bank(1), bank(1), bank(1));
     assert_eq!(admit(&mut s, &core, &job(Some(&b0))), Ok(()));
     claim(&mut s, &core, 4, &job(Some(&b0)));
@@ -116,8 +123,8 @@ fn a_track_table_is_admitted_claimed_loaded_and_released() {
 #[test]
 fn two_owners_do_not_share_their_tracks() {
     let core = FakeCore::new();
-    let mut a = Sut::new(Pool::none(), table(), TestFile::job_link());
-    let b = Sut::new(Pool::none(), table(), TestFile::job_link());
+    let mut a = Sut::new(StockPool::none(), table(), TestFile::job_link());
+    let b = Sut::new(StockPool::none(), table(), TestFile::job_link());
     let table = bank(1);
     claim(&mut a, &core, 4, &job(Some(&table)));
     assert!(a.has_table(4) && !b.has_table(4));
@@ -137,10 +144,10 @@ fn the_adapter_tick_is_early_only_and_needs_the_pool_adapter() {
     ADAPTER_TICKS.with(|n| n.set(0));
     let ticks = || ADAPTER_TICKS.with(|n| n.get());
     // no sample-pool adapter in the image: nothing runs
-    Sut::pre_tick_with(&Pool::none(), tick_phase::EARLY);
+    Sut::pre_tick_with(&StockPool::none(), tick_phase::EARLY);
     assert_eq!(ticks(), 0);
     // with the adapter: the early phase runs the adapter's tick, a late pass is not the service's
-    let pool = Pool::new(Some(pool::PoolFns {
+    let pool = StockPool::new(Some(pool::PoolFns {
         tick: counting_tick,
         ..pool::refusing()
     }));
@@ -154,11 +161,11 @@ fn the_adapter_tick_is_early_only_and_needs_the_pool_adapter() {
 fn the_tick_needs_the_pool_adapter_and_runs_no_adapter_call_itself() {
     let core = FakeCore::new();
     ADAPTER_TICKS.with(|n| n.set(0));
-    let mut s = Sut::new(Pool::none(), table(), TestFile::job_link());
+    let mut s = Sut::new(StockPool::none(), table(), TestFile::job_link());
     Ticker::<FakeCore>::tick(&mut s, &core, tick_phase::EARLY);
     // with the adapter the tick steps the tracks, and the adapter's own tick is the pre-tick step's (before the owner is entered), not this call's
     let mut s = Sut::new(
-        Pool::new(Some(pool::PoolFns {
+        StockPool::new(Some(pool::PoolFns {
             tick: counting_tick,
             ..pool::refusing()
         })),
@@ -223,7 +230,7 @@ fn the_adapters_events_apply_before_the_tick_of_the_pass() {
     let core = FakeCore::new();
     let cell: Cell = Owner::new();
     CORE.with(|c| c.set(&core as *const FakeCore));
-    let pool = Pool::new(Some(pool::PoolFns {
+    let pool = StockPool::new(Some(pool::PoolFns {
         tick: losing_tick,
         ..pool::refusing()
     }));

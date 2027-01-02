@@ -10,7 +10,7 @@
 #include "range-dn2.inc"
 
 #define DP_SLICE 512
-#define DP_WORDS (SP_DDR_PAGES * 1024)
+#define DP_WORDS (DSP_MEMORY_PAGES * 1024)
 #define DP_KEY 0xA5C35A96
 #define DP_NONE 0x7FFFFFFF
 // The word that BAD writes wrong.
@@ -31,7 +31,7 @@ _dp_cp: DM(I1, M6) = R0;
 
     // one slice: R1 = word address, R2 = key; the last slice of a pass is shorter
     R1 = DM(_dp_pos);
-    R0 = SP_DDR_BASE_NW32;
+    R0 = DSP_MEMORY_BASE_NW32;
     R1 = R1 + R0;
     I0 = R1;
     R2 = DP_KEY;
@@ -59,7 +59,7 @@ _dp_verify:
     R0 = DM(0, I3);                       // p0, a float: 0 is all zero bits
     R0 = PASS R0;
     IF EQ JUMP _dp_read;
-    R0 = SP_DDR_BASE_NW32 + DP_BAD_AT;
+    R0 = DSP_MEMORY_BASE_NW32 + DP_BAD_AT;
     I3 = R0;
     R4 = DP_KEY;
     R0 = R0 XOR R4;
@@ -135,7 +135,7 @@ _dp_w3:
     R0 = 0;
     JUMP _dp_w3t;
 _dp_found:
-    R1 = SP_DDR_BASE_NW32 - 1;
+    R1 = DSP_MEMORY_BASE_NW32 - 1;
     R0 = R0 - R1;
 _dp_w3t:
     R1 = 0x30000000;

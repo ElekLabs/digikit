@@ -479,11 +479,11 @@ impl Image {
         }
     }
 
-    /// This image as one from before the flashed part of the sample pool: without its module, its tables and its DSP slot.
-    fn before_the_pool_part(mut self) -> Image {
-        self.modules.retain(|m| m != "core/sample-pool");
+    /// This image as one from before the flashed memory port: without its module, its tables and its DSP slot.
+    fn before_the_memory_port(mut self) -> Image {
+        self.modules.retain(|m| m != "core/dsp-memory-port");
         self.entries.retain(|(name, ..)| {
-            !["sample_port_info", "store_reader_info", "pool_rx"].contains(&name.as_str())
+            !["memory_port_info", "store_reader_info", "memory_page"].contains(&name.as_str())
         });
         self
     }
@@ -2492,24 +2492,24 @@ fn a_sample_pool_user_is_refused_without_the_samples_service_file() {
     }
 }
 
-/// `samples.dks` of today on a Digitone II core from before the flashed part of the sample pool (no `core/sample-pool`, and none of its names in the DSP import table):
+/// `samples.dks` of today on a Digitone II core from before the flashed memory port (no `core/dsp-memory-port`, and none of its names in the DSP import table):
 /// the service file is refused at its DSP imports with `E_DSP_IMPORT`, whose text says to flash, and the user of the service is refused for it.
 #[test]
-fn the_samples_service_file_on_a_core_without_the_flashed_pool_part_is_refused_with_e_dsp_import() {
+fn the_samples_service_file_on_a_core_without_the_memory_port_is_refused_with_e_dsp_import() {
     let _g = clean();
     for dev in DEVICES
         .iter()
         .filter(|d| d.has_firmware() && d.name == "dn2")
     {
-        let image = Image::read(*dev, "device").before_the_pool_part();
+        let image = Image::read(*dev, "device").before_the_memory_port();
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &SERVICES);
             let samples = (0..plan.np)
                 .find(|j| l.found.path(*j) == b"services/samples.dks")
                 .map(|j| PackageId((PROVIDER_BASE + j) as u8))
                 .expect("the search finds the samples service");
-            // the names of the pool's part came with the flashed part: an older core's table has none of them
-            let _dsp = dsp_env_without(*dev, &l, &plan, "_sp_");
+            // the port's names came with the flashed part: an older core's table has none of them
+            let _dsp = dsp_env_without(*dev, &l, &plan, "_memory_");
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
             let why = run
                 .report

@@ -2,9 +2,9 @@
 //!
 //! The samples service sends its pages to the DSP's link port 0: a tag word and 1,024 payload words, in the byte order of the stock
 //! word helper (least significant byte first). The DSP checks each tag, copies the page into DDR and, while the sender asks, writes
-//! what it did into the `pool` words of its reply record ([dsp.reply] of sdk/decl). Only those words are observable to the ColdFire, so
-//! this models the receiver's counters and nothing of the copy. The rules are `services/samples/src/pool/ddr/wire.rs` and the receive
-//! callback and block tail of the DSP source (`services/samples/dks/dsp/pool-dn2.s`), which this follows line by line.
+//! what it did into the `memory_ack` words of its reply record ([dsp.reply] of sdk/decl). Only those words are observable to the ColdFire, so
+//! this models the receiver's counters and nothing of the copy. The rules are `services/samples/sound-memory/src/link/wire.rs` and the receive
+//! callback and block tail of the DSP source (`services/samples/dks/dsp/page-receiver-dn2.s`), which this follows line by line.
 //!
 //! Not modelled: the dead status (3) the DSP enters when its driver is in a state the callback does not expect; the host never makes
 //! one, and a healthy DSP never reports it.
@@ -20,14 +20,14 @@ const XOR: u32 = 0x5a5a;
 const TAG_PREFIX: u32 = 0xd;
 /// A frame with this prefix only asks for the acknowledgement.
 const ASK_PREFIX: u32 = 0xc;
-/// Blocks the acknowledgement stays up after the last frame (`SP_REPORT_BLOCKS` of the DSP source).
+/// Blocks the acknowledgement stays up after the last frame (`PR_REPORT_BLOCKS` of the DSP source).
 const REPORT_BLOCKS: u32 = 750;
 const ERR_TAG: u32 = 4;
 const ERR_SEQ: u32 = 5;
 const ST_ARMED: u32 = 1;
 const ST_ERROR: u32 = 2;
 
-/// The receiver's counters: what `_sp_status`, `_sp_error`, `_sp_errcount`, `_sp_pages` and `_sp_last` hold.
+/// The receiver's counters: what `_memory_status`, `_memory_error`, `_memory_error_count`, `_memory_received` and `_memory_last_tag` hold.
 pub struct PoolAck {
     /// Pages in the pool's DDR range (`ddr_bytes / 4096`), the bound of a tag's page index.
     pages: u32,

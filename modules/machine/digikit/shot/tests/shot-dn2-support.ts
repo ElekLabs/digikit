@@ -104,9 +104,9 @@ async function setup(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0],
   log.stage = 'plan';
   const plan = await prepareRuntimePlan(session, artifacts, [
     '_dv_params',
-    '_sp_boot_status',
-    '_sp_status',
-    '_sp_pages',
+    '_memory_boot_status',
+    '_memory_status',
+    '_memory_received',
     '_dl_beat',
     '_dl_nerr',
     '_dl_slots',
@@ -128,9 +128,9 @@ async function setup(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0],
     const b = Buffer.from(reply.hex, 'hex');
     return Array.from({ length: n }, (_, i) => b.readUInt32LE(i * 4));
   };
-  // `_sp_status`, `_sp_error`, `_sp_errcount`, `_sp_pages`, `_sp_last` are consecutive words.
+  // `_memory_status`, `_memory_error`, `_memory_error_count`, `_memory_received`, `_memory_last_tag` are consecutive words.
   const pool = async () => {
-    const [status, error, errcount, pages, last] = await dspWords('_sp_status', 5);
+    const [status, error, errcount, pages, last] = await dspWords('_memory_status', 5);
     return { status: status!, error: error!, errcount: errcount!, pages: pages!, last: last! };
   };
   const link = async () => {

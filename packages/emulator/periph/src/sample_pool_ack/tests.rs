@@ -8,7 +8,7 @@ fn page(tag: u32) -> Vec<u8> {
     frame
 }
 
-/// The four words of the acknowledgement after the frames, worked out by hand from `pool-dn2.s` (`_sp_reply`): word 0 is magic and
+/// The four words of the acknowledgement after the frames, worked out by hand from `page-receiver-dn2.s` (`_pr_reply`): word 0 is magic and
 /// version, word 1 the status with h3 above it, word 2 the page count, word 3 h6 with the checksum h7 above it.
 fn after(frames: &[u32]) -> [u32; 4] {
     let mut ack = PoolAck::new(PAGES);

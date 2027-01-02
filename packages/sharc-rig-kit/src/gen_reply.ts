@@ -43,7 +43,7 @@ export const REPLY_DIAG_WORDS = 32;
 export const REPLY_ACK = 36;
 /** The number of `ack` words. */
 export const REPLY_ACK_WORDS = 2;
-/** The first row word of `pool`. */
-export const REPLY_POOL = 38;
-/** The number of `pool` words. */
-export const REPLY_POOL_WORDS = 4;
+/** The first row word of `memory_ack`. */
+export const REPLY_MEMORY_ACK = 38;
+/** The number of `memory_ack` words. */
+export const REPLY_MEMORY_ACK_WORDS = 4;

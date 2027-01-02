@@ -16,7 +16,7 @@ const SELECT = modulePath('test/track-select', 'Tools');
 
 dn2Tests('DN2 samples service unload and load: while a voice sounds and while a sample loads', 'shot-pool-reload', ['a', 'q', 'x'], async (c: Dn2) => {
   const { runtime, session, dk, api, settle, log, phase, file, artifacts, pool, dspWords, expectNoNewFault } = c;
-  /** The word of the slot `pool_rx` (the sixth of the slot block): what the LP0 interrupt jumps to; 0 while no receiver is loaded. */
+  /** The word of the slot `memory_page` (the sixth of the slot block): what the LP0 interrupt jumps to; 0 while no receiver is loaded. */
   const slot = async () => (await dspWords('_dl_slots', 1, 5))[0]!;
   const load = async (name: string) => {
     expect(await api.select(file(name), 0), `select ${name}`).toBe(0);

@@ -1,16 +1,15 @@
-//! `ServiceFile`: what the owner asks of the service file it is linked into: the peak windows' job cells and end routine, and the backing
-//! adapter.
+//! `ServiceFile`: what the owner asks of the service file it is linked into: the peak windows' job cells and end routine, and the sound
+//! memory the file has.
 use crate::peak_windows::job_link::JobLink;
-use crate::pool::Pool;
+use crate::pool::file_storage::FileStorage;
 use dkrt_abi::core_api::CoreApi;
 
 pub trait ServiceFile {
+    /// The pool over sound memory of this file (`NoMemory` for a file without one).
+    type Memory: FileStorage;
+
     fn job_link() -> JobLink;
 
-    /// The backing adapter of this image. Asked at the start and on each pass, so it must answer the same each time. The default is the
-    /// adapter the image has in `sample_pool_info`; a file with a backing of its own gives that one.
-    fn adapter<C: CoreApi>(core: &C) -> Pool {
-        // SAFETY: the table of the image holds the addresses of the adapter's functions
-        unsafe { Pool::from_info(core) }
-    }
+    /// The pool over the sound memory of this image; `None` when the file has none, or the image lacks the flashed part it needs.
+    fn memory<C: CoreApi>(core: &C) -> Option<Self::Memory>;
 }

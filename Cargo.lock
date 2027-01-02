@@ -1453,6 +1453,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-sound-memory"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-test-support",
+]
+
+[[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
 dependencies = [
@@ -1588,6 +1597,7 @@ dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-service-suite",
+ "dkrt-sound-memory",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]

@@ -9,7 +9,7 @@ use dkrt_sdk::sample_tracks::{FileId, Handle, READY};
 use dkrt_sdk::{E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
 use dkrt_svc_samples::pool::table::{PoolTable, POOL_TABLE};
-use dkrt_svc_samples::pool::{self, Pool};
+use dkrt_svc_samples::pool::{self, StockPool};
 use dkrt_svc_samples::service_file::ServiceFile;
 use dkrt_test_support::address_map::AddressMap;
 use dkrt_test_support::FakeCore;
@@ -172,7 +172,7 @@ fn a_window_of_the_card_backing_from_the_call_to_the_columns() {
     };
     PoolTable::reset(&POOL_TABLE, &ImportCore, true);
     serve(Owner::new(
-        Pool::new(Some(adapter)),
+        StockPool::new(Some(adapter)),
         &POOL_TABLE,
         File::job_link(),
     ));

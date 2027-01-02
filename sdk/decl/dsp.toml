@@ -21,9 +21,9 @@ entry       = { entry = "I12", return = "I13" }
 [dsp.slots]
 words = 16
 names = ["voice_render", "voice_unpack", "fx_entry", "fx_send"]
-# Slots that only flashed code reads (the block tail's work, the sample pool's interrupt entry): a service fills them by name and reads no
+# Slots that only flashed code reads (the block tail's work, the entry of the memory port's interrupt): a service fills them by name and reads no
 # offset, so they stand outside the service ABI (dk_image_slots.inc). Their words follow `names`.
-image = ["block_tail", "pool_rx"]
+image = ["block_tail", "memory_page"]
 
 
 # Our bytes in the DSP's reply record, and who may write them when (docs/findings/257). The record is a header of 7 words, 32 rows (the 32 samples
@@ -37,8 +37,8 @@ image = ["block_tail", "pool_rx"]
 # - `playhead`: the byte offset of the stock word that carries the playhead while a track is selected. Otherwise it is stock's.
 # - `areas`, in the least significant byte of channels `first_channel` to `first_channel + channels - 1` of the rows (a word is four such bytes, its
 #   lowest byte in the lowest channel; each byte is at most -90 dBFS), only while asked: `stats` a page of the stats window while stats are on,
-#   `diag` core/dsp-link's fault table while the ColdFire asks for it, `ack` the acknowledgement while a transfer is active, `pool` the
-#   acknowledgement of the sample pool's page transport (Digitone II) while its sender asks.
+#   `diag` core/dsp-link's fault table while the ColdFire asks for it, `ack` the acknowledgement while a transfer is active, `memory_ack` the
+#   acknowledgement of a page sent to the sound memory (Digitone II) while its sender asks.
 # `ask` is the word the ColdFire puts at the start of the frame tail to get the table in the reply of that block.
 # `who_slot`: the word of the slot block that a core with this layout fills with the address of the two `who` bytes, so that a service file knows
 # which layout its core reads.
@@ -58,5 +58,5 @@ status        = 26
 beat_bits     = 4
 playhead      = 8
 who    = { effect_first = 17, routes = 2 }
-areas  = [{ name = "stats", words = 4 }, { name = "diag", words = 32 }, { name = "ack", words = 2 }, { name = "pool", words = 4 }]
+areas  = [{ name = "stats", words = 4 }, { name = "diag", words = 32 }, { name = "ack", words = 2 }, { name = "memory_ack", words = 4 }]
 before = { first_row = 1, row_offsets = [68, 72] }

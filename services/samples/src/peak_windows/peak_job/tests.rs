@@ -39,12 +39,7 @@ fn request(first: u32) -> WindowRequest {
 }
 
 fn start(core: &FakeCore, job: &PeakJob, first: u32) -> i32 {
-    job.start(
-        core,
-        end,
-        &request(first),
-        WindowSource::Adapter(window_step),
-    )
+    job.start(core, end, &request(first), WindowSource::Step(window_step))
 }
 
 /// One pass of the job task.

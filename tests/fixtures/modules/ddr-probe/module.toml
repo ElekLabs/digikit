@@ -24,7 +24,7 @@ dsp = "dp"
 
 # The range of [adapter.sample_pool] of the device file.
 [[gen]]
-kind = "sharc-sample-pool"
+kind = "sharc-dsp-memory"
 path = "build/gen/range-{dev}.inc"
 
 [[object]]

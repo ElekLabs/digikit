@@ -146,7 +146,7 @@ fn the_card_file_and_the_adapter_give_the_same_columns_for_the_same_file() {
         )
         .unwrap();
         let adapter = run(
-            &WindowSource::Adapter(adapter_step),
+            &WindowSource::Step(adapter_step),
             &r,
             total,
             channels,

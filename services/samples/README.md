@@ -1,9 +1,24 @@
 # samples service
 
-A service of the digikit runtime that gives a module its sample pool: the nine `dk_sample_pool_*` calls (`sdk/include/dk/sample/pool.h`), per-track stereo samples bound to a
-backing adapter (`runtime/platform/sample-pool`) and bounded peak windows for a picker. A module that has a track table in its DSP section (version 5, record kind 2) owns
+A service of the digikit runtime that gives a module its sample pool: the nine `dk_sample_pool_*` calls (`sdk/include/dk/sample/pool.h`), per-track stereo samples bound to
+one of three storages (the layers below), and bounded peak windows for a picker. A module that has a track table in its DSP section (version 5, record kind 2) owns
 one client slot; its tracks are published to the DSP by queued link writes. It follows the template of [services/shortcuts](../shortcuts/README.md): one owner object, its
 concepts beside it. It differs from it in having no record kind (so no `Records` part) and a `DspPart`.
+
+## Layers
+
+```text
+modules and the picker
+SAMPLE POOL   this service: knows samples (file, name, length, planes, peaks). For its caller it is a repository: "give me this sample"
+  storage     one port (`pool/storage.rs`), three storages, one chosen at start:
+                the stock pool (Digitakt II)        pool/stock_pool.rs over the flashed adapter core/sample-pool
+                sound memory (Digitone II)          pool/memory_storage/ over the crate sound-memory
+                the host's SampleStore (Syntakt)    pool/store_pool.rs
+SOUND MEMORY  sound-memory/ (crate dkrt-sound-memory): knows bytes only. reserve(bytes) > region; fill(region, source);
+              state(region) > waiting, filling, ready, failed, gone; release(region). It owns the pages, the queue, the worker
+              task, the link, resends and the abort of a fill. It cannot import the pool (the crate's border)
+FLASHED PART  core/dsp-memory-port and dks/dsp/page-receiver-dn2.s: the road into the DSP's memory; no knowledge of samples
+```
 
 ```text
 src/samples.rs   the owner `Samples`: private state, the module API that needs the object as methods (`open`, `peaks`, `peaks_window`), `Provider` (start_in), `DspPart` and `Ticker` in one block each
@@ -12,12 +27,13 @@ src/peak_windows/  `peak_job.rs` (`PeakJob` in `PeakJobs`: the one job's data, o
                  `job_link.rs` (`JobLink`: the job cells and the end routine the service file gives the owner at its start, through `JobFile`)
 src/pool/        which samples are loaded and where they are read:
   table.rs       `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
-  tracks.rs      `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
-  adapter.rs     `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`), given by the DDR pool or by a host test
-  ddr/           the backing of a device whose DSP gives samples a DDR range (the Digitone II), filled from the card over link port 0:
-                 `ddr_pool.rs` the owner `DdrPool`, `allocator.rs` its pages, `job.rs` and `transfer.rs` one load on the worker task,
-                 `page_link.rs`, `wire.rs` and `lp0.rs` the link, `chunks.rs`, `overview.rs`, `window.rs` and `loaded.rs` the file and its peaks
-  backing.rs     `Backing`: what holds the PCM, chosen once at `start` (the standard backing or a SampleStore); `Samples` has no test of which
+  tracks.rs      `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to a file storage and to the table writes (`Device` is its environment)
+  file_storage.rs  `FileStorage`: a storage that keeps one card file behind a handle (the calls of `dkrt_pool.h`), under the tracks
+  stock_pool.rs  `StockPool`: the stock adapter's calls, found through its table `sample_pool_info` (`StockPool::from_info`), or given by a test
+  memory_storage/ `MemoryPool`, the pool over sound memory: `catalogue.rs` which file lies in which region and who uses it (equal files, the
+                 cache), `planes.rs` how a sample lies in a region, `source.rs` the bytes of a load, `overview.rs`, `window.rs`, `loaded.rs` peaks
+  storage.rs     `Storage`: what the owner asks of any of the three; `storage/tracked.rs` a file storage under the tracks, `storage/store.rs` the SampleStore
+  backing.rs     `Backing`: which of the three holds the data, chosen once at `start`, and `on_storage!`
   store_pool.rs  `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
   entry.rs       `Entry`: the entry a call names
   answer.rs      `Answer`: the buffer of a caller and its size
@@ -29,9 +45,9 @@ src/extrema.rs   the arithmetic of a peak
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
 src/lib.rs       docs, `mod` and `pub use` only
-service_file.rs  `ServiceFile`: what the owner asks of the file it is linked into (the peak jobs and the backing adapter)
-dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `ddr.rs` (the DDR pool's
-                 statics and hardware; only in the DN2 object, feature `ddr-pool`), `dsp/pool-dn2.s` (the DSP receiver), `gen_exports.rs` (generated)
+service_file.rs  `ServiceFile`: what the owner asks of the file it is linked into (the peak jobs and its sound memory)
+dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `memory.rs` (the sound memory's
+                 statics and hardware; only in the DN2 object, feature `sound-memory`), `dsp/page-receiver-dn2.s` (the page receiver), `gen_exports.rs` (generated)
 tests/           host tests over `FakeCore`: `contract.rs` (the shared suite on every target; what it needs is in `fixture/mod.rs`), `window.rs` (the waveform from a module's call to
                  the columns, on both backings), `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `file.rs` (the service file's own code over the
                  cell), `support/store.rs` (a made-up SampleStore). The `dkc_*` imports are `runtime/core/test-support/stubs`. Unit tests sit beside the code in `src/*/tests.rs`.
@@ -65,8 +81,9 @@ What goes where:
   between the UI task and the job task (`Idle`, `Posted`, `Running`, `Done`; the UI task touches it in `Idle` and `Done`, the job task in `Posted` and `Running`). The job's end
   (`peak_done`, UI task) keeps the status in the cell and posts a `PoolEvent::PeakDone` to the owner, which changes the window under its guard.
 - Tests: logic of the tracks, the writes and the windows in unit tests next to the code; the part calls in `dsp.rs` over one owner per test (no lock); the shared suite in `contract.rs` (`service_contract!`).
-  A test that needs the adapter gives the owner a `Pool` (`pool::refusing()` and `..` struct update for the one function it watches).
+  A test that needs the stock adapter gives the owner a `StockPool` (`pool::refusing()` and `..` struct update for the one function it watches);
+  the memory pool's tests run over `FakeMemory` of the sound memory crate, which its contract test holds to the real one (`sound-memory/src/memory/tests.rs`).
 
-The DDR pool needs a flashed part in the image (`core/sample-pool`): the DSP's boot window and port block, the range (`sample_port_info`) and the
-store reader (`store_reader_info`). Its design is [docs/design/dn2-sample-pool.md](../../docs/design/dn2-sample-pool.md). The card reads of a
-load take a buffer on a 16-byte border.
+Sound memory needs a flashed part in the image (`core/dsp-memory-port`): the DSP's boot window and port block, the range
+(`memory_port_info`) and the store reader (`store_reader_info`). Its design is [docs/design/dn2-sample-pool.md](../../docs/design/dn2-sample-pool.md).
+A card read of a fill takes a buffer on a 16-byte border.

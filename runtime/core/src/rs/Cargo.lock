@@ -209,6 +209,14 @@ name = "dkrt-sdk"
 version = "0.1.0"
 
 [[package]]
+name = "dkrt-sound-memory"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
 dependencies = [
@@ -393,6 +401,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-sound-memory",
 ]
 
 [[package]]
