@@ -74,15 +74,15 @@ export function createPathExploration(deps: PathExplorationDeps) {
     return last && last.of === capture() ? last : undefined;
   };
 
-  const asked = createMemo(() => deps.effects());
-  const [effects] = createResource(asked, async (question) => ({
+  const effectsAsked = createMemo(() => deps.effects());
+  const [effects] = createResource(effectsAsked, async (question) => ({
     question,
     sites: await question.catch(() => new Map<string, string[]>()),
   }));
   /** The modules of the target, when it runs the release on the page; an answer of another target is gone. */
   const modulesAt = (site?: string) => {
     const last = effects.latest;
-    const current = last && last.question === asked() && shownRelease(deps.targetImage());
+    const current = last && last.question === effectsAsked() && shownRelease(deps.targetImage());
     return (current && last.sites.get(site ?? '')) || [];
   };
 
@@ -92,8 +92,8 @@ export function createPathExploration(deps: PathExplorationDeps) {
   };
   /** The release on which the picture was checked, when the page shows another one. */
   const checkedOn = () => {
-    const read = topology()?.readOn;
-    return read === deps.release()?.firmware ? undefined : read;
+    const readOn = topology()?.readOn;
+    return readOn === deps.release()?.firmware ? undefined : readOn;
   };
 
   const openNode = () => topology()?.nodes.find((node) => node.id === deps.open());

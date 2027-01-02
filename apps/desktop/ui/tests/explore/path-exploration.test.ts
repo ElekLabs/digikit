@@ -36,12 +36,12 @@ test('the modules of the target show only on the release that it runs', async ()
 test('a selected step ends with its picture: another view, kind of track or release', async () => {
   const exploration = await pathView();
   const select = () => exploration.open({ kind: 'stage', id: 'send.delay' });
-  const fx = exploration.path.tracks().findIndex((track) => track.kind !== 'digital');
+  const fxTrack = exploration.path.tracks().findIndex((track) => track.kind !== 'digital');
 
   select();
   exploration.path.choose(1);
   expect(exploration.item()).toBeDefined();
-  exploration.path.choose(fx);
+  exploration.path.choose(fxTrack);
   expect(exploration.item()).toBeUndefined();
 
   select();
