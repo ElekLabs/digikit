@@ -90,7 +90,6 @@ const debugDkm = values['debug-dkm'] ?? path.join(root, 'dist/modules', device, 
 const systemPackage = path.join(root, 'dist/syspkg/runtime/system.dksp');
 if (!fs.existsSync(systemPackage))
   throw new Error(`Missing ${systemPackage}. Run pnpm nx:pilot run core/runtime:package.`);
-const samples = device === 'dt2' ? path.join(root, 'out/runs/patchkit/samples') : undefined;
 const runDir = fs.mkdtempSync(path.join(root, 'out', `commit-records-${process.pid}-`));
 
 let session: Session | undefined;
@@ -98,10 +97,10 @@ try {
   session = await Session.start({
     device,
     firmware: FIRMWARE[device],
-    dsp: 'zero',
+    // link: a module with DSP code stays DSP_LOADING until the DSP answers the load
+    dsp: 'link',
     binary,
     runDir,
-    ...(samples ? { card: samples } : {}),
     runtime: { patchSet: 'emulator' },
   });
   const s = session;

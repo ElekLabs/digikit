@@ -6,6 +6,10 @@ per-block callback `dk_dsp_link_set_tick` of the runtime.
 `init` sets the callback, which runs in the block interrupt every block with the copy of the previous DSP reply. When a module ran in that record,
 the callback keeps diagnostic word 25 (the module step) in a ring of 24,576 words. Every reply record carries the step word of its block (the block tail of `core/dsp-link` copies the module's `_dk_step` into it), so every block gives a word, 1500 a second; one run of the probe module (23,436 words) takes about 16 s. The ring stops taking words when it is full (overruns are counted). RESET empties it.
 
+While the module is loaded the DSP puts its fault table into the reply of every block, in the least significant byte of the USB
+effect and input channels 20 to 27 (finding 257). In Overbridge mode that is audible noise of at most -90 dBFS on those
+returns: load the probe only for debugging. It also keeps the DSP's context registers and guard words readable after a hang.
+
 | Command | Number | Body | Reply |
 | --- | --- | --- | --- |
 | STATUS | 0x32 | none | 16 u32 (big endian): format (3), callback calls, new records, records missed, repeats, records with no module call, words in the ring, overruns, ring size, words checked, frames ok, sequence errors, checksum errors, last frame number, last heartbeat, synced |

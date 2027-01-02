@@ -1,7 +1,8 @@
 use super::*;
+use crate::declaration_feature::DeclarationFeature;
 use crate::sdkgen::{
-    declaration_tables_runtime, large_arena_runtime, minor_runtime, module_bindings_runtime,
-    module_exports_runtime, parameter_stepped_runtime,
+    declaration_tables_runtime, device_knobs_part_runtime, large_arena_runtime, minor_runtime,
+    action_numbers_runtime, module_bindings_runtime, module_exports_runtime, parameters_part_runtime,
 };
 
 #[test]
@@ -94,7 +95,7 @@ fn declaration_tables_require_the_runtime_and_each_service_of_what_is_declared()
     };
     assert_eq!(tables.runtime(), declaration_tables_runtime());
     let names = |machines, effects| {
-        declaration_needs(machines, effects)
+        declaration_needs(machines, effects, DeclarationFeatures::default())
             .map(|(name, _)| name)
             .collect::<Vec<_>>()
     };
@@ -116,11 +117,43 @@ fn only_a_file_that_no_small_arena_can_hold_declares_the_large_arena_floor() {
 }
 
 #[test]
-fn a_module_with_a_stepped_knob_needs_the_runtime_that_takes_the_flag() {
-    let floor = RegistrationFloor {
-        declaration_tables: true,
-        stepped_parameter: true,
+fn a_file_with_the_knob_store_part_needs_a_runtime_that_asks_it() {
+    let knobs = RegistrationFloor {
+        device_knobs_part: true,
         ..Default::default()
     };
-    assert_eq!(floor.runtime(), parameter_stepped_runtime());
+    // a runtime before the floor refuses the file as it does any file that needs a later one
+    assert_eq!(knobs.runtime(), device_knobs_part_runtime());
+    assert!(knobs.runtime() >= parameters_part_runtime());
+}
+
+#[test]
+fn a_numbered_action_needs_the_runtime_that_reads_its_count() {
+    let floor = RegistrationFloor {
+        module_exports: true,
+        action_numbers: true,
+        ..Default::default()
+    };
+    assert_eq!(floor.runtime(), action_numbers_runtime());
+}
+
+#[test]
+fn a_feature_of_the_tables_raises_the_runtime_and_the_machines_service() {
+    let features: DeclarationFeatures = [DeclarationFeature::Retired].into_iter().collect();
+    let floor = RegistrationFloor {
+        declaration_tables: true,
+        declaration_features: features,
+        ..Default::default()
+    };
+    assert_eq!(floor.runtime(), features.runtime());
+    assert!(floor.runtime() >= declaration_tables_runtime());
+    let needs: Vec<_> = declaration_needs(true, false, features).collect();
+    assert_eq!(needs, [("machines", features.machines())]);
+}
+
+#[test]
+fn a_stepped_knob_raises_the_fx_service_of_a_module_with_effects() {
+    let features: DeclarationFeatures = [DeclarationFeature::Stepped].into_iter().collect();
+    let needs: Vec<_> = declaration_needs(false, true, features).collect();
+    assert_eq!(needs, [("fx", features.fx())]);
 }

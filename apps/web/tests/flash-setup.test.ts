@@ -1,5 +1,5 @@
 // The setup after a command line flash (packages/workbench-core/src/firmware/flash-setup.ts): the Provisioner's order over the fake device, with the real
-// install, refresh and restart. What the owner decides: which step stops the run, what stays on the card, what the confirmation says.
+// card step, install and restart. What the owner decides: which step stops the run, what stays on the card, what the confirmation says.
 import assert from 'node:assert/strict';
 import { DkSession } from '@digi/dk-session';
 import { FakeDevice } from '@digi/test-support/fakedevice';
@@ -48,7 +48,7 @@ async function rig(ids: string[]) {
 
 beforeEach(() => setFitReader(everythingFits));
 
-test('the services are replaced, the modules uploaded and selected, one restart, and the modules are confirmed loaded', async () => {
+test('the stale card files are replaced, the modules uploaded and selected, one restart, and the modules are confirmed loaded', async () => {
   const ids = ['digikit/debug', 'digikit/remote'];
   const { dev, session, modules, deps, fx } = await rig(ids);
   const r = await setupAfterFlash({
@@ -60,7 +60,7 @@ test('the services are replaced, the modules uploaded and selected, one restart,
     reader: headers,
   });
   if (!r.ok) throw new Error(`setup failed at ${r.step}: ${r.message}`);
-  assert.deepEqual(r.replacedServices, ['services/fx.dks']);
+  assert.deepEqual(r.written, ['services/fx.dks']);
   assert.deepEqual(dev.files.get('services/fx.dks'), fx.bytes);
   assert.deepEqual(r.confirmed, ids);
   assert.deepEqual(
@@ -86,11 +86,11 @@ test('a module the library has no build of stops the run with its name; the devi
   assert.equal(dev.seen.filter((c) => c === 'RESTART').length, 0, 'nothing restarted');
 });
 
-test('a service refresh that fails does not stop the defaults, as in the workbench; the result names the step and says the defaults ran', async () => {
+test('a card step that fails does not stop the defaults, as in the workbench; the result names the step and says the defaults ran', async () => {
   const ids = ['digikit/debug'];
   const { dev, session, modules, deps } = await rig(ids);
   const put = session.put.bind(session);
-  let refused = false; // the refresh is the first service write; the install's own writes go through
+  let refused = false; // the card step is the first service write; the install's own writes go through
   session.put = async (path, ...rest) => {
     if (path.startsWith('services/') && !refused) {
       refused = true;
@@ -99,7 +99,7 @@ test('a service refresh that fails does not stop the defaults, as in the workben
     return put(path, ...rest);
   };
   const r = await setupAfterFlash({ session, device: 'dt2', ids, modules, deps, reader: headers });
-  expect(r).toMatchObject({ ok: false, step: 'services' });
+  expect(r).toMatchObject({ ok: false, step: 'card-files' });
   if (!r.ok) assert.match(r.message, /card is full.*installed and the device restarted anyway/);
   assert.deepEqual(
     dev.selection,

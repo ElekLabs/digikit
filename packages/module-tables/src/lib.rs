@@ -7,7 +7,7 @@
 //!   - `packed_image`: [`PackedImage`], a linked image and its relocations, at pack time.
 //!   - `loaded_module`: [`LoadedModule`], a module in the device's memory, placed or still staged; `relocations`: [`Relocations`], what a staged one has left to apply.
 //! - `fault`: [`Fault`], why a read did not give a value.
-//! - `entry`: [`Entry`]. `table`: [`Table`]. `table_fault`: [`TableFault`].
+//! - `entry`: [`Entry`]. `table`: [`Table`]. `table_fault`: [`TableFault`]. `record_sizes`: [`RecordSizes`], the entry sizes that SDKs have given out.
 //!
 //! What a module declares (the layouts of `[limits.module_declaration]`, `dkrt_sdk::declaration`):
 //!
@@ -38,6 +38,7 @@ mod page_def;
 mod page_kind;
 mod parameter_def;
 mod problem;
+mod record_sizes;
 #[cfg(feature = "entries")]
 mod refusal;
 mod relocations;
@@ -61,6 +62,7 @@ pub use packed_image::PackedImage;
 pub use page_def::{Bind, PageDef};
 pub use parameter_def::ParameterDef;
 pub use problem::{Problem, Rule, TableKind};
+pub use record_sizes::RecordSizes;
 #[cfg(feature = "entries")]
 pub use refusal::{Reason, Refusal};
 pub use relocations::{Placed, Relocations};

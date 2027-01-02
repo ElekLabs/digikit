@@ -30,29 +30,44 @@ pub fn devices() -> Result<Vec<DeviceCost>> {
             voices,
             dsp_high: f.high,
             stock_busy: f.stock_busy,
+            voice_adapter: f.voice_adapter,
+            stock_voice: f.stock_voice,
+            dsp_low: f.low,
         });
     }
     Ok(out)
 }
 
-/// The headroom of the device `short` in instructions per block at the default margin (`DEFAULT_BUDGET_PCT`), from its clock, block rate and voices and the cycle
-/// factors of the same name; None when `devices/cycle-factors.json` has no entry for it. `patchkit gen` writes it into the device profile (`DSP_HEADROOM`), so the
-/// broker on the device compares integers and does no float arithmetic.
-pub fn headroom(short: &str, clock: u64, blocks: u64, voices: u64) -> Option<u64> {
+/// What `patchkit gen` writes into a device's profile, so that the runtime compares integers and does no float arithmetic: the headroom in instructions
+/// per block at the default margin (`DEFAULT_BUDGET_PCT`) and the two voice terms of the selection rule.
+pub struct ProfileBudget {
+    pub headroom: u64,
+    pub voice_adapter: u64,
+    pub replaced_voice: u64,
+}
+
+/// The profile budget of the device `short` from its clock, block rate and voices and the cycle factors of the same name; None when
+/// `devices/cycle-factors.json` has no entry for it.
+pub fn profile_budget(short: &str, clock: u64, blocks: u64, voices: u64) -> Option<ProfileBudget> {
     let f = *budget::parse_cycle_factors(CYCLE_FACTORS)
         .ok()?
         .get(short)?;
-    Some(
-        DeviceCost {
-            device: short.to_string(),
-            dsp_clock_hz: clock,
-            dsp_blocks_per_second: blocks,
-            voices,
-            dsp_high: f.high,
-            stock_busy: f.stock_busy,
-        }
-        .headroom(DEFAULT_BUDGET_PCT),
-    )
+    let d = DeviceCost {
+        device: short.to_string(),
+        dsp_clock_hz: clock,
+        dsp_blocks_per_second: blocks,
+        voices,
+        dsp_high: f.high,
+        stock_busy: f.stock_busy,
+        voice_adapter: f.voice_adapter,
+        stock_voice: f.stock_voice,
+        dsp_low: f.low,
+    };
+    Some(ProfileBudget {
+        headroom: d.headroom(DEFAULT_BUDGET_PCT),
+        voice_adapter: d.voice_adapter,
+        replaced_voice: d.replaced_voice(),
+    })
 }
 
 fn flag_values<'a>(rest: &'a [String], name: &str) -> Vec<&'a str> {
@@ -84,11 +99,13 @@ pub fn budget_json(only: &[&str], fx_max: Option<u64>, pct: f64) -> Result<Value
     let mut devs = serde_json::Map::new();
     for d in &all {
         let b = d.budget(pct);
+        // the ceiling for a machine that declares fewer voices than the device has: index n - 1 is for n voices
+        let voice_blocks: Vec<u64> = (1..=d.voices).map(|n| d.voice_block(pct, n)).collect();
         devs.insert(
             d.device.clone(),
             json!({
                 "block_cycles": d.block_cycles(), "voices": d.voices, "stock_busy": d.stock_busy, "dsp_high": d.dsp_high,
-                "stock_pct": d.stock_pct(), "headroom": b.headroom, "voice_block": b.voice_block, "note_on_block": b.note_on_block,
+                "stock_pct": d.stock_pct(), "voice_adapter": d.voice_adapter, "replaced_voice": d.replaced_voice(), "headroom": b.headroom, "voice_block": b.voice_block, "voice_blocks": voice_blocks, "note_on_block": b.note_on_block,
             }),
         );
     }

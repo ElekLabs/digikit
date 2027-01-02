@@ -137,6 +137,13 @@ impl<T: Transport> Link<T> {
         self.set_live(Slot::new(WIN_STATS as u32, playhead::LINK_WORD), wire);
     }
 
+    /// Whether the DSP has taken the last `set_playhead_track`. Until then the playhead word of a record is not an answer: it may be the stock
+    /// firmware's.
+    pub fn playhead_applied(&self) -> bool {
+        let slot = Slot::new(WIN_STATS as u32, playhead::LINK_WORD);
+        !self.dirty(slot) && self.confirmed(slot).is_some()
+    }
+
     fn set_live(&mut self, slot: Slot, value: u32) {
         if let Some(i) = self.find_live(slot) {
             let e = &mut self.live[i];

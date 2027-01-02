@@ -48,6 +48,41 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 
 The UI layer check runs in `mise run lint`; alone it is `node tools/lint/ui-layers/check.mjs` (it needs `clang`). See [the design system](DESIGN-SYSTEM.md#rules-that-the-checks-enforce).
 
+### Before a pull request
+
+```sh
+mise run verify
+```
+
+It checks that the git hooks are installed, the base of a fork, the commit messages and the
+[pull request scope](../CONTRIBUTING.md#branches-and-pull-requests). When these pass, it runs level `test`. It needs no
+firmware. Each check prints `ok`, `warn` or `FAIL`.
+
+In a fork, `verify` compares your branch with the `main` of ElekLabs/digikit, but the lint baselines compare with the
+`main` of your fork. When that misses commits that your branch has, the base check fails: sync the fork, then run
+`git fetch origin`.
+
+For a scope label that a maintainer agreed to, run `mise run verify -- --label NAME`.
+
+You can skip the hooks, so CI is the proof.
+
+### A pull request from a fork
+
+For maintainers:
+
+1. The check `pr-scope` runs by itself, also with merge conflicts. It uses the script of `main` and never runs code of
+   the pull request. GitHub blocks `pull_request_target` on public repositories; an Actions policy (Settings >
+   Actions > Policies) allows it for `pr-scope.yml` only.
+2. An open pull request from before the check has no result yet and waits. A push or a label change starts it.
+3. CI runs by itself too, except for a person who is new to GitHub. In that case, first read the changes under
+   `.github/`, `tools/`, the mise files, `lefthook.yml` and `package.json`, then select 'Approve and run' (setting:
+   Settings > Actions > General > Approval for running fork pull request workflows). CI does not run while the pull
+   request has conflicts with `main`.
+4. Review when the checks are green.
+5. Add a label only for an agreed exception. The check then runs again by itself.
+6. CI runs no DSP test. Run `mise run module:check ID` and the
+   [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) yourself.
+
 ## Check a module's DSP
 
 A machine or effect keeps its tests in `tests/dsp/*.dsp.ts` ([DSP test files](INSTRUMENTATION.md#dsp-test-files)).
@@ -283,7 +318,7 @@ Fixture URLs seed specific states for development and screenshots, including `?p
 
 Appearance is a theme times a palette. A theme (`packages/workbench-core/ui/styles/themes/digikit.css`, `slate.css`) owns structure: typography, sizes, radii and its distinctive component treatments (Slate scopes them under `:root[data-theme='slate']`). A palette (`ui/styles/palettes/<id>.css`, scoped `:root[data-palette='<id>']`) owns the complete set of colour tokens, including `--mark-*`; `amber.css` is also the default on `:root`, so a page without the attribute still has colours. A theme's colour-only rules use tokens, never hex literals; Slate-only roles (`--chrome-*`, `--status-green`, `--status-gold`) have derived defaults in `slate.css` that a palette may override. The desktop settings page picks both (`apps/desktop/ui/src/appearance.ts`; each theme has a default palette: Digikit with Amber, Slate with Violet). Shared component CSS owns layout and consumes role tokens such as `--action`, `--status-ok` and `--meter-machine`. Physical controls take their colors from the device artwork. The site loads Digikit and Amber through `ui/styles/site.css`; the desktop app also imports Slate and every palette in `mount-workbench.tsx`. The desktop preference lives under `digikit.appearance.theme` and `digikit.appearance.palette`; the old `linear` and `cand-*` theme values migrate on load.
 
-On the Transfer page, a card module is **out of date** when this runtime refuses it as built for another one, or when it differs from the library’s build; the badge shows on both sides, and **Replace** above the device list ticks those library modules and **load at boot**, so that **Install** replaces them. What the last boot said of a file no longer counts once the app has installed it, until the next restart. The preview shows this with `?page=transfer&card=old`.
+On the Transfer page, a card module shows **out of date** when this runtime refuses it as built for another one, or when it is digikit’s and differs from the library’s build (another author’s shows **differs**). The line above the device list counts what **Replace** writes (`planCardUpdate`, the plan of the card step) and what is out of date and Replace cannot write; **Replace** runs the card step at once ([update without a flash](design/update-without-flash.md)). What the last boot said of a file no longer counts once the app has written it, until the next restart. The preview shows this with `?page=transfer&card=old`.
 
 In the preview’s Transfer page, hover or focus **2 deps** beside **shot** in the destination pane to see the installed machines and samples services. Run `node tools/devtools/ui_shots.mjs modules-emulator-deps modules-device-deps` against the preview to check both targets and capture their tooltips.
 

@@ -1,0 +1,23 @@
+id: no-hand-declared-sdk-call
+valid:
+  - |
+    #include <dk/fx/gen/imports.h>
+  - |
+    void body(void)
+    {
+        int32_t r = dk_param_find("x", 0, &p);
+    }
+  - |
+    static int32_t dk_x_own(int32_t a);
+  - |
+    int dk_x_def(int a)
+    {
+        return a;
+    }
+invalid:
+  - |
+    int32_t dk_fx_param_set(uint32_t word, int32_t raw);
+  - |
+    extern void dk_x_run(void);
+  - |
+    dk_ui *dk_x_ui(void);

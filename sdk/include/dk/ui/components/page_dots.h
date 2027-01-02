@@ -10,7 +10,7 @@
  */
 #ifndef DK_UI_COMPONENTS_PAGE_DOTS_H
 #define DK_UI_COMPONENTS_PAGE_DOTS_H
-/* For maintainers: the stock dots are finding 188 and finding 203 section 7. The drawing is in runtime/apps/ui-components/src/page_dots.c, in the system package.
+/* For maintainers: the stock dots are finding 188 and finding 203 section 7. The drawing is sdk/src/ui/page_dots.c, which the module build links into the module that calls it.
    The step squares are digikit's own; their draw is src/page_dots_steps.c, compiled into whoever uses it. */
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/page_dots.h>

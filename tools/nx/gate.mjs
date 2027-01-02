@@ -2,8 +2,9 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
 //   node tools/nx/gate.mjs --level all|test|changed|integration|e2e | --tier full
 //     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [--with-ci] [other nx flags]
+//   --help, -h: print this and start nothing.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CI_CHECKS, ciSplit } from './ci-coverage.mjs';
@@ -77,6 +78,14 @@ const nxArgs = ({ verb, diff = [], targets, flags = [], projects }) =>
     : [verb, ...flags];
 
 // --- the arguments ---
+
+/** With `--help` or `-h` in `argv`: prints the comment at the top of the script `url` and exits 0. */
+export function helpExit(url, argv) {
+  if (!argv.some((a) => a === '--help' || a === '-h')) return;
+  const [comment] = readFileSync(fileURLToPath(url), 'utf8').match(/^(?:\/\/.*\n)+/) ?? [''];
+  process.stdout.write(comment.replace(/^\/\/ ?/gm, ''));
+  process.exit(0);
+}
 
 function options(argv) {
   let args = [...argv];
@@ -234,26 +243,23 @@ function sharded(commands, text, durations, explain) {
 }
 
 // What levels `all` and `integration` leave to CI: the calls that run the rest, and the targets left out.
-function leftToCi(commands, { projects, diff, targets }) {
-  const known = { testTargets: TEST.targets, integration: diff[0] !== '--files' };
+function leftToCi(commands, { projects, targets }) {
   // CI has no stock image: the stock tests stay here. Without CI's part, rust-tests-integration runs them.
-  const stock = known.integration ? ['rust-tests-stock'] : [];
-  const { calls, left } = ciSplit([...targets, ...stock], projects, known);
+  const { calls, left } = ciSplit([...targets, 'rust-tests-stock'], projects, { testTargets: TEST.targets });
   const [command] = commands;
   const narrowed = calls.map((call) => ({
     ...command,
     targets: call.targets,
     flags: call.only ? [...command.flags, '--exclude', call.only.map((n) => `!${n}`).join(',')] : command.flags,
   }));
-  return { commands: narrowed, left: left.join(', '), integration: known.integration };
+  return { commands: narrowed, left: left.join(', ') };
 }
 
 // The line of a split. Level `integration` asked nobody, so it says what CI will run, not what CI ran.
-function leftLine(level, { left, integration }) {
+function leftLine(level, { left }) {
   if (level === 'integration')
     return `left to CI, which runs them on the PR: ${left}; (part): see --exclude. To run them here: mise run test:integration -- --with-ci`;
-  const why = integration ? '' : '; a lock or manifest changed, so integration runs here';
-  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}${why}; (part): see --exclude`;
+  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}; (part): see --exclude`;
 }
 
 // The host commands of a level, as `nx` arguments. `ci`: the projects and whether
@@ -273,7 +279,7 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }, c
       flags: ['--exclude', '!tag:rust-cached'],
     });
   commands = commands.filter((c) => c.targets.length);
-  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, diff, targets }) : undefined;
+  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, targets }) : undefined;
   if (split) commands = split.commands;
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
@@ -358,10 +364,9 @@ function baseGap() {
 // Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
 const gapOf = ({ explain }, facts) => (explain ? undefined : (baseGap() ?? ciGap(facts, process.env)));
 
-// Why CI may not run what level `integration` would leave to it, or undefined. A lock or manifest change can be missed by the
-// selection of the CI job `integration`, and a change of the toolchain image's recipe skips that job (ci.yml).
+// Why CI may not run what level `integration` would leave to it, or undefined: a change of the toolchain image's recipe skips the
+// CI job `integration` (ci.yml).
 function unrunGap(root) {
-  if (diffArgs(process.env.DIGI_GATE_BASE, undefined, root)[0] === '--files') return 'a lock or manifest changed';
   const listed = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { cwd: root, encoding: 'utf8' });
   if (listed.status !== 0) return 'tools/ci/toolchain-tag.sh failed, so it is unknown whether CI runs integration';
   const recipe = listed.stdout.split('\n');
@@ -380,6 +385,7 @@ function ciAhead(root, { withCi }) {
 // --- the run ---
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  helpExit(import.meta.url, process.argv.slice(2));
   const opts = options(process.argv.slice(2));
   const { level, tier, explain } = opts;
   const root = process.cwd();

@@ -30,24 +30,28 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 533504,
-      "reason": "2026-12-30: smooth effect knobs, a run of live words in one link transfer (+1.6 KB)"
+      "limit": 519168,
+      "reason": "2027-01-02: 517,608 B. Smooth effect knobs send a run of live words in one link transfer (+1.8 KB on main)."
     },
     "service/fx": {
-      "limit": 98304,
-      "reason": "2026-12-30: smooth effect knobs, the DSP smoother and the row transfer (+2 KB)"
+      "limit": 99328,
+      "reason": "2027-01-02: 97,464 B. Smooth effect knobs add the DSP smoother and the row transfer."
+    },
+    "service/device-knobs": {
+      "limit": 20736,
+      "reason": "2027-01-02: marks of replaced sounds, their nine hooks and the quick knob lookup of MORPH, in a service that loads only while a module needs it."
     },
     "service/lfo": {
       "limit": 23552,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/machines": {
-      "limit": 113664,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 121856,
+      "reason": "2027-01-02: the choices that go whole to the voice and the loop offers of a machine (retired options, places by parameter, words 29 and 30) add 8,936 B, loaded only with a machine of ours."
     },
     "service/midi": {
-      "limit": 21504,
-      "reason": "2026-12-31: NRPN and note sources, actions as targets, their list and LEARN of an action add about 4 KB to the file; the service is loaded only while a module needs it"
+      "limit": 24576,
+      "reason": "2027-01-01: a control change moves a setting of a module, LEARN lists and takes it, and its values wait for the UI task (+1.9 KB to a service that only its users load)."
     },
     "service/project": {
       "limit": 100352,
@@ -62,8 +66,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/shortcuts": {
-      "limit": 31744,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 37888,
+      "reason": "2027-01-01: key modes let a module take YES and NO over the firmware's page, and keep from them what belongs to a question, a menu or a held key."
     }
   }
 }

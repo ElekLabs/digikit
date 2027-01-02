@@ -1,4 +1,6 @@
 // The "On device" pane of Modules mode (ModulesMode.tsx): what the card holds, its live Load, Unload and Reload, Delete and Restart.
+import { cardUpdateLines } from '../../src/card/update.ts';
+import { restartLines } from '../../src/card/restart.ts';
 import WaitNotice from './WaitNotice.tsx';
 import { For, Show, createMemo, untrack, type JSX } from 'solid-js';
 import CopyErrorButton from '../components/CopyErrorButton.tsx';
@@ -70,7 +72,6 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
     setLog,
     setProgress,
     setVerified,
-    tickForReplace,
     verified,
   } = app.state;
   const restart = () =>
@@ -85,6 +86,20 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
         throw e;
       }
       setVerified({});
+    });
+  /** Replace what the out-of-date line counts: the card step (card/update.ts). */
+  const replace = () =>
+    run('Replacing', async () => {
+      const where = app.target.target().kind === 'emulator' ? 'emulator' : 'device';
+      let lines: string[] = [];
+      await job(
+        async () => {
+          const done = await transferBackend.updateCardFiles(undefined, onEvent, where);
+          lines = [...cardUpdateLines(done), ...restartLines(done.restartDue)];
+        },
+        () => lines.join(' '),
+      );
+      setLog(lines);
     });
   /** What the device read is waiting for, shown under the buttons. */
   const readNote = (): string | undefined => {
@@ -130,7 +145,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
       .flatMap((r) => r.card_path ?? []);
   const old = createMemo(() => {
     const v = lastView();
-    return v ? outOfDate(v) : { replace: [], kept: 0, notInLibrary: 0 };
+    return v ? outOfDate(v) : { replace: [], services: [], kept: 0, notInLibrary: 0 };
   });
   const unused = createMemo(() => {
     const v = lastView();
@@ -331,9 +346,14 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
                 <button
                   type="button"
                   class="rowlink"
-                  disabled={!!busy() || props.coreOnly() || props.localOnly() || old().replace.length === 0}
-                  title="Select them in the Library, then press Install."
-                  onClick={() => tickForReplace(old().replace)}
+                  disabled={
+                    !!busy() ||
+                    props.coreOnly() ||
+                    props.localOnly() ||
+                    old().replace.length + old().services.length === 0
+                  }
+                  title="Write them now."
+                  onClick={() => void replace()}
                 >
                   Replace
                 </button>

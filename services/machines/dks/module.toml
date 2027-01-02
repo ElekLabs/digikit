@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.15.0"
+version = "0.15.1"
 name = "machines service"
 category = "core"
 role = "service"
@@ -43,6 +43,24 @@ devices = ["dt2", "st"]
 # Only the Digitakt II has it.
 [[firmware]]
 name = "cf.machine.site.clone.5.alt"
+devices = ["dt2"]
+
+# Only the Syntakt has it (the machine types of the tracks as an array).
+[[firmware]]
+name = "cf.machine.value.track_types"
+devices = ["st"]
+
+# Only the Digitakt II has it (the words of a sound that the frame builder splits the sample number into).
+[[firmware]]
+name = "cf.machine.value.frame_kit"
+devices = ["dt2"]
+
+[[firmware]]
+name = "cf.machine.site.sample_split"
+devices = ["dt2"]
+
+[[firmware]]
+name = "cf.machine.site.sample_join"
 devices = ["dt2"]
 
 # Only the Digitone II has them.
@@ -232,6 +250,24 @@ name = "cf.machine.hook.frametype"
 entry = "mf_frametype"
 devices = ["dn2"]
 
+# Words 29 and 30 of a track (Digitakt II): the frame builder splits the sample number into them and rebuilds it from them. Both sites ask first whether the track's
+# machine has parameters there (`NativeWords`).
+[[hook]]
+name = "cf.machine.hook.sample_split"
+entry = "mf_sample_split"
+devices = ["dt2"]
+
+[[hook]]
+name = "cf.machine.hook.sample_join"
+entry = "mf_sample_join"
+devices = ["dt2"]
+
+# The end of the frame builder's smoother (every device): the choices of our machines (lists, pickers) go whole to the voice (`ChoiceWords`).
+[[hook]]
+name = "cf.machine.hook.smoothed"
+entry = "mf_choices"
+devices = ["dt2", "dn2", "st"]
+
 # The machine list getter (both devices): the whole function is replaced by the service's, which builds the list from the stock order and the rows, leaving out the reserved machine rows that
 # no module has filled, in a buffer of the firmware's allocator (`cf.mem.fn.new`).
 [[hook]]
@@ -339,6 +375,9 @@ mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
 mf_x_c5_ne = "hook.cf.machine.hook.clone.5.exit.1"
 mf_x_c5_eq = "hook.cf.machine.hook.clone.5.exit.2"
 mf_x_typearg = "hook.cf.machine.hook.param_code.args.exit.1"
+mf_x_split = "hook.cf.machine.hook.sample_split.exit"
+mf_x_join = "hook.cf.machine.hook.sample_join.exit"
+mf_frame_kit = "cf.machine.value.frame_kit"
 mf_x_sp_stock = "hook.cf.machine.hook.srcpage.exit.1"
 mf_x_sp_alt = "hook.cf.machine.hook.srcpage.exit.2"
 mf_spt = "cf.machine.fn.current_track_type"
@@ -348,6 +387,10 @@ mf_ret_tm0 = "hook.cf.machine.hook.type_page.count.ret"
 mf_ret_tm1 = "hook.cf.machine.hook.type_page.desc.ret"
 mf_ret_tm2 = "hook.cf.machine.hook.param_code.map.ret"
 mf_x_ft = "hook.cf.machine.hook.frametype.exit"
+mf_x_choices = "hook.cf.machine.hook.smoothed.exit"
+mf_sm_out = "cf.machine.value.smoothed"
+mf_sm_state = "cf.machine.value.smoother_state"
+mf_sm_types = "cf.machine.value.frame_kit"
 mf_x_rd = "hook.cf.machine.hook.type_reader.load.exit.1"
 mf_x_ow = "hook.cf.machine.hook.owner_type_load.exit"
 mf_rc0 = "cf.machine.site.type_reader.call.0"
@@ -367,8 +410,13 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes the page click (hooks-click.s) and the page draw (hooks-draw.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+# The peer file takes the page click (hooks-click.s), the page draw (hooks-draw.s), whose turn entry leaves through the `ret` of its hook, and the choices
+# (hooks-choices.s): this object has its own aliases.
 [object.externs]
+mf_x_choices = "hook.cf.machine.hook.smoothed.exit"
+mf_sm_out = "cf.machine.value.smoothed"
+mf_sm_state = "cf.machine.value.smoother_state"
+mf_sm_types = "cf.machine.value.track_types"
 mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
 mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
 mf_ret_code = "hook.cf.page.hook.source_code.ret"

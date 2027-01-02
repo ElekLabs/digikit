@@ -50,9 +50,11 @@ const MODULE: RowFile = RowFile::Module { named: true };
 fn a_named_module_and_a_service_with_a_text_have_a_row() {
     let row = read(Some(OPEN), None, MODULE).unwrap().unwrap();
     assert_eq!(row.export().1, 4);
-    assert!(read(Some(OPEN), Some("FX ROUTING"), RowFile::Service)
-        .unwrap()
-        .is_some());
+    assert!(
+        read(Some(OPEN), Some("FX ROUTING"), RowFile::Service)
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]
@@ -71,9 +73,7 @@ fn open_is_a_function_in_the_code() {
 #[test]
 fn a_module_takes_its_text_from_its_name_and_a_service_gives_one() {
     assert!(refused(Some(OPEN), Some("X"), MODULE).contains("only a service file"));
-    assert!(
-        refused(Some(OPEN), None, RowFile::Module { named: false }).contains("[module] name")
-    );
+    assert!(refused(Some(OPEN), None, RowFile::Module { named: false }).contains("[module] name"));
     assert!(refused(Some(OPEN), None, RowFile::Service).contains("needs a text"));
 }
 

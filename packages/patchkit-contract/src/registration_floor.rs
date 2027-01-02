@@ -2,10 +2,11 @@
 //! processor part, a content module's exports and default bindings) and [`RegistrationFloor::runtime`] picks the version. An older runtime refuses the tags, words and exports a newer one wrote, so the
 //! file names the runtime that knows them.
 
+use crate::declaration_feature::DeclarationFeatures;
 use crate::sdkgen::{
-    command_part_runtime, declaration_tables_runtime, declaration_tables_services,
-    large_arena_runtime, module_bindings_runtime, module_exports_runtime, module_menu_row_runtime,
-    parameter_stepped_runtime, parameters_part_runtime, processor_part_runtime,
+    action_numbers_runtime, command_part_runtime, declaration_tables_runtime, declaration_tables_services,
+    device_knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
+    module_menu_row_runtime, parameters_part_runtime, processor_part_runtime,
     resident_query_runtime, service_registration_runtime,
 };
 
@@ -31,10 +32,16 @@ pub struct RegistrationFloor {
     pub command_part: bool,
     /// The file carries the parameter store part (`PART_PARAMETERS`), which an older runtime would not find.
     pub parameters_part: bool,
+    /// The file carries the knob store part (`PART_DEVICE_KNOBS`), which an older runtime would not ask.
+    pub device_knobs_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
     pub module_identity: bool,
+    /// The file is a content module with a numbered action: an older runtime refuses the word as a reserved field.
+    pub action_numbers: bool,
+    /// The newer fields and flags that a content module's declaration tables use: an older runtime refuses them or does not see them.
+    pub declaration_features: DeclarationFeatures,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
     /// The file is a content module with declaration tables: an older runtime would load it and read none of them.
@@ -43,20 +50,20 @@ pub struct RegistrationFloor {
     pub large_arena: bool,
     /// The file declares a DIGIKIT menu row: an older runtime would load it and show no row.
     pub menu_row: bool,
-    /// A knob is declared `DK_PARAM_STEPPED`: an older runtime refuses the flag.
-    pub stepped_parameter: bool,
 }
 
 /// The services a content module's declaration tables require, each at the first version that takes them (an older one would load the module with nothing in it):
 /// `machines` for a module that declares a machine, `fx` for one that declares an effect.
+/// A feature of the tables can ask for a newer `machines` or `fx`.
 pub fn declaration_needs(
     machines: bool,
     effects: bool,
+    features: DeclarationFeatures,
 ) -> impl Iterator<Item = (&'static str, u32)> {
     let (machines_floor, fx_floor) = declaration_tables_services();
     [
-        machines.then_some(("machines", machines_floor)),
-        effects.then_some(("fx", fx_floor)),
+        machines.then_some(("machines", machines_floor.max(features.machines()))),
+        effects.then_some(("fx", fx_floor.max(features.fx()))),
     ]
     .into_iter()
     .flatten()
@@ -88,6 +95,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let knobs = if self.device_knobs_part {
+            device_knobs_part_runtime()
+        } else {
+            0
+        };
         let exports = if self.module_exports || self.module_identity {
             module_exports_runtime()
         } else {
@@ -95,6 +107,11 @@ impl RegistrationFloor {
         };
         let bindings = if self.module_bindings {
             module_bindings_runtime()
+        } else {
+            0
+        };
+        let numbers = if self.action_numbers {
+            action_numbers_runtime()
         } else {
             0
         };
@@ -113,21 +130,18 @@ impl RegistrationFloor {
         } else {
             0
         };
-        let stepped = if self.stepped_parameter {
-            parameter_stepped_runtime()
-        } else {
-            0
-        };
         registration
-            .max(stepped)
             .max(tables)
             .max(large)
             .max(menu_row)
             .max(processor)
             .max(command)
             .max(parameters)
+            .max(knobs)
             .max(exports)
             .max(bindings)
+            .max(numbers)
+            .max(self.declaration_features.runtime())
     }
 }
 

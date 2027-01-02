@@ -79,15 +79,29 @@ impl Voices {
 
     /// What `init` declared for the voice row `row` (a module): the eight knob ranges and the latch mask, published with the row. A latch mask needs a
     /// note_on routine (as the DSP section check says for version 3). Returns OK or E_FORMAT.
-    pub(crate) fn set_declared(&mut self, row: usize, rng: [u32; 8], latched: u32) -> i32 {
+    pub(crate) fn set_declared(
+        &mut self,
+        row: usize,
+        rng: [u32; 8],
+        latched: u32,
+        places: u32,
+    ) -> i32 {
         if row >= MAX_ROWS
             || (latched & !0xff != 0)
             || (latched != 0 && self.rows.note_on(row) == 0)
         {
             return E_FORMAT;
         }
-        self.rows.declare(row, rng, latched);
+        self.rows.declare(row, rng, latched, places);
         OK
+    }
+
+    /// The module behind registry row `k` (who runs now names a row).
+    pub(crate) fn module_of_row(&self, k: usize) -> Option<usize> {
+        if k >= MAX_ROWS || self.rows.owner(k) == 0 || self.rows.is_placeholder(k) {
+            return None;
+        }
+        Some(self.rows.owner(k) as usize - 1)
     }
 
     /// The module record (index) that owns machine type `t`.

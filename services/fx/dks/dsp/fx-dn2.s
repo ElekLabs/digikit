@@ -17,6 +17,7 @@
 .SECTION/PM seg_pmco;
 .GLOBAL _fx_dispatch;
 .GLOBAL _fxs_dispatch;
+.EXTERN _dl_slots;
 .EXTERN _fx_table;
 .EXTERN _fx_master;
 .EXTERN _fx_sv_m13;
@@ -46,6 +47,7 @@
 .EXTERN _fxs_fbuf;
 
 #include "dk_trace.inc"
+#include "dk_reply.inc"
 #include "fx-rows.inc"
 #include "fx-chain.inc"
 #include "fxsend-a.inc"

@@ -42,16 +42,18 @@ describeOn('st', 'SHOT SMP turn and fine START turn on the Syntakt', () => {
         const drawn = (screen: boolean[][]) => placeOf(screen, 'play/slot', true) !== undefined;
         // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
         await ui.tap(`TRIG ${SHOT_TRACK}`, { until: { state: () => grid(session), done: drawn, what: 'the SRC page of SHOT shows the slot icon', withinMs: 10_000 } });
-        const start = await grid(session);
-        const slotAt = placeOf(start, 'play/slot', true)!;
+        const slotAt = placeOf(await grid(session), 'play/slot', true)!;
+        // while the peer loads the slot's sample the cell shows one row of dots beside the icon, not the number: a picture to compare with is taken only with the number in it
+        const numbered = (screen: boolean[][]) =>
+          screen.slice(slotAt.y, slotAt.y + slotAt.h).filter((row) => row.slice(slotAt.x + slotAt.w, slotAt.x + SLOT_AREA.w).some(Boolean)).length > 1;
         const slotArea = (screen: boolean[][]) => area(screen, slotAt.x, slotAt.y, SLOT_AREA.w, slotAt.h);
         const cellSettled = (find: (screen: boolean[][]) => boolean, message: string) =>
           pollUntil(rt.clock, () => grid(session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
-        const slot0 = slotArea(start);
+        const slot0 = slotArea(await cellSettled(numbered, 'the slot cell shows the number of slot 0'));
         const turns = scheduledTurns(session, rt.clock);
         // the stock filter (finding 201) swallows the first counts after rest and after each step: turn until a step comes through
         expect((await turns.turnUntilMoved(smpEnc, smpOf)).value, 'a turn of +1 on SMP moves it to slot 1').toBe(1);
-        const slot1 = slotArea(await cellSettled((s) => slotArea(s) !== slot0, 'the slot cell repaints after a turn of +1'));
+        const slot1 = slotArea(await cellSettled((s) => numbered(s) && slotArea(s) !== slot0, 'the slot cell shows the number of slot 1 after a turn of +1'));
         expect((await turns.turnUntilMoved(smpEnc, smpOf, -4)).value, 'a turn of -1 on SMP moves it back to slot 0').toBe(0);
         await cellSettled((s) => slotArea(s) === slot0, 'the slot cell shows slot 0 again');
         expect((await turns.turnUntilMoved(smpEnc, smpOf)).value, 'slot 1 again').toBe(1);
@@ -90,9 +92,9 @@ describeOn('st', 'SHOT SMP turn and fine START turn on the Syntakt', () => {
   });
 
   test('fine turn: the first page turns START in whole units; the wave page, zoomed in, in fine steps that move the marker by about a column', async () => {
-    await withShot([SHOT_TRACK], async ({ rt, base }) => {
+    await withShot([SHOT_TRACK], async ({ rt }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
-      const view = await sourceView(rt, base.object);
+      const view = await sourceView(rt);
       const raw = () => storedKnobWord(rt, device, SHOT_TRACK, POSITION.start);
       const turns = scheduledTurns(rt.session, rt.clock);
 

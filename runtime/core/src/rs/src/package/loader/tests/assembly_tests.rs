@@ -50,6 +50,7 @@ mod relay;
 mod sample_clients;
 mod settings_page;
 mod settings_scopes;
+mod voice_rule;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -145,7 +146,12 @@ pub(super) fn damage_count(file: &mut Vec<u8>, count: &str) {
         .b as usize;
     let image = be(file, dkheader::H_IMAGE_OFF) as usize;
     file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
-    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
+    // the damage is in what the sha vouches for, not in the sha
+    reseal(file);
+}
+
+/// Writes the file's own sha256 (over the file with the field read as zeros), as the packer does, after a case changed its bytes.
+pub(super) fn reseal(file: &mut [u8]) {
     let n = file.len() as u32;
     let mut sha = dkrt_abi::sha256::Sha::new();
     let mut got = [0u8; 32];
@@ -2515,8 +2521,8 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
             .count();
         assert_eq!(keys.count(tag::HOOKS), 6, "{}", dev.name);
         assert_eq!(present, 6, "{}: every hook has a site", dev.name);
-        // the functions the service gives modules: current, status, list, get, modules, settings, read, and the four of the record part
-        assert_eq!(keys.count(tag::EXPORTS), 11, "{}", dev.name);
+        // the functions the service gives modules: current, status, list, get, modules, settings, read, the four of the record part and the project setting's put
+        assert_eq!(keys.count(tag::EXPORTS), 12, "{}", dev.name);
     }
 }
 
@@ -4171,8 +4177,8 @@ fn a_module_that_calls_the_package_needs_the_runtime_that_serves_it_and_the_tabl
 }
 
 /// The growth rule of a style struct that crosses into the package (`dk_param_row_style`, `dk_param_page_style`; the rule is on the struct in the SDK header): a style that grows raises the `since` of
-/// every import that reads it, so a newer module on an older runtime is refused at load and never draws against fields the runtime ignores. The readers of the row style are the cell, the
-/// row and the page draws; the page style's is the page draw. The floor of a style is the newest `since` of its readers: the readers that read only that style have all of it, and a reader that
+/// every import that reads it, so a newer module on an older runtime is refused at load and never draws against fields the runtime ignores. The readers of the row style are the cell
+/// and the row draws (the page draw is linked into the module that calls it). The floor of a style is the newest `since` of its readers: the readers that read only that style have all of it, and a reader that
 /// also reads another style may be newer, never older.
 #[test]
 fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
@@ -4191,10 +4197,6 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
             "{n} reads dk_param_row_style: its since is the style's floor"
         );
     }
-    assert!(
-        at("dk_param_page_draw") >= row_floor,
-        "dk_param_page_draw reads dk_param_row_style: its since is not below the style's floor"
-    );
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let file = packed(*dev, COMPONENT_USER.leaf, "dkm", COMPONENT_USER.nx);
         let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
@@ -4213,16 +4215,12 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
 }
 
 /// The growth rule of the browser list's structs (`dk_browser_view` and `dk_browser_list_style`; the rule is on the structs in the SDK header): a view or a style that grows raises the `since` of every
-/// import that reads it, so a newer module on an older runtime is refused at load. The three draws read both structs and all were added together: they share the floor, and a module that calls one
+/// import that reads it, so a newer module on an older runtime is refused at load. The draws read both structs and all were added together: they share the floor, and a module that calls one
 /// carries it. The item array's stride is the view's `item_size`, so an item that grows is the view's growth.
 #[test]
 fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
     let (since, _, _) = sdk_versions();
-    let readers = [
-        "dk_browser_list_draw",
-        "dk_browser_list_advance",
-        "dk_focus_list_draw",
-    ];
+    let readers = ["dk_browser_list_draw", "dk_browser_list_advance"];
     let floor = readers.iter().map(|n| since[*n]).max().unwrap();
     for n in readers {
         assert_eq!(
@@ -4236,7 +4234,7 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
         assert!(
             import_names(&file)
                 .iter()
-                .any(|n| n == "dk_focus_list_draw"),
+                .any(|n| n == "dk_browser_list_draw"),
             "{}: the fixture draws no list",
             dev.name
         );
@@ -4244,29 +4242,6 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
             word >= floor,
             "{}: a module that draws a browser list is below the structs' floor",
             dev.name
-        );
-    }
-}
-
-/// The imports of the chooser view share one floor: every verb reads the caller's `dk_chooser_view` by the layout of this runtime's header. The growth rule of that struct is in
-/// <dk/ui/controls/chooser_view.h>: it grows only with a MINOR of the runtime, and the size check of `dk_chooser_view_attach_sized` is the net under that rule. A raised `since` alone does not
-/// refuse an older module.
-#[test]
-fn every_dk_chooser_view_import_has_the_same_since() {
-    let (since, _, _) = sdk_versions();
-    let verbs: Vec<&String> = since
-        .keys()
-        .filter(|n| n.starts_with("dk_chooser_view_"))
-        .collect();
-    assert!(
-        verbs.len() >= 10,
-        "the chooser view has its verbs: {verbs:?}"
-    );
-    let floor = verbs.iter().map(|n| since[*n]).max().unwrap();
-    for n in verbs {
-        assert_eq!(
-            since[n], floor,
-            "{n}: every verb reads the same struct, so the floor is shared"
         );
     }
 }
@@ -4859,9 +4834,9 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // the machines service takes the machine list's sites and the fx service its pages': a table with none would prove nothing
         assert!(sites >= 20, "{}: {sites} claims", dev.name);
         // the machines service's sites (docs/plans/extensibility.md section 5): one hook on the list getter replaced the patches of the list builder, the rank hook and the copy. A device
-        // without page rows has 8 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
-        // draw hook for 7) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
-        // getter) and 1 slot. The patch of the Sound class's knob method adds one site on every device (it covers the Digitone II's multi-source page too). Every entry is a hook, a slot or that patch. A device whose service has no hook (a peer-CPU device) has none of them.
+        // without page rows has 11 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries the getter and the end of the smoother; the SRC page merges into the
+        // draw hook for 7; the two places where the frame builder splits and rebuilds the sample number) and 2 DSP slots; a device with page rows has 13 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries, the
+        // getter and the end of the smoother) and 1 slot. The patch of the Sound class's knob method adds one site on every device (it covers the Digitone II's multi-source page too). Every entry is a hook, a slot or that patch. A device whose service has no hook (a peer-CPU device) has none of them.
         let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
         let claims = sheet
             .platform_claims(PackageId((PROVIDER_BASE + machines) as u8))
@@ -4872,7 +4847,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         if claims != 0 {
             assert_eq!(
                 claims,
-                if page_rows { 12 + 1 + 1 } else { 8 + 2 + 1 },
+                if page_rows { 13 + 1 + 1 } else { 11 + 2 + 1 },
                 "{}: the machines service's sites and slots",
                 dev.name
             );

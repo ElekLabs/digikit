@@ -12,14 +12,25 @@
         { "dependentTasksOutputFiles": "dist/script-vm-wasm/**/*.wasm", "transitive": false }
       ]
     },
+    "script-vm-host": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "The static library a host C test links for the real script reader of script_vm/: dist/mantra-script-vm/release/libmantra_script_vm.a.",
+      "outputs": ["{workspaceRoot}/dist/mantra-script-vm/release/libmantra_script_vm.a"],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs -- cargo build --manifest-path modules/tool/digikit/mantra/script_vm/Cargo.toml --release --locked --offline --config profile.release.lto=true --target-dir dist/mantra-script-vm",
+        "cwd": "."
+      }
+    },
     "test-host": {
       "inputs": ["...", "{workspaceRoot}/packages/script-lang/src/**/*", "{workspaceRoot}/packages/script-lang/package.json"]
     },
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: the device page's C on the real dk_focus glue (the static library of dkrt-focus-host), over a fake view pool, settings store, sequencer and canvas; and spiral and gravity as scripts of the generator language against the C generators.",
+      "description": "Level integration: the saved scripts in mantra's C over the Rust of script_vm/, a fake card folder and fake services; the device page's C on the real dk_focus glue (the static library of dkrt-focus-host), over a fake view pool, settings store, sequencer and canvas; and the shipped scripts on the wasm interpreter.",
       "dependsOn": [
+        "script-vm-host",
         { "projects": ["dkrt-focus-host"], "target": "build" },
         { "projects": ["script-vm-wasm"], "target": "wasm" }
       ],
@@ -27,7 +38,9 @@
         "hostCIntegration",
         "{workspaceRoot}/vitest.host/module-pack-tests.json",
         "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
+        "{workspaceRoot}/sdk/src/{core,ui}/**/*.c",
         { "dependentTasksOutputFiles": "dist/focus-host/release/libdkrt_focus_host.a", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/mantra-script-vm/release/libmantra_script_vm.a", "transitive": false },
         "{workspaceRoot}/packages/script-lang/src/**/*",
         { "dependentTasksOutputFiles": "dist/script-vm-wasm/**/*.wasm", "transitive": false }
       ],
@@ -58,6 +71,13 @@
         "dsp": "zero",
         "modules": ["core/services/shortcuts", "core/services/sequencer"],
         "firmwareOnly": "the interpreter in mantra's ColdFire object picking from the trigs of the firmware's pattern, following a trig edit made by the panel, and the pass clock giving a script its turns; wander's rules are integration tests on the wasm interpreter, the turns and the out-of-date rule are host tests"
+      },
+      {
+        "files": ["tests/saved-scripts.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "zero",
+        "modules": ["core/services/shortcuts", "core/services/sequencer"],
+        "firmwareOnly": "the card reads of the module's tick between the firmware's own tasks, an upload that replaces and deletes a script while the sequencer plays, and the stored setting after a restart; the reader, the store and their errors are integration tests"
       },
       {
         "files": ["tests/freeze.device.test.ts"],

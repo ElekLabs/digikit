@@ -219,21 +219,6 @@ pub type DkDebugLogSinkSetFn = unsafe extern "C" fn(sink: *mut u8, tick: *mut u8
 /// `dk_debug_speed_flags`: Reads and changes the switches of the fast file transfer. The switches are on after each boot and are not saved. Bit 0: the runtime hashes a received file only one time, when it reads it back from the card. Bit 2: that hash runs during the next card read. See <dk/platform/debug.h>.
 pub type DkDebugSpeedFlagsFn = unsafe extern "C" fn(clear: u32, set: u32) -> u32;
 
-/// `dk_sample_viewport_init`: Prepares a `dk_sample_viewport`, the zoom state of a sample display (32 bytes on a 4-byte boundary). Call it one time before each other `dk_sample_viewport_*` call. A second call resets the state. See <dk/ui/controls/sample_viewport.h>.
-pub type DkSampleViewportInitFn = unsafe extern "C" fn(vp: *mut u8) -> i32;
-
-/// `dk_sample_viewport_enter`: Call it when the page opens. It takes the sample length, the width of the plot and the two markers. START becomes the active marker, and the view shows it, in the centre when it was outside. A new length or width first shows the whole sample. Read the view with `dk_sample_viewport_sync`.
-pub type DkSampleViewportEnterFn = unsafe extern "C" fn(vp: *mut u8, input: *const u8) -> i32;
-
-/// `dk_sample_viewport_sync`: Call it when you draw the page. It takes the two markers and returns the view. The marker that changed since the last call becomes the active one (START when both changed), and the view follows it. A new length or width shows the whole sample. The same values again change nothing.
-pub type DkSampleViewportSyncFn = unsafe extern "C" fn(vp: *mut u8, input: *const u8, out: *mut u8) -> i32;
-
-/// `dk_sample_viewport_zoom`: Zooms the view by `delta` steps. Step 0 shows the whole sample. Step z shows 2^(z/8) times less of it. The last step is one frame for each column. The active marker keeps its place, and a marker outside the view moves to the centre. The call does nothing before the first `enter` or `sync`. Read the view with the next sync.
-pub type DkSampleViewportZoomFn = unsafe extern "C" fn(vp: *mut u8, delta: i32) -> i32;
-
-/// `dk_frame_window_frame_of_word`: Returns the frame for a START or END parameter word: `frames` * `word` / 0x7f00. See <dk/sample/frame_window.h>.
-pub type DkFrameWindowFrameOfWordFn = unsafe extern "C" fn(frames: u32, word: u32) -> u32;
-
 /// `dk_playhead_position`: Reads where the voice of a track plays now. Only a page with DK_PAGE_PLAYHEAD on the screen gets a position. See <dk/platform/playhead.h>.
 pub type DkPlayheadPositionFn = unsafe extern "C" fn(track: u32, frame: *mut u32, slot: *mut u32) -> i32;
 

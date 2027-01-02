@@ -47,9 +47,6 @@ fn a_declaration_of_every_kind_passes() {
     }];
     declared.parameters[0].arg = 3;
     assert_eq!(problem(&declared), None);
-    // a later, longer layout reads as this one
-    declared.longer = 8;
-    assert_eq!(problem(&declared), None);
 }
 
 #[test]
@@ -123,7 +120,7 @@ fn values_and_ranges_are_ones_the_fields_hold() {
         rule(Param { flags: 4, ..k() }),
         Rule::FieldOfNoKind("DK_PARAM_STEPPED")
     );
-    assert_eq!(rule(Param { flags: 8, ..k() }), Rule::BadValue("flags"));
+    assert_eq!(rule(Param { flags: 16, ..k() }), Rule::BadValue("flags"));
     assert_eq!(problem(&with(vec![Param { flags: 4, ..e() }])), None);
     assert_eq!(rule(Param { display: 3, ..e() }), Rule::BadValue("display"));
     // one value only, as the builder calls allow
@@ -339,4 +336,71 @@ fn a_page_with_no_draw_and_no_input_names_the_knob_page() {
     let mut effect = with(vec![effect_knob("ascend", "b")]);
     effect.pages = vec![knob_page("ascend")];
     assert_eq!(problem(&effect).unwrap().rule, Rule::UnknownUnit);
+}
+
+#[test]
+fn a_list_offers_options_with_retired_ones_and_dependents_name_it() {
+    // offered 0, 4, 5, 3; 1 is retired for 4 and 2 for 5
+    let list = || Param {
+        max: 5 << 8,
+        def: 3 << 8,
+        feel: layout::ROW_PLAY as u16,
+        offered: 0x4651,
+        retired: 0x0650,
+        ..knob("pluck", "play")
+    };
+    let loop_ = || Param {
+        depends: Some("play"),
+        ..knob("pluck", "loop")
+    };
+    assert_eq!(problem(&with(vec![list(), loop_()])), None);
+    let bad = |p: Param, name| assert_eq!(refused(vec![p]), (0, Rule::BadValue(name)));
+    let with_options = |offered, retired| Param {
+        offered,
+        retired,
+        ..list()
+    };
+    bad(with_options(0x4651, 0x0250), "retired"); // the successor of 2 is not offered
+    bad(with_options(0x4651, 0x0003), "retired"); // 0 is offered and retired
+    bad(with_options(0x4641, 0x0650), "offered"); // 3 twice
+    bad(with_options(0x4051, 0), "offered"); // a gap in the list
+    bad(
+        Param {
+            def: 1 << 8,
+            ..list()
+        },
+        "def",
+    );
+    let plain = Param {
+        retired: 0,
+        ..list()
+    };
+    assert_eq!(
+        refused(vec![plain, loop_()]),
+        (1, Rule::BadValue("depends"))
+    );
+    assert_eq!(
+        refused(vec![loop_(), list()]),
+        (0, Rule::BadValue("depends"))
+    );
+}
+
+#[test]
+fn a_parameter_of_the_72_bytes_before_lists_loads_as_before() {
+    let mut declared = with(vec![knob("pluck", "start"), knob("pluck", "end")]);
+    declared.longer = -((layout::PARAMETER_DEF_BYTES - layout::PARAMETER_DEF_V1_BYTES) as i32);
+    assert_eq!(problem(&declared), None);
+}
+
+#[test]
+fn a_module_with_more_lists_than_all_modules_may_have_is_refused() {
+    let list = |id| Param {
+        offered: 0x21,
+        ..knob("pluck", id)
+    };
+    let mut ids = vec![list("a"), list("b"), list("c"), list("d"), list("e")];
+    for p in &mut ids {
+        (p.max, p.def, p.feel) = (1 << 8, 0, layout::ROW_PLAY as u16);
+    }
+    assert_eq!(refused(ids), (4, Rule::BadValue("offered")));
 }

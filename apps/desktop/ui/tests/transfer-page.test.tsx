@@ -13,6 +13,9 @@ import {
   emptyDeviceSession,
 } from '@digi/workbench-core/transfer/fake-app.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
+import { FakeHeaders } from '@digi/workbench-core/modules/fake-headers.ts';
+import { ROLE_SERVICE } from '@digi/workbench-core/modules/header-reader.ts';
+import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import { installModules } from '@digi/workbench-core/transfer/transfer-core.ts';
 import type { TransferEnv } from '@digi/workbench-core/transfer/env.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
@@ -35,10 +38,15 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function page(library: Partial<TransferEnv['library']> = {}, sessions?: ReturnType<typeof createFakeSessions>) {
+async function page(
+  library: Partial<TransferEnv['library']> = {},
+  sessions?: ReturnType<typeof createFakeSessions>,
+  headers?: FakeHeaders,
+) {
   const log: JobLogLine[] = [];
   const app = createFakeTransferApp({
     sessions,
+    ...(headers && { needs: async () => stubNeeds(headers) }),
     env: {
       library: {
         scan: async () => [{ path: 'modules/x.dkm', size: 0, uncompiled }],
@@ -113,13 +121,21 @@ test('an Import that fails reaches the Log as an error', async () => {
 });
 
 const pathOf = (id: string) => `modules/tool/${id.replace('/', '-')}.dkm`;
-const moduleFile = (id: string) => fakeDkm({ name: id }).slice(0, 0xa0);
+/** `salt`: another build of the same module. */
+const moduleFile = (id: string, salt = 0) => {
+  const b = fakeDkm({ name: id, size: 0xa0 });
+  b[0x70] = salt;
+  return b;
+};
 
-/** A device whose card holds one file per module id, each another build than the library's. */
-const oldCard = (ids: string[]) =>
+/** A device whose card holds one file per module id, and `others`; each another file than the library's. */
+const oldCard = (ids: string[], others: string[] = []) =>
   createFakeSessions(() => {
     const base = emptyDeviceSession();
-    const files = new Map(ids.map((id) => [pathOf(id), moduleFile(id)]));
+    const files = new Map([
+      ...ids.map((id) => [pathOf(id), moduleFile(id)] as const),
+      ...others.map((path) => [path, new Uint8Array(0xa0)] as const),
+    ]);
     return {
       ...base,
       info: async () => ({ ...(await base.info()), caps: 1 << CAP.READ, free_bytes: 1 << 20 }),
@@ -128,76 +144,48 @@ const oldCard = (ids: string[]) =>
     };
   });
 
-const ids = ['a/x', 'test/t'];
+const ids = ['digikit/x', 'digikit/t'];
+const FX = 'services/fx.dks';
 
-/** The page over a card with `ids` out of date and a module `a/new` that is not on it. */
-async function oldCardPage() {
-  const all = [...ids, 'a/new'];
-  const scan = async () => all.map((id) => ({ path: pathOf(id), size: 0xa0 }));
-  const read = async (_device: string, path: string) => moduleFile(all.find((id) => pathOf(id) === path)!);
-  const rendered = await page({ scan, read }, oldCard(ids));
-  const { root } = rendered;
-  const button = (name: RegExp) =>
-    Array.from(root.querySelectorAll('button')).find((b) => name.test(b.textContent)) as HTMLButtonElement;
-  const replace = () => button(/^Replace$/);
-  const atBoot = () => root.querySelector('label[title^="After the upload"] input') as HTMLInputElement;
-  await vi.waitFor(() => expect(replace()).toBeDefined());
-  return { ...rendered, button, replace, atBoot };
-}
+/** A needs reader over `headers` that finds no needs: the library's service file is told to it. */
+const stubNeeds = (headers: FakeHeaders) => ({
+  read: () => ({ error: 'stub needs reader' }),
+  of: () => null,
+  fit: () => ({ each: [], set: null, line: '' }),
+  keys: () => ({ repeat: null, shared: null, missing: null }),
+  header: (bytes: Uint8Array) => headers.header(bytes),
+});
 
-test('Replace ticks the out-of-date modules, shows a hidden test module and turns load at boot on, and installs nothing', async () => {
-  const { app, root, replace, atBoot } = await oldCardPage();
-  expect(root.textContent).toContain('2 modules are out of date.');
-  app.state.setTicks(new Set(['a/new']));
-  expect(atBoot().checked).toBe(false);
-
-  replace().click();
-  expect(app.state.ticks()).toEqual(new Set(ids));
-  expect(app.state.showTests()).toBe(true);
-  expect(atBoot().checked).toBe(true);
-  expect(app.state.busy()).toBe('');
-
-  void (await import('@digi/workbench-core/transfer/run-transfer.ts')).runTransfer(
-    app,
-    'Reading',
-    () => new Promise<void>(() => {}),
+test('Replace runs the card step at once for the modules and the service that the line counts, and installs nothing', async () => {
+  const headers = new FakeHeaders(true);
+  const fx = fakeDkm({ name: 'fx', size: 0xa0 });
+  headers.add(fx, { role: ROLE_SERVICE, table: { provides: [[nameHash('fx'), 0x010000]] } });
+  const scan = async () => [...ids.map((id) => ({ path: pathOf(id), size: 0xa0 })), { path: FX, size: 0xa0 }];
+  const read = async (_device: string, path: string) =>
+    path === FX
+      ? fx
+      : moduleFile(
+          ids.find((id) => pathOf(id) === path)!,
+          1,
+        );
+  const { app, root } = await page({ scan, read }, oldCard(ids, [FX]), headers);
+  const replace = () =>
+    Array.from(root.querySelectorAll('button')).find((b) => b.textContent === 'Replace') as HTMLButtonElement;
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain('2 modules are out of date. 1 service file is out of date.'),
   );
-  await settle();
-  expect(replace().disabled).toBe(true);
-});
-
-test('the load at boot of Replace goes off with its selection and on a change of target', async () => {
-  const { app, replace, atBoot } = await oldCardPage();
-  replace().click();
-  app.state.setTicks(new Set(['a/x', 'a/new']));
-  expect(atBoot().checked).toBe(true);
-  app.state.setTicks(new Set(['a/new']));
-  expect(atBoot().checked).toBe(false);
-  app.state.setTicks(new Set(ids));
-  expect(atBoot().checked).toBe(false);
+  const step = vi
+    .spyOn(app.backend, 'updateCardFiles')
+    .mockResolvedValue({ written: [FX, ...ids.map(pathOf)], updated: ids, notUpdated: [], restartDue: true });
+  const install = vi.spyOn(app.backend, 'install');
 
   replace().click();
-  app.state.forgetDevice();
-  expect(atBoot().checked).toBe(false);
-});
+  await vi.waitFor(() => expect(app.state.busy()).toBe(''));
 
-test('the load at boot of Replace goes off when the install fails; the one the user turned on stays', async () => {
-  const { app, button, replace, atBoot } = await oldCardPage();
-  const failing = vi.spyOn(app.backend, 'install').mockRejectedValue(new Error('no'));
-  const install = async () => {
-    button(/^Install \(/).click();
-    await vi.waitFor(() => expect(app.state.busy()).toBe(''));
-    await settle();
-  };
-  replace().click();
-  await install();
-  expect(failing).toHaveBeenCalledTimes(1);
-  expect(atBoot().checked).toBe(false);
-
-  atBoot().click();
-  app.state.setTicks(new Set(['a/x']));
-  await install();
-  expect(atBoot().checked).toBe(true);
+  expect(step).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(Function), 'emulator');
+  expect(install).not.toHaveBeenCalled();
+  expect(app.state.ticks()).toEqual(new Set());
+  expect(app.state.log()).toEqual(['Card files updated: 3.', 'Restart the device to load them.']);
 });
 
 test('a module refused for another service build is out of date until it is installed, again after a restart that still refuses it', async () => {
@@ -231,24 +219,23 @@ test('a module refused for another service build is out of date until it is inst
     await vi.waitFor(() => expect(app.state.busy()).toBe(''));
     await settle();
   };
-  const replaceAndInstall = async () => {
-    button(/^Replace$/).click();
-    // no restart: Replace's load at boot off
-    (root.querySelector('label[title^="After the upload"] input') as HTMLInputElement).click();
+  const installRow = async () => {
+    app.state.setTicks(new Set(['a/x']));
+    await settle();
     button(/^Install \(1\)$/).click();
     await idle();
     await vi.waitFor(() => expect(line()).toBe(false));
   };
   await vi.waitFor(() => expect(line()).toBe(true));
 
-  await replaceAndInstall();
+  await installRow();
 
   button(/^Restart$/).click();
   await idle();
   await vi.waitFor(() => expect(line()).toBe(true));
 
   // another target knows nothing of that install
-  await replaceAndInstall();
+  await installRow();
   await app.target.selectTarget({ kind: 'midi', port: 'another' });
   await vi.waitFor(() => expect(line()).toBe(true));
 });

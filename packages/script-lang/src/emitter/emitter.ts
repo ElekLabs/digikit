@@ -6,7 +6,7 @@ import { ExpressionEmitter } from './expression-emitter.ts';
 import { Constants, FunctionCode } from './function-code.ts';
 import { StatementEmitter } from './statement-emitter.ts';
 
-export function emit(checked: Checked): Compiled {
+export function emit(checked: Checked, description = ''): Compiled {
   const constants = new Constants();
   const emitFn = (fn: FnInfo): CompiledFn => {
     const code = new FunctionCode(constants, fn.args.length, fn.decl);
@@ -17,11 +17,13 @@ export function emit(checked: Checked): Compiled {
     return code.finish();
   };
   return {
+    description,
     params: checked.program.params.map((p) => ({
       name: p.name,
       min: p.min,
       max: p.max === 'length' ? LENGTH_BOUND : p.max,
       def: p.def,
+      choices: p.choices,
     })),
     fns: checked.fns.map(emitFn),
     consts: constants.values,

@@ -40,7 +40,9 @@ pub(super) fn of<M: Memory>(declaration: &Declaration<'_, M>, problem: &Problem)
         TableKind::Pages => Err(*problem),
     };
     // the words of a taken id name it themselves
-    let id = id.ok().filter(|_| !matches!(problem.rule, Rule::ParameterIdTaken(_)));
+    let id = id
+        .ok()
+        .filter(|_| !matches!(problem.rule, Rule::ParameterIdTaken(_)));
     let named = id.map_or_else(String::new, |id| {
         format!(" ({:?})", String::from_utf8_lossy(id))
     });

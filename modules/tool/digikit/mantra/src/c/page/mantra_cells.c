@@ -18,43 +18,37 @@ static int32_t clamp(int32_t v, int32_t lo, int32_t hi)
 }
 
 /* 0 when the cell is not a param cell. */
-static const dk_generator_param *param_of(const track_input *in, uint32_t index)
+static const script_vm_param *param_of(const track_input *in, uint32_t index)
 {
-    const dk_generator_info *g = in->setting->generator;
-    if (!g || index < TRACK_CELL_PARAM || index - TRACK_CELL_PARAM >= g->param_count)
+    const mantra_script *g = in->setting->generator;
+    if (!g || index < TRACK_CELL_PARAM || index - TRACK_CELL_PARAM >= g->declared.param_count)
         return 0;
-    return &g->params[index - TRACK_CELL_PARAM];
+    return &g->declared.params[index - TRACK_CELL_PARAM];
 }
 
-static int32_t param_min(const dk_generator_param *p)
+static int32_t param_max(const script_vm_param *p, const track_input *in)
 {
-    return p->kind == DK_GENERATOR_CHOICE ? 0 : p->min;
-}
-
-static int32_t param_max(const dk_generator_param *p, const track_input *in)
-{
-    if (p->kind == DK_GENERATOR_LENGTH_VALUE && in->length && (int32_t)in->length < p->max)
+    const int32_t max = mantra_script_param_max(p);
+    if (p->max == SCRIPT_VM_LENGTH_BOUND && in->length && (int32_t)in->length < max)
         return (int32_t)in->length;
-    if (p->kind == DK_GENERATOR_CHOICE)
-        return p->choice_count ? (int32_t)p->choice_count - 1 : 0;
-    return p->max;
+    return max;
 }
 
 /* Uses the declared range, so the knob feel does not change with the track's length. */
-static int is_large(const dk_generator_param *p)
+static int is_large(const script_vm_param *p)
 {
-    return p->kind != DK_GENERATOR_CHOICE && p->max - p->min > STEPPED_WIDTH_MAX;
+    return !p->choice_count && mantra_script_param_max(p) - p->min > STEPPED_WIDTH_MAX;
 }
 
-static int32_t param_value(const dk_generator_param *p, const track_input *in, uint32_t index)
+static int32_t param_value(const script_vm_param *p, const track_input *in, uint32_t index)
 {
-    return clamp(in->setting->values[index - TRACK_CELL_PARAM], param_min(p), param_max(p, in));
+    return clamp(in->setting->values[index - TRACK_CELL_PARAM], p->min, param_max(p, in));
 }
 
 static uint32_t generator_index(const track_input *in)
 {
     for (uint32_t i = 0; i < in->generator_count; ++i)
-        if (&in->generators[i] == in->setting->generator)
+        if (in->generator_at(i) == in->setting->generator)
             return i;
     return 0;
 }
@@ -68,8 +62,8 @@ uint32_t track_cells_count(const track_input *in)
 {
     if (track_input_state(in) == PAGE_NO_TRACK)
         return 0;
-    const dk_generator_info *g = in->setting->generator;
-    return TRACK_CELL_PARAM + (g ? g->param_count : 0u);
+    const mantra_script *g = in->setting->generator;
+    return TRACK_CELL_PARAM + (g ? g->declared.param_count : 0u);
 }
 
 static dk_cell number(int32_t min, int32_t max, int32_t value, uint32_t feel)
@@ -79,7 +73,7 @@ static dk_cell number(int32_t min, int32_t max, int32_t value, uint32_t feel)
 
 void track_cells_fill(const track_input *in, uint32_t index, dk_cell *out)
 {
-    const dk_generator_param *p = param_of(in, index);
+    const script_vm_param *p = param_of(in, index);
     if (index == TRACK_CELL_ON)
         *out = number(0, 1, in->setting->on ? 1 : 0, DK_FEEL_STEPPED);
     else if (index == TRACK_CELL_GENERATOR && !in->setting->generator)
@@ -89,10 +83,10 @@ void track_cells_fill(const track_input *in, uint32_t index, dk_cell *out)
     else if (!p)
         *out = number(0, 0, 0, DK_FEEL_STEPPED);
     else if (is_large(p))
-        *out = number(param_min(p) * WORD, param_max(p, in) * WORD,
-                      param_value(p, in, index) * WORD, DK_ROW_ENCODER);
+        *out = number(p->min * WORD, param_max(p, in) * WORD, param_value(p, in, index) * WORD,
+                      DK_ROW_ENCODER);
     else
-        *out = number(param_min(p), param_max(p, in), param_value(p, in, index), DK_FEEL_STEPPED);
+        *out = number(p->min, param_max(p, in), param_value(p, in, index), DK_FEEL_STEPPED);
 }
 
 static void face_of(track_cell_face *out, const char *label, int32_t value, int32_t min,
@@ -114,17 +108,23 @@ void track_cells_face(const track_input *in, uint32_t index, track_cell_face *ou
         return;
     }
     if (index == TRACK_CELL_GENERATOR) {
-        const dk_generator_info *g = in->setting->generator;
+        const mantra_script *g = in->setting->generator;
         face_of(out, "Gen", g ? (int32_t)generator_index(in) : 0, 0, last_generator(in));
-        dk_text_copy(out->text, TRACK_CELL_TEXT_MAX, g ? g->label : "?");
+        if (g)
+            mantra_script_label(g->name, out->text, TRACK_CELL_TEXT_MAX);
+        else
+            dk_text_copy(out->text, TRACK_CELL_TEXT_MAX, "?");
         return;
     }
-    const dk_generator_param *p = param_of(in, index);
+    const script_vm_param *p = param_of(in, index);
     if (!p)
         return;
-    face_of(out, p->label, param_value(p, in, index), param_min(p), param_max(p, in));
-    if (p->kind == DK_GENERATOR_CHOICE && p->choices && (uint32_t)out->value < p->choice_count)
-        dk_text_copy(out->text, TRACK_CELL_TEXT_MAX, p->choices[out->value]);
+    char label[TRACK_CELL_TEXT_MAX];
+    mantra_script_label(p->name, label, sizeof label);
+    face_of(out, label, param_value(p, in, index), p->min, param_max(p, in));
+    if ((uint32_t)out->value < p->choice_count)
+        dk_text_copy(out->text, TRACK_CELL_TEXT_MAX,
+                     mantra_script_param_choice(p, (uint32_t)out->value));
     else {
         char number_text[12];
         dk_text_itoa(number_text, out->value);
@@ -147,7 +147,7 @@ static int edit_generator(page_edit *out, const track_input *in, int32_t value)
     const int gone = !in->setting->generator;
     if (!in->generator_count || value == (gone ? MISSING_VALUE : (int32_t)generator_index(in)))
         return 0;
-    out->generator = &in->generators[gone ? 0 : clamp(value, 0, last_generator(in))];
+    out->generator = in->generator_at((uint32_t)(gone ? 0 : clamp(value, 0, last_generator(in))));
     return 1;
 }
 
@@ -161,10 +161,10 @@ int track_cells_edit(page_edit *out, const track_input *in, uint32_t index, int3
         return edit_on(out, in, value, func);
     if (index == TRACK_CELL_GENERATOR)
         return edit_generator(out, in, value);
-    const dk_generator_param *p = param_of(in, index);
+    const script_vm_param *p = param_of(in, index);
     if (!p)
         return 0;
-    const int32_t to = clamp(is_large(p) ? value / WORD : value, param_min(p), param_max(p, in));
+    const int32_t to = clamp(is_large(p) ? value / WORD : value, p->min, param_max(p, in));
     if (to == param_value(p, in, index))
         return 0;
     out->has_value = 1;

@@ -7,12 +7,14 @@ mod refusal;
 
 pub use against_manifest::ID_LIST;
 
+use crate::declaration_feature::{DeclarationFeature, DeclarationFeatures};
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::module_shortcuts::TableSizes;
-use crate::packed_table::PackedTable;
+use crate::packed_table::{EntrySizes, PackedTable};
+use dkrt_sdk::choice::{GLYPH_OFF_KIND, narrow_number};
 use dkrt_sdk::declaration as layout;
-use module_tables::{Declaration, TableKind, check};
+use module_tables::{Declaration, Memory, ParameterDef, RecordSizes, TableKind, check};
 
 /// One machine or effect, with the routes of an effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,59 +27,74 @@ struct Unit {
 pub struct PackedDeclaration {
     machines: Vec<Unit>,
     effects: Vec<Unit>,
-    /// (the unit's id, `-` for a setting of the module; the parameter's id), in table order
-    parameters: Vec<(String, String)>,
+    /// (the unit's id, `-` for a setting of the module; the parameter's id; `DK_PARAM_KEEPS_LEVEL`), in table order
+    parameters: Vec<(String, String, bool)>,
     pages: u32,
-    stepped: bool,
+    /// The newer fields and flags that the parameters use.
+    features: DeclarationFeatures,
     exports: Vec<(u32, u32)>,
+    /// (the parameter's id, how many values): the narrow numbers of the machines, which the firmware smooths
+    gliding: Vec<(String, i32)>,
 }
 
 fn tables() -> [(TableKind, PackedTable); 4] {
     let max = crate::sdkgen::limits_max();
-    let table = |table, count, entry, max| PackedTable {
-        table,
-        count,
-        entry,
-        max,
+    let table = |kind, table, count, max| {
+        let entry = EntrySizes::GivenOut(RecordSizes::of(kind));
+        (
+            kind,
+            PackedTable {
+                table,
+                count,
+                entry,
+                max,
+            },
+        )
     };
     [
-        (
+        table(
             TableKind::Machines,
-            table(
-                "dk_module_machines",
-                "dk_module_machines_count",
-                layout::MACHINE_DEF_V1_BYTES,
-                max.machine_rows as u32,
-            ),
+            "dk_module_machines",
+            "dk_module_machines_count",
+            max.machine_rows as u32,
         ),
-        (
+        table(
             TableKind::Effects,
-            table(
-                "dk_module_effects",
-                "dk_module_effects_count",
-                layout::EFFECT_DEF_V1_BYTES,
-                max.fx_slots as u32,
-            ),
+            "dk_module_effects",
+            "dk_module_effects_count",
+            max.fx_slots as u32,
         ),
-        (
+        table(
             TableKind::Parameters,
-            table(
-                "dk_module_parameters",
-                "dk_module_parameters_count",
-                layout::PARAMETER_DEF_V1_BYTES,
-                max.param_rows as u32,
-            ),
+            "dk_module_parameters",
+            "dk_module_parameters_count",
+            max.param_rows as u32,
         ),
-        (
+        table(
             TableKind::Pages,
-            table(
-                "dk_module_pages",
-                "dk_module_pages_count",
-                layout::PAGE_DEF_V1_BYTES,
-                max.machine_pages as u32,
-            ),
+            "dk_module_pages",
+            "dk_module_pages_count",
+            max.machine_pages as u32,
         ),
     ]
+}
+
+/// The newer fields and flags that one parameter uses.
+fn features_of<M: Memory>(p: &ParameterDef<M>) -> impl Iterator<Item = DeclarationFeature> {
+    use DeclarationFeature::*;
+    let [offered, retired] = p.options();
+    let keeps_level = u32::from(p.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0;
+    let stepped = u32::from(p.flags()) & layout::PARAMETER_FLAG_STEPPED != 0;
+    [
+        (SettingWord, p.unit().is_none() && p.has_word()),
+        (Offered, offered != 0),
+        (Retired, retired != 0),
+        (Depends, p.depends().is_some()),
+        (KeepsLevel, keeps_level),
+        (Stepped, stepped),
+    ]
+    .into_iter()
+    .filter_map(|(feature, used)| used.then_some(feature))
 }
 
 impl PackedDeclaration {
@@ -126,9 +143,25 @@ impl PackedDeclaration {
         }
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
+            features_of(&parameter).for_each(|f| out.features.add(f));
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
-            out.stepped |= u32::from(parameter.flags()) & layout::PARAMETER_FLAG_STEPPED != 0;
-            out.parameters.push((unit, text(parameter.id())));
+            let glyph = parameter
+                .glyph()
+                .and_then(|at| image.get(at as usize + GLYPH_OFF_KIND));
+            let narrow = narrow_number(
+                parameter.min(),
+                parameter.max(),
+                u32::from(parameter.feel()),
+                parameter.options()[0],
+                glyph.copied().unwrap_or(0),
+            );
+            if let Some(steps) = narrow.filter(|_| out.machines.iter().any(|m| m.id == unit)) {
+                out.gliding.push((text(parameter.id()), steps));
+            }
+            let keeps_level =
+                u32::from(parameter.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0;
+            out.parameters
+                .push((unit, text(parameter.id()), keeps_level));
         }
         Ok(out)
     }
@@ -151,6 +184,20 @@ impl PackedDeclaration {
         Self::extract(&dkm.image, &dkm.reloc_words(), &symbol, TableSizes::Packed)
     }
 
+    /// A warning for each parameter of a machine that looks like a list of modes and is declared as a number: the firmware smooths it, so a change plays the values
+    /// between two modes for a time.
+    pub fn warnings(&self, module: &str) -> Vec<String> {
+        self.gliding
+            .iter()
+            .map(|(id, steps)| {
+                format!(
+                    "{module}: parameter {id:?} has {steps} values and is a number, so the sound glides from one to the next. If they are modes, declare a list: \
+                     offered (DK_OFFERED, values 0 to 7), the row DK_ROW_ONOFF for two, or a glyph with one picture for each state"
+                )
+            })
+            .collect()
+    }
+
     /// The `EXPORTS` items of the tables that have entries.
     pub fn exports(&self) -> &[(u32, u32)] {
         &self.exports
@@ -160,9 +207,8 @@ impl PackedDeclaration {
         !self.machines.is_empty()
     }
 
-    /// Is a knob declared stepped (`DK_PARAM_STEPPED`)? An older runtime refuses the flag.
-    pub fn declares_stepped(&self) -> bool {
-        self.stepped
+    pub fn features(&self) -> DeclarationFeatures {
+        self.features
     }
 
     pub fn declares_effects(&self) -> bool {

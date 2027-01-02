@@ -5,7 +5,7 @@ import type { Clock } from './clock';
 const CLOSED: QueryOutcome<never> = { ok: false, error: { kind: 'unavailable' } };
 
 /** A request goes first when its priority is higher; equal ones keep their order. */
-export const PRIORITY = { edit: 3, read: 2, preview: 1, poll: 0 } as const;
+export const PRIORITY = { edit: 3, read: 2, script: 1, poll: 0 } as const;
 
 interface Job {
   key: string | undefined;

@@ -389,7 +389,7 @@ fn voice_latch_mask_is_published_before_the_type() {
         // the same two rows, not published, with a latch mask
         release_voice_rows(0);
         claim_voice_rows(0, 2, 5);
-        while LINK.events.len() < 4 {
+        while LINK.events.len() < 5 {
             pass();
         }
         let at = 24 * VOICE_INFO[6];
@@ -397,6 +397,7 @@ fn voice_latch_mask_is_published_before_the_type() {
             LINK.events,
             [
                 Event::Word(1, at + 22, 5),
+                Event::Word(1, at + 14, 0), // where the adapter reads each param from
                 Event::Word(1, at + 23, 0),
                 Event::Word(1, at + 10, 0),
                 Event::Word(1, at, 0) // the type word last (type 0: no profile)
@@ -737,7 +738,7 @@ fn on_loaded_runs_once_per_load_and_after_the_last_row() {
 #[test]
 fn attribution_names_the_module_of_every_site_the_watch_reports() {
     use crate::package::handlers::services;
-    use dkrt_sdk::fault::{SITE_FX_MASTER, SITE_FX_SEND, SITE_NONE, SITE_VOICE};
+    use dkrt_sdk::fault::{SITE_FX_MASTER, SITE_FX_SEND, SITE_NONE, SITE_VOICE, SITE_VOICE_ROW};
     let _g = Hold::new();
     let _fx = crate::package::handlers::fx_fixture::LoadedFx::new();
     unsafe {
@@ -749,6 +750,9 @@ fn attribution_names_the_module_of_every_site_the_watch_reports() {
         // a voice site: the module that owns the machine type
         assert_eq!(services().attribute(SITE_VOICE, 0), Some(1));
         assert_eq!(services().attribute(SITE_VOICE, 8), None);
+        // who runs now names a voices registry row, in the high half of the id so that the effect service takes it for no row of its table
+        assert_eq!(services().attribute(SITE_VOICE_ROW, 0), Some(1));
+        assert_eq!(services().attribute(SITE_VOICE_ROW, 1 << 16), None);
         // every other site is an effect row of the chain's table, by the byte offset the DSP reports (`4 * FX_ROW_WORDS` bytes a row; first row 0 in the test table)
         let row_bytes = 4 * dkrt_abi::dsp::FX_ROW_WORDS;
         assert_eq!(services().attribute(SITE_FX_MASTER, row_bytes), Some(2));

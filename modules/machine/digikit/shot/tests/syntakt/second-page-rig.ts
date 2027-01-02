@@ -13,7 +13,7 @@ import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
-import { enc, overlayAt } from './overlay-screen.ts';
+import { WAVE_ENCODER, enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
@@ -32,12 +32,11 @@ export const STOCK_TRACK = 1;
 export const onScreen = (rt: { session: Parameters<typeof grid>[0] }, done: (screen: boolean[][]) => boolean, what: string) =>
   ({ until: { state: () => grid(rt.session), done, what, withinMs: 10_000 } }) as const;
 
-/** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page, and the encoder its wave page binds it to (src/module.c). */
+/** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page. */
 const profile = deviceProfile(device);
 const slots = profile.modules!.knobs!.param_slots!;
 export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play: slots[3]! } as const;
-export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
-export { enc };
+export { WAVE_ENCODER, enc };
 
 /** Pool slots 0 and 1 name the store file. */
 export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'cold' = 'link') {
@@ -112,22 +111,16 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
 }
 
 /**
- * The firmware's source page view, found on the main screen object: the pointer whose vtable holds the SRC key handler (`cf.page.fn.source_key`) in slot 2, as the machines
- * service tells it apart from the other pages. The view's page index (+0x90) is what the SYN key and the track switch move; the frame alone cannot tell the second page from a
- * page that is still being drawn, so the tests wait on the index and then on the frame.
+ * The firmware's source page view: the view of the stack whose vtable holds the SRC key handler (`cf.page.fn.source_key`) in slot 2, as the machines service tells it apart from the
+ * other pages. The view's page index (+0x90) is what the SYN key and the track switch move; the frame alone cannot tell the second page from a page that is still being drawn, so the
+ * tests wait on the index and then on the frame. The stack and not an object near the top view: the top view at rest is the help bubble, and where it lies in the heap says nothing.
  */
-export async function sourceView(rt: { session: Parameters<typeof word>[0] }, mainScreen: number): Promise<{ page(): Promise<number> }> {
+export async function sourceView(rt: { session: Parameters<typeof word>[0]; ui: { stack(): Promise<{ view: number; vptr: number }[]> } }): Promise<{ page(): Promise<number> }> {
   const key = portAnchorAddress(device, FIRMWARE[device], 'cf.page.fn.source_key');
-  const read = (at: number) => word(rt.session, at).catch(() => 0);
-  const found: number[] = [];
-  for (let o = -0x400; o < 0x800; o += 4) {
-    const p = await read(mainScreen + o);
-    if (p <= 0x40000000 || p >= 0x50000000) continue;
-    const vtable = await read(p);
-    if (vtable > 0x40000000 && vtable < 0x50000000 && (await read(vtable + 8)) === key) found.push(o, p);
+  for (const { view, vptr } of await rt.ui.stack()) {
+    if ((await word(rt.session, vptr + 8)) === key) return { page: () => word(rt.session, view + 0x90).catch(() => 0) };
   }
-  if (found.length === 0) throw new Error('the source page view is not on the main screen object');
-  return { page: () => read(found[1]! + 0x90) };
+  throw new Error('the source page view is not on the view stack');
 }
 
 /** Whether the SYN page (the first page of the SRC view, the stock page with SHOT's overlay) is on the screen. */

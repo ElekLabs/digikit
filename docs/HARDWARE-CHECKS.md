@@ -30,6 +30,16 @@ The device tests prove the rested steps on the Digitakt II and Digitone II emula
     - Repeat with 16 steps at 300 BPM.
     - With wander on a few tracks while playing, load a large sample or a project with many samples. The tracks can keep their choice during the load, and must change again after it. The script runs on the sample loader's task, and the emulator did not measure this.
     - Send what you see and the workbench log. The line "mantra script failed" must not appear.
+14. **A saved script.** On the Script tab of the Workbench page, connected to the device, write a script, name it "My steps" and press Save. The page says "Saved". On the Tracks tab and on the device, the generator list shows it after the built-in ones. Choose it and play.
+    - Change the script and press Save while it plays: the new steps play from the next pass, with no gap and no restart. Listen for a click or a late note.
+    - Save while a large sample pool loads (load a project that uses many samples). No fault and no wrong notes. The page says "Saved" after the load, or that the card was busy; then Save again.
+    - Delete the script while it plays (Delete, then confirm): all trigs play, and the track keeps its values.
+    - Save it again, then restart the device: the script is in the list and the track plays it.
+15. **Many tracks, fast tempo** (Digitakt II first). A trig on all 16 steps, 300 BPM. Turn on Spiral for all 16 tracks, then Gravity for all, then Wander for all.
+    - Each pass of each track changes as the page shows it. No track keeps a choice for two passes where it should change.
+    - The screen and the knobs stay responsive, and audio does not drop out.
+    - Load a large sample while they play. Tracks can keep their steps during the load, and must go on after it.
+    - Save another version of a saved script while it plays: no click and no late note.
 
 If something is wrong, send the device, the step, a screenshot of the page and the workbench's log.
 

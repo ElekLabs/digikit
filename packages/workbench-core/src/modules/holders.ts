@@ -1,7 +1,8 @@
 // Who holds a resource of the device, in words. The workbench works it out from what it has: the modules MODULES reports and the claims in each one's file (the header
 // table of the card file, or the needs of the library's build). The device says nothing for it. A claim made while the device runs (a send place) is in no file, so
 // the count the device gives for the pool says that there is more. The one place of these texts, for the desktop app and the site.
-import { fmtVersion, type PoolEntry } from '@digi/dk-session';
+import { fmtVersion, type DkEntry, type PoolEntry } from '@digi/dk-session';
+import { cardFile, tableHead, type CardRead } from '../card/contents.ts';
 import { poolByHash } from '../gen_resources.ts';
 import type { HeaderReader } from './header-reader.ts';
 import type { LibraryModule } from './transfer-types.ts';
@@ -26,12 +27,12 @@ export function loadedClaims(
   reader: HeaderReader,
   loaded: readonly string[],
   versions: Readonly<Record<string, string>>,
-  card: readonly { path: string }[],
-  headers: Readonly<Record<string, Uint8Array | null>>,
+  card: readonly DkEntry[],
+  reads: Readonly<Record<string, CardRead>>,
   library: readonly LibraryModule[],
 ): Held[] {
   const onCard = card.flatMap((c) => {
-    const bytes = c.path.endsWith('.dkm') ? headers[c.path] : undefined;
+    const bytes = c.path.endsWith('.dkm') ? tableHead(cardFile(reader, c, reads[c.path])) : undefined;
     const header = bytes ? reader.header(bytes) : null;
     return header?.table ? [header] : [];
   });

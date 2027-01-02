@@ -7,7 +7,7 @@
 
 /* The cells in order. A page shows four, so params 3 and 4 are on page 2. */
 enum { TRACK_CELL_ON = 0, TRACK_CELL_GENERATOR = 1, TRACK_CELL_PARAM = 2 };
-#define TRACK_CELL_TEXT_MAX (GENERATOR_MAX_LABEL + 1u)
+#define TRACK_CELL_TEXT_MAX (SCRIPT_TEXT_MAX + 1u)
 
 typedef struct track_cell_face {
     uint32_t toggle; /* drawn as a switch */
@@ -19,7 +19,7 @@ typedef struct track_cell_face {
 /* The settings to store for a turned cell, with at most one param value. */
 typedef struct page_edit {
     uint32_t on;
-    const dk_generator_info *generator;
+    const mantra_script *generator;
     uint32_t has_value; /* 1 when a param turned */
     uint32_t param;
     int32_t value;

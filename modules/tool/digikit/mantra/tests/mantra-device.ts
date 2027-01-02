@@ -8,7 +8,9 @@ import { setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { topChanged } from '@digi/regression/runtime/ui.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { generators } from '../workbench/gen/generators.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compile, type ParamDecl } from '../../../../../packages/script-lang/src/index.ts';
 import { Mantra } from '../workbench/gen/mantra_pb.js';
 
 /** Shared code of the mantra device tests: queries, trigs from the panel and Freeze. */
@@ -25,8 +27,24 @@ export function answer<T>(out: { ok: true; value: T } | { ok: false; error: unkn
   return out.value;
 }
 
-/** The gravity parameter after density, at its declared default (the map: four on the floor). */
-export const gravityVariant = (): number => generators.find((g) => g.name === 'gravity')!.params[1].default;
+/** The params of a shipped script, as its file declares them. */
+function paramsOf(name: string): readonly ParamDecl[] {
+  const compiled = compile(readFileSync(join(import.meta.dirname, `../scripts/${name}.gen`), 'utf8'));
+  if (!compiled.ok) throw new Error(compiled.diagnostics[0]!.message);
+  return compiled.params;
+}
+
+/** The places of a bar in the order that gravity adds them with its default map (four on the floor). */
+const DOWNBEATS = [0, 8, 4, 12, 2, 6, 10, 14, 1, 3, 5, 7, 9, 11, 13, 15];
+
+/** The steps (from 0, below `length`) that gravity plays with its default map, in every pass. */
+export function gravitySteps(density: number, length: number): number[] {
+  const bars = Array.from({ length: Math.ceil(length / 16) }, (_, bar) => bar);
+  return DOWNBEATS.flatMap((place) => bars.map((bar) => bar * 16 + place))
+    .filter((step) => step < length)
+    .slice(0, density)
+    .toSorted((a, b) => a - b);
+}
 
 /**
  * Runs `use` with a client of the module's queries, as the Workbench page does.
@@ -40,6 +58,9 @@ export const asking = <T>(h: CardRig, rt: TestRuntime, use: (mantra: ServiceClie
     return use(createServiceClient(deviceQueryChannel(async () => endpoint), Mantra));
   });
 
+/** The values of a SetTrack: the first params of the shipped script `generator`, by name. */
+export const named = (generator: string, values: number[]) => values.map((value, i) => ({ name: paramsOf(generator)[i]!.name, value }));
+
 /**
  * Turns `track` on with `generator` and `values`, then waits until GetState lists it as active.
  * The other params keep their defaults.
@@ -48,10 +69,10 @@ export async function driveTrack(h: CardRig, rt: TestRuntime, generator: string,
   const turnedOn = answer(
     await asking(h, rt, async (client) => {
       const seen = answer(await client.getTracks({ firstTrack: pageOf(track) }));
-      return client.setTrack({ track, on: true, generator, values, revision: seen.tracks.find((t) => t.track === track)!.revision });
+      return client.setTrack({ track, on: true, generator, values: named(generator, values), revision: seen.tracks.find((t) => t.track === track)!.revision });
     }),
   );
-  const stored = generators.find((g) => g.name === generator)!.params.map((p, i) => values[i] ?? p.default);
+  const stored = paramsOf(generator).map((p, i) => values[i] ?? p.def);
   expect(turnedOn, 'SetTrack writes the track').toMatchObject({ changed: false, track: { track, on: true, generator, values: stored } });
   let driven = false;
   for (let ask = 0; ask < STATE_ASKS && !driven; ask++) {

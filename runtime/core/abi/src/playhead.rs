@@ -6,7 +6,8 @@
 //!
 //! A voice publishes one packed word for the track that is selected: bit 31 active, bits 25 to 28 the slot, bits 0 to 24 the frame (`pack`). Bits 29 and 30 are not the voice's: the
 //! audio host puts the generation of the selection there (`Selection::generation`) whenever it hands the word out, for every block, whether a voice published or not. The SHARC voices
-//! store the word through `sdk/dsp/contract/dk_playhead.inc` and `core/dsp-link` puts it, with the generation, into header word 2 of the DSP reply record; the peer voice host does the
+//! store the word through `sdk/dsp/contract/dk_playhead.inc` and `core/dsp-link` puts it, with the generation, into header word 2 of the DSP reply record while a track is
+//! selected (otherwise that word is the stock firmware's, and no reader takes it for an answer); the peer voice host does the
 //! same into a word of the mailbox (`core/peer-audio`, wire.h). `unpack` reads a word for the generation that is current and refuses a word of another one (the selection changed a
 //! block ago), so a stale word never reads as the position of the new track. Two bits name four generations; the owner never hands out a generation whose word may still be on the
 //! link (`Selection::settled`).
@@ -141,7 +142,7 @@ pub trait Host {
     /// Tell the host which track's playhead the voices publish: the track + 1, 0 for none (`Selection::wire`). The same word again is harmless.
     fn publish(&mut self, wire: u32) -> Result<(), Error>;
     /// The word the voices published in the last block: `None` when the link has no answer (a receiver that is not up, or a selection it has not applied yet), which is not the word 0 of an
-    /// answer of generation 0 with no voice sounding.
+    /// answer of generation 0 with no voice sounding. A host answers only once it has applied the last `publish`: before that the word may not be one of ours at all.
     fn raw(&mut self) -> Result<Option<u32>, Error>;
 }
 

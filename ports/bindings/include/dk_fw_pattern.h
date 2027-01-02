@@ -12,6 +12,10 @@ uint32_t dk_fw_pattern_current_pattern(uint32_t project) __asm__("cf.pattern.fn.
 void dk_fw_pattern_mute_trig(uint32_t track, int32_t step, uint32_t mute) __asm__("cf.pattern.fn.mute_trig");
 /* `Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3. */
 uint32_t dk_fw_pattern_pattern_track(uint32_t pattern, int32_t track) __asm__("cf.pattern.fn.pattern_track");
+/* The index of the selected pattern, clamped to 0..127, the second call of `current_pattern`. DT2 1.17 0x400f55e8. Finding 213 section 3. */
+int32_t dk_fw_pattern_selected_index(uint32_t states) __asm__("cf.pattern.fn.selected_index");
+/* The singleton getter of the sequencer states, the first call of `current_pattern`. DT2 1.17 0x4019995c. */
+uint32_t dk_fw_pattern_sequencer_states(void) __asm__("cf.pattern.fn.sequencer_states");
 /* `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3. */
 void dk_fw_pattern_set_trig(uint32_t track, int32_t step, uint32_t on) __asm__("cf.pattern.fn.set_trig");
 

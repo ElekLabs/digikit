@@ -37,7 +37,10 @@ pub use gen_sdk::focus;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
 mod canvas_page_slot;
+pub mod choice;
 mod param_id;
+/// Where each parameter of a machine is on a device.
+pub mod places;
 mod row_range;
 pub use canvas_page_slot::canvas_page_slot;
 pub use gen_sdk::declaration;
@@ -114,6 +117,10 @@ pub mod fault;
 /// Written by `patchkit gen` from `sdk/sdk.toml` (`gen_sdk.rs`), with the runtime version.
 #[rustfmt::skip]
 mod gen_sdk;
+#[rustfmt::skip]
+mod gen_reply;
+/// Our words in the DSP's reply record (the low bytes of some samples of its rows).
+pub mod reply;
 pub use gen_sdk::{limits, logk, proto, rows, service_versions, OPTIONAL_COUNT};
 
 mod command;

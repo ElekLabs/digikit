@@ -15,15 +15,7 @@ import { waitingText, type WaitingJob } from './waiting-core.ts';
 import type { LinkState } from './link-core.ts';
 import type { LiveResult } from './live-ops.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
-import {
-  parseMode,
-  rowKey,
-  type Mode,
-  type Progress,
-  type TransferRow,
-  type TransferView,
-  type Verified,
-} from './transfer-core.ts';
+import { parseMode, type Mode, type Progress, type TransferView, type Verified } from './transfer-core.ts';
 
 export interface DeviceInfo {
   name: string;
@@ -103,7 +95,6 @@ export function createTransferState({
   /** The store usage read in the Samples mode (the Modules mode has it in its view). */
   const [sampleUsage, setSampleUsage] = createSignal<StoreUsage | undefined>();
   const forgetDevice = () => {
-    dropReplace();
     if (lastView() && !browsing()) setTicks(new Set<string>());
     dropDevice();
     setBrowsing(true);
@@ -113,28 +104,7 @@ export function createTransferState({
     setDelTicks(new Set<string>());
   };
   /** The library modules ticked for install. */
-  const [ticks, writeTicks] = createSignal<Set<string>>(new Set());
-  /** The rows Replace ticked, while its "load at boot" holds: until the install ends, the target changes or none of them is ticked. */
-  const [replaced, setReplaced] = createSignal<ReadonlySet<string>>(new Set());
-  const replaceAtBoot = (): boolean => replaced().size > 0;
-  const dropReplace = (): void => {
-    setReplaced(new Set<string>());
-  };
-  const setTicks = (next: Set<string> | ((ticks: Set<string>) => Set<string>)): void => {
-    batch(() => {
-      const now = writeTicks(next);
-      if (![...replaced()].some((k) => now.has(k))) dropReplace();
-    });
-  };
-  /** Replace: tick exactly these library rows, show the test modules among them, and load at boot for this selection. Nothing is installed. */
-  const tickForReplace = (rows: readonly TransferRow[]): void => {
-    const keys = new Set(rows.map(rowKey));
-    batch(() => {
-      writeTicks(keys);
-      setReplaced(keys);
-      if (rows.some((r) => r.test)) setShowTests(true);
-    });
-  };
+  const [ticks, setTicks] = createSignal<Set<string>>(new Set());
   /** The store paths ticked in the On device pane (for Delete). */
   const [delTicks, setDelTicks] = createSignal<Set<string>>(new Set());
   const [verified, setVerified] = createSignal<Verified>({});
@@ -273,9 +243,6 @@ export function createTransferState({
     setSampleUsage,
     ticks,
     setTicks,
-    replaceAtBoot,
-    dropReplace,
-    tickForReplace,
     delTicks,
     setDelTicks,
     verified,

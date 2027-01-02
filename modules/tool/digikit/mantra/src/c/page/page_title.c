@@ -30,7 +30,7 @@ void page_title_make(char title[PAGE_TITLE_MAX], const track_input *in)
         dk_text_append(title, PAGE_TITLE_MAX, at, "NO GENERATOR");
         return;
     }
-    at = page_title_append_capitals(title, at, PAGE_TITLE_MAX, in->setting->generator->label);
+    at = page_title_append_capitals(title, at, PAGE_TITLE_MAX, in->setting->generator->name);
     if (state == PAGE_TAKEN) {
         at = dk_text_append(title, PAGE_TITLE_MAX, at, " ");
         dk_text_append(title, PAGE_TITLE_MAX, at, "TAKEN");

@@ -1,0 +1,30 @@
+# pitched up, forward to the end of the sample: the end ramp
+pcm 0 600 48000 7 PCM
+note 75 100
+params 0 0 32512 768 16384
+trig
+render 9
+
+# reverse loop, pitched down, from a 44.1 kHz sample
+pcm 0 600 44100 7 PCM
+note 55 100
+params 0 2048 8192 256 16384
+trig
+render 4
+
+# a forward loop shorter than a block, with the PITCH knob up
+pcm 0 600 48000 7 PCM
+note 60 100
+params 0 4096 5120 512 20480
+trig
+render 4
+
+# its own pitch over full-scale negative frames, then a new pitch and a new piece in the held note
+pcm 0 600 48000 7 PCM
+note 60 100
+params 0 4352 32512 768 16384
+trig
+render 2
+note 67 100
+params 0 4096 16384 768 16384
+render 3

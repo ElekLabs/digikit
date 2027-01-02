@@ -36,6 +36,10 @@ pub(crate) trait Subject: Sync {
     fn voice(&self) -> Option<Voice> {
         None
     }
+    /// The instructions a block of one voice that a machine's manifest claims.
+    fn voice_cost(&self) -> Option<u32> {
+        None
+    }
     /// A machine that plays samples of the pool.
     fn plays_samples(&self) -> bool {
         false

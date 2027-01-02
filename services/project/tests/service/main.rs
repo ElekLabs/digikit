@@ -11,6 +11,7 @@ mod load;
 mod load_reads;
 mod module_list;
 mod module_restore;
+mod module_setting;
 mod modules;
 mod open_project;
 mod paste;

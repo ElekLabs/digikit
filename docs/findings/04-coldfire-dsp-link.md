@@ -3029,6 +3029,17 @@ writes the first 0x990 input bytes smoothed to `0x80005b50` and copies the
 next 0x9a0 input bytes unchanged to `0x800064e0` = `0x80005b50 + 0x990`
 (`FUN_401360ac` at `0x400d9310`).
 
+**A choice must not be smoothed [V on the emulator].** A word that is a choice (a list, a sample slot) passes
+through the values between the old and the new one: SHOT's PLAY turned from 3 to 7 under a held note played
+3 for 30 ms, then 6 for 121 to 125 ms, then 7. The machines service hooks the end of the function
+(`cf.machine.hook.smoothed`, all three devices) and, for the choice words of a track with a machine of a
+module, copies the raw word over the output and `raw << 16` over the state. The LFO tick runs later and adds
+to the output as before. A step lock writes the raw mirror and the state, so it arrives whole without the
+hook. The rows: 71 words on the Digitakt II and the Syntakt (state `0x8000dd40` and `0x8000e9b0`, output
+`0x80005b50` and `0x80006348`), 101 on the Digitone II (state `0x8000de60`, output `0x800068e4`). The header
+before word 0 of the sound is 17 words, on the Syntakt 14 (SMP 3 and PLAY 7 of track 1 are halfwords 33 and 36
+of the first row of the input at `0x800021b0`). A row is a track, on the Digitone II a voice: a note of track 2 put its words in row 1.
+
 **`--settle-smoother` [D].** *2026-09-29: the EMAC fix is installed (finding
 07); the flag is only needed for captures made before it.* Until the EMAC
 fix is installed,

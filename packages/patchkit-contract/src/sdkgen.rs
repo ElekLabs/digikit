@@ -2,6 +2,7 @@
 //! SysEx protocol. `patchkit gen` writes the Rust constants of the runtime and the Python table of `tools/device/dklog.py` from it,
 //! the protocol numbers for the Python and Rust hosts, and `gen --check` keeps them current.
 
+use crate::declaration_feature::DeclarationFeature;
 use crate::error::*;
 use dkdecl::chunk::chunks;
 use serde::Deserialize;
@@ -90,6 +91,16 @@ pub const C_SAMPLE_OUT: &str = "sdk/include/dk/sample/gen/sample.h";
 pub const SAMPLE_INC_OUT: &str = "sdk/dsp/contract/dk_sample_pool.inc";
 /// The generated slot offsets of the hook stubs (`[dsp.slots]`).
 pub const STUB_INC_OUT: &str = "sdk/dsp/contract/dk_stub.inc";
+/// The generated words of `[dsp.reply]` for DSP code (the writer is the hand-written `dk_reply.inc` beside it).
+pub const REPLY_INC_OUT: &str = "sdk/dsp/contract/dk_reply_words.inc";
+/// The same layout for ColdFire C (core/dsp-link's reader, the probe tool).
+pub const REPLY_C_OUT: &str = "sdk/include/dk/platform/gen/reply_words.h";
+/// The same layout for Rust (`dkrt_sdk::reply`).
+pub const REPLY_RS_OUT: &str = "runtime/core/sdk/src/gen_reply.rs";
+/// The same layout for the TypeScript rig kit.
+pub const REPLY_TS_OUT: &str = "packages/sharc-rig-kit/src/gen_reply.ts";
+/// The record bytes of the same layout for the Python device tools.
+pub const REPLY_JSON_OUT: &str = "tools/patchkit/gen_reply_words.json";
 /// The generated register classes of the DSP contract for the rules check of `dksharc`, relative to the repository root.
 pub const RULES_RS_OUT: &str = "packages/dksharc/src/rules_table.rs";
 /// The generated document of the DSP register contract, relative to the repository root.
@@ -126,6 +137,7 @@ const TS_WIDTH: usize = 120;
 struct Sdk {
     runtime: Runtime,
     declaration_tables: DeclarationTables,
+    declaration_features: DeclarationFeatureFloors,
     keys: KeysToml,
     input: InputToml,
     machine: Machine,
@@ -167,6 +179,7 @@ struct CoreTableVerb {
 struct DspToml {
     registers: DspRegisters,
     slots: DspSlots,
+    reply: crate::reply_layout::ReplyLayout,
 }
 /// `[dsp.slots]`: the slot block of core/dsp-link that the hook stubs of the image read.
 #[derive(Deserialize)]
@@ -529,7 +542,7 @@ struct ShortcutLimits {
     action_def_id: u32,
     action_def_label: u32,
     action_def_kind: u32,
-    action_def_reserved_a: u32,
+    action_def_count: u32,
     action_def_reserved_b: u32,
     action_def_on: u32,
     action_def_off: u32,
@@ -783,7 +796,7 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("ACTION_DEF_ID", s.action_def_id),
         ("ACTION_DEF_LABEL", s.action_def_label),
         ("ACTION_DEF_KIND", s.action_def_kind),
-        ("ACTION_DEF_RESERVED_A", s.action_def_reserved_a),
+        ("ACTION_DEF_COUNT", s.action_def_count),
         ("ACTION_DEF_RESERVED_B", s.action_def_reserved_b),
         ("ACTION_DEF_ON", s.action_def_on),
         ("ACTION_DEF_OFF", s.action_def_off),
@@ -1331,6 +1344,41 @@ struct DeclarationTables {
     fx: String,
 }
 
+/// `[declaration_features]`: for each newer field or flag of the declaration tables, the first versions that take it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeclarationFeatureFloors {
+    setting_words: FeatureFloorToml,
+    offered: FeatureFloorToml,
+    retired: FeatureFloorToml,
+    depends: FeatureFloorToml,
+    keeps_level: FeatureFloorToml,
+    stepped: FeatureFloorToml,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FeatureFloorToml {
+    runtime: String,
+    /// Only a feature that the machines service acts on.
+    machines: Option<String>,
+    /// Only a feature that the fx service acts on.
+    fx: Option<String>,
+}
+
+impl DeclarationFeatureFloors {
+    fn of(&self, feature: DeclarationFeature) -> &FeatureFloorToml {
+        match feature {
+            DeclarationFeature::SettingWord => &self.setting_words,
+            DeclarationFeature::Offered => &self.offered,
+            DeclarationFeature::Retired => &self.retired,
+            DeclarationFeature::Depends => &self.depends,
+            DeclarationFeature::KeepsLevel => &self.keeps_level,
+            DeclarationFeature::Stepped => &self.stepped,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Runtime {
@@ -1349,12 +1397,14 @@ struct Runtime {
     command_part: String,
     /// The runtime version that first reads a `dk_module_menu_row`.
     module_menu_row: String,
-    /// The runtime version that first takes a parameter with `DK_PARAM_STEPPED`.
-    parameter_stepped: String,
     /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
     parameters_part: String,
+    /// The runtime version that first knows the knob store part (`PART_DEVICE_KNOBS`) of a provider row.
+    device_knobs_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
+    /// The runtime version that first reads the `count` of a numbered action.
+    action_numbers: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
     module_bindings: String,
     /// The runtime version that first has the 2 MiB module arena: the floor of a file that does not fit the 512 KiB one.
@@ -1424,10 +1474,31 @@ pub fn workbench_typed_runtime() -> u32 {
         .expect("sdk/decl [runtime] workbench_typed")
 }
 
-/// Minimum runtime for a content module with a stepped knob.
-pub fn parameter_stepped_runtime() -> u32 {
-    parse_runtime(&sdk_embedded().runtime.parameter_stepped)
-        .expect("sdk/decl [runtime] parameter_stepped")
+/// The first versions that take one declaration feature, packed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FeatureFloor {
+    pub runtime: u32,
+    /// 0: the machines service has no part in it.
+    pub machines: u32,
+    /// 0: the fx service has no part in it.
+    pub fx: u32,
+}
+
+pub fn declaration_feature_floor(feature: DeclarationFeature) -> FeatureFloor {
+    let sdk = sdk_embedded();
+    let floor = sdk.declaration_features.of(feature);
+    let version = |s: &str| parse_runtime(s).expect("sdk/decl [declaration_features] version");
+    FeatureFloor {
+        runtime: version(&floor.runtime),
+        machines: floor.machines.as_deref().map_or(0, version),
+        fx: floor.fx.as_deref().map_or(0, version),
+    }
+}
+
+/// Minimum runtime for a content module with a numbered action.
+pub fn action_numbers_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.action_numbers)
+        .expect("sdk/decl [runtime] action_numbers")
 }
 
 /// Minimum runtime for a file that declares a DIGIKIT menu row.
@@ -1447,7 +1518,13 @@ pub fn command_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
 }
 
-/// The runtime version a service file with the parameter store part declares.
+/// The floor of a file that carries the device knob store part.
+pub fn device_knobs_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.device_knobs_part)
+        .expect("sdk/decl [runtime] device_knobs_part")
+}
+
+/// The floor of a file that carries the parameter store part.
 pub fn parameters_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.parameters_part)
         .expect("sdk/decl [runtime] parameters_part")
@@ -1473,18 +1550,33 @@ pub fn declaration_tables_services() -> (u32, u32) {
     (version(&tables.machines), version(&tables.fx))
 }
 
-/// A service floor of `[declaration_tables]` against the service's own version: one that a provider of that version cannot meet would refuse every module.
+/// The service floors of `[declaration_tables]` and `[declaration_features]` against the service's own version: one that a provider of that version cannot meet would
+/// refuse a module.
 fn declaration_floor_met(sdk: &Sdk, service: &str, version: u32) -> Result<()> {
-    let floor = match service {
-        "machines" => &sdk.declaration_tables.machines,
-        "fx" => &sdk.declaration_tables.fx,
+    let floors: Vec<&String> = match service {
+        "machines" => std::iter::once(&sdk.declaration_tables.machines)
+            .chain(
+                DeclarationFeature::ALL
+                    .into_iter()
+                    .filter_map(|f| sdk.declaration_features.of(f).machines.as_ref()),
+            )
+            .collect(),
+        "fx" => std::iter::once(&sdk.declaration_tables.fx)
+            .chain(
+                DeclarationFeature::ALL
+                    .into_iter()
+                    .filter_map(|f| sdk.declaration_features.of(f).fx.as_ref()),
+            )
+            .collect(),
         _ => return Ok(()),
     };
-    let floor = parse_runtime(floor)?;
-    if floor >> 8 != version >> 8 || floor > version {
-        return Err(err!(
-            "{SOURCE}: [declaration_tables] {service} has another MAJOR.MINOR than the service's version, or is above it"
-        ));
+    for floor in floors {
+        let floor = parse_runtime(floor)?;
+        if floor >> 8 != version >> 8 || floor > version {
+            return Err(err!(
+                "{SOURCE}: a declaration floor of {service} has another MAJOR.MINOR than the service's version, or is above it"
+            ));
+        }
     }
     Ok(())
 }
@@ -1746,6 +1838,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] parameters_part must be between workbench_queries and version"
         ));
     }
+    let knobs = parse_runtime(&sdk.runtime.device_knobs_part)?;
+    if knobs < queries || knobs > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] device_knobs_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1758,6 +1856,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
         ));
     }
+    let numbers = parse_runtime(&sdk.runtime.action_numbers)?;
+    if numbers < exports || numbers > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] action_numbers must be between module_exports and version"
+        ));
+    }
     let large = parse_runtime(&sdk.runtime.large_arena)?;
     if large < bindings || large > version {
         return Err(err!(
@@ -1765,12 +1869,6 @@ fn parse(text: &str) -> Result<Sdk> {
         ));
     }
     let menu_row = parse_runtime(&sdk.runtime.module_menu_row)?;
-    let stepped = parse_runtime(&sdk.runtime.parameter_stepped)?;
-    if stepped > version {
-        return Err(err!(
-            "{SOURCE}: [runtime] parameter_stepped must not be above [runtime] version"
-        ));
-    }
     if menu_row < exports || menu_row > version {
         return Err(err!(
             "{SOURCE}: [runtime] module_menu_row must be between module_exports and version"
@@ -1787,16 +1885,25 @@ fn parse(text: &str) -> Result<Sdk> {
         ("processor_part", processor),
         ("command_part", command),
         ("parameters_part", parameters),
+        ("device_knobs_part", knobs),
         ("module_exports", exports),
         ("module_bindings", bindings),
+        ("action_numbers", numbers),
         ("large_arena", large),
         ("module_menu_row", menu_row),
-        ("parameter_stepped", stepped),
         ("[declaration_tables] runtime", tables),
     ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
                 "{SOURCE}: [runtime] {name} has another MAJOR.MINOR than version: a file with this feature needs the runtime's own MINOR, so raise it with `version` at every MINOR"
+            ));
+        }
+    }
+    for feature in DeclarationFeature::ALL {
+        let floor = parse_runtime(&sdk.declaration_features.of(feature).runtime)?;
+        if floor > version || floor >> 8 != version >> 8 {
+            return Err(err!(
+                "{SOURCE}: [declaration_features] {feature:?} has another MAJOR.MINOR than version, or is above it"
             ));
         }
     }
@@ -2416,6 +2523,12 @@ fn sample_inc(sdk: &Sdk) -> Result<String> {
 /// `sdk/dsp/contract/dk_stub.inc`: the slot offsets of the hook stubs, decimal. Part of the service ABI hash (`SVC_ABI_FILES`).
 fn stub_inc(sdk: &Sdk) -> Result<String> {
     let d = &sdk.dsp.slots;
+    sdk.dsp.reply.check(
+        d.names.len(),
+        d.words,
+        sdk.limits.max.machine_rows,
+        sdk.limits.max.fx_slots,
+    )?;
     if d.names.len() as u32 > d.words {
         return Err(err!(
             "[dsp.slots]: {} names for {} words",
@@ -3357,8 +3470,8 @@ fn log_kinds_h(sdk: &Sdk) -> String {
     );
     let _ = writeln!(
         s,
-        "/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */\n#define DK_LOG_F_KEEP {}\n",
-        sdk.log.f_keep
+        "/** A flag of `dk_log_event`: the event is an error; the log keeps it also when debug is off. */\n#define DK_LOG_F_ERROR {}\n/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */\n#define DK_LOG_F_KEEP {}\n",
+        sdk.log.f_error, sdk.log.f_keep
     );
     s.push_str("enum {\n");
     for k in &sdk.log.kind {
@@ -3598,6 +3711,11 @@ pub fn render(
         (C_SAMPLE_OUT.to_string(), sample_h(&sdk)?),
         (SAMPLE_INC_OUT.to_string(), sample_inc(&sdk)?),
         (STUB_INC_OUT.to_string(), stub_inc(&sdk)?),
+        (REPLY_INC_OUT.to_string(), sdk.dsp.reply.inc(HEADER)?),
+        (REPLY_C_OUT.to_string(), sdk.dsp.reply.c_header(HEADER)?),
+        (REPLY_RS_OUT.to_string(), sdk.dsp.reply.rust(HEADER)?),
+        (REPLY_TS_OUT.to_string(), sdk.dsp.reply.typescript(HEADER)?),
+        (REPLY_JSON_OUT.to_string(), sdk.dsp.reply.json()?),
         (BULK_RS_OUT.to_string(), rust_bulk(&sdk)),
         (BULK_TS_OUT.to_string(), ts_bulk(&sdk)),
         (LIMITS_RS_OUT.to_string(), rust_limits(&sdk)),

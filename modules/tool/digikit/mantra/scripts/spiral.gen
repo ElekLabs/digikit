@@ -1,0 +1,35 @@
+// Golden-ratio hits: each pass is a near-copy of the last with one hit moved.
+
+param density 0..length = 4;
+param offset 0..127 = 0;
+
+// The top 16 bits of a turn. int is signed, so a negative turn divides downwards.
+fn high(turn: int) -> int {
+  return turn < 0 ? (turn + 1) / 65536 + 65535 : turn / 65536;
+}
+
+// The first free step from `step`.
+fn free_from(play: bools, step: int, n: int) -> int {
+  for k in 0..n {
+    let s = (step + k) % n;
+    if !play[s] { return s; }
+  }
+  return step;
+}
+
+fn generate(ctx: ctx) -> bools {
+  let n = ctx.length;
+  let play = ctx.none();
+  if density >= n {
+    for s in 0..n { play[s] = true; }
+    return play;
+  }
+  // 2^32 / phi: the golden ratio as a part of a 32-bit turn
+  let phi = -1640531527;
+  // pass n uses the points n to n + density - 1
+  for i in 0..density {
+    let step = (high((ctx.pass + i) * phi) * n / 65536 + offset % n) % n;
+    play[free_from(play, step, n)] = true;
+  }
+  return play;
+}

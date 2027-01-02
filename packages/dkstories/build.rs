@@ -24,18 +24,7 @@ const NO_STORY: &[(&str, &str)] = &[
         "ui_components",
         "the package's shared declarations, no component",
     ),
-    (
-        "focus_internal",
-        "the package's shared declarations, no component",
-    ),
-    ("frame_window", "frame and column arithmetic, draws nothing"),
     ("path", "path texts, draws nothing"),
-    ("row_sort", "the chooser's row rules, draws nothing"),
-    ("sample_text", "the chooser's texts, draws nothing"),
-    (
-        "sample_view",
-        "no story yet: the PLAY mark, whose draw calls sdk/tests/page/widgets.c checks",
-    ),
     ("sub_canvas", "the boxes every story draws in"),
     ("text", "text helpers, draws nothing"),
     ("key_names", "key name texts, draws nothing"),
@@ -46,22 +35,6 @@ const NO_STORY: &[(&str, &str)] = &[
     (
         "title_bar_plain",
         "drawn by sdk/stories/components/title_bar.c",
-    ),
-    (
-        "chooser_view",
-        "drawn by the chooser stories (sdk/stories/scenarios/chooser.c)",
-    ),
-    (
-        "focus_panel",
-        "drawn by chooser_view, in the chooser stories",
-    ),
-    (
-        "focus_list",
-        "drawn by sdk/stories/components/browser_list.c",
-    ),
-    (
-        "focus_scroll_page",
-        "drawn by the package's stories/scroll_page.c",
     ),
 ];
 
@@ -128,7 +101,7 @@ fn drawn_screens(repo: &Path, screens: &[PathBuf]) -> String {
 }
 
 /// Every component has a story file, or stands in `NO_STORY`: the SDK's widgets and components (`sdk/include/dk/ui/<tier>/<name>.h`, the story `stories/<tier>/<name>.c`) and the package's own
-/// sources (`ui-components/{src,focus}/<name>.c` or `.h`, the story `ui-components/stories/<name>.c` or the SDK's of that name).
+/// sources (`ui-components/src/<name>.c` or `.h`, the story of the SDK of that name).
 fn check_components(sdk: &Path, package: &Path) {
     let tiers = ["widgets", "components"];
     let sdk_stories: Vec<_> = tiers.iter().map(|t| sdk.join("stories").join(t)).collect();
@@ -140,11 +113,7 @@ fn check_components(sdk: &Path, package: &Path) {
             vec![stories.clone()],
         ));
     }
-    let mut own = vec![package.join("stories")];
-    own.extend(sdk_stories.iter().cloned());
-    for sub in ["src", "focus"] {
-        wanted.push((package.join(sub), &["c", "h"][..], own.clone()));
-    }
+    wanted.push((package.join("src"), &["c", "h"][..], sdk_stories.clone()));
     let mut missing = Vec::new();
     for (sources, extensions, stories) in wanted {
         println!("cargo:rerun-if-changed={}", sources.display());
@@ -293,30 +262,38 @@ fn main() {
     let components = root.join("../runtime/apps/ui-components/src");
     println!("cargo:rerun-if-changed={}", components.display());
     collect(&components, &mut sources);
-    // the focus connectors of the package (the draws that read the module's focus, and the chooser view) sit beside the drawing sources
-    let focus = root.join("../runtime/apps/ui-components/focus");
+    // the drawings that a module links into itself, of the sample widgets and components: the same C, with the frame window rule they draw by
+    let sample = root.join("src/sample");
+    println!("cargo:rerun-if-changed={}", sample.join("ui").display());
+    collect(&sample.join("ui"), &mut sources);
+    sources.extend([sample.join("frame_window.c"), sample.join("fraction.c")]);
+    // the components and rules that a module links from the SDK's sources, named one by one: the other files of src/ui include a package source that is collected above
+    let linked = root.join("src");
+    let focus = linked.join("ui/focus");
     println!("cargo:rerun-if-changed={}", focus.display());
     collect(&focus, &mut sources);
-    // the stories of the package's own components (no module calls them: their sources sit beside them)
-    let own = root.join("../runtime/apps/ui-components/stories");
-    println!("cargo:rerun-if-changed={}", own.display());
-    collect(&own, &mut sources);
+    for file in [
+        "ui/browser_view.c",
+        "ui/page_row.c",
+        "ui/param_page.c",
+        "ui/page_dots.c",
+        "ui/scroll_page.c",
+        "chooser/view.c",
+        "chooser/row_sort.c",
+        "core/path.c",
+        "core/text.c",
+    ] {
+        sources.push(linked.join(file));
+    }
     sources.sort();
     check_components(&root, &root.join("../runtime/apps/ui-components"));
     let lists = sources
         .iter()
-        .filter_map(|s| match s.strip_prefix(&own) {
-            // the package's stories are of its components
-            Ok(name) => Some(format!(
-                "dk_stories_components_{}",
-                name.with_extension("").display()
-            )),
-            Err(_) => list_function(&dir, s),
-        })
+        .filter_map(|s| list_function(&dir, s))
         .collect();
     // one translation unit: a box finds the count of its parent by the address of the box functions, which every unit would otherwise have a copy of
     build.include(&components);
-    build.include(&focus);
+    build.include(linked.join("ui"));
     let mut unity: String = sources
         .iter()
         .map(|s| format!("#include \"{}\"\n", s.display()))

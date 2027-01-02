@@ -1217,7 +1217,7 @@ These words are for a machine:
 | `voiceEnds({ after, by })` | The voice ends after `after` and at `by` at the latest, and clears its flags. A voice that cannot report its end does not run this check, and the result says so. |
 | `readFrame(frame)` | The next frame that the voice reads from its sample, after the block that `at()` names. |
 | `playhead().followsReading()`, `.slot(n)`, `.off()` | The position that the voice publishes for the screen: the frame it reads (of slot 0 or `n`), or none. |
-| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). |
+| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). `module.voiceCost` is what `module.toml` claims for one voice (`machines.voice_cost`), if it claims a cost. |
 
 A check looks at the whole play. `.from(time)`, `.until(time)`, `.at(time)` (one block) and
 `.on('left' | 'right' | 'both')` narrow it; `steady`, `instructions` and `voiceEnds` are of the whole

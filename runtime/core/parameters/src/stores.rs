@@ -1,6 +1,6 @@
 //! The running services that own parameter values: those whose row has the parameter store part. No service is named.
-use dkrt_abi::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
-use dkrt_abi::provider::Status;
+use dkrt_abi::parameter::{ParameterInfo, ParameterPlace, ParameterRange, RowCode, Track};
+use dkrt_abi::provider::{ProviderHandle, Status};
 use dkrt_abi::service::ServiceTable;
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -34,6 +34,40 @@ impl Stores {
             }
         }
         Err(refused)
+    }
+
+    /// The running service that owns the device's knobs; `E_NOT_FOUND` when none does.
+    fn device_knob_store(&self) -> Result<&ProviderHandle, Status> {
+        self.table
+            .rows
+            .iter()
+            .find(|row| row.has_device_knobs())
+            .ok_or(E_NOT_FOUND)
+    }
+
+    /// `DeviceKnobStore::next` of that service.
+    #[inline(never)]
+    pub fn device_knob_next(&self, after: Option<u32>) -> Result<u32, Status> {
+        // SAFETY: as in `row_code`
+        unsafe {
+            self.device_knob_store()?
+                .device_knob_next(self.table.core, after)
+        }
+    }
+
+    /// `DeviceKnobStore::knob` of that service.
+    #[inline(never)]
+    pub fn device_knob(
+        &self,
+        item: u32,
+        track: Option<Track>,
+        info: &mut ParameterInfo,
+    ) -> Result<RowCode, Status> {
+        // SAFETY: as in `row_code`
+        unsafe {
+            self.device_knob_store()?
+                .device_knob(self.table.core, item, track, info)
+        }
     }
 }
 

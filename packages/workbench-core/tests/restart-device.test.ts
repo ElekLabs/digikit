@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { DkSession } from '@digi/dk-session';
+import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { restartDevice } from '../src/modules/dktransfer.ts';
 
 afterEach(() => void vi.useRealTimers());
@@ -67,4 +68,14 @@ test('restartDevice: the caller can name the expected image and runtime', async 
   await expect(restartDevice(old.s, undefined, { expect: { imageId: 'cc', runtime: 0x206 } })).rejects.toThrow(
     /runtime/,
   );
+});
+
+test('restartDevice: a CORE ONLY device is not restarted, and the answer says why', async () => {
+  const calls: string[] = [];
+  const s = {
+    info: async () => ({ runtime: 0x205, card_read_only: false, boot: { reason: BOOT_LEVEL.SAFE_CORE_ONLY } }),
+    restart: async () => void calls.push('restart'),
+  } as unknown as DkSession;
+  await expect(restartDevice(s)).rejects.toThrow('The device shows CORE ONLY');
+  expect(calls).toEqual([]);
 });

@@ -32,7 +32,7 @@ test('the page: cursor, menu, filter, delete and LEARN', () => {
 }, 120_000);
 
 test('the page as a view: LEARN takes the screen by one path, and FUNC keeps the menus', () => {
-  const view = ['mappings_view', 'learn_view', 'menu_exit', 'learn_steps', 'mapping_page', 'action_picker', 'mapping_menu', 'group_filter', 'panel_cursor'];
+  const view = ['mappings_view', 'learn_view', 'learn_steps', 'mapping_page', 'action_picker', 'mapping_menu', 'group_filter', 'panel_cursor'];
   run('view-driver.c', [`${MODULE}/tests/fake_service.c`, FAKE_FOCUS, ...LIST, ...view.map(source)]);
 }, 120_000);
 

@@ -682,6 +682,9 @@ pub fn pack_keys(obj: Option<&Dko>, keys: &[u8], dsp: &[u8], o: &Options) -> Res
 /// What a manifest declares beyond its objects.
 #[derive(Default)]
 pub(crate) struct Declared<'a> {
+    /// The compiler's names of the object's sections (its sidecar), by which the packer knows the provider parts a service file carries: a canonical object's own
+    /// names are fingerprints.
+    pub section_names: Option<&'a crate::dko::Names>,
     /// The locally declared service imports.
     pub service_imports: &'a [crate::module::ServiceImport],
     /// The least runtime the file needs, besides what its imports and tables need (0: none).
@@ -803,6 +806,16 @@ fn bad_name(name: &str) -> String {
     } else {
         format!("bad module name {name:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /")
     }
+}
+
+/// Does a section of `obj` hold the table of the part whose static is `table`?
+fn has_part(obj: &Dko, declared: &Declared, table: &str) -> bool {
+    obj.sections.iter().any(|s| {
+        let named = declared
+            .section_names
+            .and_then(|n| n.sections.get(&s.name));
+        named.unwrap_or(&s.name).contains(table)
+    })
 }
 
 fn pack_inner(
@@ -1214,29 +1227,23 @@ fn pack_inner(
             registers_service: !local.owners.is_empty()
                 || callback_order.is_some()
                 || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
-            processor_part: obj
-                .sections
-                .iter()
-                .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
-            command_part: obj
-                .sections
-                .iter()
-                .any(|s| s.name.contains("DK_SVC_COMMAND")),
-            parameters_part: obj
-                .sections
-                .iter()
-                .any(|s| s.name.contains("DK_SVC_PARAMETERS")),
+            processor_part: has_part(obj, declared, "DK_SVC_PROCESSOR"),
+            command_part: has_part(obj, declared, "DK_SVC_COMMAND"),
+            parameters_part: has_part(obj, declared, "DK_SVC_PARAMETERS"),
+            device_knobs_part: has_part(obj, declared, "DK_SVC_DEVICE_KNOBS"),
             module_exports: o.service.is_none() && !exports.is_empty(),
             module_identity: o.identity.is_some(),
             module_bindings: !shortcuts.bindings().is_empty(),
+            action_numbers: shortcuts.actions().iter().any(|a| a.count() != 0),
+            declaration_features: declaration.features(),
             large_arena,
             menu_row: menu_row.is_some(),
-            stepped_parameter: declaration.declares_stepped(),
         }
         .runtime();
         let floors: Vec<(&str, u32)> = declaration_needs(
             declaration.declares_machines(),
             declaration.declares_effects(),
+            declaration.features(),
         )
         .chain([("runtime", registration_floor)])
         .collect();

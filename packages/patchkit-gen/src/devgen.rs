@@ -48,8 +48,50 @@ struct Doc {
     panel: Option<PanelDoc>,
     fx: Option<FxDoc>,
     rows: Option<RowsDoc>,
+    machines: Option<MachinesDoc>,
+    sound_knobs: Option<SoundKnobsDoc>,
     #[serde(default)]
     patch_sets: BTreeMap<String, Vec<String>>,
+}
+/// `[machines]`: facts of the device that only the machines service reads.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MachinesDoc {
+    /// The words of a track's sound with no knob position that a machine can use (finding 253).
+    #[serde(default)]
+    native_words: Vec<u64>,
+    mirror: Option<MirrorDoc>,
+}
+/// `[machines] mirror`: the rows of words that the firmware's frame builder smooths once a block, one row for each track.
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+struct MirrorDoc {
+    /// Words of one row, and how many of them stand before the words of the sound.
+    row_words: u64,
+    header_words: u64,
+    /// Where the machine type of a track is: one byte each `type_stride` bytes from `type_at`; 0: in the sounds behind the kit pointer.
+    #[serde(default)]
+    type_at: u64,
+    #[serde(default)]
+    type_stride: u64,
+}
+/// `[sound_knobs]`: the knobs of the device's own sound tracks, by the owners of their stock parameter rows (the device-knobs service).
+#[derive(Deserialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+struct SoundKnobsDoc {
+    /// The owners below this are the machine types.
+    machine_owners: u64,
+    /// The owners that every sound track has.
+    common: Vec<u64>,
+    /// Where the first sound's record lies in a kit's record.
+    sounds_off: u64,
+    /// The owner of the knobs of filter type 0, the number of types with knobs and the byte of the type in a sound (all 0: no owner per filter type).
+    #[serde(default)]
+    filter_owner_first: u64,
+    #[serde(default)]
+    filter_types: u64,
+    #[serde(default)]
+    filter_type_off: u64,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
 /// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
@@ -593,12 +635,19 @@ struct Entry {
     lit_keys: Vec<String>,
     /// The id the firmware's LED calls take for NO, from the same table; 0: it has none.
     no_led: u64,
+    /// `[machines] native_words`.
+    native_words: Vec<u64>,
+    /// `[machines] mirror`.
+    mirror: Option<MirrorDoc>,
     fx: FxF,
     rows: RowsF,
+    sound_knobs: Option<SoundKnobsDoc>,
     profile: ProfileF,
     /// DSP instructions per block left for modules (`dkprof::budget`: the block at the default margin, less the stock firmware's load). 0 where `devices/cycle-factors.json`
     /// has no entry for the device, and in the wasm build (which has no `dkprof`).
     dsp_headroom: u64,
+    /// The voice terms of the selection rule (the adapter's cost of one voice, the credit for the stock voice it replaces); 0 where `dsp_headroom` is.
+    voice_terms: [u64; 2],
 }
 
 impl Entry {
@@ -611,19 +660,22 @@ impl Entry {
     }
 }
 
-/// The DSP headroom of a device: see `Entry::dsp_headroom`.
+/// The DSP budget of a device: see `Entry::dsp_headroom` and `Entry::voice_terms`.
 #[cfg(not(target_arch = "wasm32"))]
-fn dsp_headroom(short: &str, b: &Board, voices: u64) -> u64 {
+fn dsp_budget(short: &str, b: &Board, voices: u64) -> (u64, [u64; 2]) {
     match (b.dsp_clock_hz, b.dsp_blocks_per_second) {
         (Some(clock), Some(blocks)) => {
-            crate::budget_cli::headroom(short, clock, blocks, voices).unwrap_or(0)
+            crate::budget_cli::profile_budget(short, clock, blocks, voices)
+                .map_or((0, [0; 2]), |p| {
+                    (p.headroom, [p.voice_adapter, p.replaced_voice])
+                })
         }
-        _ => 0, // a device without a DSP has no headroom
+        _ => (0, [0; 2]), // a device without a DSP has no headroom
     }
 }
 #[cfg(target_arch = "wasm32")]
-fn dsp_headroom(_short: &str, _b: &Board, _voices: u64) -> u64 {
-    0
+fn dsp_budget(_short: &str, _b: &Board, _voices: u64) -> (u64, [u64; 2]) {
+    (0, [0; 2])
 }
 /// The device facts of the builder commit (the services read them from `rows_info`): what the packer took from `[modules]` and
 /// `[adapter.machine]` before modules declared their machines themselves. All 0 on a device without `[modules]`.
@@ -1044,7 +1096,8 @@ impl Facts {
                 p
             });
             let adapter = adapter_facts(&short, adapter_machine, frame, &b)?;
-            let dsp_headroom = dsp_headroom(&short, &b, adapter.as_ref().map_or(0, |a| a.voices));
+            let (dsp_headroom, voice_terms) =
+                dsp_budget(&short, &b, adapter.as_ref().map_or(0, |a| a.voices));
             if docs
                 .insert(
                     short.clone(),
@@ -1098,12 +1151,16 @@ impl Facts {
                         click_first,
                         no_led: 0,
                         lit_keys: Vec::new(),
+                        mirror: d.machines.as_ref().and_then(|m| m.mirror),
+                        native_words: d.machines.map_or_else(Vec::new, |m| m.native_words),
                         key_labels,
                         panel_codes: BTreeMap::new(),
                         fx,
                         rows,
+                        sound_knobs: d.sound_knobs,
                         profile: profile_facts(&short, models.by_device.get(&short))?,
                         dsp_headroom,
+                        voice_terms,
                     },
                 )
                 .is_some()
@@ -3184,11 +3241,17 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             .iter()
             .map(|(k, v)| (dkheader::name_hash(k), *v))
             .collect();
+        // the voice terms of the DSP rule, as the one number the claim uses: computed, not a key of the device file
+        let [adapter, replaced] = e.voice_terms;
+        let offset = adapter as i64 - replaced as i64;
+        if offset != 0 {
+            items.push((dkrt_fit::OFFSET_KEY, u64::from(offset as i32 as u32)));
+        }
         items.sort();
         let up = dev.to_uppercase();
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
+            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
             items.len()
         );
         for (h, v) in items {
@@ -3261,14 +3324,76 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
         }
         let _ = writeln!(
             body,
-            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n    }},",
-            e.digikit.id, e.click_first
+            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        native_words: &{:?},\n        mirror: {},\n    }},",
+            e.digikit.id,
+            e.click_first,
+            e.native_words,
+            rust_mirror_rows(e.mirror, tracks)
         );
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow), the words of a sound with no knob position that a machine can use ([machines] native_words), and the rows that the frame builder smooths\n// ([machines] mirror).\n\nuse super::ServiceDevice;\nuse crate::choices::{{MirrorRows, TrackType}};\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
     )
+}
+
+/// The `MirrorRows` of a device with `[machines] mirror`, as Rust.
+fn rust_mirror_rows(mirror: Option<MirrorDoc>, tracks: u64) -> String {
+    let Some(m) = mirror else {
+        return "None".into();
+    };
+    let types = match m.type_stride {
+        0 => "TrackType::KitSound".into(),
+        stride => format!(
+            "TrackType::Byte {{\n                at: {:#x},\n                stride: {stride:#x},\n            }}",
+            m.type_at
+        ),
+    };
+    format!(
+        "Some(MirrorRows {{\n            rows: {tracks},\n            row_words: {},\n            header_words: {},\n            types: {types},\n        }})",
+        m.row_words, m.header_words
+    )
+}
+
+/// The device-knobs service's device table: the owners of the sound's knobs, and where the filter type lies in the record of a track's sound (0 on a device without
+/// an owner per filter type). A device without `[sound_knobs]` has no entry.
+fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<String> {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        let Some(k) = &e.sound_knobs else {
+            continue;
+        };
+        let by_type = k.filter_types != 0;
+        let owners = [k.machine_owners, k.filter_owner_first + k.filter_types];
+        if owners.iter().chain(&k.common).any(|o| *o > 255)
+            || (by_type && k.filter_type_off == 0)
+        {
+            return Err(err!(
+                "{dev}: [sound_knobs] owners are below 256, and filter types need filter_type_off"
+            ));
+        }
+        let first = match by_type {
+            true => format!("Some({})", k.filter_owner_first),
+            false => "None".into(),
+        };
+        let common: Vec<String> = k.common.iter().map(u64::to_string).collect();
+        let _ = writeln!(
+            body,
+            "    DeviceFacts {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n        sounds_off: {},\n    }},",
+            e.digikit.id,
+            k.machine_owners,
+            k.filter_types,
+            common.join(", "),
+            hex(k.filter_type_off as i64),
+            hex(k.sounds_off as i64)
+        );
+        n += 1;
+    }
+    Ok(format!(
+        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs]).\n\nuse super::DeviceFacts;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceFacts; {n}] = [\n{body}];\n"
+    ))
 }
 
 /// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (the LED table of the
@@ -3746,6 +3871,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_service_device(module, facts, &devs)));
+            }
+            "rust-device-knob-facts" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-device-knob-facts` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_knob_facts(module, facts, &devs)?));
             }
             "rust-midi-panel" => {
                 if g.path.contains("{dev}") {

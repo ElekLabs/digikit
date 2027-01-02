@@ -348,12 +348,13 @@ export async function trackRecord(session: PatchedSession['session'], recordsSym
 /** The PCM clock of a capture (stereo frames since it began), with the session it reads. */
 export type PcmClock = (() => Promise<number>) & { session: Session };
 
-/** A note on TRIG 1 held while `during` runs; returns the captured PCM. The clock counts stereo frames since the capture began
+/** A note on TRIG 1, or `key`, held while `during` runs; returns the captured PCM. The clock counts stereo frames since the capture began
  * (pcm.tap reports floats, two per frame). */
 export async function captureNote(
   { session }: Pick<PatchedSession, 'session'>,
   file: string,
   during: (clock: PcmClock) => Promise<void>,
+  key = 'TRIG 1',
 ): Promise<Capture> {
   const tapReport = async () =>
     await session.client.call<{ samples: number; window_rms: number[] }>('pcm.tap', { action: 'report' });
@@ -370,11 +371,11 @@ export async function captureNote(
           return windows.length >= 3 && windows.slice(-3).every((v) => v < 1e-4);
         }, (value) => expect(value).toBe(true), { emulatedMs: 180000, intervalMs: 200 });
     pressedAt = await clock();
-    await session.client.inputButton(session.key('TRIG 1'), true);
+    await session.client.inputButton(session.key(key), true);
     try {
       await during(clock);
     } finally {
-      await session.client.inputButton(session.key('TRIG 1'), false);
+      await session.client.inputButton(session.key(key), false);
     }
   } finally {
     await session.client.call('pcm.tap', { action: 'capture_stop' });

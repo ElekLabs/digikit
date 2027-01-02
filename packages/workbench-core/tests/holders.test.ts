@@ -36,8 +36,8 @@ test('a module claims what its card file says, else what the library build of it
   const built = (await libraryModule(headers, dkm('test/built'), () => ({ claims: [{ ...lfo, units: 3 }] })))!;
   const reader = new FakeHeaders();
   reader.add(onCard, { version: 0x000102, table: { claims: [[lfo.owner, lfo.pool, 5]] } });
-  const card = [{ path: 'modules/card.dkm' }];
-  const read = { 'modules/card.dkm': onCard };
+  const card = [{ path: 'modules/card.dkm', size: onCard.length, hash: 'h' }];
+  const read = { 'modules/card.dkm': { head: onCard } };
   const loaded = ['test/card', 'test/built', 'test/gone'];
   expect(loadedClaims(reader, loaded, {}, card, read, [built]).map((h) => h.claims?.[0]?.units)).toEqual([
     5,

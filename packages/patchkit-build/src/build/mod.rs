@@ -284,7 +284,7 @@ fn manifest(moddir: &Path) -> Result<ModuleToml> {
     ModuleToml::parse(&toolchain::read_text(&p)?).map_err(|e| err!("{}: {e}", p.display()))
 }
 
-/// The generated files of the module in `moddir` that are committed in `workbench/gen/` (settings, generators; none for a module with neither).
+/// The generated files of the module in `moddir` that are committed in `workbench/gen/` (settings; none for a module without them).
 pub fn workbench_gen_files(moddir: &Path) -> Result<Vec<GenFile>> {
     let manifest = manifest(moddir)?;
     GenFile::read(moddir, manifest.id(), manifest.module.name.as_deref())
@@ -405,10 +405,6 @@ fn kind_of(sources: &[String]) -> Kind {
 /// The include directories of a ColdFire C or assembly object of the module.
 pub fn cf_include_dirs(root: &Path, moddir: &Path) -> Vec<PathBuf> {
     let mut v = vec![moddir.join("build/gen"), moddir.join("src")];
-    // the generators' shared header and the folders the generated wrappers include `generate.c` from
-    if moddir.join("generators").is_dir() {
-        v.push(moddir.join("generators"));
-    }
     v.extend(
         toolchain::global_include_dirs(true)
             .iter()

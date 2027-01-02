@@ -14,8 +14,9 @@ const _: api::DkProjectPartRegisterFn = crate::glue::dk_project_part_register;
 const _: api::DkProjectPartBytesFn = crate::glue::dk_project_part_bytes;
 const _: api::DkProjectPartSpliceFn = crate::glue::dk_project_part_splice;
 const _: api::DkProjectPartReserveFn = crate::glue::dk_project_part_reserve;
+const _: api::DkProjectSettingPutFn = crate::glue::dk_project_setting_put;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 11] {
+pub fn exports() -> [(u32, *const u8); 12] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_project_current") },
@@ -60,6 +61,10 @@ pub fn exports() -> [(u32, *const u8); 11] {
         (
             const { dkrt_svc_rt::name_hash("dk_project_part_reserve") },
             crate::glue::dk_project_part_reserve as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_project_setting_put") },
+            crate::glue::dk_project_setting_put as *const u8,
         ),
     ]
 }

@@ -36,7 +36,7 @@ An error of the check gives the name of a layer. A file of a layer includes only
 | `types` | Plain types and text functions of the menu. Each file is named in the map. | `dkm_row.h`, `dkm_wrap.h` | `metrics`, `canvas`, `values` |
 | `screen` | A screen and its header. | `*_screen.c`, `*_screen.h` | `metrics` to `components`, `types` |
 | `keys` | Key names and input events. | `sdk/include/dk/platform/input_event.h`, `dk/input` | `values` |
-| `controls` | Keys and focus: which component gets a key. | `sdk/include/dk/ui/controls`, `runtime/apps/ui-components/focus` | `metrics` to `components`, `keys`, `system` |
+| `controls` | Keys and focus: which component gets a key. | `sdk/include/dk/ui/controls`, `sdk/src/ui/focus`, `sdk/src/chooser/view.c` | `metrics` to `components`, `keys`, `system` |
 | `system` | Firmware services: views, dialogs, settings, imports. | the other headers of `sdk/include/dk` | not checked |
 
 A view (`*_view.c`) has no layer: the check does not limit what it includes. Components know no keys. The behaviour of a component (cursor, scroll, choice) is Rust code in `packages/dkcontrols`, and it draws nothing.

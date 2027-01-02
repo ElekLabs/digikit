@@ -177,10 +177,6 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);
       if (!privateOnly) paths.add('{workspaceRoot}/sdk/proto/**/*');
     }
-    // A module with generators (`generators/<name>/`): patchkit makes their wrappers and table from the generator.toml files and compiles each
-    // `generate.c` into its wrapper, with `generators/` on the include path (packages/patchkit-build/src/build/mod.rs `cf_include_dirs`).
-    if (moduleGlob('generators/*/generator.toml', join(workspaceRoot, dirname(module.file))).length)
-      paths.add(`{workspaceRoot}/${dirname(module.file)}/generators/**/*`);
     // A module that includes the generated <dk_glyphs.h>: patchkit renders the default glyph set with packages/dkglyph and hashes the pixels into
     // the object's sources (packages/patchkit-build/src/build/glyphs.rs). The module's own `glyphs/` folder is in its project.
     if (drawsGlyphs(workspaceRoot, dirname(module.file))) for (const input of GLYPH_SET_INPUTS) paths.add(input);

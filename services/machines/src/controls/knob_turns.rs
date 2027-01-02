@@ -29,6 +29,9 @@
 //!
 //! This file owns the per-row storage: the declared range with its bound (a row that is given up keeps what it had: the next module that takes it sets it over), the curve resolved once when the row is applied (`KnobTurns::set`, the one place device data plugs in; a row never set has no curve and is not stepped), the
 //! knob's motion state and the scale of the page on the screen.
+mod options;
+pub use options::Options;
+
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
 
@@ -48,6 +51,9 @@ struct Limit {
     max: i16,
     partner: u8,
     gap: u8,
+    /// The row of the list the row depends on, plus 1 (0: none), and then its default in units.
+    list: u8,
+    def: u8,
 }
 
 const NO_LIMIT: Limit = Limit {
@@ -55,7 +61,10 @@ const NO_LIMIT: Limit = Limit {
     max: 0,
     partner: 0,
     gap: 0,
+    list: 0,
+    def: 0,
 };
+const LISTS: usize = dkrt_sdk::declaration::LIST_PARAMS as usize;
 
 /// A device or a role the feel table does not have: the row it was asked for cannot be stepped.
 #[derive(Debug, PartialEq, Eq)]
@@ -72,6 +81,8 @@ pub struct KnobTurns {
     motions: [KnobMotion; limits::PARAM_ROWS],
     /// The turn scale of each encoder of the page on the screen in raw words per step (0: the row's own step).
     page_scales: [u16; ENCODERS],
+    /// (row + 1, its options); 0: free.
+    lists: [(u8, Options); LISTS],
 }
 
 impl KnobTurns {
@@ -81,6 +92,7 @@ impl KnobTurns {
             curves: [None; limits::PARAM_ROWS],
             motions: [KnobMotion::new(); limits::PARAM_ROWS],
             page_scales: [0; ENCODERS],
+            lists: [(0, Options::new(0, 0)); LISTS],
         }
     }
 
@@ -103,6 +115,8 @@ impl KnobTurns {
                 max: max as i16,
                 partner: 0,
                 gap: 0,
+                list: 0,
+                def: 0,
             };
             self.curves[k] = Some(curve);
             self.motions[k] = KnobMotion::new();
@@ -136,6 +150,67 @@ impl KnobTurns {
         self.limits[lower].gap = gap;
         self.limits[upper].partner = lower as u8;
         self.limits[upper].gap = gap;
+    }
+
+    /// Row `k` is a list parameter with `options`. False: no room.
+    pub fn set_list(&mut self, k: usize, options: Options) -> bool {
+        match self.lists.iter_mut().find(|l| l.0 == 0) {
+            Some(free) => {
+                *free = (k as u8 + 1, options);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Row `k` is given back: it is no list any more.
+    pub fn forget(&mut self, k: usize) {
+        for l in self.lists.iter_mut().filter(|l| usize::from(l.0) == k + 1) {
+            l.0 = 0;
+        }
+        if let Some(l) = self.limits.get_mut(k) {
+            l.list = 0;
+        }
+    }
+
+    /// The list parameters that a load may still bring.
+    pub fn free_lists(&self) -> u32 {
+        self.lists.iter().filter(|l| l.0 == 0).count() as u32
+    }
+
+    /// Row `k`, with the default word `default`, depends on the list of row `list`.
+    pub fn set_dependent(&mut self, k: usize, list: usize, default: i32) {
+        if let Some(l) = self.limits.get_mut(k) {
+            (l.list, l.def) = (list as u8 + 1, (default >> 8) as u8);
+        }
+    }
+
+    /// The list a turn of row `k` wakes: the one it depends on, or itself when it is a list.
+    pub fn woken_list(&self, k: usize) -> Option<usize> {
+        usize::from(self.limits.get(k)?.list)
+            .checked_sub(1)
+            .or_else(|| self.options(k).map(|_| k))
+    }
+
+    fn options(&self, k: usize) -> Option<Options> {
+        self.lists
+            .iter()
+            .find(|l| usize::from(l.0) == k + 1)
+            .map(|l| l.1)
+    }
+
+    /// Before the first turn of the list of row `list` or of one of its dependents, when the list holds `listed`: when that value is retired, `write(row, word)` gives the list its
+    /// successor and each of its dependents the default, and the turn then goes on as if they had always held them. Nothing is written otherwise.
+    pub fn wake(&self, list: usize, listed: i32, mut write: impl FnMut(usize, i32)) {
+        let Some(successor) = self.options(list).and_then(|o| o.successor(listed)) else {
+            return;
+        };
+        for (k, l) in self.limits.iter().enumerate() {
+            if usize::from(l.list) == list + 1 {
+                write(k, i32::from(l.def) << 8);
+            }
+        }
+        write(list, successor);
     }
 
     /// The row row `k` is bound to, if the module declared one.
@@ -178,7 +253,10 @@ impl KnobTurns {
         let limit = *self.limits.get(k)?;
         let curve = self.curves.get(k)?.as_ref()?;
         let page_scale = *self.page_scales.get(encoder)? as i32;
-        let word = value as i16 as i32;
+        let held = value as i16 as i32;
+        // a list's knob steps the positions of the values it offers
+        let options = self.options(k);
+        let word = options.map_or(held, |o| o.position(held));
         let moved =
             self.motions
                 .get_mut(k)?
@@ -186,7 +264,7 @@ impl KnobTurns {
         let mut delta = moved.wrapping_sub(word);
         if delta == 0 {
             // a turn that emits nothing (no counts, a swallowed event, a part step) leaves the word as it is, the range and the bound included
-            return Some(word);
+            return Some(held);
         }
         let own = self.own_step(k);
         let scale = page_scale.min(own);
@@ -203,7 +281,12 @@ impl KnobTurns {
                 min = min.max((p + gap).min(word));
             }
         }
-        Some(word.wrapping_add(delta).min(max).max(min))
+        let to = word.wrapping_add(delta);
+        Some(match options {
+            Some(o) if o.at(to) == o.at(word) => held,
+            Some(o) => o.at(to),
+            None => to.min(max).max(min),
+        })
     }
 }
 

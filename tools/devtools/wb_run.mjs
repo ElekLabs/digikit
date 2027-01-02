@@ -12,13 +12,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DEBUG_MODULE, PollTimeout, describeSafeBoot, hasCap, poll } from '../../packages/dk-session/src/index.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
-import { requireRuntime } from '../../packages/workbench-core/src/modules/card-store.ts';
+import { requireRuntime } from '../../packages/workbench-core/src/card/apply.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { fitsNow, setFitReader } from '../../packages/workbench-core/src/modules/fit.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { install } from '../../packages/workbench-core/src/modules/install.ts';
 import { refusedText } from '../../packages/workbench-core/src/modules/install-plan.ts';
-import { conflictText, planMigration } from '../../packages/workbench-core/src/modules/migration.ts';
+import { conflictText, planMigration } from '../../packages/workbench-core/src/card/placement.ts';
 import { restartDevice } from '../../packages/workbench-core/src/modules/restart-device.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { currentSelection, mergeSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
@@ -27,6 +27,7 @@ import { eventText, notInstalled } from '../../packages/workbench-core/src/trans
 import { defaultLogFile, onInterrupt } from './wb_log_commands.mjs';
 import { follow as followLog } from './wb_log_follow.mjs';
 import { targetError } from './wb_target.mjs';
+import { withUpdateCommands } from './wb_update.mjs';
 
 const USAGE =
   'usage: wb (--port SUB | --emu [--run-dir DIR]) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]';
@@ -247,7 +248,7 @@ export async function runModule(
     }
     return outcome;
   } catch (e) {
-    return stop('failed', errorText(e));
+    return stop('failed', withUpdateCommands(errorText(e)));
   }
 }
 
@@ -278,7 +279,7 @@ export function hostPrepare({ root, id, pack, session, emit }) {
       async planMoves(want) {
         const info = await session.info();
         const plan = await planMigration(session, needs, info, emit, want);
-        const conflicts = plan.conflicts.filter((c) => want.has(c.id));
+        const conflicts = plan.conflicts.filter((c) => c.blocks && want.has(c.id));
         return { conflicts, moved: plan.moves.map((m) => [m.from, m.to]), selection: plan.selection?.paths };
       },
       install: (one) => install(session, needs, [one], library.modules, emit, deps),

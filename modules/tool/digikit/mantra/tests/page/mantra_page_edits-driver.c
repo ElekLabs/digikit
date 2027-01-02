@@ -16,7 +16,7 @@ static void the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used(void)
     assert(stored(0).on && claims == 1u && "more to the right does nothing");
     nudge(0, -1);
     assert(!stored(0).on && owned == 0 && releases == 1u && "off: stored, released");
-    assert(stored(0).generator == &dk_generators[0] && "the generator stays");
+    assert(stored(0).generator == script_store_at(0) && "the generator stays");
     frame();
     assert(fake_has_text(&canvas, "OFF"));
     assert(key(DK_KEY_YES, 1) == 0 && key(DK_KEY_YES, 0) == 0 && !stored(0).on &&
@@ -75,15 +75,15 @@ static void knob_b_steps_through_the_generators_and_keeps_each_ones_values(void)
         nudge(2, 1);
     assert(stored(0).values[0] == 9);
     nudge(1, 1);
-    assert(stored(0).generator == &dk_generators[1] && stored(0).values[0] == 1 &&
+    assert(stored(0).generator == script_store_at(1) && stored(0).values[0] == 1 &&
            "quad shows its own default a");
     for (uint32_t n = 0; n < 3u; ++n)
         nudge(2, 1);
     assert(stored(0).values[0] == 4);
     click(1, 1);
-    assert(stored(0).generator == &dk_generators[1] && "the last generator is the end");
+    assert(stored(0).generator == script_store_at(1) && "the last generator is the end");
     nudge(1, -1);
-    assert(stored(0).generator == &dk_generators[0] && stored(0).values[0] == 9 &&
+    assert(stored(0).generator == script_store_at(0) && stored(0).values[0] == 9 &&
            "duo has the density it was given");
     nudge(1, 1);
     assert(stored(0).values[0] == 4 && "and quad its a");
@@ -96,7 +96,7 @@ static void rival_writes_density_ten(void)
 {
     const int32_t ten[1] = {10};
     track_set_result r;
-    assert(track_settings_set(0, 0, &dk_generators[0], ten, 1, track_settings_track_revision(0),
+    assert(track_settings_set(0, 0, script_store_at(0), ten, 1, track_settings_track_revision(0),
                               &r) == DK_OK);
 }
 
@@ -139,7 +139,7 @@ static void a_generator_this_build_lacks_says_so_and_a_turn_chooses_one(void)
     assert(!stored(0).on && stored(0).gone &&
            "ON still switches it off and keeps the stored generator");
     nudge(1, -1);
-    assert(stored(0).generator == &dk_generators[0] && "B chooses the first generator");
+    assert(stored(0).generator == script_store_at(0) && "B chooses the first generator");
 }
 
 static void the_track_can_change_between_frames(void)

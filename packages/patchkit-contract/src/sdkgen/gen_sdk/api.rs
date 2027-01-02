@@ -103,9 +103,10 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         let text = provider_source(svc, &imps, &callbacks);
         if text.contains("pub type") {
             let surface = surface::of_service(svc);
-            out.push((format!("{}/api.rs", surface::rust_dir(surface)), text));
-            let _ = writeln!(mods, "#[path = \"../{surface}/api.rs\"]\nmod {svc};");
-            let _ = writeln!(uses, "pub use {svc}::*;");
+            out.push((format!("{}/api.rs", surface::rust_dir(&surface)), text));
+            let module = svc.replace('-', "_");
+            let _ = writeln!(mods, "#[path = \"../{surface}/api.rs\"]\nmod {module};");
+            let _ = writeln!(uses, "pub use {module}::*;");
         }
     }
     // a callback type no service import takes has no provider: it stays in `api.rs`

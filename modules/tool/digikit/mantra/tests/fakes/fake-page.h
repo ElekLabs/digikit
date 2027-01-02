@@ -9,43 +9,37 @@
 #include "fake-canvas.h"
 #include "fake-input.h"
 #include "fake-module.h"
+#include "fake-scripts.h"
 
 #include "page/mantra_page.h"
 
-/* ---- the made-up generators: "duo" plays every fourth step, "quad" every other step from the pass's parity ---- */
-static const char *const shapes[] = {"Plain", "Wide"};
-static const char *const letters[] = {"X", "Y", "Z"};
-static const dk_generator_param duo_params[2] = {
-    {"density", "Density", DK_GENERATOR_LENGTH_VALUE, 0, 128, 4, 0, 0},
-    {"shape", "Shape", DK_GENERATOR_CHOICE, 0, 1, 0, 2, shapes},
+/* ---- the made-up scripts: "duo" plays every fourth step, "quad" every other step from the pass's parity ---- */
+static const script_vm_description duo = {
+    .param_count = 2,
+    .description = "Two parameters",
+    .params = {{"density", "", 0, 0, SCRIPT_VM_LENGTH_BOUND, 4},
+               {"shape", "Plain\0Wide", 2, 0, 1, 0}},
 };
-static const dk_generator_param quad_params[4] = {
-    {"a", "Aa", DK_GENERATOR_VALUE, 0, 9, 1, 0, 0},
-    {"b", "Bb", DK_GENERATOR_VALUE, 0, 9, 2, 0, 0},
-    {"c", "Cc", DK_GENERATOR_CHOICE, 0, 2, 0, 3, letters},
-    {"d", "Dd", DK_GENERATOR_VALUE, 0, 9, 5, 0, 0},
+static const script_vm_description quad = {
+    .param_count = 4,
+    .description = "Four parameters",
+    .params = {{"aa", "", 0, 0, 9, 1},
+               {"bb", "", 0, 0, 9, 2},
+               {"cc", "X\0Y\0Z", 3, 0, 2, 0},
+               {"dd", "", 0, 0, 9, 5}},
 };
+const script_vm_description *const fake_declarations[] = {&duo, &quad};
+const uint32_t fake_declaration_count = 2;
+static const uint8_t fake_files[2] = {0, 1};
+const shipped_script shipped_scripts[] = {{"duo", &fake_files[0], 1}, {"quad", &fake_files[1], 1}};
+const uint32_t shipped_scripts_count = 2;
 
-static void duo_run(const int32_t values[4], const dk_generator_inputs *in, uint8_t mask[16])
+static void page_steps(const uint8_t *script, const script_vm_inputs *in, uint8_t mask[16])
 {
-    (void)values;
-    for (uint32_t s = 0; s < in->length; s += 4)
-        mask[s >> 3] = (uint8_t)(mask[s >> 3] | (1u << (s & 7)));
-}
-
-static void quad_run(const int32_t values[4], const dk_generator_inputs *in, uint8_t mask[16])
-{
-    (void)values;
     for (uint32_t s = 0; s < in->length; ++s)
-        if (s % 2u == in->pass % 2u)
+        if (script[0] ? s % 2u == in->pass % 2u : s % 4u == 0)
             mask[s >> 3] = (uint8_t)(mask[s >> 3] | (1u << (s & 7)));
 }
-
-const dk_generator_info dk_generators[] = {
-    {"duo", "Duo", "Two parameters", 2, duo_params, duo_run, 0},
-    {"quad", "Quad", "Four parameters", 4, quad_params, quad_run, 0},
-};
-const uint32_t dk_generators_count = 2;
 
 static const uint32_t knob_frame[17] = {1};
 const dk_glyph dk_glyph_widget_knob = {.w = 17, .h = 17, .frame_count = 1, .frames = knob_frame};
@@ -91,6 +85,7 @@ static inline void begin(void)
 {
     dk_focus_host_set_now(0);
     fake_settings_after_get = 0;
+    fake_steps = page_steps;
     reset();
     selected_track = 0;
     view_is_open = 0;
@@ -116,14 +111,14 @@ static inline void turn(uint32_t encoder, int32_t delta, uint32_t coarse)
 {
     assert(fake_input_turn(view_input, view_desc.arg, encoder, delta, coarse) == 1 &&
            "a turn is always used");
-    mantra_sync();
+    sync_now();
 }
 
 static inline void turn_func(uint32_t encoder, int32_t delta, uint32_t coarse)
 {
     assert(fake_input_turn_func(view_input, view_desc.arg, encoder, delta, coarse) == 1 &&
            "a turn is always used");
-    mantra_sync();
+    sync_now();
 }
 
 /* A resting knob ignores one event of 8 counts. The next event steps. */
@@ -173,7 +168,7 @@ static inline track_setting stored(uint32_t track)
 static inline void set_on(uint32_t track, uint32_t on, const char *generator)
 {
     track_set_result r;
-    assert(track_settings_set(track, on, generators_find_name(generator), 0, 0,
+    assert(track_settings_set(track, on, script_store_find_name(generator), 0, 0,
                               track_settings_track_revision(track), &r) == DK_OK);
 }
 

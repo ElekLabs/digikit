@@ -6,6 +6,7 @@ import { EditorView } from '@codemirror/view';
 import ScriptEditor from '../workbench/script-editor/ScriptEditor';
 import { CHECK_AFTER_MS } from '../workbench/script-editor/script-check';
 import { FakeClock } from './page-support/fake-device';
+import { ScriptLibrary } from '../workbench/script-editor/script-library';
 import { allByRole, byRole } from './page-support/page-queries';
 
 type ScriptVm = Awaited<ReturnType<ComponentProps<typeof ScriptEditor>['interpreter']>>;
@@ -41,7 +42,10 @@ async function opened(given?: Parameters<typeof fakeInterpreter>[0]) {
   const clock = new FakeClock();
   const host = document.body.appendChild(document.createElement('div'));
   const interpreter = fakeInterpreter(given);
-  const dispose = render(() => createComponent(ScriptEditor, { clock, interpreter }), host);
+  // no device: the tests of saved scripts are script-library's
+  const library = new ScriptLibrary({ files: {} as never, device: { tellsReading: () => undefined } as never, clock });
+  const saving = { library, off: () => ({ why: 'No device.' }), revision: () => undefined };
+  const dispose = render(() => createComponent(ScriptEditor, { clock, interpreter, saving }), host);
   const button = (name: RegExp) => byRole(host, 'button', name) as HTMLButtonElement;
   await vi.waitFor(async () => {
     await clock.advance(0);
@@ -91,7 +95,8 @@ describe('the script editor', () => {
     expect(problem()).toBe(first);
     expect(first?.textContent).toContain('column 42');
 
-    await type(script('ctx.none()'));
+    // the fake picks by the file's size and the first param: enough for another trig step
+    await type(`param extra 0..15 = 8;\n${script('ctx.none()')}`);
     expect(problem()).toBeNull();
     expect(host.textContent).not.toContain('Old preview');
     expect(steps()).not.toEqual(before);

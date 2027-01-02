@@ -11,6 +11,86 @@ import type { Message } from "@bufbuild/protobuf";
 export declare const file_mantra: GenFile;
 
 /**
+ * @generated from message mantra.LoadScriptsRequest
+ */
+export declare type LoadScriptsRequest = Message<"mantra.LoadScriptsRequest"> & {
+};
+
+/**
+ * Describes the message mantra.LoadScriptsRequest.
+ * Use `create(LoadScriptsRequestSchema)` to create a new message.
+ */
+export declare const LoadScriptsRequestSchema: GenMessage<LoadScriptsRequest>;
+
+/**
+ * @generated from message mantra.LoadScriptsReply
+ */
+export declare type LoadScriptsReply = Message<"mantra.LoadScriptsReply"> & {
+};
+
+/**
+ * Describes the message mantra.LoadScriptsReply.
+ * Use `create(LoadScriptsReplySchema)` to create a new message.
+ */
+export declare const LoadScriptsReplySchema: GenMessage<LoadScriptsReply>;
+
+/**
+ * @generated from message mantra.GetScriptRequest
+ */
+export declare type GetScriptRequest = Message<"mantra.GetScriptRequest"> & {
+  /**
+   * @generated from field: uint32 index = 1;
+   */
+  index: number;
+
+  /**
+   * @generated from field: uint32 offset = 2;
+   */
+  offset: number;
+};
+
+/**
+ * Describes the message mantra.GetScriptRequest.
+ * Use `create(GetScriptRequestSchema)` to create a new message.
+ */
+export declare const GetScriptRequestSchema: GenMessage<GetScriptRequest>;
+
+/**
+ * @generated from message mantra.GetScriptReply
+ */
+export declare type GetScriptReply = Message<"mantra.GetScriptReply"> & {
+  /**
+   * @generated from field: bool found = 1;
+   */
+  found: boolean;
+
+  /**
+   * A hash of the script's bytes: another number is another script.
+   *
+   * @generated from field: uint32 script_hash = 2;
+   */
+  scriptHash: number;
+
+  /**
+   * The bytes of the whole script, at most 1024.
+   *
+   * @generated from field: uint32 size = 3;
+   */
+  size: number;
+
+  /**
+   * @generated from field: bytes data = 4;
+   */
+  data: Uint8Array;
+};
+
+/**
+ * Describes the message mantra.GetScriptReply.
+ * Use `create(GetScriptReplySchema)` to create a new message.
+ */
+export declare const GetScriptReplySchema: GenMessage<GetScriptReply>;
+
+/**
  * @generated from message mantra.GetGeneratorRequest
  */
 export declare type GetGeneratorRequest = Message<"mantra.GetGeneratorRequest"> & {
@@ -143,6 +223,13 @@ export declare type Generator = Message<"mantra.Generator"> & {
    * @generated from field: uint32 param_count = 4;
    */
   paramCount: number;
+
+  /**
+   * As in GetScriptReply.script_hash.
+   *
+   * @generated from field: uint32 script_hash = 5;
+   */
+  scriptHash: number;
 };
 
 /**
@@ -278,6 +365,29 @@ export declare type GetTracksReply = Message<"mantra.GetTracksReply"> & {
 export declare const GetTracksReplySchema: GenMessage<GetTracksReply>;
 
 /**
+ * @generated from message mantra.ParamValue
+ */
+export declare type ParamValue = Message<"mantra.ParamValue"> & {
+  /**
+   * The param's name (Param.name).
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: uint32 value = 2;
+   */
+  value: number;
+};
+
+/**
+ * Describes the message mantra.ParamValue.
+ * Use `create(ParamValueSchema)` to create a new message.
+ */
+export declare const ParamValueSchema: GenMessage<ParamValue>;
+
+/**
  * @generated from message mantra.SetTrackRequest
  */
 export declare type SetTrackRequest = Message<"mantra.SetTrackRequest"> & {
@@ -297,16 +407,16 @@ export declare type SetTrackRequest = Message<"mantra.SetTrackRequest"> & {
   generator: string;
 
   /**
-   * @generated from field: repeated int32 values = 4;
-   */
-  values: number[];
-
-  /**
    * The revision of this track (Track.revision) the page last saw.
    *
    * @generated from field: uint32 revision = 5;
    */
   revision: number;
+
+  /**
+   * @generated from field: repeated mantra.ParamValue values = 7;
+   */
+  values: ParamValue[];
 };
 
 /**
@@ -368,11 +478,11 @@ export declare type Driven = Message<"mantra.Driven"> & {
 
   /**
    * The current pass: the last started one, or pass 0 while stopped.
-   * heard is false when no steps are known: the mask is all steps then.
+   * steps_known is false when no steps are known: the mask is all steps then.
    *
-   * @generated from field: bool heard = 2;
+   * @generated from field: bool steps_known = 2;
    */
-  heard: boolean;
+  stepsKnown: boolean;
 
   /**
    * @generated from field: uint32 pass = 3;
@@ -387,11 +497,12 @@ export declare type Driven = Message<"mantra.Driven"> & {
   mask: Uint8Array;
 
   /**
-   * The track's length (1 to 128); 0 when unknown. The page asks for the preview again when it changes.
+   * Generator.script_hash of the script that made `mask`; 0 when none did.
+   * `mask` is that script's `ctx.previous` for the next pass.
    *
-   * @generated from field: uint32 length = 5;
+   * @generated from field: uint32 script_hash = 6;
    */
-  length: number;
+  scriptHash: number;
 };
 
 /**
@@ -419,9 +530,25 @@ export declare type GetStateReply = Message<"mantra.GetStateReply"> & {
   /**
    * The tracks that are on but that another module has, bit t for track t.
    *
-   * @generated from field: uint32 blocked = 3;
+   * @generated from field: uint32 taken = 3;
    */
-  blocked: number;
+  taken: number;
+
+  /**
+   * A hash of the listed scripts when the last reading of the card ended; 0 before that.
+   *
+   * @generated from field: uint32 scripts_revision = 4;
+   */
+  scriptsRevision: number;
+
+  /**
+   * The last requested reading of the card; it runs from the reply of LoadScripts on.
+   * 0: an older mantra, that does not say. 1: it runs. 2: complete.
+   * 3: failed: the listing failed, or the card was busy and files were not read.
+   *
+   * @generated from field: uint32 scripts_reading = 5;
+   */
+  scriptsReading: number;
 };
 
 /**
@@ -443,40 +570,9 @@ export declare type GetTrigsRequest = Message<"mantra.GetTrigsRequest"> & {
 export declare const GetTrigsRequestSchema: GenMessage<GetTrigsRequest>;
 
 /**
- * @generated from message mantra.GetTrigsReply
- */
-export declare type GetTrigsReply = Message<"mantra.GetTrigsReply"> & {
-  /**
-   * Entry t is track t. The trigs that are not muted, in the bit order of Driven.mask.
-   * steps is empty when the trigs are unknown now.
-   * Not in Driven: with 16 tracks that reply would be over the size limit.
-   *
-   * @generated from field: repeated mantra.Mask tracks = 1;
-   */
-  tracks: Mask[];
-};
-
-/**
- * Describes the message mantra.GetTrigsReply.
- * Use `create(GetTrigsReplySchema)` to create a new message.
- */
-export declare const GetTrigsReplySchema: GenMessage<GetTrigsReply>;
-
-/**
  * @generated from message mantra.PreviewRequest
  */
 export declare type PreviewRequest = Message<"mantra.PreviewRequest"> & {
-  /**
-   * @generated from field: uint32 track = 1;
-   */
-  track: number;
-
-  /**
-   * The number of passes, 1 to 32.
-   *
-   * @generated from field: uint32 passes = 2;
-   */
-  passes: number;
 };
 
 /**
@@ -486,50 +582,9 @@ export declare type PreviewRequest = Message<"mantra.PreviewRequest"> & {
 export declare const PreviewRequestSchema: GenMessage<PreviewRequest>;
 
 /**
- * @generated from message mantra.Mask
- */
-export declare type Mask = Message<"mantra.Mask"> & {
-  /**
-   * @generated from field: bytes steps = 1;
-   */
-  steps: Uint8Array;
-};
-
-/**
- * Describes the message mantra.Mask.
- * Use `create(MaskSchema)` to create a new message.
- */
-export declare const MaskSchema: GenMessage<Mask>;
-
-/**
  * @generated from message mantra.PreviewReply
  */
 export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
-  /**
-   * false when the track is off, its generator is missing, or the length is unknown.
-   *
-   * @generated from field: bool available = 1;
-   */
-  available: boolean;
-
-  /**
-   * @generated from field: uint32 first_pass = 2;
-   */
-  firstPass: number;
-
-  /**
-   * The track's length, also when available is false; 0 when unknown.
-   *
-   * @generated from field: uint32 length = 3;
-   */
-  length: number;
-
-  /**
-   * The masks of the passes first_pass, first_pass + 1, ...
-   *
-   * @generated from field: repeated mantra.Mask masks = 4;
-   */
-  masks: Mask[];
 };
 
 /**
@@ -539,11 +594,55 @@ export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
 export declare const PreviewReplySchema: GenMessage<PreviewReply>;
 
 /**
- * The Workbench page of digikit/mantra: settings of each voice track, its steps and the preview.
- * Generators and params come from the module's build (generators/).
- * A value's place is its param's place in the generator declaration, so read the declaration first.
- * Messages hold every declaration in full. Patchkit's limits (generators/limits.rs): 24 bytes of
- * name and label, 96 of description, 4 params, 16 choices. A field that is too small stops the build.
+ * @generated from message mantra.TrackTrigs
+ */
+export declare type TrackTrigs = Message<"mantra.TrackTrigs"> & {
+  /**
+   * The trigs that are not muted, in the bit order of Driven.mask. Empty when unknown now.
+   *
+   * @generated from field: bytes steps = 1;
+   */
+  steps: Uint8Array;
+
+  /**
+   * The track's length (1 to 128); 0 when unknown.
+   *
+   * @generated from field: uint32 length = 2;
+   */
+  length: number;
+};
+
+/**
+ * Describes the message mantra.TrackTrigs.
+ * Use `create(TrackTrigsSchema)` to create a new message.
+ */
+export declare const TrackTrigsSchema: GenMessage<TrackTrigs>;
+
+/**
+ * @generated from message mantra.GetTrigsReply
+ */
+export declare type GetTrigsReply = Message<"mantra.GetTrigsReply"> & {
+  /**
+   * Entry t is track t. Not in Driven: with 16 tracks that reply would be over the size limit.
+   *
+   * @generated from field: repeated mantra.TrackTrigs tracks = 1;
+   */
+  tracks: TrackTrigs[];
+};
+
+/**
+ * Describes the message mantra.GetTrigsReply.
+ * Use `create(GetTrigsReplySchema)` to create a new message.
+ */
+export declare const GetTrigsReplySchema: GenMessage<GetTrigsReply>;
+
+/**
+ * The Workbench page of digikit/mantra: settings of each voice track, its steps and the scripts.
+ * Each generator is a script: the shipped ones first, then the saved ones.
+ * A track's values are in the order of the generator declaration. A write names each value's param.
+ * Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes
+ * of a choice and of a generator label, 18 of a param name, 96 of description, 4 params, 16 choices.
+ * A field that is too small stops the build.
  *
  * @generated from service mantra.Mantra
  */
@@ -583,6 +682,7 @@ export declare const Mantra: GenService<{
   },
   /**
    * Sets a track: on or off, generator and values.
+   * A value for a param that the generator lacks is ignored.
    * Given values are stored, also defaults, so a new default changes no saved project.
    * Missing values keep what the track stored for that generator, else the default.
    * With no generator it only switches the track; an empty track gives an error.
@@ -610,10 +710,8 @@ export declare const Mantra: GenService<{
     output: typeof GetStateReplySchema;
   },
   /**
-   * The steps of the next `passes` passes (1 to 32) from the current one:
-   * the current steps, the sent steps of the next pass, then steps from the settings.
-   * A script does not run in this query, so the reply can have fewer passes. Ask again.
-   * Before the first pass of a claimed track, entry 0 is all steps, and passes count from 0.
+   * Not used: the page makes the coming passes. It keeps its place, as a call carries the
+   * number of its method.
    *
    * @generated from rpc mantra.Mantra.Preview
    */
@@ -623,7 +721,7 @@ export declare const Mantra: GenService<{
     output: typeof PreviewReplySchema;
   },
   /**
-   * The trigs of each voice track that are not muted, to poll with the state.
+   * The length and the trigs of each voice track, to poll with the state.
    * A step plays when it has a trig and its bit of the mask is set. It rests when it has a trig and
    * the bit is clear.
    *
@@ -633,6 +731,31 @@ export declare const Mantra: GenService<{
     methodKind: "unary";
     input: typeof GetTrigsRequestSchema;
     output: typeof GetTrigsReplySchema;
+  },
+  /**
+   * Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
+   * ticks: GetState.scripts_reading says when it ends. GetState.scripts_revision changes when the
+   * list is another one; then read the generators again.
+   * Safe to repeat.
+   *
+   * @generated from rpc mantra.Mantra.LoadScripts
+   */
+  loadScripts: {
+    methodKind: "unary";
+    input: typeof LoadScriptsRequestSchema;
+    output: typeof LoadScriptsReplySchema;
+  },
+  /**
+   * A piece of the compiled script of the generator at `index`, from byte `offset`.
+   * found is false past the end. All pieces of one script have the same `script_hash`.
+   * The page runs these bytes to show the coming passes.
+   *
+   * @generated from rpc mantra.Mantra.GetScript
+   */
+  getScript: {
+    methodKind: "unary";
+    input: typeof GetScriptRequestSchema;
+    output: typeof GetScriptReplySchema;
   },
 }>;
 

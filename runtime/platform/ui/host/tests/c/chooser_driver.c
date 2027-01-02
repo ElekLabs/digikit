@@ -13,8 +13,6 @@ void bf_send(uint32_t control, uint32_t flags);
 void bf_draw(void);
 int bf_drew(const char *text);
 void screen_reset(void);
-dk_component
-dk_focus_focused(dk_focus *focus); /* a verb of the package (focus_internal.h), not of a module */
 
 #define ST dk_chooser_screen_state
 

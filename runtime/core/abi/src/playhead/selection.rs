@@ -55,9 +55,12 @@ impl Selection {
         self.lag < GENERATIONS - 1
     }
 
-    /// What the link answered: a word of the current generation says the link has seen this selection, so every earlier word is gone. `None` (no answer) says nothing.
+    /// What the link answered (a host answers only after it has taken the last selection): a word of the current generation says the link has seen
+    /// this selection, so every earlier word is gone. With nothing selected the link writes no word at all, and any answer says the same: what the
+    /// record holds is the stock firmware's. `None` (no answer) says nothing.
     pub fn observe(&mut self, answer: Option<u32>) {
-        if answer.is_some_and(|word| generation_of(word) == self.generation) {
+        if answer.is_some_and(|word| self.track.is_none() || generation_of(word) == self.generation)
+        {
             self.lag = 0;
         }
     }

@@ -60,6 +60,7 @@
 #include "adapter-dt2.inc"
 #include "dk_machine.inc"
 #include "dk_stub.inc"
+#include "dk_reply.inc"
 #include "dk_trace.inc"
 #include "dk_dispatch.inc"
 
@@ -69,6 +70,7 @@
 .SECTION/PM seg_pmco;
 .GLOBAL _dv_run;
 .GLOBAL _dv_unpack_run;
+.EXTERN _dl_slots;
 .EXTERN _dv_sv_m13;
 .EXTERN _dv_sv_m13u;
 .EXTERN _dv_sv_i12u;
@@ -1210,6 +1212,8 @@ _dv_gloc:
     R9 = FEXT R6 BY 2:1;
     R9 = R9 + R9;
     R9 = R9 + R6;
+// In: R9 = a halfword among the track's knob halfwords (knob j lies at j + 2 (j / 4)). Out: I2, R10 as `_dv_gloc`.
+_dv_gloc_at:
     R10 = DM(_dv_g + 28);
     R9 = R9 + R10;
     R10 = FEXT R9 BY 0:1;
@@ -1366,12 +1370,34 @@ _dv_cmarked:
     IF NE R0 = PASS R1;
     DM(0, I1) = R0;
     DM(_dv_in + DK_IN_GATE) = R0;
-    // the parameter words: knob ADM_PARAM_SLOTi of the track, until a slot of 255 or, past the first DV_SLOTS_ALWAYS, a knob whose range
-    // the row does not declare (row word 2 + knob; the buffer's other words stay 0)
+    // the parameter words: word i from the place the row names for it (row word 14, a nibble each: knob 0 to 7; 8 and 9, the two words of the sound whose
+    // halfwords lie between knobs 3 and 4; 0xf, no more words). A row with no declaration (word 14 is 0) reads knob ADM_PARAM_SLOTi, until a slot of 255 or, past the first DV_SLOTS_ALWAYS, a knob whose range the row does not declare (row word 2 + knob).
+    // The buffer's other words stay 0.
     R0 = 0;
     DM(_dv_c + 8) = R0;
+    R3 = DM(_dv_g + 0);                   // the row's end, a byte address
+    I1 = R3;
+    NOP; NOP; NOP;
+    R0 = DM(-10, I1);                     // row word 14
+    DM(_dv_c + 16) = R0;                  // the places still to read, the next one lowest
 _dv_cpl:
     R0 = DM(_dv_c + 8);
+    R2 = DM(_dv_c + 16);
+    R2 = PASS R2;
+    IF EQ JUMP _dv_cpslot;
+    R6 = 0xf;
+    R6 = R2 AND R6;                       // the place
+    R3 = 0xf;
+    COMP(R6, R3);
+    IF EQ JUMP _dv_cpe;
+    R2 = LSHIFT R2 BY -4;                 // (under 8 words the F nibbles keep it from reading as 0)
+    DM(_dv_c + 16) = R2;
+    R3 = 8;
+    COMP(R6, R3);
+    IF LT JUMP _dv_cpw;                   // a knob
+    CALL _dv_pwword;
+    JUMP _dv_cpread_done;
+_dv_cpslot:
     R1 = LSHIFT R0 BY 2;
     R2 = _dv_slots;
     R2 = R2 + R1;
@@ -1394,6 +1420,7 @@ _dv_cpl:
     IF EQ JUMP _dv_cpe;
 _dv_cpw:
     CALL _dv_pw;
+_dv_cpread_done:
     R1 = DM(_dv_c + 8);
     // Retain live effective words for UI/debug readers. Callbacks receive the
     // merged live/latched view in _dv_call_params through the unchanged ABI.
@@ -1572,6 +1599,7 @@ _dv_pw:
     R13 = R13 - R14;
     I3 = R13;
     R13 = DM(I3, M5);
+_dv_pwclamp:
     R14 = 0x7f000000;
     R13 = PASS R13;
     IF EQ R13 = PASS R14;
@@ -1580,6 +1608,19 @@ _dv_pw:
     R0 = MIN(R12, R14);
     R0 = MAX(R0, R13);
     RTS;
+
+// In: R6 = 8 or 9, a word of the sound between knobs 3 and 4 (halfwords 4 and 5 of the track's knob halfwords). Out and clobbers as `_dv_pw`: the word is clamped
+// to 0 .. 0x7f00, as it has no knob whose range the row could declare.
+_dv_pwword:
+    R9 = 4;
+    R9 = R6 - R9;
+    CALL _dv_gloc_at;
+    R9 = DM(I2, M5);
+    R11 = 0x400;
+    R11 = R11 OR R10;
+    R12 = FEXT R9 BY R11;
+    R13 = 0;
+    JUMP _dv_pwclamp;
 
 _dv_stock:
     R0 = 7;
@@ -1658,6 +1699,29 @@ _dv_crumb:
     R3 = R3 OR R5;
     I4 = _dv_diag;
     DM(12, I4) = R3;
+    R5 = DM(_dl_slots + DK_REPLY_WHO_SLOT);
+    R5 = PASS R5;
+    IF EQ JUMP _dv_cwhole;                // a core from before [dsp.reply]: whole words of the records
+    // Who runs now: 1 + the registry row while the routine runs (stage 4 to stage 5), else 0.
+    R5 = FEXT R3 BY 0:8;                  // the stage
+    R3 = 5;
+    COMP(R5, R3);
+    R3 = 0;
+    IF EQ JUMP _dv_cwho;
+    R3 = 4;
+    COMP(R5, R3);
+    IF NE JUMP _dv_cc;
+    R3 = DM(_dv_g + 0);                   // the matching row's end
+    R5 = _dv_table;
+    R3 = R3 - R5;
+    DK_ROW_OF_96(R3, R5);                    // rows before the end: the row + 1
+_dv_cwho:
+    DK_WHO_AT(I4, R5, 0);
+    DM(0, I4) = R3 (BW);
+    DK_WHO_AT(I4, R5, 1);
+    DM(0, I4) = R3 (BW);
+    JUMP _dv_cc;
+_dv_cwhole:
     I4 = _dv_rec;
     R5 = DM(0, I4);
     R5 = PASS R5;

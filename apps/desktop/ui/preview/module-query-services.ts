@@ -1,7 +1,10 @@
-import type { MemoryQueryService } from '@digi/module-ui';
+import type { MemoryQueryService, ModuleFileClient } from '@digi/module-ui';
 
-/** A fixture's preview file: the module's query service from the settings as the instance read them when it loaded. */
-export type PreviewQueryFactory = (loaded: (settingId: string) => Uint8Array | undefined) => MemoryQueryService;
+/** A fixture's preview file: the module's query service from the settings as the instance read them when it loaded, and its files on the simulated card. */
+export type PreviewQueryFactory = (
+  loaded: (settingId: string) => Uint8Array | undefined,
+  files: ModuleFileClient,
+) => MemoryQueryService;
 
 const previews = import.meta.glob<{ default: PreviewQueryFactory }>(
   '../../../../tests/fixtures/modules/*/workbench/preview.ts',

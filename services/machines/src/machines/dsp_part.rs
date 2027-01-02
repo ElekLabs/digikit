@@ -5,7 +5,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Status};
 use dkrt_abi::service::{Claim, RowWrite};
-use dkrt_sdk::fault::{DIAG_WORDS, SITE_VOICE};
+use dkrt_sdk::fault::{DIAG_WORDS, SITE_VOICE, SITE_VOICE_ROW};
 
 impl<C: CoreApi> DspPart<C> for Machines {
     fn check_sections(&mut self, core: &C, sec: &DspSec, job: &mut Job) -> Result<(), Status> {
@@ -70,6 +70,8 @@ impl<C: CoreApi> DspPart<C> for Machines {
     fn attribute(&mut self, _: &C, site: u32, id: u32) -> Option<usize> {
         if site == SITE_VOICE {
             self.voices.module_of_type(id)
+        } else if site == SITE_VOICE_ROW {
+            self.voices.module_of_row((id >> 16) as usize)
         } else {
             None
         }

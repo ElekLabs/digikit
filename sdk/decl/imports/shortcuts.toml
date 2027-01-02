@@ -66,3 +66,25 @@ sig = "i32 (u32 module, u32 action, u32 hold, u32 press, void *out)"
 doc = "Tells what a capture would find out about keys, for keys that you give. It does not start a capture and it changes nothing."
 params = { module = "`module` of a `dk_shortcut_entry`, or 0 with `action` 0 to ask about the keys without an action", action = "`action` of the same entry", hold = "a `DK_KEY_*` value", press = "a `DK_KEY_*` value or a `DK_KEYGROUP_*` value", out = "receives a `dk_shortcut_check` (<dk/platform/shortcuts.h>). Set its `size`" }
 returns = "0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTRACT: `size` is wrong, the keys are not a pair, or the action does not take this kind of `press`. DK_E_NOT_FOUND: no loaded module has this action. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy."
+
+[[import]]
+name = "dk_shortcuts_mode_begin"
+service = "shortcuts"
+provided = true
+wrapper = "exports"
+since = "0.13.5"
+context = "ui"
+sig = "i32 (const void *keys, u32 count, void *arg)"
+doc = "Begins the key mode of your module: the keys of the table count until the mode ends. They are not actions and no list shows them. While the firmware's main page is on top, they operate nothing else; a menu, a popup, a question and a module page keep them. A second call gives the table anew."
+params = { keys = "an array of `dk_mode_key` (<dk/platform/shortcuts.h>). The service copies it", count = "the number of entries, 1 to DK_SHORTCUT_MODE_KEYS", arg = "given to each call, or NULL" }
+returns = "0, or a negative error. DK_E_RANGE: `keys` is NULL, `count` is wrong, or a key is 0 or given twice. DK_E_CONTRACT: `size` of an entry is wrong. DK_E_CONTEXT: not the UI task, or not module code. DK_E_BUSY: the mode of another module is on."
+
+[[import]]
+name = "dk_shortcuts_mode_end"
+service = "shortcuts"
+provided = true
+wrapper = "exports"
+since = "0.13.5"
+context = "ui"
+sig = "void ()"
+doc = "Ends the key mode of your module. For the mode of another module, or with no mode, the call does nothing. An unload and a reload of your module end the mode too."

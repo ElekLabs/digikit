@@ -1,4 +1,4 @@
-/* Host driver for the page as a view (mappings_view.c), the overlay of LEARN (learn_view.c) and the way out of the menus (menu_exit.c), over the fake service and
+/* Host driver for the page as a view (mappings_view.c), the overlay of LEARN (learn_view.c) and the way out of the menus (dk/platform/menu_exit.h), over the fake service and
  * fakes of the views and of the keys that are pressed. A failed check aborts. */
 #undef NDEBUG
 #include <assert.h>

@@ -5,8 +5,12 @@ import {
   choices,
   cleanupMoves,
   healMoves,
+  isKept,
+  reopenMoves,
+  replaces,
+  standing,
   keepStep,
-  oldFilesMayGo,
+  isComplete,
   didNotStart,
   placed,
   STAGED_PACKAGE,
@@ -47,7 +51,7 @@ test.each([
   expect(choices(BEGUN, card(files), running)).toMatchObject({ back, remove });
 });
 
-type Loads = Parameters<typeof oldFilesMayGo>[3];
+type Loads = Parameters<typeof isComplete>[3];
 const allLoaded: Loads = async () => [{ result: 0 }];
 const oneRefused: Loads = async () => [{ result: -73 }];
 const stillLoading: Loads = async () => undefined;
@@ -57,8 +61,8 @@ test.each([
   ['a module did not finish loading', runs('new'), { [LIVE]: 'new' }, stillLoading, false],
   ['a package without a hash runs', runs(), { [LIVE]: 'new' }, allLoaded, false],
   ['a way back stopped with the new package moved away', runs('new'), { [ASIDE]: 'new' }, allLoaded, false],
-] as const)('the old files may go: %s', async (_, running, files, loads, may) => {
-  expect(await oldFilesMayGo(BEGUN, card(files), running, loads)).toBe(may);
+] as const)('the update is complete: %s', async (_, running, files, loads, may) => {
+  expect(await isComplete(BEGUN, card(files), running, loads)).toBe(may);
 });
 
 test('a package did not start when its restart was asked, it lies there and none runs', () => {
@@ -79,7 +83,9 @@ test.each([
 });
 
 test('a kept file whose place is empty goes back', () => {
-  expect(healMoves(card({ [OLD_FILE]: 'f', [OLD]: 'old', [LIVE]: 'new' }))).toEqual([{ rename: OLD_FILE, to: FILE }]);
+  expect(healMoves(undefined, card({ [OLD_FILE]: 'f', [OLD]: 'old', [LIVE]: 'new' }))).toEqual([
+    { rename: OLD_FILE, to: FILE },
+  ]);
 });
 
 describe('before the card files are written', () => {
@@ -113,8 +119,8 @@ test.each([
 
 test('an unknown file on the staged path is saved under a free name', () => {
   const files = card({ [STAGED_PACKAGE]: 'x', 'digikit/saved/system.dksp': 'y' });
-  expect(stageMoves(BEGUN, files)).toEqual([{ rename: STAGED_PACKAGE, to: 'digikit/saved-2/system.dksp' }]);
-  expect(stageMoves(BEGUN, card({ [STAGED_PACKAGE]: 'new' }))).toEqual([]);
+  expect(stageMoves(BEGUN, 'new', files)).toEqual([{ rename: STAGED_PACKAGE, to: 'digikit/saved-2/system.dksp' }]);
+  expect(stageMoves(BEGUN, 'new', card({ [STAGED_PACKAGE]: 'new' }))).toEqual([]);
 });
 
 test('the way back: the package first, then each file on its own, a file of the user saved', () => {
@@ -169,4 +175,78 @@ test.each([
   [[], []],
 ] as const)('every restart has its RETRY before it: %j', (plan, steps) => {
   expect(withRetry(plan)).toEqual(steps);
+});
+
+describe('a complete update', () => {
+  const done: Begun = {
+    to: 'new',
+    complete: true,
+    files: { [LIVE]: { old: 'old', ours: ['new'] }, 'modules/a.dkm': { old: 'f', ours: ['g'], placed: 'g' } },
+  };
+  const old = { [OLD]: 'old', 'digikit/update-old/modules/a.dkm': 'f' };
+
+  test('keeps its old files until its way back has begun, whatever package lies on the card', () => {
+    const copied = card({ [LIVE]: 'old', ...old });
+    expect(isKept(done)).toBe(true);
+    expect(choices(done, copied, runs('old')).complete).toBe(true);
+    // another Workbench installed the old package: what the user deleted stays deleted
+    expect(healMoves(done, copied)).toEqual([]);
+    const begun: Begun = { ...done, back: true };
+    expect(isKept(begun)).toBe(false);
+    expect(choices(begun, copied, runs('old')).complete).toBe(false);
+  });
+
+  test('a deleted file stays deleted; in a way back that has begun it goes back', () => {
+    const deleted = card({ [LIVE]: 'new', ...old });
+    expect(healMoves(done, deleted)).toEqual([]);
+    expect(reopenMoves(done, deleted)).toEqual([
+      { rename: 'digikit/update-old/modules/a.dkm', to: 'digikit/saved/modules/a.dkm' },
+    ]);
+    expect(reopenMoves(done, deleted, () => false)).toEqual([]);
+    const begun: Begun = { ...done, back: true };
+    expect(healMoves(begun, deleted)).toEqual([{ rename: 'digikit/update-old/modules/a.dkm', to: 'modules/a.dkm' }]);
+    expect(reopenMoves(begun, deleted)).toEqual([]);
+  });
+
+  test('the card files as they were left belong to one update', () => {
+    const left = { 'modules/a.dkm': 'g' };
+    const held: Begun = { ...done, left };
+    expect(beginRecord(held, 'third', card({ [LIVE]: 'new', ...old }), none).left).toBeUndefined();
+    const open: Begun = { ...held, complete: undefined };
+    expect(beginRecord(open, 'third', card(old), none).left).toBeUndefined();
+    expect(beginRecord(open, 'new', card(old), none).left).toEqual(left);
+  });
+
+  test('a later card step adds only what it wrote to the card files as they were left', () => {
+    const first = wroteRecord(done, ['modules/a.dkm'], card({ 'modules/a.dkm': 'g', 'services/s.dks': 's' }));
+    const again = wroteRecord(first, ['modules/a.dkm'], card({ 'modules/a.dkm': 'h', 'services/s.dks': 'mine' }));
+    expect(again.left).toEqual({ 'modules/a.dkm': 'h', 'services/s.dks': 's' });
+  });
+
+  test.each([
+    ['another package is brought', runs('new'), { [LIVE]: 'new' }, true],
+    ['it brings the package that runs', runs('third'), { [LIVE]: 'third' }, false],
+    ['no package runs, as after a flash', none, { [LIVE]: 'new' }, false],
+    ['the running package is not the file on the card', runs('new'), { [LIVE]: 'copied' }, false],
+  ])('a new update takes its place: %s', (_, running, files, yes) => {
+    expect(replaces(done, 'third', card({ ...files, ...old }), running)).toBe(yes);
+  });
+
+  test('the new update keeps what runs, in the other folder, and holds the complete one', () => {
+    const next = beginRecord(done, 'third', card({ [LIVE]: 'new', ...old }), runs('new'));
+    expect(next).toMatchObject({ second: true, before: done, files: { [LIVE]: { old: 'new', ours: ['third'] } } });
+    expect(keepStep(next, ['modules/a.dkm'], card({ 'modules/a.dkm': 'g', ...old })).moves).toEqual([
+      { rename: 'modules/a.dkm', to: 'digikit/update-old-2/modules/a.dkm' },
+    ]);
+    // until it has kept a file or brought its package, it has changed nothing
+    expect(standing(next, card({ [LIVE]: 'new', ...old }))).toBe(done);
+    expect(standing(next, card({ [LIVE]: 'third', ...old }))).toBe(next);
+    expect(standing(next, card({ [LIVE]: 'new', 'digikit/update-old-2/modules/a.dkm': 'g' }))).toBe(next);
+  });
+
+  test('without a package to keep, the complete record is opened again and its old package stays', () => {
+    const open = beginRecord(done, 'third', card({ [LIVE]: 'new', ...old }), none);
+    expect(open.complete).toBeUndefined();
+    expect(open.files[LIVE]!.old).toBe('old');
+  });
 });

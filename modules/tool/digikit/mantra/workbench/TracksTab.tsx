@@ -1,19 +1,13 @@
-import { Show, onCleanup, onMount } from 'solid-js';
-import type { ModulePageProps } from '@digi/module-ui';
+import { Show } from 'solid-js';
 import { Button, ErrorLine } from '@digi/module-ui/ui';
-import { realClock } from './clock';
-import { Mantra } from './gen/mantra_pb.js';
-import { MantraStore } from './mantra-store';
+import type { MantraStore } from './mantra-store';
 import TrackDetails from './TrackDetails';
 import TrackList from './TrackList';
 
 /** The tracks of the device and the settings of the selected one. */
-export default function TracksTab(props: ModulePageProps) {
-  // oxlint-disable-next-line solid/reactivity -- the client belongs to the page and does not change while it is open
-  const store = new MantraStore({ service: props.client.service(Mantra), clock: realClock, live: props.client.live });
-  onMount(() => void store.open());
-  onCleanup(() => store.close());
-
+export default function TracksTab(props: { store: MantraStore }) {
+  // oxlint-disable-next-line solid/reactivity -- the store belongs to the page and does not change while it is open
+  const store = props.store;
   return (
     <div class="mt-page">
       <Show

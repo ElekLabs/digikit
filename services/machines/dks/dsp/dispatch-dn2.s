@@ -53,11 +53,13 @@
 #include "adapter-dn2.inc"
 #include "dk_machine.inc"
 #include "dk_stub.inc"
+#include "dk_reply.inc"
 #include "dk_trace.inc"
 #include "dk_dispatch.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dv_run;
+.EXTERN _dl_slots;
 .EXTERN _dv_sv_m13;
 .EXTERN _dv_sv_i12;
 .EXTERN _dv_idle;
@@ -320,6 +322,25 @@ _dv_mark:
     DM(0, I1) = R3;
     I1 = _dv_rec;
 _dv_mk0:
+    R3 = DM(_dl_slots + DK_REPLY_WHO_SLOT);
+    R3 = PASS R3;
+    IF EQ JUMP _dv_mkw;                   // a core from before [dsp.reply]: whole words of the records
+    // Who runs now: 1 + the registry row while the module runs, else 0.
+    R1 = 0;
+    R3 = 4;
+    COMP(R6, R3);
+    IF NE JUMP _dv_mkwho;
+    R1 = DM(_dv_row);                     // the row's end
+    R3 = _dv_table;
+    R1 = R1 - R3;
+    DK_ROW_OF_96(R1, R3);                    // rows before the end: the row + 1
+_dv_mkwho:
+    DK_WHO_AT(I1, R3, 0);
+    DM(0, I1) = R1 (BW);
+    DK_WHO_AT(I1, R3, 1);
+    DM(0, I1) = R1 (BW);
+    RTS;
+_dv_mkw:
     R3 = DM(0, I1);
     R3 = PASS R3;
     IF EQ JUMP _dv_mk1;
@@ -425,11 +446,29 @@ _dv_cowner:
     DM(_dv_in + DK_IN_OUT_R) = R0;
     R0 = 1;
     DM(_dv_in + DK_IN_GATE) = R0;          // no note-off source is known on the Digitone II yet: the gate stays 1
-    // the parameter words: knob ADM_PARAM_SLOTi of the slot, until a slot of 255 (the buffer's other words stay 0)
+    // the parameter words: word i from the knob the row's places name for it (row word 14, a nibble each; 0xf: no more words). A row with no
+    // declaration (word 14 is 0) reads knob ADM_PARAM_SLOTi, until a slot of 255. The buffer's other words stay 0.
     R0 = 0;
     DM(_dv_c + 20) = R0;
+    R3 = DM(_dv_row);                     // the row's end, a byte address
+    I1 = R3;
+    NOP; NOP; NOP;
+    R0 = DM(-10, I1);                     // row word 14
+    DM(_dv_c + 52) = R0;                  // the places still to read, the next one lowest
 _dv_cpl:
     R0 = DM(_dv_c + 20);
+    R2 = DM(_dv_c + 52);
+    R2 = PASS R2;
+    IF EQ JUMP _dv_cpslot;
+    R6 = 0xf;
+    R6 = R2 AND R6;
+    R3 = 0xf;
+    COMP(R6, R3);
+    IF EQ JUMP _dv_cpe;
+    R2 = LSHIFT R2 BY -4;                 // (under 8 words the F nibbles keep it from reading as 0)
+    DM(_dv_c + 52) = R2;
+    JUMP _dv_cpknob;
+_dv_cpslot:
     R1 = LSHIFT R0 BY 2;
     R2 = _dv_slots;
     R2 = R2 + R1;
@@ -438,6 +477,7 @@ _dv_cpl:
     R2 = 255;
     COMP(R6, R2);
     IF EQ JUMP _dv_cpe;
+_dv_cpknob:
     DM(_dv_c + 24) = R6;
     R2 = DM(_dv_c + 4);
     R3 = ADM_PARAM_STRIDE;

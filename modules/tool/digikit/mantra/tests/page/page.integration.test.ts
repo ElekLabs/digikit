@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { buildMantra, TEXT_SOURCE } from '../build-harness.ts';
+import { buildMantra, TEXT_SOURCES } from '../build-harness.ts';
 
 /** The system package's drawing code: the same C as on the device. */
-const COMPONENT_SOURCES = [...['param_row', 'title_bar', 'page_dots', 'sub_canvas'].map((n) => `runtime/apps/ui-components/src/${n}.c`), TEXT_SOURCE];
+const COMPONENT_SOURCES = [...['param_row', 'title_bar', 'sub_canvas'].map((n) => `runtime/apps/ui-components/src/${n}.c`), 'sdk/src/ui/page_dots.c', ...TEXT_SOURCES];
 /** The real dk_focus code. The target of this test builds `dkrt-focus-host:build`. */
 const FOCUS_HOST = 'dist/focus-host/release/libdkrt_focus_host.a';
 
@@ -10,7 +10,7 @@ test.each(['keys', 'edits', 'freeze', 'drawing'])('the device page over the real
   const harness = buildMantra({
     driver: `page/mantra_page_${part}-driver.c`,
     folders: ['', 'track', 'passes', 'generator', 'settings', 'page'],
-    generators: false,
+    ownScripts: true,
     sources: [...COMPONENT_SOURCES, FOCUS_HOST],
     options: {
       includes: ['runtime/core/focus/host/include'],

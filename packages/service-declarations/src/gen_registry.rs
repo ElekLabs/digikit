@@ -3,6 +3,7 @@
 /// Every service file: its service, its module and the declarations of its `init`.
 pub fn declarations() -> Vec<crate::Declaration> {
     vec![
+        crate::Declaration::new("device-knobs", "core/services/device-knobs", dkrt_svc_device_knobs_dks::dk_svc_declare),
         crate::Declaration::new("fx", "core/services/fx", dkrt_svc_fx_dks::dk_svc_declare),
         crate::Declaration::new("lfo", "core/services/lfo", dkrt_svc_lfo_dks::dk_svc_declare),
         crate::Declaration::new("local-count", "test/local-count", dkrt_svc_local_count_dks::dk_svc_declare),

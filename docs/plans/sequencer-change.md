@@ -333,6 +333,8 @@ The per-track settings and the workbench page do not need the key steps, so they
 
 ### 12.9 The generator convention (Em, 2026-12-14; first part built 2026-12-16)
 
+**Replaced (Em, 2026-12-31):** all generators are scripts ([generator language](generator-language.md) step 5). The `generator.toml` and C route described here is gone.
+
 A generator follows one convention, modelled on shader playgrounds such as ShaderToy: a standard entry function, standard inputs, and declared parameters that become the controls.
 
 - **Built (first part, 2026-12-16):** the layout, the standard function, the declarations and what patchkit generates, below, for the two existing generators. It did not wait for the key-handling steps of 12.7: nothing in it touches keys or the page. Mantra's lanes, its typed settings and its page work as before, and the patterns are the same (checked mask by mask against the old code, over every offset and map, density 0 to 128, length 1 to 128 and pass 0 to 63).

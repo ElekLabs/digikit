@@ -995,14 +995,8 @@ static void test_the_real_shot_voice_installs_with_its_pool_table_inside_the_sta
     assert(pool_offset + pool_entries * sizeof(dk_sample_pool_entry) <=
            real_word(PEER_VOICE_W_STATE_BYTES));
     /* DKPV 3: SHOT's defaults (src/shot_params.h, value << 8) travel in the header; the knobs past its five parameters have none */
-    static const uint32_t shot_defaults[PEER_VOICE_DEFAULTS] = {0,
-                                                                0,
-                                                                127 << 8,
-                                                                3 << 8,
-                                                                64 << 8,
-                                                                PEER_VOICE_NO_DEFAULT,
-                                                                PEER_VOICE_NO_DEFAULT,
-                                                                PEER_VOICE_NO_DEFAULT};
+    static const uint32_t shot_defaults[PEER_VOICE_DEFAULTS] = {
+        0, 0, 127 << 8, 3 << 8, 64 << 8, 0, 0, PEER_VOICE_NO_DEFAULT};
     assert(real_word(PEER_VOICE_W_ABI) == PEER_VOICE_ABI);
     /* DKPV 4: the playhead word of the voice's own export, in the cleared part of the state */
     assert(real_word(PEER_VOICE_W_PLAYHEAD_OFFSET) != PEER_VOICE_NO_PLAYHEAD &&

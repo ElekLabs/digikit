@@ -46,7 +46,7 @@ export function createPreviewChannels(
       const read = store.read(id);
       return read.ok ? read.value : undefined;
     };
-    const service = queryServices.get(module.name)?.(loaded);
+    const service = queryServices.get(module.name)?.(loaded, files);
     const memory = createMemoryModuleChannel(schema, {
       store,
       current,

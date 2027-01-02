@@ -88,6 +88,13 @@ struct SampleRun {
     end: Option<u32>,
     play: Option<u32>,
     pitch_bound: Option<PitchBound>,
+    /// The loop start and fade of a looped note; the run is left out for a machine with no `loop` parameter.
+    #[serde(rename = "loop")]
+    loop_start: Option<u32>,
+    xfd: Option<u32>,
+    /// The note starts at the neutral pitch and takes the pitch word `bend_to` at block `bend_at`.
+    bend_at: Option<usize>,
+    bend_to: Option<u32>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -140,6 +147,8 @@ pub(super) type Row = Vec<(String, u32)>;
 
 pub(super) enum Words {
     Static(Row),
+    /// The row, with `pitch` set to `to` from block `at` on.
+    Bend { row: Row, at: usize, to: u32 },
     Walk { seed: u64, step: f64, sample: bool },
     Square,
 }
@@ -327,24 +336,34 @@ impl Matrix {
             )
         };
         for case in &self.sample.runs {
+            if case.loop_start.is_some() && find("loop").is_none() {
+                continue;
+            }
             let pitch_word = match case.pitch_bound {
                 Some(PitchBound::Min) => pitch.lo,
                 Some(PitchBound::Max) => pitch.hi,
                 None => self.sample.pitch,
             };
-            let row = words(
+            let mut row = words(
                 case.start.unwrap_or(0),
                 case.end.unwrap_or(end.hi),
                 case.play.unwrap_or(self.sample.play_fwd),
                 pitch_word,
             );
+            if let Some(start) = case.loop_start {
+                row = overrides(&row, &[("loop", start), ("xfd", case.xfd.unwrap_or(0))]);
+            }
+            let words = match (case.bend_at, case.bend_to) {
+                (Some(at), Some(to)) => Words::Bend { row, at, to },
+                _ => Words::Static(row),
+            };
             out.push(with_sample(
                 voice(
                     "sample",
                     format!("{}/note{}", case.name, case.note),
                     case.note,
                     case.blocks.get(),
-                    Words::Static(row),
+                    words,
                 ),
                 case.channels.unwrap_or(2),
             ));
@@ -394,6 +413,9 @@ impl Words {
         use serde_json::json;
         match self {
             Self::Static(row) => json!({"kind": "static", "words": row}),
+            Self::Bend { row, at, to } => {
+                json!({"kind": "bend", "words": row, "at": at, "to": to})
+            }
             Self::Walk { seed, step, sample } => {
                 json!({"kind": "random-walk", "seed": seed, "step": step, "samplePinned": sample})
             }
@@ -411,6 +433,16 @@ impl Words {
             row.clear();
             match *self {
                 Self::Static(ref words) => row.extend_from_slice(words),
+                Self::Bend {
+                    row: ref words,
+                    at,
+                    to,
+                } => {
+                    row.extend_from_slice(words);
+                    if k >= at {
+                        *row = overrides(row, &[("pitch", to)]);
+                    }
+                }
                 Self::Square => row.extend(
                     spec.params
                         .iter()

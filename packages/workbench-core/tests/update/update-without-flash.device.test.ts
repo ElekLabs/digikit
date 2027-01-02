@@ -12,7 +12,7 @@ import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-packa
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 import { expect, test, vi } from 'vitest';
 import { updateCommand } from '../../../../tools/devtools/wb_update.mjs';
-import { updateCardFiles } from '../../src/firmware/card-update.ts';
+import { updateCardFiles } from '../../src/card/update.ts';
 import { waitForRuntime } from '../../src/firmware/default-modules-session.ts';
 import { restorePackage } from '../../src/firmware/package-restore.ts';
 import { packageOffer } from '../../src/firmware/package-offer.ts';
@@ -103,19 +103,21 @@ cardRigs('update without a flash', options, (h) => {
     const host = createNodeHost({ root: repoRoot(), libraryDir: path.join(repoRoot(), 'dist/modules') });
     const library = await loadHostLibrary(host.library, h.device, needs);
     const today = await todaysPackage(dir);
+    const cardStep = (brought?: SystemPackage, replacing?: (paths: string[]) => Promise<void>) =>
+      updateCardFiles({
+        session,
+        reader: needs,
+        load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
+        brought,
+        replacing,
+      });
     const update = (pkg: SystemPackage) =>
       updatePackage({
         session,
         pkg,
         check: () => {},
-        updateCardFiles: (replacing) =>
-          updateCardFiles({
-            session,
-            reader: needs,
-            load: async () => ({ library: library.modules, failed: [], deps: hostInstallDeps(library, needs) }),
-            brought: pkg,
-            replacing,
-          }),
+        updateCardFiles: (replacing) => cardStep(pkg, replacing),
+        settleCardFiles: () => cardStep(),
       });
 
     // a package whose body does not match its header: the core does not start it
