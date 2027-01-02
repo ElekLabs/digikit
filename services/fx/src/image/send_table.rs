@@ -27,7 +27,7 @@ pub unsafe fn slots<C: CoreApi>(core: &C) -> u32 {
     page_cells(core).unwrap_or(0)
 }
 
-/// The tracks of this device, from its facts (`[digikit] tracks` of the device file), at most the amounts a send holds; 0 for a device that has no effect pages.
+/// The tracks of this device, from its facts (`[[track]]` of the device file), at most the amounts a send holds; 0 for a device that has no effect pages.
 pub(crate) fn tracks<C: CoreApi>(core: &C) -> usize {
     device_facts(core.device_id()).map_or(0, |f| (f.tracks as usize).min(AMOUNTS))
 }

@@ -49,6 +49,7 @@ int32_t mappings_learn(dk_module_ctx *ctx, const mappings_LearnRequest *request,
     reply->source = state.mapping.source;
     reply->track = dk_midi_track(&state.mapping);
     reply->target = state.mapping.target;
+    reply->fx_track = dk_device_track_count();
     if (dk_midi_target_kind(&state.mapping) != 0) {
         mapping_info info;
         mapping_info_name(&state.mapping, query_actions(), &info);

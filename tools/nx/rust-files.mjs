@@ -9,7 +9,7 @@ const NAMED =
   `elektron-native-boot sharc-peer digi-wasm-core coldfire device-profile dt2-firmware-loader emmc-card periph live-audio
 machine patchkit dkupload dkports dkpatchrecord sharc-rt plusdrive-format dksample sharc-fast-wasm sharc-fast-cl sharc-native sharc-rig sharc-gen
 sharc-stats bootstrap-emu digi-control digi-engine digi-coupled dkmidi dkbulk dkui-host dkmenu-host digiemu-desktop dkheader module-tables dkrt-sdk dkrt-abi
-dkrt-fit dkrt-menu-list dkrt-lifecycle dkrt-link dkrt-parameters dkrt-svc-rt dkrt-test-support dkrt-service-suite`.split(
+dkrt-fit dkdevice-model patchkit-gen dkrt-menu-list dkrt-lifecycle dkrt-link dkrt-parameters dkrt-svc-rt dkrt-test-support dkrt-service-suite`.split(
     /\s+/,
   );
 export const CRATES = [...NAMED, ...serviceCrates(resolve(dirname(fileURLToPath(import.meta.url)), '../..'))];

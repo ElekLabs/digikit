@@ -31,7 +31,7 @@ const DEPS = new Set([
   'dkrt-svc-bitmap',
   'dkrt-svc-device-knob-rows',
   'dkcontrols',
-  'dkchain',
+  'dkdevice-model',
   'dkrt-sound-memory',
 ]);
 const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-service-suite', 'dkrt-svc-rt']);

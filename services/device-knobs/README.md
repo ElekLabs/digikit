@@ -24,7 +24,7 @@ gives a number of the sound that a track holds, from its machine type, filter ty
 
 `dk_param_info` says of each knob whether it is a choice (`DK_PARAM_INFO_CHOICE`) from how the firmware turns it (`choice.rs`).
 
-It loads on the Digitakt II, the Digitone II and the Syntakt (tracks 1 to 8). The facts of a device are `[sound_knobs]` of its file in `devices/`.
+It loads on the Digitakt II, the Digitone II and the Syntakt (tracks 1 to 8). Which knobs a track has are the `[[part]]` entries of its file in `devices/`; where a sound lies is `[sound_knobs]`.
 
 ## Limits
 

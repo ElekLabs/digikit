@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js';
+import { trackName } from '@digi/module-ui';
 import { ErrorLine, Select, SettingRow, SettingsGroup, Switch } from '@digi/module-ui/ui';
 import NextPasses from './NextPasses';
 import ParamRow from './ParamRow';
@@ -27,7 +28,7 @@ export default function TrackDetails(props: { store: MantraStore; view: TrackVie
 
   return (
     <div class="mt-details">
-      <SettingsGroup title={`Track ${props.view.track + 1}`} note={note()}>
+      <SettingsGroup title={trackName(props.view.track)} note={note()}>
         <SettingRow label="On" description={<>Mantra picks which trigs of this track play.{warning(field('on'))}</>}>
           <Switch
             aria-label="On"

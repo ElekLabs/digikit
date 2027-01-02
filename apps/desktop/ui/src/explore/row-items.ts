@@ -8,5 +8,7 @@ export function rowItem(row: FirmwareRow, via: string | null): ExploreItem {
     : { kind: 'function', cpu: row.cpu, entry: row.entry, via: via ?? undefined };
 }
 
-export const itemKey = (item: ExploreItem) =>
-  item.kind === 'parameter' ? `p:${item.id}` : `f:${item.cpu}:${item.entry.toString(16)}`;
+export function itemKey(item: ExploreItem) {
+  if (item.kind === 'function') return `f:${item.cpu}:${item.entry.toString(16)}`;
+  return `${item.kind === 'stage' ? 's' : 'p'}:${item.id}`;
+}

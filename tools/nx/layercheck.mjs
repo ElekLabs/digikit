@@ -3,7 +3,7 @@
 //
 //   node tools/nx/layercheck.mjs [--root DIR]        (mise run check:layers; workspace:layercheck, run by `lint`)
 //
-// Rules: roles, sources, objects, spans, apps, flashed-components, self-contained, service-crates, service-loops, kind-free, platform, boundary-hook/-table/-abi, de-naming, imports, host-tools, behaviour-crate, test-reach (one file each in tools/nx/layercheck/).
+// Rules: roles, sources, objects, spans, apps, flashed-components, self-contained, service-crates, service-loops, kind-free, platform, boundary-hook/-table/-abi, de-naming, imports, host-tools, pure-crates, test-reach (one file each in tools/nx/layercheck/).
 // Every violation prints as `file:line: rule: what is wrong. Instead: what to do.`; exit 1 when there is one.
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,7 @@ import { checkServiceLayoutBaseline, checkServiceLoops } from './layercheck/serv
 import { checkSources } from './layercheck/sources.mjs';
 import { checkSpans } from './layercheck/spans.mjs';
 import { checkTestReach } from './layercheck/test-reach.mjs';
-import { checkBehaviourCrate } from './layercheck/behaviour-crate.mjs';
+import { checkPureCrates } from './layercheck/pure-crates.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -49,7 +49,7 @@ export function check(root) {
     ...checkSelfContained(root, mods),
     ...checkDeNaming(root),
     ...checkHostTools(root),
-    ...checkBehaviourCrate(root),
+    ...checkPureCrates(root),
     ...checkTestReach(root),
   ];
 }

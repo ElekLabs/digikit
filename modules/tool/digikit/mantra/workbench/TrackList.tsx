@@ -1,4 +1,5 @@
 import { Index, Show } from 'solid-js';
+import { trackName } from '@digi/module-ui';
 import { StatusChip, Switch } from '@digi/module-ui/ui';
 import StepCells from './StepCells';
 import type { MantraStore, TrackView } from './mantra-store';
@@ -40,7 +41,7 @@ export default function TrackList(props: { store: MantraStore }) {
           {(view) => (
             <li classList={{ sel: store.selected() === view().track, off: !view().on }}>
               <Switch
-                aria-label={`Track ${view().track + 1} on`}
+                aria-label={`${trackName(view().track)} on`}
                 checked={view().on}
                 onChange={(event) => store.setOn(view().track, event.currentTarget.checked)}
               />

@@ -795,7 +795,7 @@ Each milestone review counts this table again. A new feature that has to add a l
 
 **Follow-up (Em, 2026-12-22): the chain in a file of its own. Done (2026-12-23):** `ChainData::from_chain_toml` refuses a chain file without `[chain]`; the generated bindings kept their code. The `[chain]` tables move out of `devices/<stem>.toml` into `devices/<stem>-chain.toml`, as the keys and LEDs already have theirs (`-keys.toml`, `-leds.toml`). Readers: `ChainData::from_device_toml` in `packages/chain/src/load.rs` (then `from_chain_toml`), `packages/patchkit-gen/src/chaingen.rs` and the generated `ports/bindings/chain/*.rs`, and `modules/fx/digikit/freqshift/tests/freqshift_ref.py`. A pure move: the generated bindings stay byte-identical. It goes before the stage profile, which adds parts to these tables.
 
-**Stage profile. Built (2026-12-23):** `[[chain.stage.part]]` rows in the two chain files, anchors in `ports/fw/dsp/stage.toml`, `dkprof::stage` and `wb profile report --stages PORT` ([stage-profile](../design/stage-profile.md)).
+**Stage profile. Built (2026-12-23):** `[[chain.stage.cost_group]]` rows in the two chain files, anchors in `ports/fw/dsp/stage.toml`, `dkprof::stage` and `wb profile report --stages PORT` ([stage-profile](../design/stage-profile.md)).
 
 ### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
 

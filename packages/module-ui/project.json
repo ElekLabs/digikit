@@ -9,7 +9,8 @@
         "hostTests",
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/module-ui.json",
-        "{workspaceRoot}/runtime/core/vectors/workbench-vectors.json"
+        "{workspaceRoot}/runtime/core/vectors/workbench-vectors.json",
+        "{workspaceRoot}/sdk/gen/track-names.json"
       ],
       "outputs": [],
       "options": {

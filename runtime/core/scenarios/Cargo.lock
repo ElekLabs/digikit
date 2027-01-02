@@ -102,14 +102,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkchain"
-version = "0.1.0"
-dependencies = [
- "serde",
- "toml",
-]
-
-[[package]]
 name = "dkcontrols"
 version = "0.1.0"
 dependencies = [
@@ -122,6 +114,14 @@ version = "0.1.0"
 dependencies = [
  "prost-reflect",
  "protox",
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "dkdevice-model"
+version = "0.1.0"
+dependencies = [
  "serde",
  "toml",
 ]
@@ -200,8 +200,8 @@ dependencies = [
 name = "dkrt-scenarios"
 version = "0.1.0"
 dependencies = [
- "dkchain",
  "dkcontrols",
+ "dkdevice-model",
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
@@ -253,7 +253,7 @@ dependencies = [
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
- "dkchain",
+ "dkdevice-model",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -623,7 +623,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
- "dkchain",
+ "dkdevice-model",
  "dkpatchrecord",
  "dkports",
  "dkupload",

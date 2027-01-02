@@ -1,6 +1,6 @@
 # The signal path: Elektron's, ours, and where they meet
 
-Status: **direction agreed with Em, 2026-12-21. Nothing is built.** Em's order: describe the existing path first, then measure the room on each device, and only then decide on buses and rerouting. It builds on the [signal chain model](../plans/signal-chain-model.md) (`packages/chain`) and serves Phase 5 (filters) of the [extensible architecture plan](../plans/extensible-architecture.md) and what may come after: our own buses, effects on a track, effects in series.
+Status: **direction agreed with Em, 2026-12-21. Nothing is built.** Em's order: describe the existing path first, then measure the room on each device, and only then decide on buses and rerouting. It builds on the [signal chain model](../plans/signal-chain-model.md) (`packages/device-model` (`chain`)) and serves Phase 5 (filters) of the [extensible architecture plan](../plans/extensible-architecture.md) and what may come after: our own buses, effects on a track, effects in series.
 
 The firmware facts below were read from the findings and the code on 2026-12-21 and are **[D]** unless marked. Nothing was run.
 
@@ -20,9 +20,9 @@ Three things, each with one owner:
 
 | | What it is | Changes | Owner |
 | --- | --- | --- | --- |
-| **Path** | the device: stages, their buses, the openings | never | device data, `packages/chain` |
+| **Path** | the device: stages, their buses, the openings | never | device data, `packages/device-model` (`chain`) |
 | **Routing** | what the user set up: which effect, on which bus, in which order | when the user changes it | the service, saved with the project |
-| **Schedule** | the list the DSP runs, one row after the other | worked out from the two | a pure function in `packages/chain` |
+| **Schedule** | the list the DSP runs, one row after the other | worked out from the two | a pure function in `packages/device-model` (`chain`) |
 
 ## 2. Why it can grow without touching a module
 
@@ -89,7 +89,7 @@ What a stock stage needs is said in a comment at the code that provides it, and 
 Almost nothing, and that is the point. Three choices keep the way open:
 
 1. **Saved routes are kept by name or a number that is never reused.** `Route` does that. A bus gets the same treatment when it comes.
-2. **One place decides.** `fx` already asks `packages/chain`. No service adds a rule of its own about where something may go.
+2. **One place decides.** `fx` already asks `packages/device-model` (`chain`). No service adds a rule of its own about where something may go.
 3. **An effect never assumes the master.** The rule goes into the effect contract and its test: the rig runs each effect once on a buffer that is not the master.
 
 ## 6. Order

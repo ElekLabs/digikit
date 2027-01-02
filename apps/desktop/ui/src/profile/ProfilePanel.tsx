@@ -45,6 +45,7 @@ import {
   fmtBlockShare,
   fmtCycles,
 } from '@digi/workbench-core/profile/calibration-active.ts';
+import type { TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import type { CalibrationHub } from './calibration/calibration-hub';
 import '../card/card-panel.css';
 import './profile-panel.css';
@@ -66,6 +67,8 @@ export default function ProfilePanel(props: {
   profiler?: ProfilerLoan;
   /** The chain files and port files of the stage profile: Vite chunks in the app, fakes in a test. */
   stageFiles: StageFiles;
+  /** Where a recording of the sound chip is kept, for the views that show its load. */
+  captures?: TargetCaptures;
   /** What the Profile and Calibration tabs share (a run in progress, the active calibration). */
   hub: CalibrationHub;
   tabpanel?: { id: string; labelledBy: string };
@@ -80,6 +83,7 @@ export default function ProfilePanel(props: {
   const recorder = createRecorder({
     session: () => source.session(),
     rpc: onEmulator ? host?.rpc : undefined,
+    captured: (profile) => props.captures?.keep(source.target, profile),
     profiler: untrack(() => props.profiler),
     sessionContext: () => props.captureContext?.(onEmulator ? 'emulator' : 'hardware'),
     loadLibrary: app.loadLibrary,

@@ -39,3 +39,18 @@ test('the reason of the report reaches the view in place of the table', () => {
   const shown = stageView({ stages, calibrationNote: 'no blocks' });
   expect(shown && 'rows' in shown && shown.calibrationNote).toBe('no blocks');
 });
+
+test('a row names the nodes that share its sum, or why it is in none', () => {
+  const count = { self_count: 1, share: 50 };
+  const rows = [
+    { stage: 'sends', part: 'driver', nodes: ['send.chorus', 'send.delay'], ...count },
+    { stage: 'shared', part: 'maths', outside: 'helpers', ...count },
+  ];
+  const shown = stageView({ stages: { rows, unassigned: count, total: count } });
+  expect(shown && 'rows' in shown && shown.rows.map((r) => r.detail)).toEqual([
+    '50.0 % · send.chorus, send.delay',
+    '50.0 % · helpers',
+    '50.0 %',
+    '50.0 %',
+  ]);
+});

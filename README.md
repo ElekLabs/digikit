@@ -185,4 +185,6 @@ Syntakt are trademarks of Elektron Music Machines. Container format knowledge co
 `mischa85/elektron-firmware-tool` (MIT); some architecture facts from
 `lalzart/digitakt-ii-firmware-research-public`. The public SHARC+ assembler `ElekLabs/selache` (a fork of `js216/selache`)
 is used only as a read-only cross-check. `tools/coldfire/ghidra/ColdfireEMAC` contains files from
-Ghidra under the Apache License 2.0.
+Ghidra under the Apache License 2.0. The signal path pictures of the Workbench are laid out
+at development time with `elkjs` (EPL-2.0 or GPL-3.0-or-later; used under GPL-3.0-or-later); it is
+not part of the built app.

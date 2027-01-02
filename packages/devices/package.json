@@ -9,6 +9,7 @@
     "./node": "./src/node.ts",
     "./vite": "./src/vite.ts",
     "./ports": "./src/ports-node.ts",
+    "./topology": "./src/topology.ts",
     "./ports-vite": "./src/ports-vite.ts"
   },
   "scripts": {
