@@ -53,7 +53,6 @@ evidence = "e"
 [[topology.node]]
 id = "master.module"
 name = "Effect"
-stage = "master"
 site = "master"
 evidence = "e"
 from = [{ node = "track.filter", checked = false, open = "a capture" }]
@@ -96,6 +95,16 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
         ),
         ("site = \"master\"", "site = \"gone\"", "no site \"gone\""),
         (
+            "site = \"master\"",
+            "stage = \"master\"\nsite = \"master\"",
+            "takes its stage from its site",
+        ),
+        (
+            "site = \"master\"",
+            "site = \"master\"\nanalog = true",
+            "on the analog side",
+        ),
+        (
             "part = \"track.filter\"",
             "part = \"track.amp\"",
             "no part \"track.amp\"",
@@ -137,6 +146,38 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
         let error = Topology::from_toml(&text, DEVICE).unwrap_err().to_string();
         assert!(error.contains(said), "{said}: {error}");
     }
+}
+
+#[test]
+fn what_does_not_fit_the_chain_and_the_device_is_refused() {
+    // a second, later stage, and an analog kind of track without a node
+    let late = CHAIN
+        .replace(
+            "[[chain.site]]",
+            "[[chain.stage]]\nid = \"late\"\ncpu = \"sharc\"\n[[chain.site]]",
+        )
+        .replace("stage = \"master\"\ntracks", "stage = \"late\"\ntracks");
+    let two_kinds = DEVICE.replace(
+        "[[track]]\nkind = \"fx\"",
+        "[[track]]\nkind = \"analog\"\ncount = 1\nname = \"A{n}\"\n[[track]]\nkind = \"fx\"",
+    );
+    for (chain, device, said) in [
+        (late.as_str(), DEVICE, "from a later stage"),
+        (
+            CHAIN,
+            two_kinds.as_str(),
+            "no node for a track of the kind Analog",
+        ),
+    ] {
+        let error = Topology::from_toml(chain, device).unwrap_err().to_string();
+        assert!(error.contains(said), "{said}: {error}");
+    }
+}
+
+#[test]
+fn a_module_place_takes_the_stage_of_its_site() {
+    let g = Topology::from_toml(CHAIN, DEVICE).unwrap();
+    assert_eq!(g.node("master.module").unwrap().stage(), Some("master"));
 }
 
 #[test]

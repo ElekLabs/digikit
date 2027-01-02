@@ -345,6 +345,11 @@
       {
         "checked": true,
         "from": "track.overdrive",
+        "to": "track.dc_filter"
+      },
+      {
+        "checked": true,
+        "from": "track.dc_filter",
         "to": "track.srr"
       },
       {
@@ -505,6 +510,16 @@
       {
         "analog": false,
         "checked": true,
+        "id": "track.dc_filter",
+        "name": "DC filter",
+        "owner": "stock",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "checked": true,
         "id": "track.srr",
         "name": "Sample rate reduction",
         "owner": "stock",
@@ -646,6 +661,7 @@
       "digital": [
         "track.machine",
         "track.overdrive",
+        "track.dc_filter",
         "track.srr",
         "track.base_width",
         "track.filter",

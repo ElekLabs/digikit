@@ -227,7 +227,7 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.machine"
 source = true
-evidence = "finding 53: one engine call renders a block of a voice"
+evidence = "finding 53: one engine call renders a block of a voice; finding 264: the gain on it before the overdrive"
 
 [[topology.node]]
 id = "track.overdrive"
@@ -236,8 +236,16 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "OVR Routing"
-evidence = "finding 264: saturator, before the filter at routing 0, after it at 1"
+evidence = "finding 264: saturator, before the filter at routing 0, after it at 1; the knob to the call"
 from = [{ node = "track.machine" }]
+
+[[topology.node]]
+id = "track.dc_filter"
+name = "DC filter"
+stage = "tracks"
+tracks = ["digital"]
+evidence = "finding 264: a first-order high-pass that every voice passes; finding 16: its cutoff is 5 Hz"
+from = [{ node = "track.overdrive" }]
 
 [[topology.node]]
 id = "track.srr"
@@ -246,8 +254,8 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "SRR Routing"
-evidence = "finding 264: held sample stage, same two places"
-from = [{ node = "track.overdrive" }]
+evidence = "finding 264: held sample stage, same two places; the knob to the call"
+from = [{ node = "track.dc_filter" }]
 
 [[topology.node]]
 id = "track.base_width"
@@ -256,7 +264,7 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.filter"
 set_by = "BW Routing"
-evidence = "finding 264: block biquad, same two places"
+evidence = "finding 264: block biquad, same two places; the knob to the call"
 from = [{ node = "track.srr" }]
 
 [[topology.node]]
@@ -289,7 +297,7 @@ from = [{ node = "track.amp" }]
 [[topology.node]]
 id = "input.lr"
 name = "Inputs L/R"
-stage = "master"
+stage = "sends"
 source = true
 evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses"
 
@@ -297,7 +305,7 @@ evidence = "parameters Input L Volume and Input R Volume; finding 53: the master
 id = "send.chorus"
 name = "Chorus"
 stage = "sends"
-evidence = "parameters Chorus Send and In Chorus Send; finding 53: the sends driver"
+evidence = "finding 265: the sends driver runs the chorus on its send bus; parameters Chorus Send and In Chorus Send"
 from = [
     { node = "track.pan", checked = false, open = "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus" },
     { node = "input.lr" },
@@ -307,7 +315,7 @@ from = [
 id = "send.delay"
 name = "Delay"
 stage = "sends"
-evidence = "parameters Delay Send and In Delay Send; Delay Send of the chorus; finding 53: the sends driver"
+evidence = "finding 265: the sends driver mixes the chorus output into the delay by Delay Send of the chorus"
 from = [
     { node = "track.pan", checked = false, open = "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus" },
     { node = "input.lr" },
@@ -318,7 +326,7 @@ from = [
 id = "send.reverb"
 name = "Reverb"
 stage = "sends"
-evidence = "parameters Reverb Send and In Reverb Send; Reverb Send of the chorus and of the delay; finding 53: the sends driver"
+evidence = "finding 265: the sends driver mixes the chorus and delay outputs into the reverb by their Reverb Send"
 from = [
     { node = "track.pan", checked = false, open = "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus" },
     { node = "input.lr" },
@@ -329,7 +337,6 @@ from = [
 [[topology.node]]
 id = "send.module"
 name = "Send effect"
-stage = "sends"
 site = "send"
 evidence = "finding 67"
 from = [
@@ -370,7 +377,6 @@ from = [
 [[topology.node]]
 id = "master.module"
 name = "Master effect"
-stage = "master"
 site = "master"
 evidence = "finding 55: the hook after the master mix, before the USB pack and the converter"
 from = [{ node = "master.overdrive" }]

@@ -29,8 +29,11 @@ pub enum TopologyError {
     Outputs(String),
     /// The lines form a loop through this node.
     Cycle(String),
-    /// A track of this kind has no way to an output.
-    NoWayOut(Kind),
+    /// The sound of a track of the kind `kind` ends at this node, which is no output.
+    NoWayOut {
+        node: String,
+        kind: Kind,
+    },
 }
 
 impl fmt::Display for TopologyError {
@@ -49,7 +52,12 @@ impl fmt::Display for TopologyError {
             Inputs(id) => write!(f, "{id}: only a source has no way in, and it has none"),
             Outputs(id) => write!(f, "{id}: only an output has no way out, and it has none"),
             Cycle(id) => write!(f, "{id}: the lines form a loop through this node"),
-            NoWayOut(kind) => write!(f, "a track of the kind {kind:?} reaches no output"),
+            NoWayOut { node, kind } => {
+                write!(
+                    f,
+                    "{node}: a track of the kind {kind:?} gets no further to an output"
+                )
+            }
         }
     }
 }
@@ -71,13 +79,32 @@ impl Topology {
         let nodes = in_signal_order(nodes, &edges)?;
         let topology = Topology { nodes, edges };
         for node in &topology.nodes {
-            for kind in node.kinds() {
-                if !topology.path(*kind).iter().any(|n| n.is_sink()) {
-                    return Err(TopologyError::NoWayOut(*kind));
+            for &kind in node.kinds() {
+                if let Some(end) = topology.dead_end(node, kind) {
+                    return Err(TopologyError::NoWayOut {
+                        node: end.into(),
+                        kind,
+                    });
                 }
             }
         }
         Ok(topology)
+    }
+
+    /// Where the sound of the kind `kind` stops on the way from `node`: a node of its path that is no output and has no line to a
+    /// node of this kind, or `node` itself when no source of the kind reaches it.
+    fn dead_end<'a>(&'a self, node: &'a Node, kind: Kind) -> Option<&'a str> {
+        let path = self.path(kind);
+        let end = path.iter().rev().find(|n| {
+            !n.is_sink()
+                && !self
+                    .outputs_of(n.id())
+                    .any(|e| self.node(e.to()).is_some_and(|to| to.serves(kind)))
+        });
+        match end {
+            Some(end) => Some(end.id()),
+            None => (!path.iter().any(|n| n.id() == node.id())).then(|| node.id()),
+        }
     }
 
     /// Every node, in signal order.

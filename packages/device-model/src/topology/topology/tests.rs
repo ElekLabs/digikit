@@ -208,5 +208,40 @@ fn a_track_that_reaches_no_output_is_refused() {
             line("a", "out"),
         ],
     );
-    assert_eq!(got.unwrap_err(), TopologyError::NoWayOut(Kind::Analog));
+    // no source of the analog kind reaches "a"
+    assert_eq!(
+        got.unwrap_err(),
+        TopologyError::NoWayOut {
+            node: "a".into(),
+            kind: Kind::Analog
+        }
+    );
+    // the analog sound goes on only into a node of the digital tracks
+    let got = Topology::build(
+        vec![source("s", D), source("a", A), node("d", D), sink("out")],
+        vec![line("s", "d"), line("d", "out"), line("a", "out")],
+    );
+    assert!(got.is_ok());
+    let got = Topology::build(
+        vec![
+            source("s", D),
+            source("a", A),
+            node("mix", &[]),
+            node("d", D),
+            sink("out"),
+        ],
+        vec![
+            line("s", "mix"),
+            line("a", "mix"),
+            line("mix", "d"),
+            line("d", "out"),
+        ],
+    );
+    assert_eq!(
+        got.unwrap_err(),
+        TopologyError::NoWayOut {
+            node: "mix".into(),
+            kind: Kind::Analog
+        }
+    );
 }

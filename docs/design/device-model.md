@@ -61,9 +61,13 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
      `checked = false` marks what was not read from the firmware, with what would settle it (`open`). `topology::Topology` answers
      what flows into a node, what comes next, the path of a kind of track and what all tracks share, and refuses a loop, a line from
      nothing and a track with no way out. `patchkit gen` writes the topologies to `packages/devices/src/gen/topology.json`: the
-     Workbench only draws. It holds no position; the view places boxes by order and column. The cost groups of the stage profile
+     Workbench only draws. It holds no position; the view lays the boxes out from their order and lines. The cost groups of the stage profile
      name their nodes ([stage profile](stage-profile.md)). The order of a voice's chain is
-     [finding 264](../findings/264-voice-chain-order.md).
+     [finding 264](../findings/264-voice-chain-order.md), that of the send effects [finding 265](../findings/265-send-effects-order.md).
+     The loader also refuses a line from a later stage of the chain back to an earlier one, a kind of track with a sound and no node,
+     and a module place that states a stage of its own (it takes the stage of its site) or lies on the analog side.
+     Not built: modulation as a second kind of line. It would be a kind on an edge, which the questions about the path, loops and inputs
+     skip. No answer that the topology gives today would change.
    - **3b. The view.** Open. What sits in a module's place comes from the target, not from the model.
 4. **Routes from the data.** `fx` takes its routes from the chain data instead of its own list, if it costs no memory worth naming.
 

@@ -117,18 +117,25 @@ impl Topology {
                     _ => return refuse(format!("the device has no \"{word}\" track")),
                 }
             }
-            match &row.stage {
-                Some(s) if stages.stage(s).is_none() => {
+            let stage = match (row.stage, &row.site) {
+                (Some(_), Some(_)) => {
+                    return refuse("a module place takes its stage from its site".into());
+                }
+                (None, Some(_)) if row.analog => {
+                    return refuse("no module of ours sits on the analog side".into());
+                }
+                (None, Some(site)) => match stages.sites().iter().find(|s| s.id() == site) {
+                    Some(s) => Some(s.stage().to_string()),
+                    None => return refuse(format!("the chain has no site \"{site}\"")),
+                },
+                (Some(s), None) if stages.stage(&s).is_none() => {
                     return refuse(format!("the chain has no stage \"{s}\""));
                 }
-                None if !row.analog => return refuse("only an analog node has no stage".into()),
-                _ => {}
-            }
-            if let Some(site) = &row.site
-                && !stages.sites().iter().any(|s| s.id() == site)
-            {
-                return refuse(format!("the chain has no site \"{site}\""));
-            }
+                (None, None) if !row.analog => {
+                    return refuse("only an analog node has no stage".into());
+                }
+                (stage, None) => stage,
+            };
             if let Some(part) = &row.part {
                 let Some(p) = parts.all().find(|p| p.id() == part) else {
                     return refuse(format!("the device has no part \"{part}\""));
@@ -155,7 +162,7 @@ impl Topology {
             nodes.push(Node {
                 id,
                 name: row.name,
-                stage: row.stage,
+                stage,
                 kinds,
                 part: row.part,
                 site: row.site,
@@ -167,6 +174,31 @@ impl Topology {
                 evidence: row.evidence,
                 open: row.open,
             });
+        }
+        // A stage of the chain runs after the ones before it, so no line leads back to an earlier one.
+        let order = |id: &str| {
+            let stage = nodes.iter().find(|n| n.id == id)?.stage.as_deref()?;
+            stages.stages().iter().position(|s| s.id() == stage)
+        };
+        for e in &edges {
+            if let (Some(from), Some(to)) = (order(&e.from), order(&e.to))
+                && from > to
+            {
+                return Err(TopologyLoadError::Node(format!(
+                    "{} -> {}: a line from a later stage to an earlier one",
+                    e.from, e.to
+                )));
+            }
+        }
+        for kind in Kind::ALL {
+            if kind.has_sound()
+                && tracks.count_of(kind) > 0
+                && !nodes.iter().any(|n| n.kinds.contains(&kind))
+            {
+                return Err(TopologyLoadError::Node(format!(
+                    "no node for a track of the kind {kind:?}"
+                )));
+            }
         }
         Topology::build(nodes, edges).map_err(TopologyLoadError::Topology)
     }
