@@ -6,11 +6,12 @@
 //! Owner objects, each with private state:
 //! - [`samples::Samples`]: the owner of the service, one instance in the file's cell. It holds the three below and implements `Provider` (start), `DspPart` (the track-table
 //!   record of a module's DSP section) and `Ticker` (one step of every track).
-//! - `pool::tracks::Tracks`: the clients' tracks. The state machine of a track is `dkrt_sdk::sample_tracks`; `tracks` binds it to the backing adapter and to the table writes. The
+//! - `pool::tracks::Tracks`: the clients' tracks. The state machine of a track is `dkrt_sdk::sample_tracks`; `tracks` binds it to a file storage and to the table writes. The
 //!   tables `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` stay named statics, because device tests read them by symbol; `Tracks::reserve` is their only writer.
 //! - `writes::Writes`: the table writes over the DSP link (close, publish), one in flight at a time.
-//! - [`pool::Pool`]: the backing adapter (the calls of `dkrt_pool.h` from the adapter's table `sample_pool_info`).
-//! - `pool::backing::Backing`: what holds the PCM, chosen at start: the standard backing (the tracks over `pool::Pool`) or a platform host's SampleStore (`pool::store_pool::StorePool`, the pools of the modules of a device with a peer core).
+//! - `pool::any_storage::AnyStorage`: which storage holds the sample data, chosen at start, one of three behind `pool::storage::Storage`: the stock pool (`pool::StockPool`) and the pool over
+//!   sound memory (`pool::memory_storage::MemoryPool`, over the crate `dkrt-sound-memory`), both under the tracks (`pool::file_storage::FileStorage`), or a platform host's SampleStore
+//!   (`pool::store_pool::StorePool`).
 //! - `peak_windows::PeakWindows`: the peak windows, run on the job queue.
 //!
 //! Folders, each importing only the ones after it: `samples` (the owner), `peak_windows` (the waveform a page asks for), `pool` (which samples are loaded and where they are read), then
@@ -30,4 +31,5 @@ pub mod peak_windows;
 pub mod pool;
 mod pool_size;
 pub mod samples;
+pub mod service_file;
 mod writes;

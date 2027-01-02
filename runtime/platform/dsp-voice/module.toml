@@ -96,7 +96,7 @@ devices = ["dt2", "dn2"]
 
 # The block hook (docs/findings/189): after the frame consumer's last copy of the type words and before the voice loop, `_dv_block` builds the registered-type mask and the active-slot
 # bitmap that the voice hooks read. It ends in the tail patchkit generates (the displaced instruction, then the rest of the frame consumer). The claim is the site: a second module that
-# needs it chains onto `_dv_block` (an optional extern called like dsp-link's `_dl_tail_chain`) instead of hooking it too.
+# needs it chains onto `_dv_block` (an optional extern called like dsp-link's tail slot) instead of hooking it too.
 [[op]]
 op = "hook"
 hook = "dsp.frame.hook.frame_rx.copy_block"

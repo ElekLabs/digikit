@@ -51,7 +51,7 @@ const HOST_C_INPUTS = [
   '{workspaceRoot}/sdk/include/**/*',
   '{workspaceRoot}/runtime/core/include/**/*',
   '{workspaceRoot}/ports/bindings/include/**/*',
-  '{workspaceRoot}/tests/fixtures/sample-pool-dn2/**/*',
+  '{workspaceRoot}/tests/fixtures/dsp-memory-port/**/*',
 ];
 
 export { createDependencies } from './module-dependencies.mjs';

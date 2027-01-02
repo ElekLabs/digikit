@@ -113,12 +113,6 @@ pub mod link {
     // cf.link.fn.frame: no sig yet
 
     unsafe extern "C" {
-        /// Original DN2 reply memcpy, returning destination in D0; retained by the private extension wrapper.
-        #[link_name = "cf.link.fn.reply_copy"]
-        pub fn reply_copy(destination: *mut u8, source: *const u8, length: u32) -> *mut u8;
-    }
-
-    unsafe extern "C" {
         /// The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count.
         #[link_name = "cf.link.site.block_isr.counter_lit"]
         pub static BLOCK_ISR_COUNTER_LIT: u8;
@@ -133,13 +127,6 @@ pub mod link {
 
     /// Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code.
     pub type BlockIsrPumpHook = unsafe extern "C" fn();
-
-    /// Private boot-only replacement for the wire-length getter call.
-    pub type BootWireSizeHook = unsafe extern "C" fn() -> u32;
-
-    /// Private wrapper preserves the original copy and return value, then copies the isolated extension before DMA rearming.
-    pub type ReplyCopyHook =
-        unsafe extern "C" fn(destination: *mut u8, source: *const u8, length: u32) -> *mut u8;
 }
 
 pub mod machine {

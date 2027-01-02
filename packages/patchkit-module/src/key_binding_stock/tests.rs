@@ -115,7 +115,11 @@ fn a_key_group_with_more_keys_than_a_numbered_action_has_numbers_is_refused() {
         check(&["da"], &[group(count)]).unwrap();
     }
     let e = check(&["da"], &[group(2)]).unwrap_err();
-    assert!(e.0.contains("\"Set\"") && e.0.contains("2 numbers"), "{}", e.0);
+    assert!(
+        e.0.contains("\"Set\"") && e.0.contains("2 numbers"),
+        "{}",
+        e.0
+    );
 }
 
 #[test]

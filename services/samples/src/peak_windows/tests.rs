@@ -61,7 +61,7 @@ fn target() -> Target {
         },
         path: [0; PATH + 1],
         stamp: 0,
-        source: WindowSource::Adapter(test_hook),
+        source: WindowSource::Step(test_hook),
     }
 }
 
@@ -124,7 +124,7 @@ impl Fixture {
             let gone = self.gone;
             self.pw.finish(
                 &self.core,
-                Some(WindowSource::Adapter(test_hook)),
+                Some(WindowSource::Step(test_hook)),
                 |_, _, _| !gone,
                 |_| {},
             );

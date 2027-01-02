@@ -5,14 +5,14 @@
 # the command line give the id of a device (`wb info`, field image_id).
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "1897d93e1a9ee32a", "481a84c9c524af4f"]
-hash = "30a571d8379f2bfc"
-reason = "code and bss are as in main's listed core; the constants differ by the runtime version in the identity record and by their order, with 5 B more padding"
+cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "1897d93e1a9ee32a", "481a84c9c524af4f", "547500ffa05c00c6"]
+hash = "f25721db519e3edb"
+reason = "only the samples of the Digitone II need the new flashed part; on an older core the samples service is refused with a text that says to flash."
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "5174b91a630144b7", "8727aadc554c0c22"]
-hash = "2cc270e9aada06b4"
-reason = "code and bss are as in main's listed core; the constants differ by the runtime version in the identity record and by their order, with 5 B more padding"
+cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "5174b91a630144b7", "8727aadc554c0c22", "e1b924065f1b1d34"]
+hash = "a7241732c07b90c1"
+reason = "only the samples of the Digitone II need the new flashed part; on an older core the samples service is refused with a text that says to flash."
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
 cores = ["0b48bab3e1277d1d", "adc0b5b1795c5ad7", "bb6f4fe8cbbcb389"]

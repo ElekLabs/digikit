@@ -91,6 +91,7 @@ pub const C_SAMPLE_OUT: &str = "sdk/include/dk/sample/gen/sample.h";
 pub const SAMPLE_INC_OUT: &str = "sdk/dsp/contract/dk_sample_pool.inc";
 /// The generated slot offsets of the hook stubs (`[dsp.slots]`).
 pub const STUB_INC_OUT: &str = "sdk/dsp/contract/dk_stub.inc";
+pub const IMAGE_SLOTS_OUT: &str = "sdk/dsp/contract/dk_image_slots.inc";
 /// The generated words of `[dsp.reply]` for DSP code (the writer is the hand-written `dk_reply.inc` beside it).
 pub const REPLY_INC_OUT: &str = "sdk/dsp/contract/dk_reply_words.inc";
 /// The same layout for ColdFire C (core/dsp-link's reader, the probe tool).
@@ -187,8 +188,17 @@ struct DspToml {
 struct DspSlots {
     /// Words of the block (`DK_SLOTS`).
     words: u32,
-    /// The slots in index order (`DK_SLOT_<NAME>` is the byte offset 4 * index).
+    /// The slots the service contract states, in index order (`DK_SLOT_<NAME>` is the byte offset 4 * index).
     names: Vec<String>,
+    /// The slots only flashed code reads; their indexes follow `names`, and their offsets are not in the service ABI.
+    image: Vec<String>,
+}
+
+impl DspSlots {
+    /// Every slot name in index order.
+    fn all(&self) -> impl Iterator<Item = &String> {
+        self.names.iter().chain(&self.image)
+    }
 }
 /// `[dsp.registers]`: the register contract of module DSP code. Entries are names (`B3`), ranges (`R0-R15`) or groups (`MR`, `ASTAT`, `STKY`, `LCNTR`).
 #[derive(Deserialize)]
@@ -1240,7 +1250,7 @@ pub fn limits_max() -> LimitsMax {
 
 /// The slots of the hook stubs, in index order: the names of `[dsp.slots]` of the `sdk/decl` this crate was built with.
 pub fn dsp_slot_names() -> Vec<String> {
-    sdk_embedded().dsp.slots.names
+    sdk_embedded().dsp.slots.all().cloned().collect()
 }
 
 /// The words of the slot block of core/dsp-link (`[dsp.slots] words` of the `sdk/decl` this crate was built with).
@@ -2511,15 +2521,15 @@ fn sample_inc(sdk: &Sdk) -> Result<String> {
 fn stub_inc(sdk: &Sdk) -> Result<String> {
     let d = &sdk.dsp.slots;
     sdk.dsp.reply.check(
-        d.names.len(),
+        d.all().count(),
         d.words,
         sdk.limits.max.machine_rows,
         sdk.limits.max.fx_slots,
     )?;
-    if d.names.len() as u32 > d.words {
+    if d.all().count() as u32 > d.words {
         return Err(err!(
             "[dsp.slots]: {} names for {} words",
-            d.names.len(),
+            d.all().count(),
             d.words
         ));
     }
@@ -2534,6 +2544,24 @@ fn stub_inc(sdk: &Sdk) -> Result<String> {
     }
     s.push_str("#endif\n");
     Ok(s)
+}
+
+/// `sdk/dsp/contract/dk_image_slots.inc`: the slot offsets that only flashed code reads. Not part of the service ABI hash.
+fn image_slots_inc(sdk: &Sdk) -> String {
+    let d = &sdk.dsp.slots;
+    let mut s = format!(
+        "// {HEADER}\n// The slots of core/dsp-link's slot block that only flashed code reads (`[dsp.slots] image` of sdk/decl). A service fills them by name and reads\n// no offset, so a new one leaves the service ABI as it is. Byte offsets into `_dl_slots`.\n#ifndef DK_IMAGE_SLOTS_INC\n#define DK_IMAGE_SLOTS_INC\n"
+    );
+    for (i, n) in d.image.iter().enumerate() {
+        let _ = writeln!(
+            s,
+            "#define DK_SLOT_{} {}",
+            n.to_uppercase(),
+            4 * (d.names.len() + i)
+        );
+    }
+    s.push_str("#endif\n");
+    s
 }
 
 /// `sdk/include/dk/machines/gen/machine_consts.h`: the numbers of `sdk/include/dk/machines/gen/machine.h`.
@@ -3698,6 +3726,7 @@ pub fn render(
         (C_SAMPLE_OUT.to_string(), sample_h(&sdk)?),
         (SAMPLE_INC_OUT.to_string(), sample_inc(&sdk)?),
         (STUB_INC_OUT.to_string(), stub_inc(&sdk)?),
+        (IMAGE_SLOTS_OUT.to_string(), image_slots_inc(&sdk)),
         (REPLY_INC_OUT.to_string(), sdk.dsp.reply.inc(HEADER)?),
         (REPLY_C_OUT.to_string(), sdk.dsp.reply.c_header(HEADER)?),
         (REPLY_RS_OUT.to_string(), sdk.dsp.reply.rust(HEADER)?),

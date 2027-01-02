@@ -1,6 +1,6 @@
-//! Peak windows for `sample_pool_peaks_window` and the overviews of the store backing: min/max of `columns` parts of a frame range of a READY pool slot. The PCM is read in the
-//! worker task by the backing's window source (`window_source.rs`: the adapter's `dkpool_window_step` or the entry's card file); the UI task only starts, polls and copies. This
-//! file owns the rest of a window for every backing: the request, the job, supersede, cancel and the result.
+//! Peak windows for `sample_pool_peaks_window` and the overviews of the SampleStore storage: min/max of `columns` parts of a frame range of a READY pool slot. The PCM is read in the
+//! worker task by the storage's window source (`window_source.rs`: the adapter's `dkpool_window_step` or the entry's card file); the UI task only starts, polls and copies. This
+//! file owns the rest of a window for every storage: the request, the job, supersede, cancel and the result.
 //!
 //! One request at a time, for all clients: only one page is on screen, so there is one request, one job cell and one result. A request is a key (client, slot index, token,
 //! first frame, frame count, columns, column width). A window has `width` 0 (equal parts); an overview (the entry's 512 bins, `width` frames each, counted from the card file when
@@ -188,7 +188,7 @@ impl PeakWindows {
     /// The end of a job (the `PeakDone` event, applied after the call it arrived in): a newer request waits in `next`: start it. Otherwise take the result: a window keeps it for its
     /// caller, an overview is given to `deliver` (the client's overview).
     ///
-    /// `alive(client, index, token)`: does the entry still hold the same load? (Supplied by the backing: a reloaded, cleared or unloaded entry drops the result.)
+    /// `alive(client, index, token)`: does the entry still hold the same load? (Supplied by the storage: a reloaded, cleared or unloaded entry drops the result.)
     pub(crate) fn finish<C: CoreApi>(
         &mut self,
         core: &C,
@@ -260,7 +260,7 @@ impl PeakWindows {
         };
     }
 
-    /// `sample_pool_peaks_window`, UI task. `target` is what the backing made of the call (`Backing::window_target`). A call is refused for its entry first (`target`),
+    /// `sample_pool_peaks_window`, UI task. `target` is what the storage made of the call (`AnyStorage::window_target`). A call is refused for its entry first (`target`),
     /// then for its arguments and its buffer, then for the range.
     pub(crate) fn window<C: CoreApi>(
         &mut self,
@@ -293,7 +293,7 @@ impl PeakWindows {
         unsafe { self.ask(core, target, key, Some(answer)) }
     }
 
-    /// Ask for the overview of `entry`, which `target` is (a store backing's, when the client's overview is another entry's): the same job over the whole entry in columns of equal
+    /// Ask for the overview of `entry`, which `target` is (a SampleStore storage's, when the client's overview is another entry's): the same job over the whole entry in columns of equal
     /// width. The caller answers "not ready" until the overview is in; the call is repeated while it is not.
     pub(crate) fn overview<C: CoreApi>(&mut self, core: &C, target: Target, entry: Entry) {
         let frames = target.handle.frames;

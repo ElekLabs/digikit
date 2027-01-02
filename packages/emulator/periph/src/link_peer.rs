@@ -5,8 +5,8 @@
 //! diagnostic heartbeat (the runtime's stall watch), and the acknowledgement of the code channel (`dl_send` finishes
 //! when the DSP has taken every chunk). The peer builds exactly those and leaves the rest zero ([`Record`]).
 //!
-//! An image that extends the wire for the sample pool gets the pool's receiver ack as well ([`PoolAck`]): the ColdFire's page frames
-//! arrive as link-port bytes ([`Peer::link_bytes`]) and the 16 bytes after the record are filled as that DSP fills them.
+//! A device that owns a sample pool range gets the pool's receiver as well ([`PoolAck`]): the ColdFire's page frames arrive as link-port
+//! bytes ([`Peer::link_bytes`]) and the record carries its acknowledgement while the sender asks, as that DSP writes it.
 //!
 //! What it does not model: DSP code never runs (a module whose DSP code crashes or hangs passes), the audio rows and
 //! effect buses stay zero, the stats pages of window 3 are never produced, and the diagnostic registers (words 3 to 28
@@ -17,7 +17,7 @@ use crate::dsp_shadow::{DspShadow, WindowBases};
 use crate::dspi::Peer;
 use crate::link_chunk::{Chunk, Tail};
 use crate::link_receiver::{Ack, Receiver, Windows};
-use crate::sample_pool_ack::{self, PoolAck};
+use crate::sample_pool_ack::PoolAck;
 use crate::snap::{Reader, Writer};
 use dkrt_sdk::reply;
 use std::collections::VecDeque;
@@ -29,16 +29,13 @@ const ACK_LAG: usize = 2;
 const IDLE_CYCLES: [u32; 3] = [0x0005_160a, 0x0005_160a, 0x0005_1754];
 
 /// What the device file gives (`[digikit] dsp_area_bytes`, `dsp_tail_off`, `dsp_tail_words`, the pool's `[adapter.sample_pool]` size)
-/// and what the image linked (the row counts of windows 1 and 2, the bytes its plan adds to the wire, and where the windows sit in
-/// the DSP's memory).
+/// and what the image linked (the row counts of windows 1 and 2, and where the windows sit in the DSP's memory).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkGeometry {
     pub tail: Tail,
     pub area_bytes: u32,
     pub window_rows: [u32; 2],
-    /// Bytes the image's plan adds to the stock reply record: 0, or what [`sample_pool_ack::plan_extra`] answered.
-    pub wire_extra: usize,
-    /// Pages of the sample pool's DDR range (`[adapter.sample_pool] ddr_bytes / 4096`); bounds a page tag when the wire is extended.
+    /// Pages of the sample pool's DDR range (`[adapter.sample_pool] ddr_bytes / 4096`, 0 without one); bounds a page tag.
     pub pool_pages: u32,
     pub bases: WindowBases,
 }
@@ -51,7 +48,7 @@ pub struct LinkPeer {
     shadow: DspShadow,
     /// What the DSP wrote into its records of the last `ACK_LAG` blocks, oldest first.
     pending: VecDeque<Option<Ack>>,
-    /// The sample pool's receiver, when the image extends the wire for it.
+    /// The sample pool's receiver, on a device with a pool range.
     pool: Option<PoolAck>,
     frames: u64,
 }
@@ -67,8 +64,7 @@ impl LinkPeer {
             receiver: Receiver::default(),
             shadow: DspShadow::new(geometry.bases),
             pending: VecDeque::from(vec![None; ACK_LAG]),
-            pool: (geometry.wire_extra == sample_pool_ack::EXTENSION_BYTES)
-                .then(|| PoolAck::new(geometry.pool_pages)),
+            pool: (geometry.pool_pages > 0).then(|| PoolAck::new(geometry.pool_pages)),
             frames: 0,
         }
     }
@@ -95,6 +91,9 @@ impl LinkPeer {
         if let Some(a) = ack {
             record.set_ack(a.cum, a.xid, a.status, a.nerr);
         }
+        if let Some(words) = self.pool.as_mut().and_then(PoolAck::block) {
+            record.set_memory_ack(words);
+        }
         record
     }
 }
@@ -102,22 +101,7 @@ impl LinkPeer {
 impl Peer for LinkPeer {
     fn exchange(&mut self, tx: &[u8]) -> Vec<u8> {
         let chunk = Chunk::parse(tx, self.tail);
-        let mut reply = self.record(chunk, tx).into_bytes();
-        if let Some(pool) = &self.pool {
-            pool.append_to(&mut reply);
-        }
-        // Internal invariant, not the check: the one owner of the refusal is the load (`engine/link_rows.rs`, which asks
-        // `sample_pool_ack::plan_extra`) and every route into link mode passes it. A frame of another length means a route skipped it,
-        // and zeros would differ from the DSP's without a trace.
-        assert_eq!(
-            tx.len(),
-            reply.len(),
-            "dsp link: a frame of {} bytes, the responder answers {}: the image widens the DSPI2 wire in a way the responder does not \
-             know; run it with `dsp: 'sharc'`",
-            tx.len(),
-            reply.len()
-        );
-        reply
+        self.record(chunk, tx).into_bytes()
     }
 
     fn link_bytes(&mut self, bytes: &[u8]) {

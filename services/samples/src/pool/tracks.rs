@@ -1,8 +1,8 @@
 //! Per-module stereo sample pool of 16 entries (docs/design/sample-api-1.5.md). The state machine is
 //! `dkrt_sdk::sample_tracks` (device-neutral, host-tested); this file binds it to the runtime:
-//! the requests of the pool calls (`dk_sample_pool_add`, `_set`, `_clear`: answered from the pool table, `table.rs`), the backing adapter's calls (`adapter.rs`, plug-in point `dkrt_pool.h`, version 1)
+//! the requests of the pool calls (`dk_sample_pool_add`, `_set`, `_clear`: answered from the pool table, `table.rs`), a file storage's calls (`file_storage.rs`, plug-in point `dkrt_pool.h`, version 1)
 //! and the events adapters call (`dkrt_pool_done`, `dkrt_pool_lost`).
-//! No firmware address and no `cf.*` anchor is used here. Without the backing adapter every
+//! No firmware address and no `cf.*` anchor is used here. Without the stock adapter every
 //! `sample_pool_add` returns E_CONTRACT.
 //!
 //! The track table of a module travels in its .dkm DSP section (version 5, record kind 2: the byte offsets of the 16 `dk_sample_pool_entry`
@@ -19,8 +19,8 @@
 use crate::files::{files_in_store, probe};
 use crate::pool::answer::Answer;
 use crate::pool::entry::Entry;
+use crate::pool::file_storage::FileStorage;
 use crate::pool::table::{PoolCell, PoolRequest, Snap};
-use crate::pool::Pool;
 use crate::pool_size::{CLIENTS, ENTRIES};
 use crate::writes::Writes;
 use core::mem::MaybeUninit;
@@ -144,7 +144,7 @@ impl Tracks {
     pub(crate) fn release<C: CoreApi>(
         &mut self,
         core: &C,
-        pool: &Pool,
+        pool: &mut dyn FileStorage,
         rec: usize,
         mut per_client: impl FnMut(usize),
     ) -> u32 {
@@ -159,7 +159,7 @@ impl Tracks {
                         i,
                         &mut Device {
                             core,
-                            pool,
+                            pool: &mut *pool,
                             writes: &mut self.writes,
                         },
                     )
@@ -273,7 +273,7 @@ impl Tracks {
     }
 
     /// Bounded overview copy; no file or PCM access in the UI task.
-    pub(crate) fn peaks(&self, pool: &Pool, entry: Entry, answer: Answer) -> i32 {
+    pub(crate) fn peaks(&self, pool: &mut dyn FileStorage, entry: Entry, answer: Answer) -> i32 {
         let c = match self.client(entry.handle()) {
             Ok(c) => c,
             Err(e) => return e,
@@ -294,8 +294,8 @@ impl Tracks {
         }
     }
 
-    /// `dk_sample_pool_free` on the card backing: the adapter's largest free run in mono frames (0 without an adapter).
-    pub(crate) fn free(&self, pool: &Pool, handle: u32) -> i32 {
+    /// `dk_sample_pool_free` on a file storage: the adapter's largest free run in mono frames (0 without an adapter).
+    pub(crate) fn free(&self, pool: &mut dyn FileStorage, handle: u32) -> i32 {
         match self.client(handle) {
             // SAFETY: the adapter's call
             Ok(_) => i32::try_from(unsafe { pool.free_frames() }).unwrap_or(i32::MAX),
@@ -303,12 +303,12 @@ impl Tracks {
         }
     }
 
-    /// One step of every track, in the UI loop. Without a backing adapter nothing runs.
-    pub(crate) fn tick<C: CoreApi>(&mut self, core: &C, pool: &Pool) {
+    /// One step of every track, in the UI loop. Without a stock adapter nothing runs.
+    pub(crate) fn tick<C: CoreApi>(&mut self, core: &C, pool: &mut dyn FileStorage) {
         if !pool.present() {
             return;
         }
-        // (the adapter's `dkpool_tick` ran before the owner was entered: `Samples::pre_tick`)
+        // (the stock adapter's `dkpool_tick` ran before the owner was entered: `Samples::pre_tick`)
         // SAFETY: the core's link calls
         unsafe { self.writes.pump(core) };
         self.core.tick(&mut Device {
@@ -325,8 +325,8 @@ impl Tracks {
         self.core.done(req, result);
     }
 
-    /// Adapter to runtime: the backing was lost, all handles are invalid. The slot `pool_lost` of the service file calls it.
-    pub(crate) fn pool_lost<C: CoreApi>(&mut self, core: &C, pool: &Pool) {
+    /// Adapter to runtime: the storage was lost, all handles are invalid. The slot `pool_lost` of the service file calls it.
+    pub(crate) fn pool_lost<C: CoreApi>(&mut self, core: &C, pool: &mut dyn FileStorage) {
         self.lost = self.lost.wrapping_add(1);
         // SAFETY: the core's log call
         unsafe {
@@ -347,7 +347,7 @@ impl Tracks {
 /// The environment the track state machine runs in: the pool adapter's `dkpool_*` calls, the table writes, and the core for the platform facts and the log.
 struct Device<'a, C: CoreApi> {
     core: &'a C,
-    pool: &'a Pool,
+    pool: &'a mut dyn FileStorage,
     writes: &'a mut Writes,
 }
 

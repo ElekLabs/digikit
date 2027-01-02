@@ -14,8 +14,8 @@ use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture,
 };
-use dkrt_svc_samples::peak_windows::job_link::JobFile;
 use dkrt_svc_samples::pool::table::{self, PoolTable, POOL_TABLE};
+use dkrt_svc_samples::service_file::ServiceFile;
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();
@@ -26,7 +26,7 @@ mod store;
 use file::exports::File;
 use file::Owner;
 
-/// The file's owner over the backing of the device of the run.
+/// The file's owner over the storage of the device of the run.
 pub struct ByDevice {
     samples: Owner,
     peer: bool,
@@ -150,7 +150,7 @@ pub struct SamplesFixture;
 /// Module `a` selects a file of many chunks and one pass of the service starts its load. Only over a store can a host start one.
 fn start_load(core: &FakeCore) -> Result<(), &'static str> {
     if DspKind::of(core.device_id()) != DspKind::Peer {
-        return Err("the card backing finds its adapter in a table of 32-bit addresses, which a host cannot fill; samples::tests::the_service_stays_while_the_adapter_may_still_write_and_is_usable_after covers it");
+        return Err("the file storage finds its adapter in a table of 32-bit addresses, which a host cannot fill; samples::tests::the_service_stays_while_the_adapter_may_still_write_and_is_usable_after covers it");
     }
     store::add_file("SND/A", &std::vec![0; 1 << 20]);
     core.source.set(1);

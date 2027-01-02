@@ -10,6 +10,8 @@
 #define DK_REPLY_DIAG 4u
 /** The first word of the `ack` words of the rows. */
 #define DK_REPLY_ACK 36u
+/** The first word of the `memory_ack` words of the rows. */
+#define DK_REPLY_MEMORY_ACK 38u
 /** Bytes of a sample. */
 #define DK_REPLY_SAMPLE_BYTES 3u
 /** The word of the frame tail that asks the DSP for the fault table. */

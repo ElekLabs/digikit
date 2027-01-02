@@ -11,7 +11,8 @@ author = "digikit"
 status = "experimental"
 summary = "The samples service of the runtime as a service file: the per-track sample pools and the peak windows; it exports the nine dk_sample_pool_* functions, takes the pool event slots of the sample-pool adapter and the DSP section parts of the track table"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-requires = ["core/sample-pool"]
+# the flashed part of the storage of each device: the stock pool adapter (DT2), the memory port and the store reader (DN2)
+requires = ["core/sample-pool", "core/dsp-memory-port", "core/store-reader"]
 conflicts = []
 
 [targets]
@@ -30,19 +31,61 @@ limit_kind = "budget"   # device memory: a table of 16 entries for each client
 label = "SMPL"
 unit = "modules"
 
-# The pointer slots of the sample-pool adapter (`[[slot]]` of its module.toml), for the devices with the SHARC DSP (a peer-backed device has none): the adapter calls a slot only when it is set; the file writes the address of its routine.
+# The pointer slots of the stock sample-pool adapter (`[[slot]]` of its module.toml): the adapter calls a slot only when it is set; the file writes the address of its
+# routine. A device with sound memory has no such adapter: the pool is in the file (`src/memory.rs`).
 [[fill]]
 slot = "pool_done"
 entry = "pool_done_fill"
-when = { dsp = "sharc" }
+when = { sample_pool = "stock" }
 
 [[fill]]
 slot = "pool_lost"
 entry = "pool_lost_fill"
-when = { dsp = "sharc" }
+when = { sample_pool = "stock" }
+
+# The DSP end of sound memory (docs/design/dn2-sample-pool.md): the page receiver, loaded from the card. It runs
+# from the tail slot of core/dsp-link and from the LP0 interrupt; the boot-time cache window, the port block and the interrupt's entry are
+# flashed (core/dsp-memory-port). core/dsp-link writes the slots in the order written here: the interrupt's receiver first, then the
+# tail that opens the port. It writes both slots after the code is acknowledged and zeroes them before it is freed, on every way
+# out: unload, reload, a refused start, a load that failed half way.
+[[fill]]
+slot = "memory_page"
+entry = "_page_receiver_page"
+space = "dsp"
+devices = ["dn2"]
+
+[[fill]]
+slot = "block_tail"
+entry = "_page_receiver_block"
+space = "dsp"
+devices = ["dn2"]
+
+[[object]]
+path = "build/page-receiver-dn2.dko.json"
+sources = ["dsp/page-receiver-dn2.s"]
+place = "dsp.l2"
+devices = ["dn2"]
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/samples`): the file is `samples.dks`.
 [[object]]
 path = "build/samples.dko.json"
 sources = ["Cargo.toml"]
 place = "cf.expansion"
+devices = ["dt2", "st"]
+
+[[object]]
+path = "build/samples-memory.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"
+features = ["sound-memory"]
+devices = ["dn2"]
+
+[object.externs]
+memory_reply_lit = "cf.link.site.reply_copy_lit"
+memory_stock_sleep = "cf.rtos.fn.sleep_us"
+
+# a name of the sound memory's object that not every port of the module has
+[[firmware]]
+name = "cf.link.site.reply_copy_lit"
+devices = ["dn2"]
+

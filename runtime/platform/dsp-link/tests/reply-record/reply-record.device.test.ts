@@ -27,6 +27,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { cardPortFile, neededServices, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
+import { LEVEL, OURS, TRAILER, peek, takeRecords, trailerBytesWritten } from '@digi/regression/runtime/reply-record.ts';
 import { afterAll, expect, test } from 'vitest';
 import {
   REPLY_HEADER_BYTES,
@@ -39,27 +40,11 @@ import {
 
 usesRealDspFor('the bytes of the reply record are what the DSP and every hook of ours leave there');
 
-const RECORD_BYTES = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES + 32;
 const CHANNELS = REPLY_ROW_BYTES / REPLY_SAMPLE_BYTES;
 const ENCODERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((k) => `ENC ${k}`);
 const [IDLE_BLOCKS, PLAY_BLOCKS] = [16, 48];
 /** The rows that the fault table once lay in (finding 257), against all the others. */
 const LOW_ROWS = (r: number): boolean => r >= 1 && r <= 16;
-/** Where the trailer starts: the meters of the tracks, which stock moves whenever a track sounds. */
-const TRAILER = REPLY_HEADER_BYTES + REPLY_ROWS * REPLY_ROW_BYTES;
-/** Bytes that stock and ours may differ in: word 0 (the DSP's block time) and the two header bytes of ours. */
-const OURS = (at: number): boolean => at < 4 || at === REPLY_BEAT_BYTE || at === REPLY_WHO_BYTE;
-
-const peek = async (session: Session, addr: number): Promise<number> => (await session.client.call<{ value: number }>('mem.cf.peek', { addr })).value >>> 0;
-
-/** The ColdFire's copy of the last reply record. */
-async function readRecord(session: Session, record: number): Promise<number[]> {
-  const words = await Promise.all(Array.from({ length: RECORD_BYTES / 4 }, (_, k) => peek(session, record + 4 * k)));
-  return words.flatMap((value) => [24, 16, 8, 0].map((s) => (value >>> s) & 0xff));
-}
-
-/** +0x16 is a level that the stock DSP measures (it is sent to USB): with sound it differs between two runs as the audio does, so the sounding cases leave it out. */
-const LEVEL = [22, 23];
 /** The bytes of the header that ours must share with stock's while something sounds. */
 const header = (r: number[]) => r.slice(0, REPLY_HEADER_BYTES).filter((_, at) => !OURS(at) && !LEVEL.includes(at));
 /** The bytes of a record that ours must share with stock's when nothing sounds. */
@@ -85,16 +70,6 @@ function expectWholeRows(taken: number[][]) {
   for (const c of sounding) expect(Math.abs(level(taken, c, LOW_ROWS) - level(taken, c, (r) => !LOW_ROWS(r))), `channel ${c}`).toBeLessThan(3);
 }
 
-async function takeRecords(session: Session, record: number, blocks: number): Promise<number[][]> {
-  const out: number[][] = [];
-  for (let k = 0; k < blocks; k++) {
-    const now = (await session.client.call<{ dsp_frames: number }>('status')).dsp_frames;
-    await session.client.runUntil({ frames: now + 1 });
-    out.push(await readRecord(session, record));
-  }
-  return out;
-}
-
 /** What one byte does over consecutive blocks: one value, equal steps as a counter, or neither (audio). */
 function pattern(values: number[]): string {
   if (values.every((v) => v === values[0])) return `constant ${values[0]}`;
@@ -114,9 +89,7 @@ function expectNoWordsInSound(ours: number[][], stock: number[][]) {
   const at = (taken: number[][], byte: number) => pattern(taken.map((r) => r[byte]!));
   const differing = LOW_BYTES.filter((byte) => at(ours, byte) !== 'audio' && at(ours, byte) !== at(stock, byte));
   expect(differing.map((byte) => `byte ${byte}: ${at(ours, byte)}, stock ${at(stock, byte)}`), 'low bytes that look written').toEqual([]);
-  const zero = (taken: number[][], byte: number) => taken.every((r) => r[byte] === 0);
-  const trailer = Array.from({ length: RECORD_BYTES - TRAILER }, (_, k) => TRAILER + k);
-  expect(trailer.filter((byte) => zero(stock, byte) && !zero(ours, byte)), 'trailer bytes that stock holds at zero').toEqual([]);
+  expect(trailerBytesWritten(ours, stock), 'trailer bytes that stock holds at zero').toEqual([]);
 }
 
 /** Every parameter of the FX page full up and a note held; then some records of it. */
@@ -167,6 +140,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
   // a run-time machine on a track and a run-time effect in the chain, from a test fixture: their DSP code is called in every block
   const ID = 'test/commit-demo';
   const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
+  // Where the sample pool is ours, a fixture with a sample table brings the samples service: its DSP receiver is then loaded and armed with no load to send, and asks for no byte.
+  const pool = deviceProfile(device).capabilities.sample_pool === 'ddr' ? ['test/sample-table'] : [];
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -181,8 +156,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
       async cardImage() {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reply-record-'));
         // the rig reads the log through the debug module
-        const services = neededServices([moduleArtifact(device, ID), moduleArtifact(device, 'digikit/debug')]).map(({ service, moduleId }) => ({ name: servicePath(service), file: moduleArtifact(device, moduleId) }));
-        const chosen = [pack(ID), pack('digikit/debug')];
+        const services = neededServices([ID, ...pool, 'digikit/debug'].map((id) => moduleArtifact(device, id))).map(({ service, moduleId }) => ({ name: servicePath(service), file: moduleArtifact(device, moduleId) }));
+        const chosen = [pack(ID), ...pool.map(pack), pack('digikit/debug')];
         return buildCard(device, { dir, modules: [cardPortFile(device), ...services, ...chosen], selection: chosen.map((m) => m.name) });
       },
     },
@@ -192,6 +167,8 @@ function contract(device: 'dt2' | 'dn2', firmware: string) {
     const rt = handle.runtime;
     const { dk, session } = rt;
     await expectRuntimeBoot(rt);
+    const services = (await dk.loaded()).services!.map((s) => s.name);
+    expect(services.includes('core/services/samples'), `the samples service is loaded where the pool is ours: ${services}`).toBe(pool.length > 0);
     const events: RuntimeEvents = await rt.listen({ fromBoot: true });
     const assigned = await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(ID, 'cmach'), { withinMs: 1000 });
     const setup = trackSetup(dk, events, { ready: { clock: rt.clock, withinMs: 30_000 }, runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() } });

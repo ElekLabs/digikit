@@ -120,7 +120,10 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -30: ("E_NO_DSP", "DSP code in the file, no DSP loader in the image"),
     -31: ("E_DSP_FORMAT", "the DSP section is malformed"),
-    -32: ("E_DSP_IMPORT", "a DSP symbol is not exported by the image"),
+    -32: (
+        "E_DSP_IMPORT",
+        "the DSP part needs a newer core than the one on the device: flash digikit",
+    ),
     -33: ("E_DSP_NOSPACE", "no free range in the DSP area"),
     -34: ("E_DSP_ROWS", "no free voice or effect row"),
     -35: ("E_DSP_XFER", "the transfer to the DSP failed or timed out"),
@@ -175,7 +178,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -81: (
         "E_SVC_ABI",
-        "a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint)",
+        "a service file does not fit this core (another runtime ABI, or a slot that the core lacks): update the system package",
     ),
     -82: (
         "E_HOOK_STOCK",

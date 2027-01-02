@@ -20,7 +20,9 @@ import { lineOf, violation } from './violation.mjs';
 const SERVICE_ROOTS = ['services', 'tests/fixtures/services'];
 // dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo; dkrt-svc-device-knob-rows the stock row behind a
 // code, which midi and knobs read;
-// dkcontrols is the pure no_std knob turn rule (curve and motion) that machines applies
+// dkcontrols is the pure no_std knob turn rule (curve and motion) that machines applies;
+// dkrt-sound-memory is the DSP memory of the Digitone II: a crate of its own (no service), which knows bytes only and which the samples
+// service file holds
 const DEPS = new Set([
   'dkrt-abi',
   'dkrt-sdk',
@@ -30,6 +32,7 @@ const DEPS = new Set([
   'dkrt-svc-device-knob-rows',
   'dkcontrols',
   'dkdevice-model',
+  'dkrt-sound-memory',
 ]);
 const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-service-suite', 'dkrt-svc-rt']);
 // `dkrt_svc_rt` is the support crate of a service file (runtime/core/svc-rt), not a service
@@ -88,7 +91,10 @@ const subdirs = (dir) =>
 
 export function checkServiceCrates(root) {
   const out = [];
-  for (const crate of SERVICE_ROOTS.flatMap((dir) => subdirs(join(root, dir)))) {
+  // a service's own crates (every folder with a manifest but the service file `dks`, which is a workspace of its own) follow the same rule
+  const services = SERVICE_ROOTS.flatMap((dir) => subdirs(join(root, dir)));
+  const inner = services.flatMap(subdirs).filter((dir) => !dir.endsWith('dks'));
+  for (const crate of [...services, ...inner]) {
     const manifest = join(crate, 'Cargo.toml');
     if (!isFile(manifest)) continue;
     const text = readFileSync(manifest, 'utf8');

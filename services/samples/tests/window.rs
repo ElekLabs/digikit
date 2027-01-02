@@ -1,5 +1,5 @@
 //! The waveform of an entry through the service file, from the call of a module to the columns: add an entry, ask for a window, run its job, take the columns, unload the
-//! module and ask again. Once on the card backing, over a made-up sample-pool adapter, and once on a store backing, over a made-up SampleStore. The exports, the owner, the
+//! module and ask again. Once on the file storage, over a made-up sample-pool adapter, and once on a SampleStore storage, over a made-up SampleStore. The exports, the owner, the
 //! tracks or the pools, the table writes and the job are the real ones; the runtime behind the imports is a `FakeCore`.
 use dkrt_abi::dsp::Job;
 use dkrt_abi::profiles::{DT2, ST};
@@ -8,9 +8,9 @@ use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::sample_tracks::{FileId, Handle, READY};
 use dkrt_sdk::{E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
-use dkrt_svc_samples::peak_windows::job_link::JobFile;
 use dkrt_svc_samples::pool::table::{PoolTable, POOL_TABLE};
-use dkrt_svc_samples::pool::{self, Pool};
+use dkrt_svc_samples::pool::{self, StockPool};
+use dkrt_svc_samples::service_file::ServiceFile;
 use dkrt_test_support::address_map::AddressMap;
 use dkrt_test_support::FakeCore;
 use std::sync::atomic::Ordering::SeqCst;
@@ -172,7 +172,7 @@ fn a_window_of_the_card_backing_from_the_call_to_the_columns() {
     };
     PoolTable::reset(&POOL_TABLE, &ImportCore, true);
     serve(Owner::new(
-        Pool::new(Some(adapter)),
+        StockPool::new(Some(adapter)),
         &POOL_TABLE,
         File::job_link(),
     ));

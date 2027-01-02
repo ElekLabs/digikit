@@ -43,3 +43,7 @@ pub const DIAG_WORDS: usize = 32;
 pub const ACK: usize = 36;
 /// The number of `ack` words.
 pub const ACK_WORDS: usize = 2;
+/// The first row word of `memory_ack`.
+pub const MEMORY_ACK: usize = 38;
+/// The number of `memory_ack` words.
+pub const MEMORY_ACK_WORDS: usize = 4;

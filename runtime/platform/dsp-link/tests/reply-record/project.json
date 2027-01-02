@@ -12,6 +12,7 @@
     "core/dyndsp",
     "core/runtime",
     "test/commit-demo",
+    "test/sample-table",
     "digikit/debug"
   ],
   "metadata": {
@@ -29,6 +30,8 @@
         "modules": [
           "test/commit-demo",
           "digikit/debug",
+          "test/sample-table",
+          "core/services/samples",
           "core/services/machines",
           "core/services/fx",
           "core/services/project"
@@ -39,6 +42,18 @@
         ],
         "plusdrive": true,
         "incidental": [
+          {
+            "module": "test/sample-table",
+            "reason": "brings the samples service on the device whose sample pool is ours; no behaviour of it is asserted"
+          },
+          {
+            "module": "core/services/samples",
+            "reason": "loaded and idle: the record must stay stock's with its receiver armed"
+          },
+          {
+            "module": "dkrt-svc-samples",
+            "reason": "loaded and idle: the record must stay stock's with its receiver armed"
+          },
           {
             "module": "core/services/machines",
             "reason": "the fixture needs it to load; no behaviour of it is asserted"

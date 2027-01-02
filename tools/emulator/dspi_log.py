@@ -8,6 +8,7 @@ at 1500 Hz, so index / 1500 is seconds.
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 from collections import Counter
@@ -170,6 +171,44 @@ def cmd_field(args: argparse.Namespace) -> None:
         print(f"{fr.index} {value:#0{2 + 2 * args.width}x} {fr.index / RATE:.4f}s")
 
 
+def _window(run: str) -> list[Frame]:
+    """The frames of a run.json: {"dspi": log, "start": frame, "end": frame}."""
+    meta = json.loads(Path(run).read_text())
+    return [f for f in read_log(meta["dspi"]) if meta["start"] <= f.index < meta["end"]]
+
+
+def _differing(a: list[bytes], b: list[bytes]) -> list[int]:
+    return [i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y]
+
+
+def cmd_compare(args: argparse.Namespace) -> None:
+    """Two windows frame by frame: the bytes sent before and from --split, the
+    places of the nonzero --mask words (note starts), and word 0 of each reply (the
+    DSP's block time; instructions on the emulator)."""
+    a, b = _window(args.a), _window(args.b)
+    lo, hi = parse_ranges(args.mask)[0]
+    notes = [
+        [(i, f.tx[lo : hi + 1]) for i, f in enumerate(w) if any(f.tx[lo : hi + 1])]
+        for w in (a, b)
+    ]
+    print(f"frames: {len(a)} in A, {len(b)} in B")
+    print(
+        f"note frames: {len(notes[0])} in A, {len(notes[1])} in B, "
+        f"same places and masks: {notes[0] == notes[1]}"
+    )
+    for label, part in (
+        (f"bytes before {args.split}", slice(0, args.split)),
+        (f"bytes from {args.split}", slice(args.split, None)),
+    ):
+        differ = _differing([f.tx[part] for f in a], [f.tx[part] for f in b])
+        print(f"frames whose {label} differ: {len(differ)}, first {differ[:8]}")
+    for name, frames in (("A", a), ("B", b)):
+        times = [int.from_bytes(f.reply[:4], "big") for f in frames if f.reply]
+        print(
+            f"block time {name}: largest {max(times)}, mean {sum(times) // len(times)}"
+        )
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -195,6 +234,12 @@ def main(argv: list[str] | None = None) -> None:
     f.add_argument("--from", dest="start", type=int, default=0)
     f.add_argument("--to", dest="end", type=int, default=None)
     f.set_defaults(fn=cmd_field)
+    m = sub.add_parser("compare", help="two run.json windows of two logs")
+    m.add_argument("a")
+    m.add_argument("b")
+    m.add_argument("--split", type=lambda v: int(v, 0), default=0xA80)
+    m.add_argument("--mask", default="34-37")
+    m.set_defaults(fn=cmd_compare)
     args = p.parse_args(argv)
     args.fn(args)
 

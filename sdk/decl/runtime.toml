@@ -133,7 +133,7 @@ E_DECL_KIND = { code = -79, text = "a service declared a record kind that the he
 E_HOOK_STOCK = { code = -82, text = "a hook site of a service does not hold the stock bytes the bind recorded (another firmware, or a patched site): the service is refused before its init" }
 E_NO_DSP = { code = -30, text = "DSP code in the file, no DSP loader in the image" }
 E_DSP_FORMAT = { code = -31, text = "the DSP section is malformed" }
-E_DSP_IMPORT = { code = -32, text = "a DSP symbol is not exported by the image" }
+E_DSP_IMPORT = { code = -32, text = "the DSP part needs a newer core than the one on the device: flash digikit" }
 E_DSP_NOSPACE = { code = -33, text = "no free range in the DSP area" }
 E_DSP_ROWS = { code = -34, text = "no free voice or effect row" }
 E_DSP_XFER = { code = -35, text = "the transfer to the DSP failed or timed out" }
@@ -150,7 +150,7 @@ E_CARD_RO = { code = -47, text = "the card's store area is not ours and not blan
 E_CONTRACT = { code = -48, text = "an argument is wrong, or the module is for a different runtime version: update the module, or pack it again" }
 E_TABLE = { code = -49, text = "the runtime's tables failed their check" }
 E_MISSING = { code = -73, text = "the service is not in the image (the module that provides it is not loaded)" }
-E_SVC_ABI = { code = -81, text = "a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint)" }
+E_SVC_ABI = { code = -81, text = "a service file does not fit this core (another runtime ABI, or a slot that the core lacks): update the system package" }
 E_RELOAD_PLAYING = { code = -83, text = "reload refused: the sequencer plays or is paused (or the firmware's transport state cannot be read)" }
 E_RELOAD_MENUS = { code = -84, text = "reload refused: the SETTINGS page of the module is open" }
 E_RELOAD_ROUTED = { code = -85, text = "reload refused: a service cannot give back the module's state now" }

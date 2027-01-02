@@ -1,14 +1,16 @@
 use super::*;
 use crate::events::PoolEvent;
 use crate::extrema::tests::brute;
-use crate::peak_windows::job_link::{JobFile, JobLink};
+use crate::peak_windows::job_link::JobLink;
 use crate::peak_windows::{PeakJob, PeakJobs};
 use crate::pool::answer::Answer;
+use crate::pool::file_storage::NoMemory;
 use crate::pool::store_pool::tests::{add_file, know_no_owner, leases, native, rig, Rig, HOST};
 use crate::pool::table::{pool_clear, pool_status, PoolTable};
 use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
 use crate::pool::WindowStepFn;
+use crate::service_file::ServiceFile;
 use dkrt_abi::provider::ConsumerId;
 use dkrt_sdk::sample_tracks::{Handle, PATH, READY};
 use dkrt_sdk::{E_BUSY, E_LOST};
@@ -24,7 +26,13 @@ fn table() -> &'static PoolCell {
 /// The file of the tests: jobs of its own, whose ends `done` keeps for the test.
 struct TestFile;
 
-impl JobFile for TestFile {
+impl ServiceFile for TestFile {
+    type Memory = NoMemory;
+
+    fn memory<C: dkrt_abi::core_api::CoreApi>(_: &C) -> Result<Option<NoMemory>, i32> {
+        Ok(None)
+    }
+
     fn job_link() -> JobLink {
         JobLink::new(Box::leak(Box::new(PeakJobs::new())), done)
     }
@@ -32,9 +40,14 @@ impl JobFile for TestFile {
 
 type Sut = Samples<TestFile>;
 
-/// An owner over the card backing.
+/// The stock storage over the calls `fns`.
+fn stock(fns: Option<crate::pool::PoolFns>) -> AnyStorage<NoMemory> {
+    AnyStorage::Stock(Tracked(StockPool::new(fns)))
+}
+
+/// An owner over the file storage.
 fn samples(t: &'static PoolCell) -> Sut {
-    Sut::new(Pool::none(), t, TestFile::job_link())
+    Sut::new(StockPool::none(), t, TestFile::job_link())
 }
 
 #[test]
@@ -46,7 +59,7 @@ fn an_image_without_a_dsp_needs_the_peer_and_reader_tables() {
         .unwrap()
         .id;
     let mut owner = samples(table());
-    assert_eq!(owner.start_backing(&core), Err(dkrt_sdk::E_CONTRACT));
+    assert_eq!(owner.start_storage(&core), Err(dkrt_sdk::E_CONTRACT));
 }
 
 /// Ask the window of `client` over a made-up entry, so that its job is the one in flight.
@@ -71,7 +84,7 @@ fn ask_window(
         },
         path: [0; PATH + 1],
         stamp: 0,
-        source: WindowSource::Adapter(step),
+        source: WindowSource::Step(step),
     };
     let ask = WindowAsk::new(Entry::new(client as u32 + 1, 0, 1), 0, frames, 4);
     // SAFETY: the buffer is a local of the caller
@@ -103,7 +116,7 @@ fn release_stops_the_window_of(client: usize, s: &mut Sut, core: &FakeCore) -> b
     }
     for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
         assert_eq!(event, PoolEvent::PeakDone);
-        // the card backing has no track of the made-up entry, so the entry is kept alive here
+        // the file storage has no track of the made-up entry, so the entry is kept alive here
         s.peaks.finish(core, None, |_, _, _| true, |_| {});
     }
     // a stopped job leaves no columns: the same question starts another
@@ -157,13 +170,13 @@ unsafe extern "C" fn never_ends(
     1
 }
 
-/// As above for the card backing: the job runs and a newer question waits when the module's table is released.
+/// As above for the file storage: the job runs and a newer question waits when the module's table is released.
 #[test]
 fn a_release_while_the_job_runs_stops_it_and_starts_no_other() {
     let core = FakeCore::new();
     let t = table();
     let mut s = Box::new(samples(t));
-    s.pool = Pool::new(Some(crate::pool::PoolFns {
+    s.storage = stock(Some(crate::pool::PoolFns {
         window_step: never_ends,
         ..crate::pool::refusing()
     }));
@@ -201,7 +214,7 @@ fn a_release_cancels_the_running_job_and_the_next_module_of_the_slot_gets_none_o
     let core = FakeCore::new();
     let t = table();
     let mut s = Box::new(samples(t));
-    s.pool = Pool::new(Some(crate::pool::PoolFns {
+    s.storage = stock(Some(crate::pool::PoolFns {
         window_step: never_ends,
         ..crate::pool::refusing()
     }));
@@ -226,7 +239,7 @@ fn a_release_cancels_the_running_job_and_the_next_module_of_the_slot_gets_none_o
     assert_eq!(core.jobs_queued(), 1);
 }
 
-// ---- the peak windows of a SampleStore backing -------------------------------------------------------------------------------------
+// ---- the peak windows on a SampleStore -------------------------------------------------------------------------------------
 
 std::thread_local! {
     /// The `PeakDone` events the job-end entry made, for the test to apply as the owner would.
@@ -267,7 +280,7 @@ fn store(files: &[(&str, u32, u32)]) -> Store {
         overviews,
     } = r;
     let mut s = Box::new(samples(table));
-    s.backing = Backing::Store(pool);
+    s.storage = AnyStorage::Store(pool);
     // what the loads fed
     s.overviews = *overviews;
     Store {
@@ -354,7 +367,7 @@ impl Store {
         panic!("the window never answered");
     }
 
-    /// One UI pass of the owner's backing (a request of a module, a clear or a reload takes effect).
+    /// One UI pass of the owner's storage (a request of a module, a clear or a reload takes effect).
     fn tick(&mut self, times: u32) {
         for _ in 0..times {
             self.s
@@ -800,9 +813,9 @@ fn an_overview_call_checks_the_entry_then_whether_it_is_counted_then_the_buffer(
     assert!(f.refusal_overview(h, 0, t, unsafe { p.add(1) }, 2000) > 0);
 }
 
-/// On the card backing: the handle before the adapter, and both before the buffer.
+/// On the file storage: the handle before the adapter, and both before the buffer.
 #[test]
-fn the_card_backing_checks_the_handle_then_the_adapter_or_the_buffer() {
+fn a_file_storage_checks_the_handle_then_the_adapter_or_the_buffer() {
     use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
     let core = FakeCore::new();
     let t = table();
@@ -820,7 +833,7 @@ fn the_card_backing_checks_the_handle_then_the_adapter_or_the_buffer() {
     assert_eq!(store.refusal(ask(1), null, 0), E_CONTRACT, "no adapter");
     assert_eq!(store.refusal_overview(9, 0, 1, null, 0), E_NOT_FOUND);
     assert_eq!(store.refusal_overview(1, 0, 1, null, 0), E_CONTRACT);
-    store.s.pool = Pool::new(Some(crate::pool::refusing()));
+    store.s.storage = stock(Some(crate::pool::refusing()));
     // with an adapter the empty entry is named before the columns
     assert_eq!(store.refusal(ask(1), null, 0), E_NOT_FOUND);
 }
@@ -904,7 +917,7 @@ fn the_service_stays_while_the_adapter_may_still_write_and_is_usable_after() {
     let t = table();
     PoolTable::reset(t, &core, true);
     let mut s = Box::new(samples(t));
-    s.pool = Pool::new(Some(crate::pool::PoolFns {
+    s.storage = stock(Some(crate::pool::PoolFns {
         load: late_load,
         check: good,
         free_frames: room,
@@ -963,7 +976,7 @@ fn a_store_load_keeps_the_service_until_its_lease_and_entries_are_given_back() {
         core, table, pool, ..
     } = r;
     let mut s = Box::new(samples(table));
-    s.backing = Backing::Store(pool);
+    s.storage = AnyStorage::Store(pool);
     assert_eq!(can_stop(&s, &core), Err(E_BUSY));
     Provider::<FakeCore>::detach(&mut *s, &core, ConsumerId::new(5));
     for _ in 0..5 {

@@ -105,12 +105,13 @@
 #define DL_STATS_CTL_WORDS 4
 
 #include "dk_reply.inc"
+#include "dk_image_slots.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dl_hook;
 .EXTERN _dl_back;
-#ifdef DL_CHAIN_SP
-.EXTERN _dl_tail_chain;
+#ifdef DL_CHAIN_SLOT
+.GLOBAL _dl_chain_ret;
 #endif
 .EXTERN _dl_area;
 .EXTERN _dl_win1_base;
@@ -605,13 +606,21 @@ _dl_packed:
     R4 = DM(_dl_sv4);
     R5 = DM(_dl_sv5);
     R6 = DM(_dl_sv6);
-#ifdef DL_CHAIN_SP
-    // another DSP object (DN2) hangs its own block work on this tail: _dl_tail_chain saves every register itself and ends in the same
-    // `_dl_back` (it is 0 when that module is not in the image). R10 is free here, the epilogue reloads it from the frame.
-    R10 = _dl_tail_chain;
+#ifdef DL_CHAIN_SLOT
+    // A service hangs its own block work on this tail (slot `block_tail`, DN2): the entry is jumped to with M13 = 0, saves every register it
+    // uses and ends in `JUMP _dl_chain_ret` (dsp/contract/dk_stub.inc). R10 is free here, the epilogue reloads it from the frame.
+    R10 = DM(_dl_slots + DK_SLOT_BLOCK_TAIL);
     R10 = PASS R10;
     IF EQ JUMP _dl_back;
-    JUMP _dl_tail_chain;
+    DM(_dl_svm13) = M13;
+    DM(_dl_svi12) = I12;
+    M13 = 0;
+    I12 = R10;
+    JUMP (M13, I12);
+_dl_chain_ret:
+    M13 = DM(_dl_svm13);
+    I12 = DM(_dl_svi12);
+    JUMP _dl_back;
 #else
     JUMP _dl_back;
 #endif
@@ -652,6 +661,10 @@ _dl_word: MODIFY(I2, DK_REPLY_WORD_STEP) (NW);
 .VAR _dl_svm6 = 0;
 .VAR _dl_svl2 = 0;
 .VAR _dl_svl3 = 0;
+#ifdef DL_CHAIN_SLOT
+.VAR _dl_svm13 = 0;
+.VAR _dl_svi12 = 0;
+#endif
 .VAR _dl_beat = 0;
 .VAR _dl_asked = 0;                        // 1: this block's frame asks for the fault table
 .VAR _dl_paged = 0;                        // 1: this block has a page of the stats window

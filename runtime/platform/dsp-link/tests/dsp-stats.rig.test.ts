@@ -77,7 +77,6 @@ function build(device: 'dt2' | 'dn2', withoutStats: boolean) {
     _dv_rec: DVREC,
     _fx_diag: FXDIAG,
     _fx_rec: FXREC,
-    _dl_tail_chain: 0,
     _dk_rec: 0,
     ...layout.data,
   };
@@ -194,6 +193,22 @@ for (const device of ['dt2', 'dn2'] as const) {
       rig.poke(nw(rig.sym('_dl_stpage')), 0);
       return rig;
     }
+
+    // Only the Digitone II has the tail slot `block_tail` (DSP_LINK module.toml): a service's block work is jumped to when the slot is filled.
+    it.runIf(device === 'dn2')('a filled tail slot is jumped to, and its return leaves the tail as an empty one does', async () => {
+      const rig = await TailRig.open(on);
+      try {
+        const saved = nw(rig.sym('_dl_svm13'));
+        rig.poke(saved, 0xdead);
+        await rig.block(0);
+        expect(await rig.peek(rig.sym('_dl_svm13')), 'an empty slot saves nothing').toEqual([0xdead]);
+        rig.poke(nw(rig.sym('_dl_slots')) + 4, on.linked.symbols._dl_chain_ret!);
+        await rig.block(0);
+        expect(await rig.peek(rig.sym('_dl_svm13')), 'the slot was taken').not.toEqual([0xdead]);
+      } finally {
+        await rig.close();
+      }
+    });
 
     // Finding 257: the firmware reads or sends to USB every byte of the record but the two of `status`. The tail writes one of them in every block
     // (the services the other); anything else is written only while asked, or while a track is selected (the playhead).

@@ -919,9 +919,9 @@ fn a_slot_fill_past_the_image_or_of_a_slot_the_image_lacks_undoes_the_load() {
             .push((dkheader::name_hash("the.entry"), vec![0]));
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
         assert_provider_undone(&l, 0);
-        // the image has no such slot
+        // the image has no such slot: the file is for another core
         let mut l = slot_provider(4);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
+        assert_eq!(l.load_provider(PATH.as_ptr(), 0), dkrt_sdk::E_SVC_ABI);
         assert_provider_undone(&l, 0);
     }
 }
@@ -961,10 +961,10 @@ fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_r
         );
         // for this device but the image lacks it: refused
         let mut l = masked_slot_provider(bit(me), true);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 1), E_FORMAT);
+        assert_eq!(l.load_provider(PATH.as_ptr(), 1), dkrt_sdk::E_SVC_ABI);
         // no mask and the image lacks it: refused as before
         let mut l = masked_slot_provider(0, true);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 1), E_FORMAT);
+        assert_eq!(l.load_provider(PATH.as_ptr(), 1), dkrt_sdk::E_SVC_ABI);
     }
 }
 

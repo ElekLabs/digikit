@@ -33,7 +33,8 @@ dyndsp_info:
     .long   _dd_vfirst
     .long   DYN_TYPES
     .long   _dd_vcount
-    .long   63
+    .long   (.Limports_end - .Limports) / 32     | the count of the entries below
+.Limports:
     DSP_IMPORT _dv_exp2
     DSP_IMPORT _dv_frame_hw
     DSP_IMPORT _dv_frame_sw
@@ -97,3 +98,13 @@ dyndsp_info:
     DSP_IMPORT _fxs_trk
     DSP_IMPORT _fxs_flg
     DSP_IMPORT _fxs_fbuf
+    DSP_IMPORT _dl_chain_ret
+    DSP_IMPORT _memory_port_block
+    DSP_IMPORT _memory_page_entry
+    DSP_IMPORT _memory_page_leave
+    DSP_IMPORT _memory_arm
+    DSP_IMPORT _lp0_open
+    DSP_IMPORT _lp0_set_callback
+    DSP_IMPORT _lp0_submit
+    DSP_IMPORT _lp0_record
+.Limports_end:

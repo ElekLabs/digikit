@@ -266,7 +266,7 @@
 #define DKRT_E_FX_ID_DUP (-29)           /* reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
 #define DKRT_E_NO_DSP (-30)              /* DSP code in the file, no DSP loader in the image */
 #define DKRT_E_DSP_FORMAT (-31)          /* the DSP section is malformed */
-#define DKRT_E_DSP_IMPORT (-32)          /* a DSP symbol is not exported by the image */
+#define DKRT_E_DSP_IMPORT (-32)          /* the DSP part needs a newer core than the one on the device: flash digikit */
 #define DKRT_E_DSP_NOSPACE (-33)         /* no free range in the DSP area */
 #define DKRT_E_DSP_ROWS (-34)            /* no free voice or effect row */
 #define DKRT_E_DSP_XFER (-35)            /* the transfer to the DSP failed or timed out */
@@ -289,7 +289,7 @@
 #define DKRT_E_PLAN_KEY (-77)            /* the boot plan refused the module: another module of the selection has the same key for a kind */
 #define DKRT_E_PLAN_FIT (-78)            /* the boot plan refused the module: its uses do not fit what the earlier modules of the selection left */
 #define DKRT_E_DECL_KIND (-79)           /* a service declared a record kind that the header table does not carry, or with another length */
-#define DKRT_E_SVC_ABI (-81)             /* a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint) */
+#define DKRT_E_SVC_ABI (-81)             /* a service file does not fit this core (another runtime ABI, or a slot that the core lacks): update the system package */
 #define DKRT_E_HOOK_STOCK (-82)          /* a hook site of a service does not hold the stock bytes the bind recorded (another firmware, or a patched site): the service is refused before its init */
 #define DKRT_E_RELOAD_PLAYING (-83)      /* reload refused: the sequencer plays or is paused (or the firmware's transport state cannot be read) */
 #define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the SETTINGS page of the module is open */

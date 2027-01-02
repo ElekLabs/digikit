@@ -1,4 +1,5 @@
 use super::*;
+use crate::pool::StockPool;
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 
@@ -49,16 +50,16 @@ fn only_the_table_of_the_loaded_module_goes_live() {
 #[test]
 fn a_release_frees_the_slot_of_the_module_and_leaves_the_other() {
     let core = FakeCore::new();
-    let pool = Pool::none();
+    let mut pool = StockPool::none();
     let mut t = tracks();
     t.reserve(&FakeCore::new(), &*tbl(), 4, 1, 0x1000, 0x2000);
     t.reserve(&FakeCore::new(), &*tbl(), 5, 1, 0x3000, 0x4000);
     t.ready(4);
-    assert_eq!(t.release(&core, &pool, 4, |_| {}), 0b01);
+    assert_eq!(t.release(&core, &mut pool, 4, |_| {}), 0b01);
     assert!(!t.has(4) && t.has(5) && !t.is_live(4));
     assert!(t.can_reserve());
     assert_eq!(
-        t.release(&core, &pool, 4, |_| {}),
+        t.release(&core, &mut pool, 4, |_| {}),
         0,
         "a module that holds none is left alone"
     );
@@ -70,12 +71,12 @@ fn a_release_frees_the_slot_of_the_module_and_leaves_the_other() {
 #[test]
 fn a_release_calls_the_client_hook_for_each_slot_of_the_module_in_the_walk() {
     let core = FakeCore::new();
-    let pool = Pool::none();
+    let mut pool = StockPool::none();
     let mut t = tracks();
     t.reserve(&FakeCore::new(), &*tbl(), 4, 1, 0x1000, 0x2000);
     t.reserve(&FakeCore::new(), &*tbl(), 4, 2, 0x3000, 0x4000);
     let mut seen = std::vec::Vec::new();
-    let freed = t.release(&core, &pool, 4, |c| seen.push(c));
+    let freed = t.release(&core, &mut pool, 4, |c| seen.push(c));
     assert_eq!(seen, [0, 1]);
     assert_eq!(freed, 0b11);
 }

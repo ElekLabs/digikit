@@ -137,7 +137,11 @@ pub fn flash_advice(
         .map_err(|e| crate::error::Error(format!("the system package's flash facts: {e}")))?
         .unwrap_or_default();
     // INFO's name may carry a suffix (`dt2-...`)
-    let short = device.split('-').next().unwrap_or_default().to_ascii_lowercase();
+    let short = device
+        .split('-')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     let together = core
         .built
         .is_some_and(|built| facts.built.get(&short).is_some_and(|b| b == built));
@@ -167,15 +171,87 @@ mod tests {
         let only_built = Some(r#"{"built":{"dt2":"b1"}}"#);
         let both = Some(FACTS);
         for (why, name, built, image, facts, device, want) in [
-            ("built together, not declared", Some("ff"), Some("b1"), None, both, "dt2", Install),
-            ("declared, built apart", declared, Some("b0"), None, both, "DT2-1.17", Install),
-            ("neither", Some("ff"), Some("b0"), Some("aa"), both, "dt2", Needed),
-            ("built together for another device", Some("ff"), Some("b1"), None, both, "dn2", Needed),
-            ("no record, a proven image", None, None, Some("aa"), both, "dt2", Install),
-            ("no record, another image", None, None, Some("bb"), both, "dt2", Needed),
-            ("no record, no image id", None, None, None, both, "dt2", Needed),
-            ("no list, built together", Some("ff"), Some("b1"), None, only_built, "dt2", Install),
-            ("no list, no record", None, None, Some("aa"), only_built, "dt2", Needed),
+            (
+                "built together, not declared",
+                Some("ff"),
+                Some("b1"),
+                None,
+                both,
+                "dt2",
+                Install,
+            ),
+            (
+                "declared, built apart",
+                declared,
+                Some("b0"),
+                None,
+                both,
+                "DT2-1.17",
+                Install,
+            ),
+            (
+                "neither",
+                Some("ff"),
+                Some("b0"),
+                Some("aa"),
+                both,
+                "dt2",
+                Needed,
+            ),
+            (
+                "built together for another device",
+                Some("ff"),
+                Some("b1"),
+                None,
+                both,
+                "dn2",
+                Needed,
+            ),
+            (
+                "no record, a proven image",
+                None,
+                None,
+                Some("aa"),
+                both,
+                "dt2",
+                Install,
+            ),
+            (
+                "no record, another image",
+                None,
+                None,
+                Some("bb"),
+                both,
+                "dt2",
+                Needed,
+            ),
+            (
+                "no record, no image id",
+                None,
+                None,
+                None,
+                both,
+                "dt2",
+                Needed,
+            ),
+            (
+                "no list, built together",
+                Some("ff"),
+                Some("b1"),
+                None,
+                only_built,
+                "dt2",
+                Install,
+            ),
+            (
+                "no list, no record",
+                None,
+                None,
+                Some("aa"),
+                only_built,
+                "dt2",
+                Needed,
+            ),
             ("no facts", declared, Some("b1"), None, None, "dt2", Needed),
         ] {
             let core = Core { name, built, image };
@@ -193,9 +269,18 @@ mod tests {
 
     #[test]
     fn healthy_recovery_is_refused_and_verified_automatic_install_is_a_no_op() {
-        assert_eq!(install_plan(FlashAdvice::Install, true, true, false), Err(AlreadyHealthy));
-        assert_eq!(install_plan(FlashAdvice::Install, true, true, true), Err(AlreadyHealthy));
-        assert_eq!(install_plan(FlashAdvice::Install, false, true, true), Ok([].as_slice()));
+        assert_eq!(
+            install_plan(FlashAdvice::Install, true, true, false),
+            Err(AlreadyHealthy)
+        );
+        assert_eq!(
+            install_plan(FlashAdvice::Install, true, true, true),
+            Err(AlreadyHealthy)
+        );
+        assert_eq!(
+            install_plan(FlashAdvice::Install, false, true, true),
+            Ok([].as_slice())
+        );
     }
 
     #[test]
@@ -214,7 +299,10 @@ mod tests {
 
     #[test]
     fn retrying_a_verified_but_inactive_package_requires_explicit_recovery() {
-        assert_eq!(install_plan(FlashAdvice::Install, false, false, true), Err(RecoveryRequired));
+        assert_eq!(
+            install_plan(FlashAdvice::Install, false, false, true),
+            Err(RecoveryRequired)
+        );
         assert_eq!(
             install_plan(FlashAdvice::Install, true, false, true),
             Ok([Retry, Restart, ConfirmSupport].as_slice()),

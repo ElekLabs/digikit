@@ -67,4 +67,4 @@ modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "
 [[cell]]
 device = "dn2"
 firmware = "1.12"
-modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/dsp-link", "core/dsp-voice", "core/introblank"]
+modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/dsp-memory-port", "core/store-reader", "core/dsp-link", "core/dsp-voice", "core/introblank"]

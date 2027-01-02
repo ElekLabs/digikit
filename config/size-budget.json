@@ -2,12 +2,12 @@
   "_comment": "The size budget: the limit of each item in bytes, not its size (patchkit-tools size-budget; docs/ENGINEERING.md \"Size budget\"). Raise one by hand: the new \"limit\" and a new \"reason\", \"YYYY-MM-DD: one sentence\". Lower the slack ones with `mise run size:budget -- --write`.",
   "items": {
     "flashed/dn2/bss": {
-      "limit": 580608,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 585728,
+      "reason": "2027-01-02: the DSP boot window of the Digitone II sample pool and its DMA buffer, without which SHOT plays no samples on a unit (+4.7 KB)."
     },
     "flashed/dn2/image": {
-      "limit": 233472,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 236544,
+      "reason": "2027-01-02: the Digitone II sample pool's DSP boot window, port and interrupt entry, its tables and DSP imports (+1.9 KB), so that SHOT plays samples on a unit."
     },
     "flashed/dt2/bss": {
       "limit": 827392,
@@ -58,8 +58,8 @@
       "reason": "2026-12-31: a save never writes over a project file that the project has not seen: unreadable files are put aside or kept"
     },
     "service/samples": {
-      "limit": 60416,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 79872,
+      "reason": "2027-01-02: the Digitone II sample pool (allocator, transfer, windows) moved from the flashed core into the service, which loads only while a module needs samples, behind one storage port and with the sound memory beside the pool so that a second user needs no flash (78.3 KB)."
     },
     "service/sequencer": {
       "limit": 30720,

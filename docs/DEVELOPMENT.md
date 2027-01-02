@@ -527,6 +527,10 @@ Moving a branch that edits `sdk/sdk.toml` onto the declaration folder `sdk/decl/
 Usage of the module DSP analysis (`wb module analyse`): [packages/dksharc/README.md](../packages/dksharc/README.md#usage).
 Usage of profiles (`wb profile report`, `wb profile record`, the peer CPU frame split `wb profile report --peer-frames` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)), the `dk.profile/1` artifact, `wb profile calibrate`: [Calibration](INSTRUMENTATION.md#calibration-wb-profile-calibrate)): [INSTRUMENTATION.md](INSTRUMENTATION.md#profiles). Calibration runs (`wb profile calibrate run`, the step and profile files of `devices/calibration/`): [INSTRUMENTATION.md](INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
 
+Whether a sample load moves a stock note or changes a sample of the stock sound (DN2, emulator with the SHARC core): the two runs and their comparison (`tools.emulator.dspi_log compare`) are in the head of `modules/machine/digikit/shot/tests/shot-load-timing.manual.device.test.ts`; results in [dn2-sample-pool](design/dn2-sample-pool.md#96-timing-what-was-measured).
+
+Whether something moved a note in a recording of a unit (three WAV files: two references and one test): `node tools/devtools/note_compare.mjs QUIET1.wav QUIET2.wav TEST.wav`, which prints the jitter, the differences and `PASS`, `FAIL` or `NO RESULT`; the pattern to record is in [dn2-sample-pool 9.6](design/dn2-sample-pool.md#96-timing-what-was-measured).
+
 ### ColdFire UI candidate review
 
 After building both atlases and their catalogues, generate the complete inventories:

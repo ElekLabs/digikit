@@ -7,16 +7,18 @@
 mod reentry;
 
 use crate::dsp;
-use crate::peak_windows::job_link::{JobFile, JobLink};
+use crate::peak_windows::job_link::JobLink;
 use crate::peak_windows::window_ask::WindowAsk;
 use crate::peak_windows::PeakWindows;
 use crate::pool::answer::Answer;
-use crate::pool::backing::Backing;
+use crate::pool::any_storage::{on_storage, AnyStorage};
 use crate::pool::entry::Entry;
+use crate::pool::storage::{Peaks, Storage, Tracked};
 use crate::pool::store_pool::{Overviews, StorePool};
 use crate::pool::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::pool::tracks::Tracks;
-use crate::pool::Pool;
+use crate::pool::StockPool;
+use crate::service_file::ServiceFile;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -28,12 +30,11 @@ use dkrt_abi::store_reader::StoreReader;
 use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::E_CHANGED;
 
-/// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`JobFile`); a test that makes the owner with `new` passes them itself.
-pub struct Samples<F = ()> {
+/// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`ServiceFile`); a test that makes the owner with `new` passes them itself.
+pub struct Samples<F: ServiceFile> {
     tracks: Tracks,
-    pool: Pool,
-    backing: Backing,
-    /// The overviews of the store backing's entries (empty and unused on the standard backing).
+    storage: AnyStorage<F::Memory>,
+    /// The overviews of the SampleStore's entries (empty and unused with the other storages).
     overviews: Overviews,
     peaks: PeakWindows,
     /// The pool table (`table.rs`): a cell outside this object, shared with the exports that answer at once. The owner meets it in short sections.
@@ -41,14 +42,13 @@ pub struct Samples<F = ()> {
     file: PhantomData<fn() -> F>,
 }
 
-impl<F> Samples<F> {
-    /// A service over the backing `pool` (`Pool::none()`: no adapter, so every `sample_pool_add` refuses) and the pool table `table`. `Provider::start_in` empties the table and tells
-    /// it whether an adapter is installed; this constructor leaves the table as it is.
-    pub fn new(pool: Pool, table: &'static PoolCell, jobs: JobLink) -> Self {
+impl<F: ServiceFile> Samples<F> {
+    /// A service over the stock pool `stock` (`StockPool::none()`: no adapter, so every `sample_pool_add` refuses) and the pool table `table`. `Provider::start_in` empties the table and
+    /// tells it whether there is a storage; this constructor leaves the table as it is.
+    pub fn new(stock: StockPool, table: &'static PoolCell, jobs: JobLink) -> Self {
         Samples {
             tracks: Tracks::new(),
-            pool,
-            backing: Backing::Card,
+            storage: AnyStorage::Stock(Tracked(stock)),
             overviews: Overviews::new(),
             peaks: PeakWindows::new(jobs),
             table,
@@ -56,7 +56,7 @@ impl<F> Samples<F> {
         }
     }
 
-    /// A service over a SampleStore, the backing of a device with a peer core, and the pool table `table` (left as it is, as by `new`). `Provider::start_in` finds the
+    /// A service over a SampleStore, the storage of a device with a peer core, and the pool table `table` (left as it is, as by `new`). `Provider::start_in` finds the
     /// store in the image instead; a host test gives its own here, because a host image has no table of function addresses a 64-bit build could read.
     pub fn on_store(
         store: SampleStore,
@@ -64,8 +64,8 @@ impl<F> Samples<F> {
         table: &'static PoolCell,
         jobs: JobLink,
     ) -> Self {
-        let mut samples = Self::new(Pool::none(), table, jobs);
-        samples.backing = Backing::Store(StorePool::new(store, reader));
+        let mut samples = Self::new(StockPool::none(), table, jobs);
+        samples.storage = AnyStorage::Store(StorePool::new(store, reader));
         samples
     }
 
@@ -86,43 +86,40 @@ impl<F> Samples<F> {
 
     /// `dk_sample_pool_open`: the handle of the calling module's table with the lowest local id.
     pub fn open_first<C: CoreApi>(&mut self, core: &C) -> i32 {
-        self.backing.open_first(core, self.table, &self.tracks)
+        on_storage!(&mut self.storage, s => Storage::open(s, core, self.table, &self.tracks))
     }
 
     /// `dk_sample_pool_free`: the largest run a load could be given now, in mono frames, or a negative code.
-    pub fn free<C: CoreApi>(&self, core: &C, handle: u32) -> i32 {
-        self.backing
-            .free(core, self.table, &self.tracks, &self.pool, handle)
+    pub fn free<C: CoreApi>(&mut self, core: &C, handle: u32) -> i32 {
+        on_storage!(&mut self.storage, s => Storage::free(s, core, self.table, &self.tracks, handle))
     }
 
-    /// `dk_sample_pool_peaks`. A store backing whose overview is another entry's starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
+    /// `dk_sample_pool_peaks`. A storage without the overview of the entry starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
     pub fn peaks<C: CoreApi>(&mut self, core: &C, entry: Entry, answer: Answer) -> i32 {
-        let r = self.backing.peaks(
+        let peaks = on_storage!(&mut self.storage, s => Storage::peaks(s,
             core,
             self.table,
             &self.tracks,
-            &self.pool,
             &self.overviews,
             entry,
             answer,
-        );
-        if r == E_CHANGED && self.backing.is_store() {
-            // an entry that is not READY with the token has no target: nothing to count
-            if let Ok(target) =
-                self.backing
-                    .window_target(core, self.table, &self.tracks, &self.pool, entry)
-            {
-                self.peaks.overview(core, target, entry);
+        ));
+        match peaks {
+            Peaks::Answered(r) => r,
+            Peaks::Uncounted => {
+                // an entry that is not READY with the token has no target: nothing to count
+                let target = on_storage!(&self.storage, s => Storage::window_target(s, core, self.table, &self.tracks, entry));
+                if let Ok(target) = target {
+                    self.peaks.overview(core, target, entry);
+                }
+                E_CHANGED
             }
         }
-        r
     }
 
     /// `dk_sample_pool_peaks_window`.
     pub fn peaks_window<C: CoreApi>(&mut self, core: &C, ask: WindowAsk, answer: Answer) -> i32 {
-        let target =
-            self.backing
-                .window_target(core, self.table, &self.tracks, &self.pool, ask.entry());
+        let target = on_storage!(&self.storage, s => Storage::window_target(s, core, self.table, &self.tracks, ask.entry()));
         self.peaks.window(core, target, &ask, answer)
     }
 
@@ -133,31 +130,28 @@ impl<F> Samples<F> {
 
     /// The pool event `PeakDone` (applied by `Reentry::apply`): a peak-window job ended; its window takes the result or starts the newer request.
     pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C) {
-        let source = self.backing.window_source(&self.pool);
+        let source = on_storage!(&self.storage, s => Storage::window_source(s));
         self.peaks.finish(
             core,
             source,
             |client, index, token| {
-                self.backing
-                    .window_alive(core, self.table, &self.tracks, client, index, token)
+                on_storage!(&self.storage, s => Storage::window_alive(s, core, self.table, &self.tracks, client, index, token))
             },
-            |counted| self.backing.take_overview(&mut self.overviews, counted),
+            |counted| on_storage!(&self.storage, s => Storage::take_overview(s, &mut self.overviews, counted)),
         );
     }
 
-    /// The pool event `pool_lost` (applied by `Reentry::apply`): the backing was lost, all handles are invalid.
+    /// The pool event `pool_lost` (applied by `Reentry::apply`): the storage was lost, all handles are invalid.
     pub(crate) fn pool_lost<C: CoreApi>(&mut self, core: &C) {
-        // the calls of a module that came before the loss are applied first, as they were when they changed the machine at once
-        self.tracks.intake(core, self.table);
-        self.tracks.pool_lost(core, &self.pool);
-        self.tracks.mirror(core, self.table);
+        on_storage!(&mut self.storage, s => Storage::lost(s, core, self.table, &mut self.tracks));
     }
 }
 
-impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
-    /// Discover the backing and initialize the tracks in place, without copying 35 kB through the stack.
+impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
+    /// Discover the storage and initialize the tracks in place, without copying 35 kB through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Self>) -> Result<(), Status> {
         let p = slot.as_mut_ptr();
+        let memory = F::memory(core)?;
         // SAFETY: each field is written whole through its own pointer; the three `init` calls work on `MaybeUninit` views of the fields
         unsafe {
             Tracks::init(&mut *(addr_of_mut!((*p).tracks) as *mut MaybeUninit<Tracks>));
@@ -165,19 +159,17 @@ impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
                 &mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>),
                 F::job_link(),
             );
-            let pool = Pool::from_info(core);
             Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
-            addr_of_mut!((*p).pool).write(pool);
             addr_of_mut!((*p).table).write(&POOL_TABLE);
-            addr_of_mut!((*p).backing).write(Backing::Card);
-            (*p).start_backing(core)?;
+            addr_of_mut!((*p).storage).write(AnyStorage::choose(core, memory));
+            (*p).start_storage(core)?;
         }
         Ok(())
     }
     /// `E_BUSY` while a load, a clear, a lease or a peak job is outstanding: each ends in a tick or writes into the service, so it
     /// stays until then (the live job asks again).
     fn can_stop(&self, _core: &C) -> Result<(), Status> {
-        if self.backing.busy(&self.tracks) || self.peaks.running() {
+        if on_storage!(&self.storage, s => Storage::busy(s, &self.tracks)) || self.peaks.running() {
             return Err(dkrt_sdk::E_BUSY);
         }
         Ok(())
@@ -187,13 +179,14 @@ impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
         Ok(())
     }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
-        if let Some(client) = self.backing.detach(core, self.table, consumer.get()) {
+        let detached = on_storage!(&mut self.storage, s => Storage::detach(s, core, self.table, consumer.get()));
+        if let Some(client) = detached {
             self.peaks.reset(core, client);
         }
     }
 }
 
-impl<C: CoreApi, F> DspPart<C> for Samples<F> {
+impl<C: CoreApi, F: ServiceFile> DspPart<C> for Samples<F> {
     fn check_sections(&mut self, _core: &C, sec: &DspSec, _job: &mut Job) -> Result<(), Status> {
         // SAFETY: the section was bounds-checked by the loader before its parts run
         unsafe { dsp::check_sections(sec) }
@@ -211,14 +204,9 @@ impl<C: CoreApi, F> DspPart<C> for Samples<F> {
 
     /// Give back the client slots of the module: its tracks are unbound, the pool references released and its peak window stopped.
     fn release(&mut self, core: &C, module: usize) {
-        self.backing.release(
-            core,
-            self.table,
-            &mut self.tracks,
-            &self.pool,
-            module,
-            |client| self.peaks.reset(core, client),
-        );
+        on_storage!(&mut self.storage, s => Storage::release(s, core, self.table, &mut self.tracks, module, |client| {
+            self.peaks.reset(core, client)
+        }));
     }
 
     /// Every row of the module is in the DSP: queued table writes may go out.
@@ -227,13 +215,12 @@ impl<C: CoreApi, F> DspPart<C> for Samples<F> {
     }
 }
 
-impl<F> Samples<F> {
-    fn start_backing<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
-        self.backing = Backing::choose(core);
-        let backed = self.backing.is_store() || self.pool.present();
+impl<F: ServiceFile> Samples<F> {
+    fn start_storage<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        let backed = on_storage!(&self.storage, s => Storage::present(s));
         PoolTable::reset(self.table, core, backed);
         // The SHARC service declares adapter slots, so admission already
-        // checks its backing. The store variant has no slots to check.
+        // checks its storage. The store variant has no slots to check.
         if !backed
             && dkrt_abi::dsp_kind::DspKind::of(core.device_id())
                 == dkrt_abi::dsp_kind::DspKind::Peer
@@ -242,34 +229,18 @@ impl<F> Samples<F> {
         }
         Ok(())
     }
-
-    /// The adapter's `dkpool_tick` of one pass, over `pool`: in the early phase only. The adapter delivers completions and finds a stock reset here, before the tracks step. It fires
-    /// `pool_done` and `pool_lost`, which reach the owner as events (`samples/reentry.rs`).
-    pub fn pre_tick_with(pool: &Pool, phase: u32) {
-        if phase == tick_phase::EARLY {
-            // SAFETY: the adapter's call
-            unsafe { pool.tick() };
-        }
-    }
 }
 
-impl<C: CoreApi, F: JobFile> Ticker<C> for Samples<F> {
-    /// The adapter's tick runs before the owner is entered (the table's tick function calls this first, outside the guard), so its events run at once, with the owner idle, and apply
-    /// before the writes pump and the track step of this pass, as before the owner had a guard. The adapter comes from the image's table (`sample_pool_info`), as at `start`.
+impl<C: CoreApi, F: ServiceFile> Ticker<C> for Samples<F> {
+    /// What a storage does before the owner is entered (the table's tick function calls this first, outside the guard). The other steps run inside the owner (`tick`).
     fn pre_tick(core: &C, phase: u32) {
-        // SAFETY: the table of the image holds the addresses of the adapter's functions
-        Self::pre_tick_with(&unsafe { Pool::from_info(core) }, phase)
+        AnyStorage::<F::Memory>::pre_tick(core, phase)
     }
 
     fn tick(&mut self, core: &C, phase: u32) {
-        self.backing.tick(
-            core,
-            self.table,
-            &mut self.tracks,
-            &self.pool,
-            &mut self.overviews,
-            phase,
-        );
+        if phase == tick_phase::EARLY {
+            on_storage!(&mut self.storage, s => Storage::tick(s, core, self.table, &mut self.tracks, &mut self.overviews));
+        }
     }
 }
 

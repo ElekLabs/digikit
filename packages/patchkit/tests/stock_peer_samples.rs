@@ -34,10 +34,8 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
     let packed = pack::pack_module(
         &lib,
         "core/services/samples",
-        &pack::PackOptions {
-            device: Some(target.short.clone()),
-            ..Default::default()
-        },
+        // the samples service names firmware addresses, so the packer checks it against the ports
+        &pack::PackOptions::for_device(&root, &target.short),
     )
     .unwrap();
     let bytes = &packed.bytes;

@@ -1,0 +1,25 @@
+[module]
+id = "core/store-reader"
+version = "0.1.0"
+name = "store reader"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "The table `store_reader_info`: the store's leased reads of a card file by sectors, for a service file, which cannot link the store calls"
+ports = ["dn2-1.12"]
+requires = ["core/runtime"]
+
+[targets]
+"dn2-1.12" = "experimental"
+
+[[object]]
+path = "build/store-reader.dko.json"
+sources = ["src/store_reader.c"]
+place = "cf.expansion"
+
+# Found by the hash of its name (`CoreApi::info`, dkrt_abi::store_reader).
+[[info]]
+name = "store_reader_info"
+symbol = "store_reader_info"

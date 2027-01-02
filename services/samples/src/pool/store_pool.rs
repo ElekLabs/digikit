@@ -301,7 +301,7 @@ impl StorePool {
             Ok((info, _)) => (0, info.frames),
             Err(error) => (error, 0),
         };
-        // Same event as the SHARC backing; no per-chunk traffic.
+        // Same event as the SHARC storage; no per-chunk traffic.
         // SAFETY: the log call of the core
         unsafe {
             core.log(

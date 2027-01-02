@@ -126,7 +126,37 @@
       },
       {
         "files": ["tests/shot-pool-planes.device.test.ts"],
-        "patchSets": ["sample-tracks"],
+        "patchSets": ["device"],
+        "devices": ["dn2"],
+        "dsp": "sharc",
+        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
+        "files": ["tests/shot-pool-reload.device.test.ts"],
+        "patchSets": ["device"],
+        "devices": ["dn2"],
+        "dsp": "sharc",
+        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
+        "files": ["tests/shot-reply-record.device.test.ts"],
+        "patchSets": ["device"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -141,7 +171,7 @@
       },
       {
         "files": ["tests/shot-dsp-link.device.test.ts"],
-        "patchSets": ["sample-tracks"],
+        "patchSets": ["device"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "test/dyn-fx-gain", "core/services/fx", "core/services/project", "core/services/machines", "core/services/samples"],
@@ -156,7 +186,7 @@
       },
       {
         "files": ["tests/shot-stereo-audio.device.test.ts"],
-        "patchSets": ["sample-tracks"],
+        "patchSets": ["device"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -171,7 +201,7 @@
       },
       {
         "files": ["tests/shot-supersede.device.test.ts"],
-        "patchSets": ["sample-tracks"],
+        "patchSets": ["device"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "digikit/remote", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -190,6 +220,21 @@
         "devices": ["dt2"],
         "dsp": "link",
         "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
+        "files": ["tests/shot-picker-ddr.device.test.ts"],
+        "patchSets": ["device"],
+        "devices": ["dn2"],
+        "dsp": "link",
+        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [

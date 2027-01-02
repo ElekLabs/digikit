@@ -1,4 +1,4 @@
-//! A made-up SampleStore and the card files its reader opens, for the host tests of the service over a store backing: the store takes every call at once and keeps no PCM,
+//! A made-up SampleStore and the card files its reader opens, for the host tests of the service over a SampleStore storage: the store takes every call at once and keeps no PCM,
 //! the reader serves native sample files from memory.
 use core::ffi::{c_void, CStr};
 use dkrt_abi::store_reader::StoreReader;

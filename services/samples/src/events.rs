@@ -7,7 +7,7 @@
 pub enum PoolEvent {
     /// Load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).
     Done { req: u32, result: i32 },
-    /// The backing was lost: all handles are invalid.
+    /// The storage was lost: all handles are invalid.
     Lost,
     /// The peak-window job ended (`PeakJob::end`): its window takes the result or starts the newer request.
     PeakDone,

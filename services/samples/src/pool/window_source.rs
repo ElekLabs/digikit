@@ -1,10 +1,10 @@
 //! `WindowSource`: what reads the frames of a peak window and folds them into columns, one step at a time, in the worker task. `peak_windows/` owns the rest of a window (the request,
-//! the job, supersede, cancel and the result); a backing supplies only this step. Every backing has one: the adapter's `dkpool_window_step` (the SHARC backing, which keeps the PCM in
-//! the DSP's memory and reads the card file by its own record) or the card file read through the store reader (the SampleStore backing, which keeps the PCM in the peer's memory).
+//! the job, supersede, cancel and the result); a storage supplies only this step. Every storage has one: the step of a file storage (`dkpool_window_step`, of the stock pool or the
+//! pool over sound memory, which reads the card file by its own record) or the card file read through the store reader (the SampleStore, which keeps the PCM in the peer's memory).
 //! Both fold with the rule of `extrema.rs`, so the same file gives the same columns on every device.
 
 use crate::pool::store_pool::{window_step, Cut, StorePool};
-use crate::pool::{Pool, WindowStepFn};
+use crate::pool::WindowStepFn;
 use core::ffi::CStr;
 use dkrt_abi::store_reader::{Run, StoreReader};
 use dkrt_sdk::sample_tracks::Handle;
@@ -12,25 +12,20 @@ use dkrt_sdk::E_CONTRACT;
 
 #[derive(Clone, Copy)]
 pub(crate) enum WindowSource {
-    /// The adapter's step.
-    Adapter(WindowStepFn),
+    /// The step of a file storage.
+    Step(WindowStepFn),
     /// The card file of the entry.
     File(StoreReader),
 }
 
 impl WindowSource {
-    /// The adapter's step: `None` without an adapter.
-    pub(crate) fn of_pool(pool: &Pool) -> Option<WindowSource> {
-        pool.window_step().map(WindowSource::Adapter)
-    }
-
-    /// The card file of the entry, read through the store reader of the store backing.
+    /// The card file of the entry, read through the store reader of the SampleStore storage.
     pub(crate) fn of_store(store: &StorePool) -> WindowSource {
         WindowSource::File(store.reader())
     }
 
     /// One step (worker task): 1 call again, 0 the window is complete, or a negative code. The arguments are those of `dkpool_window_step` (`dkrt_pool.h`) with the `cut` (the
-    /// adapter takes its first three and columns of equal parts) and the `run` buffer of the file's reads; `out` holds `columns` pairs and `cursor` is the next frame to read.
+    /// file storage takes its first three and columns of equal parts) and the `run` buffer of the file's reads; `out` holds `columns` pairs and `cursor` is the next frame to read.
     ///
     /// # Safety
     /// `handle` and `path` (NUL-terminated) are readable, `out` is writable for `columns` pairs and `cursor` for one word, `run` is writable, and nothing else touches them during the call.
@@ -44,7 +39,7 @@ impl WindowSource {
         run: *mut Run,
     ) -> i32 {
         match self {
-            WindowSource::Adapter(hook) => hook(
+            WindowSource::Step(hook) => hook(
                 handle,
                 path,
                 cut.first,

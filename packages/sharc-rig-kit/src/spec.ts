@@ -38,6 +38,8 @@ for (const [id, v] of Object.entries(NEGATIVE_VARIANTS)) NEGATIVE[id] = v[4];
 
 export const FX_NEGATIVE: Record<string, string> = {
   'test/dyn-fx-nan': 'guard stepped in',
+  // the memory probe writes the sample range of the Digitone II on purpose
+  'test/ddr-probe': 'wrote memory it does not own',
 };
 export class ConformError extends Error {}
 

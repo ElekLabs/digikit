@@ -45,17 +45,6 @@ mark = "D"
 rule = "fw/dsp/link:sharc_func"
 
 [[anchor]]
-name = "dsp.link.site.boot_wire_size"
-cpu = "sharc"
-kind = "code"
-addr = 0x28395024
-pm = 0x1ca812
-len = 4
-sha256 = "16ed86153ec020d82d62c405ffde99410370ce4cf94951ecd73ee98cd7ba41a4"
-mark = "D"
-rule = "fw/dsp/link:sharc_func"
-
-[[anchor]]
 name = "dsp.link.value.lp0_record"
 cpu = "sharc"
 kind = "value"

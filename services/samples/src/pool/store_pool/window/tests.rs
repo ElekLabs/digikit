@@ -37,7 +37,7 @@ fn pcm(total: u32, channels: u32, first: u32, frames: u32) -> Vec<u8> {
     native(total, channels)[at..at + frames as usize * stride].to_vec()
 }
 
-/// Windows over files, the way a backing's source reads them: `(file frames, channels, first, window frames, columns)`. The file is long enough for three steps at the end.
+/// Windows over files, the way a storage's source reads them: `(file frames, channels, first, window frames, columns)`. The file is long enough for three steps at the end.
 const CASES: &[(u32, u32, u32, u32, u32)] = &[
     (1000, 1, 0, 1000, 95),
     (1000, 2, 0, 1000, 95),
@@ -146,7 +146,7 @@ fn the_card_file_and_the_adapter_give_the_same_columns_for_the_same_file() {
         )
         .unwrap();
         let adapter = run(
-            &WindowSource::Adapter(adapter_step),
+            &WindowSource::Step(adapter_step),
             &r,
             total,
             channels,

@@ -117,7 +117,11 @@ fn anchors(reg: &Registry, dev: &str, names: &BTreeSet<String>) -> Result<String
     ports.sort_by_key(|p| p.id());
     let mut out = String::new();
     for p in ports {
-        out.push_str(&format!("{} {}\n", p.id(), serde_json::to_string(&p.limits)?));
+        out.push_str(&format!(
+            "{} {}\n",
+            p.id(),
+            serde_json::to_string(&p.limits)?
+        ));
         for name in names {
             let found: Vec<&Anchor> = if name.contains('*') {
                 p.anchor.iter().filter(|a| matches(name, &a.name)).collect()
