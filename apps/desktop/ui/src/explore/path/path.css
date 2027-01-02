@@ -141,15 +141,17 @@
   flex-flow: row wrap;
   align-content: center;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 2px 8px;
   height: 38px;
   padding-block: 0;
   font-size: var(--t-xs);
   line-height: 1.15;
 }
-.path-box.low small {
+.path-box.low .path-number {
   margin-left: auto;
+}
+.path-box.low small {
   font-size: 10px;
 }
 .path-column h4 {

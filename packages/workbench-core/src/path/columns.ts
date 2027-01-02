@@ -1,6 +1,5 @@
 // The signal path of one track as columns of boxes: track, sends, master. Order and names come from the topology.
 import type { TopologyEdge, Topology, TopologyNode } from '@digi/devices/topology';
-import { risers, type Riser } from './risers.ts';
 
 export interface PathStep {
   node: TopologyNode;
@@ -23,7 +22,7 @@ export interface PathColumn {
 export interface Path {
   columns: PathColumn[];
   /** The lines that are not between a box and the next one of its column. Feedback lines are left out. */
-  across: (TopologyEdge & { risers: Riser[] })[];
+  across: TopologyEdge[];
 }
 
 const titles = { track: 'Track', sends: 'Sends', master: 'Master' } as const;
@@ -76,8 +75,5 @@ export function signalPath(topology: Topology, kind: string): Path {
       { id, title: titles[id], steps: [...steps, ...beside.map(({ node, into }) => ({ node, into, low: true }))] },
     ];
   });
-  const across = drawn.filter((edge) => !inColumn.has(edge));
-  const columnAt = (id: string) => columns.findIndex((column) => column.steps.some((step) => step.node.id === id));
-  const up = risers(across.map((edge) => ({ ...edge, column: [columnAt(edge.from), columnAt(edge.to)] })));
-  return { columns, across: across.map((edge, at) => ({ ...edge, risers: up[at]! })) };
+  return { columns, across: drawn.filter((edge) => !inColumn.has(edge)) };
 }

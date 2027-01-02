@@ -1,9 +1,9 @@
 // The lines between boxes that are not next to each other in a column, drawn from where the boxes are on screen.
 import { For, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
-import type { Path } from '@digi/workbench-core/path/columns.ts';
-import { ENTER, lineRoute } from './line-route';
+import type { TopologyEdge } from '@digi/devices/topology';
+import { routes } from '@digi/workbench-core/path/routes.ts';
 
-export default function PathLines(props: { picture(): HTMLElement; edges: Path['across'] }): JSX.Element {
+export default function PathLines(props: { picture(): HTMLElement; edges: readonly TopologyEdge[] }): JSX.Element {
   const [lines, setLines] = createSignal<{ d: string; unproven: boolean }[]>([]);
   function measure() {
     const origin = props.picture().getBoundingClientRect();
@@ -13,13 +13,11 @@ export default function PathLines(props: { picture(): HTMLElement; edges: Path['
         return [box.dataset.node!, { x: x - origin.x, y: y - origin.y, w, h }];
       }),
     );
-    // the height of the first row, which the sends leave free
-    const passing = Math.min(...[...rects.values()].map((rect) => rect.y + rect.h * ENTER));
+    const courses = routes(props.edges, rects);
     setLines(
-      props.edges.flatMap((edge) => {
-        const from = rects.get(edge.from);
-        const to = rects.get(edge.to);
-        return from && to ? [{ d: lineRoute(from, to, edge.risers, passing), unproven: edge.proof === 'none' }] : [];
+      props.edges.flatMap((edge, at) => {
+        const points = courses[at]!;
+        return points.length ? [{ d: `M${points.join('L')}`, unproven: edge.proof === 'none' }] : [];
       }),
     );
   }
