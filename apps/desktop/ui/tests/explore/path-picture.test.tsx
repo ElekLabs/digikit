@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { topologies } from '@digi/devices/topology';
 import { pictureOf } from '@digi/workbench-core/path/picture.ts';
-import { createSignal } from 'solid-js';
+import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test } from 'vitest';
 import type { ExploreItem, Exploration } from '../../src/explore/exploration';
@@ -23,7 +23,7 @@ function mount() {
     close: () => setItem(undefined),
     path: { costs: () => undefined, modulesAt: () => [], node: () => undefined },
   } as unknown as Exploration;
-  dispose = render(() => <PathPicture exploration={exploration} picture={picture} />, document.body);
+  dispose = render(() => createComponent(PathPicture, { exploration, picture }), document.body);
 }
 
 const box = (id: string) => document.querySelector<HTMLButtonElement>(`[data-node="${id}"]`)!;

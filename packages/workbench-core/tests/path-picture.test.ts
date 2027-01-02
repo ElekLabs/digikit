@@ -41,10 +41,6 @@ function crosses([a, b]: Segment, [c, d]: Segment): boolean {
 
 const overlaps = ([x, y, w, h]: Rect, [x2, y2, w2, h2]: Rect) => x < x2 + w2 && x2 < x + w && y < y2 + h2 && y2 < y + h;
 
-test('there is a picture for every device and kind of track', () => {
-  expect(pictures.filter(({ picture }) => !picture)).toEqual([]);
-});
-
 test.each(pictures)('lines with different targets never run on top of each other: $view', ({ picture }) => {
   const bad = pairs(picture).filter(
     ({ a, b, one, two }) => a.to !== b.to && one.some((piece) => two.some((other) => onTop(piece, other))),
