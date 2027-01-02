@@ -45,8 +45,10 @@ const BLOCK_INSNS = 88_000;
 const NOTES = 15;
 const momentOf = (first: number, k: number) => ({ frame: first + k * 1613, offset: (k * 13_007) % BLOCK_INSNS });
 
-// An idle UI pass of the runtime with no module loaded: about 15 800 instructions on DN2 and 15 100 on DT2 at the median. A pass that works
-// with nothing waiting (more than twice this before #1593) delays the notes, and so do passes that come more often than the firmware's own.
+// An idle UI pass of the runtime with no module loaded, at the median: 15 059 instructions on DT2 and 15 773 on DN2. A pass that works with
+// nothing waiting (more than twice this before #1593) delays the notes, and so do passes that come more often than the firmware's own. The
+// firmware's block interrupt runs about three times as long as a pass and is not our work, so a pass that one landed in is not counted; at
+// least IDLE_PASSES passes without one are counted.
 const IDLE_PASS_INSNS = 20_000;
 const IDLE_PASSES = 30;
 // The firmware's and ours come at the same rhythm (one in 50 DSP blocks); the margin is for where the counted passes start and end.
