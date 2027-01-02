@@ -47,7 +47,7 @@
     },
     "service/machines": {
       "limit": 121856,
-      "reason": "2026-12-31: the choices of a machine of ours go whole to the voice, about 2.1 KB, loaded only with a machine of ours"
+      "reason": "2027-01-02: the choices that go whole to the voice and the loop offers of a machine (retired options, places by parameter, words 29 and 30) add 8,936 B, loaded only with a machine of ours."
     },
     "service/midi": {
       "limit": 24576,
