@@ -2,7 +2,7 @@
 //! one page is on screen, so one request, one job and one result). `dk_sample_pool_peaks` for another entry finds the overview of a different one, notes the entry as the one asked for
 //! and answers "not ready" (`E_CHANGED`); the same call starts the job that counts it from the card file (`peak_windows/`) and the view asks again. A load feeds the overview on the way
 //! only when its entry is the one last asked for, or none was: loading other entries in the background never throws away the overview being shown. Both channels of a stereo frame count,
-//! as on the SHARC backing; the extrema include zero.
+//! as on the SHARC storage; the extrema include zero.
 //!
 //! Memory: `BINS` pairs of 16 bit (2 kB), in the owner like the track core; all-zero bytes are the empty set (`init`).
 

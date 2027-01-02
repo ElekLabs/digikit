@@ -41,7 +41,7 @@ impl Key {
     }
 }
 
-/// A request: the key, a copy of the backing handle, the NUL-terminated path the adapter gets and the content hash of the file the entry was loaded from.
+/// A request: the key, a copy of the storage handle, the NUL-terminated path the adapter gets and the content hash of the file the entry was loaded from.
 #[derive(Clone, Copy)]
 pub(crate) struct WindowRequest {
     pub(super) key: Key,

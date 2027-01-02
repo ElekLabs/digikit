@@ -6,7 +6,7 @@ use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::format;
 
-/// A table of the test's own, with or without a backing adapter.
+/// A table of the test's own, with or without a stock adapter.
 fn cell(backed: bool) -> &'static PoolCell {
     let mut t = PoolTable::new();
     t.backed = backed;

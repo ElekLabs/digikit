@@ -3,7 +3,7 @@
 //! the image: a service file links no adapter symbol.
 //!
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
-//! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no backing: every backing has a window step.
+//! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no storage: every storage has a window step.
 use crate::pool::file_storage::{Done, FileStorage};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};

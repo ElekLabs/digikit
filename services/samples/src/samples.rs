@@ -11,7 +11,7 @@ use crate::peak_windows::job_link::JobLink;
 use crate::peak_windows::window_ask::WindowAsk;
 use crate::peak_windows::PeakWindows;
 use crate::pool::answer::Answer;
-use crate::pool::backing::{on_storage, Backing};
+use crate::pool::any_storage::{on_storage, AnyStorage};
 use crate::pool::entry::Entry;
 use crate::pool::storage::{Peaks, Storage, Tracked};
 use crate::pool::store_pool::{Overviews, StorePool};
@@ -33,7 +33,7 @@ use dkrt_sdk::E_CHANGED;
 /// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`ServiceFile`); a test that makes the owner with `new` passes them itself.
 pub struct Samples<F: ServiceFile> {
     tracks: Tracks,
-    backing: Backing<F::Memory>,
+    storage: AnyStorage<F::Memory>,
     /// The overviews of the SampleStore's entries (empty and unused with the other storages).
     overviews: Overviews,
     peaks: PeakWindows,
@@ -48,7 +48,7 @@ impl<F: ServiceFile> Samples<F> {
     pub fn new(stock: StockPool, table: &'static PoolCell, jobs: JobLink) -> Self {
         Samples {
             tracks: Tracks::new(),
-            backing: Backing::Stock(Tracked(stock)),
+            storage: AnyStorage::Stock(Tracked(stock)),
             overviews: Overviews::new(),
             peaks: PeakWindows::new(jobs),
             table,
@@ -65,7 +65,7 @@ impl<F: ServiceFile> Samples<F> {
         jobs: JobLink,
     ) -> Self {
         let mut samples = Self::new(StockPool::none(), table, jobs);
-        samples.backing = Backing::Store(StorePool::new(store, reader));
+        samples.storage = AnyStorage::Store(StorePool::new(store, reader));
         samples
     }
 
@@ -86,17 +86,17 @@ impl<F: ServiceFile> Samples<F> {
 
     /// `dk_sample_pool_open`: the handle of the calling module's table with the lowest local id.
     pub fn open_first<C: CoreApi>(&mut self, core: &C) -> i32 {
-        on_storage!(&mut self.backing, s => Storage::open(s, core, self.table, &self.tracks))
+        on_storage!(&mut self.storage, s => Storage::open(s, core, self.table, &self.tracks))
     }
 
     /// `dk_sample_pool_free`: the largest run a load could be given now, in mono frames, or a negative code.
     pub fn free<C: CoreApi>(&mut self, core: &C, handle: u32) -> i32 {
-        on_storage!(&mut self.backing, s => Storage::free(s, core, self.table, &self.tracks, handle))
+        on_storage!(&mut self.storage, s => Storage::free(s, core, self.table, &self.tracks, handle))
     }
 
     /// `dk_sample_pool_peaks`. A storage without the overview of the entry starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
     pub fn peaks<C: CoreApi>(&mut self, core: &C, entry: Entry, answer: Answer) -> i32 {
-        let peaks = on_storage!(&mut self.backing, s => Storage::peaks(s,
+        let peaks = on_storage!(&mut self.storage, s => Storage::peaks(s,
             core,
             self.table,
             &self.tracks,
@@ -108,7 +108,7 @@ impl<F: ServiceFile> Samples<F> {
             Peaks::Answered(r) => r,
             Peaks::Uncounted => {
                 // an entry that is not READY with the token has no target: nothing to count
-                let target = on_storage!(&self.backing, s => Storage::window_target(s, core, self.table, &self.tracks, entry));
+                let target = on_storage!(&self.storage, s => Storage::window_target(s, core, self.table, &self.tracks, entry));
                 if let Ok(target) = target {
                     self.peaks.overview(core, target, entry);
                 }
@@ -119,7 +119,7 @@ impl<F: ServiceFile> Samples<F> {
 
     /// `dk_sample_pool_peaks_window`.
     pub fn peaks_window<C: CoreApi>(&mut self, core: &C, ask: WindowAsk, answer: Answer) -> i32 {
-        let target = on_storage!(&self.backing, s => Storage::window_target(s, core, self.table, &self.tracks, ask.entry()));
+        let target = on_storage!(&self.storage, s => Storage::window_target(s, core, self.table, &self.tracks, ask.entry()));
         self.peaks.window(core, target, &ask, answer)
     }
 
@@ -130,20 +130,20 @@ impl<F: ServiceFile> Samples<F> {
 
     /// The pool event `PeakDone` (applied by `Reentry::apply`): a peak-window job ended; its window takes the result or starts the newer request.
     pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C) {
-        let source = on_storage!(&self.backing, s => Storage::window_source(s));
+        let source = on_storage!(&self.storage, s => Storage::window_source(s));
         self.peaks.finish(
             core,
             source,
             |client, index, token| {
-                on_storage!(&self.backing, s => Storage::window_alive(s, core, self.table, &self.tracks, client, index, token))
+                on_storage!(&self.storage, s => Storage::window_alive(s, core, self.table, &self.tracks, client, index, token))
             },
-            |counted| on_storage!(&self.backing, s => Storage::take_overview(s, &mut self.overviews, counted)),
+            |counted| on_storage!(&self.storage, s => Storage::take_overview(s, &mut self.overviews, counted)),
         );
     }
 
     /// The pool event `pool_lost` (applied by `Reentry::apply`): the storage was lost, all handles are invalid.
     pub(crate) fn pool_lost<C: CoreApi>(&mut self, core: &C) {
-        on_storage!(&mut self.backing, s => Storage::lost(s, core, self.table, &mut self.tracks));
+        on_storage!(&mut self.storage, s => Storage::lost(s, core, self.table, &mut self.tracks));
     }
 }
 
@@ -160,7 +160,7 @@ impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
             );
             Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
             addr_of_mut!((*p).table).write(&POOL_TABLE);
-            addr_of_mut!((*p).backing).write(Backing::choose(core, F::memory(core)));
+            addr_of_mut!((*p).storage).write(AnyStorage::choose(core, F::memory(core)));
             (*p).start_storage(core)?;
         }
         Ok(())
@@ -168,7 +168,7 @@ impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
     /// `E_BUSY` while a load, a clear, a lease or a peak job is outstanding: each ends in a tick or writes into the service, so it
     /// stays until then (the live job asks again).
     fn can_stop(&self, _core: &C) -> Result<(), Status> {
-        if on_storage!(&self.backing, s => Storage::busy(s, &self.tracks)) || self.peaks.running() {
+        if on_storage!(&self.storage, s => Storage::busy(s, &self.tracks)) || self.peaks.running() {
             return Err(dkrt_sdk::E_BUSY);
         }
         Ok(())
@@ -178,7 +178,7 @@ impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
         Ok(())
     }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
-        let detached = on_storage!(&mut self.backing, s => Storage::detach(s, core, self.table, consumer.get()));
+        let detached = on_storage!(&mut self.storage, s => Storage::detach(s, core, self.table, consumer.get()));
         if let Some(client) = detached {
             self.peaks.reset(core, client);
         }
@@ -203,7 +203,7 @@ impl<C: CoreApi, F: ServiceFile> DspPart<C> for Samples<F> {
 
     /// Give back the client slots of the module: its tracks are unbound, the pool references released and its peak window stopped.
     fn release(&mut self, core: &C, module: usize) {
-        on_storage!(&mut self.backing, s => Storage::release(s, core, self.table, &mut self.tracks, module, |client| {
+        on_storage!(&mut self.storage, s => Storage::release(s, core, self.table, &mut self.tracks, module, |client| {
             self.peaks.reset(core, client)
         }));
     }
@@ -216,7 +216,7 @@ impl<C: CoreApi, F: ServiceFile> DspPart<C> for Samples<F> {
 
 impl<F: ServiceFile> Samples<F> {
     fn start_storage<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
-        let backed = on_storage!(&self.backing, s => Storage::present(s));
+        let backed = on_storage!(&self.storage, s => Storage::present(s));
         PoolTable::reset(self.table, core, backed);
         // The SHARC service declares adapter slots, so admission already
         // checks its storage. The store variant has no slots to check.
@@ -249,7 +249,7 @@ impl<C: CoreApi, F: ServiceFile> Ticker<C> for Samples<F> {
 
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
-            on_storage!(&mut self.backing, s => Storage::tick(s, core, self.table, &mut self.tracks, &mut self.overviews));
+            on_storage!(&mut self.storage, s => Storage::tick(s, core, self.table, &mut self.tracks, &mut self.overviews));
         }
     }
 }

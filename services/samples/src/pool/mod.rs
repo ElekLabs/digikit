@@ -2,7 +2,7 @@
 //! three storages behind one port (`storage.rs`): the stock pool (`stock_pool.rs`), the pool over sound memory (`memory_storage/`) or a
 //! SampleStore (`store_pool.rs`).
 pub mod answer;
-pub(crate) mod backing;
+pub(crate) mod any_storage;
 pub mod entry;
 pub mod file_storage;
 pub mod memory_storage;

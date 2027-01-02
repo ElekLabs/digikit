@@ -124,7 +124,7 @@ pub unsafe extern "C" fn dk_sample_pool_set(p: *mut u8, index: u32, path: *const
     pool(|| table::pool_set(&POOL_TABLE, &CORE, client(p), index, path))
 }
 
-/// `dk_sample_pool_free`: the largest free run of the pool in mono frames, `E_BUSY` while the backing has not answered.
+/// `dk_sample_pool_free`: the largest free run of the pool in mono frames, `E_BUSY` while the storage has not answered.
 ///
 /// # Safety
 /// `p` is a handle `dk_sample_pool_open` gave (the table checks it).
@@ -172,7 +172,7 @@ pub unsafe extern "C" fn pool_done_fill(req: u32, result: i32) {
     let _ = crate::DK_SVC_OWNER.post(PoolEvent::Done { req, result });
 }
 
-/// The slot `pool_lost`: the backing was lost, all handles are invalid.
+/// The slot `pool_lost`: the storage was lost, all handles are invalid.
 #[cfg(not(feature = "sound-memory"))]
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn pool_lost_fill() {

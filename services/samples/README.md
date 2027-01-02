@@ -33,12 +33,12 @@ src/pool/        which samples are loaded and where they are read:
   memory_storage/ `MemoryPool`, the pool over sound memory: `catalogue.rs` which file lies in which region and who uses it (equal files, the
                  cache), `planes.rs` how a sample lies in a region, `source.rs` the bytes of a load, `overview.rs`, `window.rs`, `loaded.rs` peaks
   storage.rs     `Storage`: what the owner asks of any of the three; `storage/tracked.rs` a file storage under the tracks, `storage/store.rs` the SampleStore
-  backing.rs     `Backing`: which of the three holds the data, chosen once at `start`, and `on_storage!`
+  any_storage.rs `AnyStorage`: which of the three holds the data, chosen once at `start`, and `on_storage!`
   store_pool.rs  `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
   entry.rs       `Entry`: the entry a call names
   answer.rs      `Answer`: the buffer of a caller and its size
   window_source.rs, window_target.rs  what reads the frames of a window, and what a call resolves to
-src/pool_size.rs how many client slots and entries each backing has
+src/pool_size.rs how many client slots and entries each storage has
 src/writes.rs    `Writes`: the queued table writes over the DSP link (close, publish), one in flight at a time, and when a client's table may be written
 src/events.rs    `PoolEvent`; what the owner does with one is in `samples/reentry.rs`
 src/extrema.rs   the arithmetic of a peak
@@ -49,7 +49,7 @@ service_file.rs  `ServiceFile`: what the owner asks of the file it is linked int
 dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `memory.rs` (the sound memory's
                  statics and hardware; only in the DN2 object, feature `sound-memory`), `dsp/page-receiver-dn2.s` (the page receiver), `gen_exports.rs` (generated)
 tests/           host tests over `FakeCore`: `contract.rs` (the shared suite on every target; what it needs is in `fixture/mod.rs`), `window.rs` (the waveform from a module's call to
-                 the columns, on both backings), `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `file.rs` (the service file's own code over the
+                 the columns, on both storages), `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `file.rs` (the service file's own code over the
                  cell), `support/store.rs` (a made-up SampleStore). The `dkc_*` imports are `runtime/core/test-support/stubs`. Unit tests sit beside the code in `src/*/tests.rs`.
 ```
 
@@ -64,7 +64,7 @@ What goes where:
   when the UI task is inside a tick or a window, so the guard would refuse them. They read and change the pool table (`table.rs`, the static `POOL_TABLE`, a `Shared` cell: sections with
   interrupts masked): per entry the status, the stored path with its 32-bit key, the info of a READY entry, and per client whether it is open. The results are final when the call returns
   (add: the index of the first free entry or of the entry that holds the path; set: 0 or an error; clear: 0, the entry is a hole), and the next `status` shows them. A call leaves a
-  request; `Tracks::intake` takes the requests at the start of the tick (also before a loss of the backing) and applies them as `select` and `unbind`; `Tracks::mirror` publishes the status
+  request; `Tracks::intake` takes the requests at the start of the tick (also before a loss of the storage) and applies them as `select` and `unbind`; `Tracks::mirror` publishes the status
   and info of each entry after the tick, a loss, a claim and a release, never over an entry with a request waiting. `dk_sample_pool_open`, `_peaks` and `_peaks_window` stay in the owner
   (UI task only). The table is not a field of `Samples` (it holds a reference to the static); a host test gives its own cell.
   Longest sections: `add` scans 16 entries by 32-bit key and compares the bytes of at most one stored path (one of 255 bytes at most, where keys are equal), then copies the path in (16 compares, one 255-byte compare, one 255-byte copy: bounded by that count

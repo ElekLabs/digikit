@@ -9,7 +9,7 @@
 //! - `pool::tracks::Tracks`: the clients' tracks. The state machine of a track is `dkrt_sdk::sample_tracks`; `tracks` binds it to a file storage and to the table writes. The
 //!   tables `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` stay named statics, because device tests read them by symbol; `Tracks::reserve` is their only writer.
 //! - `writes::Writes`: the table writes over the DSP link (close, publish), one in flight at a time.
-//! - `pool::backing::Backing`: which storage holds the sample data, chosen at start, one of three behind `pool::storage::Storage`: the stock pool (`pool::StockPool`) and the pool over
+//! - `pool::any_storage::AnyStorage`: which storage holds the sample data, chosen at start, one of three behind `pool::storage::Storage`: the stock pool (`pool::StockPool`) and the pool over
 //!   sound memory (`pool::memory_storage::MemoryPool`, over the crate `dkrt-sound-memory`), both under the tracks (`pool::file_storage::FileStorage`), or a platform host's SampleStore
 //!   (`pool::store_pool::StorePool`).
 //! - `peak_windows::PeakWindows`: the peak windows, run on the job queue.

@@ -6,7 +6,7 @@
 //!
 //! The owner (`Samples`) keeps the state machine of the tracks (`dkrt_sdk::sample_tracks`: phases, references, the load) and the heavy work. It meets the table in short sections only:
 //! - Requests: a call writes the entry's status and path here (`QUEUED` for add and set, `UNUSED` for clear: the result of the call and what the next `status` shows) and leaves a
-//!   request. At the start of its tick (and before a loss of the backing) the owner takes each request out ([`Tracks::intake`](crate::pool::tracks::Tracks)) and applies it to the
+//!   request. At the start of its tick (and before a loss of the storage) the owner takes each request out ([`Tracks::intake`](crate::pool::tracks::Tracks)) and applies it to the
 //!   state machine as `select` or `unbind`, so the machine changes at the same place as before, in the UI task.
 //! - Publication: after a tick, a loss or a release the owner copies the status of each entry and the info of each READY entry here ([`Tracks::mirror`](crate::pool::tracks::Tracks)),
 //!   except for an entry with a request waiting: the newer request wins, so a status the owner computed for an older one is never written over it.
@@ -40,7 +40,7 @@ struct Slot {
     plen: usize,
     path: [u8; PATH],
     info: Info,
-    /// The content hash of the card file a READY entry was loaded from (the store backing; 0 on the standard backing): what a window of the entry reads must be that file.
+    /// The content hash of the card file a READY entry was loaded from (the SampleStore storage; 0 on a file storage): what a window of the entry reads must be that file.
     stamp: u32,
 }
 
@@ -62,9 +62,9 @@ const SLOT0: Slot = Slot {
 
 /// The table. All-zero bytes are the empty table, so the static is `.bss`.
 pub struct PoolTable {
-    /// Is a backing adapter installed? Without one `add` and `set` refuse (`E_CONTRACT`).
+    /// Is a stock adapter installed? Without one `add` and `set` refuse (`E_CONTRACT`).
     backed: bool,
-    /// Entries of each client on a SampleStore backing (0: the standard backing, `ENTRIES`).
+    /// Entries of each client on a SampleStore storage (0: a file storage, `ENTRIES`).
     store_entries: usize,
     open: [bool; POOL_CLIENTS],
     /// Counts the owner's ticks (`next_epoch`); a request carries the one it was made in.
@@ -113,7 +113,7 @@ impl PoolTable {
         }
     }
 
-    /// Client `c` is open on a SampleStore backing with `entries` entries (the same for every client: the store has one table size).
+    /// Client `c` is open on a SampleStore storage with `entries` entries (the same for every client: the store has one table size).
     pub(crate) fn open_client(&mut self, c: usize, entries: usize) {
         self.store_entries = entries.min(ENTRIES);
         self.open[c] = true;
@@ -156,7 +156,7 @@ impl PoolTable {
         }
     }
 
-    /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
+    /// Try the same selection again after a temporary storage refusal. A request that arrived meanwhile already owns the entry.
     pub(crate) fn retry(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];
         if self.open[c]

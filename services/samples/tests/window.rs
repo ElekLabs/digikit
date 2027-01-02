@@ -1,5 +1,5 @@
 //! The waveform of an entry through the service file, from the call of a module to the columns: add an entry, ask for a window, run its job, take the columns, unload the
-//! module and ask again. Once on the card backing, over a made-up sample-pool adapter, and once on a store backing, over a made-up SampleStore. The exports, the owner, the
+//! module and ask again. Once on the file storage, over a made-up sample-pool adapter, and once on a SampleStore storage, over a made-up SampleStore. The exports, the owner, the
 //! tracks or the pools, the table writes and the job are the real ones; the runtime behind the imports is a `FakeCore`.
 use dkrt_abi::dsp::Job;
 use dkrt_abi::profiles::{DT2, ST};

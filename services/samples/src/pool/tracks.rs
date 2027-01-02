@@ -2,7 +2,7 @@
 //! `dkrt_sdk::sample_tracks` (device-neutral, host-tested); this file binds it to the runtime:
 //! the requests of the pool calls (`dk_sample_pool_add`, `_set`, `_clear`: answered from the pool table, `table.rs`), a file storage's calls (`file_storage.rs`, plug-in point `dkrt_pool.h`, version 1)
 //! and the events adapters call (`dkrt_pool_done`, `dkrt_pool_lost`).
-//! No firmware address and no `cf.*` anchor is used here. Without the backing adapter every
+//! No firmware address and no `cf.*` anchor is used here. Without the stock adapter every
 //! `sample_pool_add` returns E_CONTRACT.
 //!
 //! The track table of a module travels in its .dkm DSP section (version 5, record kind 2: the byte offsets of the 16 `dk_sample_pool_entry`
@@ -303,7 +303,7 @@ impl Tracks {
         }
     }
 
-    /// One step of every track, in the UI loop. Without a backing adapter nothing runs.
+    /// One step of every track, in the UI loop. Without a stock adapter nothing runs.
     pub(crate) fn tick<C: CoreApi, S: FileStorage>(&mut self, core: &C, pool: &mut S) {
         if !pool.present() {
             return;
@@ -325,7 +325,7 @@ impl Tracks {
         self.core.done(req, result);
     }
 
-    /// Adapter to runtime: the backing was lost, all handles are invalid. The slot `pool_lost` of the service file calls it.
+    /// Adapter to runtime: the storage was lost, all handles are invalid. The slot `pool_lost` of the service file calls it.
     pub(crate) fn pool_lost<C: CoreApi, S: FileStorage>(&mut self, core: &C, pool: &mut S) {
         self.lost = self.lost.wrapping_add(1);
         // SAFETY: the core's log call

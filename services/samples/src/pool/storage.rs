@@ -1,4 +1,4 @@
-//! `Storage`: what the owner (`Samples`) asks of whatever holds the sample data, whichever of the three it is (`backing.rs`): the stock
+//! `Storage`: what the owner (`Samples`) asks of whatever holds the sample data, whichever of the three it is (`any_storage.rs`): the stock
 //! pool, the pool over sound memory (both `Tracked`) or a platform host's SampleStore (`store_pool.rs`).
 mod store;
 mod tracked;
