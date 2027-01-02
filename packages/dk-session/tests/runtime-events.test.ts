@@ -322,6 +322,15 @@ test('untilModulesActive waits on MOD_LOAD and MOD_DSP of each module of the sel
   );
 });
 
+test('a module refused for a service that did not load names that service and its reason', async () => {
+  const log = new FakeLog();
+  const { ev } = make(log);
+  await ev.listen({ fromBoot: true });
+  log.add('MOD_LOAD', [0xfffffffe, -7 >>> 0, 0x6d616368, 0x1234, 0]); // the file of the service `mach`
+  log.add('MOD_LOAD', [0, -73 >>> 0, 0, 0, 0]);
+  await assert.rejects(ev.untilModulesActive(1), /result -73; provider mach res -7 E_IMPORT$/);
+});
+
 test('untilModulesActive: an E_IMPORT without MOD_NEEDS is final with an empty name, a session without the DSP does not wait for MOD_DSP, and no module is an error naming the debug module', async () => {
   const log = new FakeLog();
   const { ev } = make(log);
