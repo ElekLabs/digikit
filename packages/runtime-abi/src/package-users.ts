@@ -14,7 +14,7 @@ export interface UserException {
 export interface PackageUse {
   /** The names of the imports that the system package serves. */
   exports: string[];
-  /** Export name to its users: `menu`, or `kind/...` (`machine/digikit/shot`, `service/lfo`). */
+  /** Export name to its users: `menu`, or `kind/...` (`machine/author/name`, `service/lfo`). */
   users: ReadonlyMap<string, readonly string[]>;
   exceptions: UserException[];
 }

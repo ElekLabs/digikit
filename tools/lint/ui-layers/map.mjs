@@ -51,6 +51,8 @@ export const LAYERS = [
       'sdk/include/dk/sample/{frame_window,pool,view}.h',
       'sdk/include/dk/sample/gen/sample.h', // gen/imports.h calls the sample service, so it is in `system`
       'sdk/include/dk/shared/handles.h',
+      // the size check of a style struct, shared by the package's drawing sources and the SDK's
+      'sdk/src/ui/style_load.h',
     ],
     uses: ['metrics', 'canvas'],
     instead: 'keep this header to plain types and functions',
