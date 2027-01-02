@@ -9,7 +9,7 @@ use dkrt_abi::store_reader::{Run, StoreReader};
 use dkrt_sdk::reply;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sound_memory::{send_frame, FillJob, Link, Lp0Port, SoundMemory};
-use dkrt_svc_samples::pool::file_storage::{Done, FileStorage};
+use dkrt_svc_samples::pool::file_storage::{Done, FileStorage, StepStorage};
 use dkrt_svc_samples::pool::memory_storage::{
     window_step, EntryOverviews, LoadedFiles, MemoryPool, SampleSource, Window,
 };
@@ -126,10 +126,12 @@ pub fn connect<C: CoreApi>(core: &C) -> Option<DspMemoryPool> {
         // SAFETY: the image's table, when present, has the reader's layout
         let files = unsafe { StoreReader::from_info(core) }?;
         JOB.connect(Board);
-        let memory = SoundMemory::new(base, bytes, &JOB)?;
         // SAFETY: UI task only, and nothing reads the cells before `connected`
         unsafe {
-            (*STATE.pool.get()).write(MemoryPool::new(memory, files, &LOADED, &OVERVIEWS));
+            let memory = |out: &mut _| SoundMemory::init_in(out, base, bytes, &JOB);
+            if !Pool::init_in(&mut *STATE.pool.get(), memory, files, &LOADED, &OVERVIEWS) {
+                return None;
+            }
             (*STATE.files.get()).write(files);
             write_volatile(STATE.connected.get(), true);
         }
@@ -212,8 +214,10 @@ impl FileStorage for DspMemoryPool {
     fn window_step(&self) -> Option<WindowStepFn> {
         Some(window)
     }
+}
 
-    fn tick<C: CoreApi>(&mut self, core: &C) -> Option<Done> {
+impl StepStorage for DspMemoryPool {
+    fn step<C: CoreApi>(&mut self, core: &C) -> Option<Done> {
         with(|p| p.tick(core))
     }
 }

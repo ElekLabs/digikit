@@ -1,6 +1,6 @@
 //! `AnyStorage`: which of the three storages holds the sample data, chosen once at `start`. `on_storage!` calls the one that was chosen
 //! through `Storage` (`storage.rs`), so nothing else asks which it is.
-use crate::pool::file_storage::FileStorage;
+use crate::pool::file_storage::StepStorage;
 use crate::pool::stock_pool::StockPool;
 use crate::pool::storage::Tracked;
 use crate::pool::store_pool::StorePool;
@@ -8,7 +8,7 @@ use dkrt_abi::core_api::CoreApi;
 
 // One storage lives in the owner for the life of the service; there is no allocator to box the store.
 #[allow(clippy::large_enum_variant)]
-pub(crate) enum AnyStorage<M: FileStorage> {
+pub(crate) enum AnyStorage<M: StepStorage> {
     /// The stock sample pool; without its adapter in the image it refuses every load.
     Stock(Tracked<StockPool>),
     /// The pool over the image's sound memory.
@@ -17,7 +17,7 @@ pub(crate) enum AnyStorage<M: FileStorage> {
     Store(StorePool),
 }
 
-impl<M: FileStorage> AnyStorage<M> {
+impl<M: StepStorage> AnyStorage<M> {
     /// The SampleStore the image's `dsp_host` offers (with the file reader), else the file's sound memory, else the stock pool. The
     /// choice follows the part, not the kind of the host.
     pub(crate) fn choose<C: CoreApi>(core: &C, memory: Option<M>) -> Self {

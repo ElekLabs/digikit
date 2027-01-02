@@ -213,7 +213,7 @@ region stays `filling` until the page in flight is settled, and is `gone` then.
 Everything else is in the samples service (`services/samples`, DN2 object with the feature `sound-memory`). The DT2 keeps its flashed adapter
 `core/sample-pool` and the stock pool.
 
-@SIZES@
+Sizes [D]: the memory port adds 1,890 B of image and 4,708 B of bss to the DN2 `device` set (boot window, port block, DMA buffer); against main, which also counts the DSP import names and the two info tables, `mise run size:budget` gives +2,190 B and +4,724 B (limits 236,544 and 585,728). The two DSP buffers are reserved, not carried in the image; the page receiver zeroes the driver state before it opens the port. The DN2 samples service file is 77 KB (74 KB before the layers, 58 KB before the pool).
 
 ### 9.2 The wire
 
@@ -233,7 +233,7 @@ The other way round, a card whose `samples.dks` is from before this change, on t
 
 ### 9.4 Memory
 
-At load the samples service takes 320 KB of the DN2's module arena of 2,097 KB (DT2: 91 KB) [D]. With SHOT, an effect and MIDI MAPPINGS loaded, 1,282 KB stay free on the DN2 and 1,511 KB on the DT2 [D]. Of the 262 KB of bss: overviews 131 KB (64 blocks of 512 columns), card read buffer 65 KB, page buffer 4 KB, pool bookkeeping 15 KB, and 46 KB that the DT2's service has too.
+At load the samples service takes about 327 KB of the DN2's module arena of 2,097 KB (DT2: 91 KB) [D]. With SHOT, an effect and MIDI MAPPINGS loaded, 1,282 KB stay free on the DN2 and 1,511 KB on the DT2 [D]. Of the 266 KB of bss: overviews 131 KB (64 entries of 512 columns), the read and page buffers of a fill 69 KB, pool and memory bookkeeping 18 KB (10 KB before the layers), and 48 KB that the DT2's service has too.
 
 Two savings, not taken (the memory is enough, and the first drawing would wait). For the day that they are needed:
 
@@ -255,14 +255,14 @@ Missing: computed pointers (1,136 stores of the static pass have no known addres
 
 ### 9.6 Timing: what was measured
 
-Nothing of ours may change the firmware's sound or note timing. Measured on 2027-01-02, DN2 1.12, the emulator with the SHARC core, the same image and key sequence twice: tracks 2 to 16 play stock machines with a trig on every step and their effect sends up; once with no load, once while six files (1,155 pages) load into SHOT's pool one after the other. Track 1 holds SHOT with no trig, so every output sample is stock sound. Commands: the head of `shot-load-timing.manual.device.test.ts` [D].
+Nothing of ours may change the firmware's sound or note timing. Measured on 2027-01-02, and again on the layered build, DN2 1.12, the emulator with the SHARC core, the same image and key sequence twice: tracks 2 to 16 play stock machines with a trig on every step and their effect sends up; once with no load, once while six files (1,155 pages) load into SHOT's pool one after the other. Track 1 holds SHOT with no trig, so every output sample is stock sound. Commands: the head of `shot-load-timing.manual.device.test.ts` [D].
 
 | Over 10 s (15,000 blocks of the window, 16,650 frames) | No load | While loading |
 | --- | --- | --- |
 | Output, 532,800 stereo frames | reference | bit for bit the same |
 | Note-on frames and their masks | 133 | 133, the same frames |
 | Stock bytes of the frames to the DSP | reference | the same in every frame (only the `core/dsp-link` tail differs: the track table) |
-| Largest block, mean block (instructions) | 348,820, 334,920 | 348,498, 334,920 |
+| Largest block, mean block (instructions) | 348,498, 334,920 | 348,905, 334,920 |
 | Frames lost, pages rejected | none, none | none, none |
 
 The worst moment, on the rig: a page arrives just before the block handler. The callback copies 1,024 words with interrupts off and runs 2,255 instructions, so the handler starts up to that much later (0.65% of the largest block's work); the copy writes only pool memory and gives every register back, so the handler computes what it would have. No sample and no note moves in the emulator, so the copy was not cut up.

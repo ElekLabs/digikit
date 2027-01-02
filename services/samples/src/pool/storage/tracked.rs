@@ -2,7 +2,7 @@
 use super::{Peaks, Storage};
 use crate::pool::answer::Answer;
 use crate::pool::entry::Entry;
-use crate::pool::file_storage::FileStorage;
+use crate::pool::file_storage::StepStorage;
 use crate::pool::store_pool::{Counted, Overviews};
 use crate::pool::table::PoolCell;
 use crate::pool::tracks::Tracks;
@@ -14,7 +14,7 @@ use dkrt_sdk::E_CONTRACT;
 
 pub(crate) struct Tracked<F>(pub(crate) F);
 
-impl<F: FileStorage> Storage for Tracked<F> {
+impl<F: StepStorage> Storage for Tracked<F> {
     fn present(&self) -> bool {
         self.0.present()
     }
@@ -121,7 +121,7 @@ impl<F: FileStorage> Storage for Tracked<F> {
         if !self.0.present() {
             return;
         }
-        while let Some(done) = self.0.tick(core) {
+        while let Some(done) = self.0.step(core) {
             tracks.pool_done(done.req, done.result);
         }
         // the requests of the calls of a module first, then one step of every track, then what a call reads is the new state

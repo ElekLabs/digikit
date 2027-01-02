@@ -1,5 +1,7 @@
 //! `FileStorage`: a storage that keeps the sample of a card file behind a handle, as the tracks use it (the calls of `dkrt_pool.h`).
-//! Two exist: the stock pool (`stock_pool.rs`) and the pool over sound memory (`memory_pool/`).
+//! Two exist: the stock pool (`stock_pool.rs`) and the pool over sound memory (`memory_storage/`). The tracks take it as
+//! `&mut dyn FileStorage`, so that their code is in a file once, whichever storage it was built for; the one call that needs the core by its
+//! type is in `StepStorage`.
 use crate::pool::WindowStepFn;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
@@ -49,9 +51,12 @@ pub trait FileStorage {
 
     /// The step of a peak window, for the worker task.
     fn window_step(&self) -> Option<WindowStepFn>;
+}
 
-    /// One step of the UI pass, inside the owner: a load that ended, until there is none. A storage that reports by events has none.
-    fn tick<C: CoreApi>(&mut self, core: &C) -> Option<Done>;
+/// A file storage with its step of the UI pass.
+pub trait StepStorage: FileStorage {
+    /// One step, inside the owner: a load that ended, until there is none. A storage that reports by events has none.
+    fn step<C: CoreApi>(&mut self, core: &C) -> Option<Done>;
 }
 
 /// The sound memory of an image that has none: it cannot be made.
@@ -85,7 +90,10 @@ impl FileStorage for NoMemory {
     fn window_step(&self) -> Option<WindowStepFn> {
         match *self {}
     }
-    fn tick<C: CoreApi>(&mut self, _: &C) -> Option<Done> {
+}
+
+impl StepStorage for NoMemory {
+    fn step<C: CoreApi>(&mut self, _: &C) -> Option<Done> {
         match *self {}
     }
 }

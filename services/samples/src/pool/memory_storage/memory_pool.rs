@@ -8,6 +8,8 @@ use super::planes::Planes;
 use super::source::SampleSource;
 use crate::pool::file_storage::Done;
 use core::ffi::CStr;
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::store_reader::{Lease, Sector, StoreReader};
 use dkrt_sdk::sample::{native_header, HEADER_BYTES};
@@ -44,21 +46,49 @@ pub struct MemoryPool<M: Memory<Source = SampleSource>> {
 }
 
 impl<M: Memory<Source = SampleSource>> MemoryPool<M> {
+    /// A pool over the memory that `memory` makes, made where it lives: it is too large for a task's stack. `false`, with `out`
+    /// unmade, when there is no memory.
+    pub fn init_in(
+        out: &mut MaybeUninit<Self>,
+        memory: impl FnOnce(&mut MaybeUninit<M>) -> bool,
+        files: StoreReader,
+        loaded: &'static LoadedFiles,
+        overviews: &'static EntryOverviews,
+    ) -> bool {
+        let p = out.as_mut_ptr();
+        // SAFETY: each field is written whole through its own pointer; a `MaybeUninit` may view an unmade field
+        unsafe {
+            if !memory(&mut *addr_of_mut!((*p).memory).cast::<MaybeUninit<M>>()) {
+                return false;
+            }
+            Catalogue::init_in(&mut *addr_of_mut!((*p).catalogue).cast());
+            let requests = addr_of_mut!((*p).requests).cast::<Option<Request>>();
+            for i in 0..REQUESTS {
+                requests.add(i).write(None);
+            }
+            addr_of_mut!((*p).arrivals).write(0);
+            addr_of_mut!((*p).files).write(files);
+            addr_of_mut!((*p).loaded).write(loaded);
+            addr_of_mut!((*p).overviews).write(overviews);
+        }
+        true
+    }
+
+    /// As `init_in`, by value, for a host.
     pub fn new(
         memory: M,
         files: StoreReader,
         loaded: &'static LoadedFiles,
         overviews: &'static EntryOverviews,
     ) -> Self {
-        MemoryPool {
-            memory,
-            catalogue: Catalogue::new(),
-            requests: [const { None }; REQUESTS],
-            arrivals: 0,
-            files,
-            loaded,
-            overviews,
-        }
+        let mut out = MaybeUninit::uninit();
+        let make = |m: &mut MaybeUninit<M>| {
+            m.write(memory);
+            true
+        };
+        Self::init_in(&mut out, make, files, loaded, overviews);
+        // SAFETY: made above: this memory is always there
+        unsafe { out.assume_init() }
     }
 
     /// Load the file at `path` for request `req`; `out` is filled before `LOADED` is answered or `tick` reports the request done.
@@ -188,13 +218,17 @@ impl<M: Memory<Source = SampleSource>> MemoryPool<M> {
     /// the caller acts on each one outside the pool.
     pub fn tick<C: CoreApi>(&mut self, core: &C) -> Option<Done> {
         self.memory.tick(core);
-        let now = self.arrivals;
-        let (slot, state) = (0..REQUESTS)
-            .filter_map(|i| self.requests[i].as_ref().map(|r| (i, r)))
-            .map(|(i, r)| (i, self.memory.state(r.region), now.wrapping_sub(r.age)))
-            .filter(|(_, state, _)| !matches!(state, State::Waiting | State::Filling))
-            .max_by_key(|&(_, _, waited)| waited)
-            .map(|(i, state, _)| (i, state))?;
+        let mut oldest: Option<(usize, State, u32)> = None;
+        for (i, r) in self.requests.iter().enumerate() {
+            let Some(r) = r else { continue };
+            let state = self.memory.state(r.region);
+            let waited = self.arrivals.wrapping_sub(r.age);
+            let ended = !matches!(state, State::Waiting | State::Filling);
+            if ended && oldest.is_none_or(|(_, _, longest)| waited > longest) {
+                oldest = Some((i, state, waited));
+            }
+        }
+        let (slot, state, _) = oldest?;
         self.finish(slot, state)
     }
 

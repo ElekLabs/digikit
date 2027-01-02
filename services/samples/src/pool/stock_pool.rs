@@ -4,7 +4,7 @@
 //!
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
 //! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no storage: every storage has a window step.
-use crate::pool::file_storage::{Done, FileStorage};
+use crate::pool::file_storage::{Done, FileStorage, StepStorage};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
@@ -138,8 +138,10 @@ impl FileStorage for StockPool {
     fn window_step(&self) -> Option<WindowStepFn> {
         self.fns.map(|f| f.window_step)
     }
+}
 
-    fn tick<C: CoreApi>(&mut self, _: &C) -> Option<Done> {
+impl StepStorage for StockPool {
+    fn step<C: CoreApi>(&mut self, _: &C) -> Option<Done> {
         None
     }
 }

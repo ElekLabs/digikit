@@ -2,6 +2,8 @@
 //! handle's id and its token is new each time the entry starts a life. A released entry keeps its region as a cache until the memory needs
 //! the room.
 use super::planes::Planes;
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
 use dkrt_sdk::sample_tracks::{FileId, Handle, ID_HASH_VALID};
 use dkrt_sound_memory::{Region, REGIONS};
 
@@ -59,21 +61,34 @@ pub struct Catalogue {
 }
 
 impl Catalogue {
-    pub fn new() -> Self {
-        let free = Entry {
-            stage: Stage::Free,
-            region: Region::default(),
-            planes: Planes::default(),
-            key: None,
-            users: 0,
-            token: 0,
-            age: 0,
-        };
-        Catalogue {
-            entries: [free; ENTRIES],
-            clock: 0,
-            tokens: 0,
+    /// An empty catalogue, made where it lives: its entries are too large for a task's stack.
+    pub fn init_in(out: &mut MaybeUninit<Self>) {
+        let p = out.as_mut_ptr();
+        // SAFETY: each field is written whole through its own pointer, each entry on its own
+        unsafe {
+            let entries = addr_of_mut!((*p).entries).cast::<Entry>();
+            for i in 0..ENTRIES {
+                entries.add(i).write(Entry {
+                    stage: Stage::Free,
+                    region: Region::default(),
+                    planes: Planes::default(),
+                    key: None,
+                    users: 0,
+                    token: 0,
+                    age: 0,
+                });
+            }
+            addr_of_mut!((*p).clock).write(0);
+            addr_of_mut!((*p).tokens).write(0);
         }
+    }
+
+    /// As `init_in`, by value, for a host.
+    pub fn new() -> Self {
+        let mut out = MaybeUninit::uninit();
+        Self::init_in(&mut out);
+        // SAFETY: made above
+        unsafe { out.assume_init() }
     }
 
     /// The entry of an equal file that is ready or cached, with one more user: a ready one keeps its token, a cached one starts a new

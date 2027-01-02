@@ -141,10 +141,10 @@ impl Tracks {
     /// A module's record went away (its machine rows are already cleared, so no voice runs): unbind its tracks without closing them in
     /// the DSP, release the pool references and free the client slot. A write already in flight ends by itself (its bytes are copied into the request, and
     /// the link is serialized, so a later load of the range lands after it). `per_client(i)` runs for each client slot of the module after its teardown and before its slot is freed (the old walk's place for the peak-window reset). The mask has bit `i` set for each client slot that was freed.
-    pub(crate) fn release<C: CoreApi, S: FileStorage>(
+    pub(crate) fn release<C: CoreApi>(
         &mut self,
         core: &C,
-        pool: &mut S,
+        pool: &mut dyn FileStorage,
         rec: usize,
         mut per_client: impl FnMut(usize),
     ) -> u32 {
@@ -273,7 +273,7 @@ impl Tracks {
     }
 
     /// Bounded overview copy; no file or PCM access in the UI task.
-    pub(crate) fn peaks<S: FileStorage>(&self, pool: &mut S, entry: Entry, answer: Answer) -> i32 {
+    pub(crate) fn peaks(&self, pool: &mut dyn FileStorage, entry: Entry, answer: Answer) -> i32 {
         let c = match self.client(entry.handle()) {
             Ok(c) => c,
             Err(e) => return e,
@@ -295,7 +295,7 @@ impl Tracks {
     }
 
     /// `dk_sample_pool_free` on a file storage: the adapter's largest free run in mono frames (0 without an adapter).
-    pub(crate) fn free<S: FileStorage>(&self, pool: &mut S, handle: u32) -> i32 {
+    pub(crate) fn free(&self, pool: &mut dyn FileStorage, handle: u32) -> i32 {
         match self.client(handle) {
             // SAFETY: the adapter's call
             Ok(_) => i32::try_from(unsafe { pool.free_frames() }).unwrap_or(i32::MAX),
@@ -304,7 +304,7 @@ impl Tracks {
     }
 
     /// One step of every track, in the UI loop. Without a stock adapter nothing runs.
-    pub(crate) fn tick<C: CoreApi, S: FileStorage>(&mut self, core: &C, pool: &mut S) {
+    pub(crate) fn tick<C: CoreApi>(&mut self, core: &C, pool: &mut dyn FileStorage) {
         if !pool.present() {
             return;
         }
@@ -326,7 +326,7 @@ impl Tracks {
     }
 
     /// Adapter to runtime: the storage was lost, all handles are invalid. The slot `pool_lost` of the service file calls it.
-    pub(crate) fn pool_lost<C: CoreApi, S: FileStorage>(&mut self, core: &C, pool: &mut S) {
+    pub(crate) fn pool_lost<C: CoreApi>(&mut self, core: &C, pool: &mut dyn FileStorage) {
         self.lost = self.lost.wrapping_add(1);
         // SAFETY: the core's log call
         unsafe {
@@ -345,13 +345,13 @@ impl Tracks {
 }
 
 /// The environment the track state machine runs in: the pool adapter's `dkpool_*` calls, the table writes, and the core for the platform facts and the log.
-struct Device<'a, C: CoreApi, S: FileStorage> {
+struct Device<'a, C: CoreApi> {
     core: &'a C,
-    pool: &'a mut S,
+    pool: &'a mut dyn FileStorage,
     writes: &'a mut Writes,
 }
 
-impl<C: CoreApi, S: FileStorage> Env for Device<'_, C, S> {
+impl<C: CoreApi> Env for Device<'_, C> {
     fn inspect(&mut self, path: &[u8]) -> Result<Inspect, i32> {
         let mut head = [0u8; 64];
         // SAFETY: the core's storage calls

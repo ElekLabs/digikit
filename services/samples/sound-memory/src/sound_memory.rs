@@ -6,6 +6,8 @@ use crate::memory::{Fault, Memory, Refused, State};
 use crate::pages::{Extent, Pages, HELD};
 use crate::region::Region;
 use crate::source::{Source, PAGE_BYTES};
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
 
 /// Regions that can be held at once.
@@ -33,23 +35,43 @@ pub struct SoundMemory<L: Link + 'static, S: Source + 'static> {
 }
 
 impl<L: Link, S: Source> SoundMemory<L, S> {
-    /// A memory over the range `[base, base + bytes)`; `None` when the range is not usable.
-    pub fn new(base: u32, bytes: u32, job: &'static FillJob<L, S>) -> Option<Self> {
-        Some(SoundMemory {
-            pages: Pages::new(base, bytes)?,
-            slots: [const {
-                Slot {
+    /// A memory over the range `[base, base + bytes)`, made where it lives: its slots are too large for a task's stack. `false`, with
+    /// `out` unmade, when the range is not usable.
+    pub fn init_in(
+        out: &mut MaybeUninit<Self>,
+        base: u32,
+        bytes: u32,
+        job: &'static FillJob<L, S>,
+    ) -> bool {
+        let Some(pages) = Pages::new(base, bytes) else {
+            return false;
+        };
+        let p = out.as_mut_ptr();
+        // SAFETY: each field is written whole through its own pointer, each slot on its own
+        unsafe {
+            addr_of_mut!((*p).pages).write(pages);
+            let slots = addr_of_mut!((*p).slots).cast::<Slot<S>>();
+            for i in 0..REGIONS {
+                slots.add(i).write(Slot {
                     generation: 0,
                     run: Extent { start: 0, count: 0 },
                     state: State::Gone,
                     queued: None,
                     released: false,
-                }
-            }; REGIONS],
-            turns: 0,
-            dead: false,
-            job,
-        })
+                });
+            }
+            addr_of_mut!((*p).turns).write(0);
+            addr_of_mut!((*p).dead).write(false);
+            addr_of_mut!((*p).job).write(job);
+        }
+        true
+    }
+
+    /// As `init_in`, by value, for a host.
+    pub fn new(base: u32, bytes: u32, job: &'static FillJob<L, S>) -> Option<Self> {
+        let mut out = MaybeUninit::uninit();
+        // SAFETY: made when `init_in` says so
+        Self::init_in(&mut out, base, bytes, job).then(|| unsafe { out.assume_init() })
     }
 
     /// The slot of `region`, while it is held.
@@ -85,15 +107,21 @@ impl<L: Link, S: Source> SoundMemory<L, S> {
 
     /// Start the fill that has waited longest.
     fn start<C: CoreApi>(&mut self, core: &C) {
-        let now = self.turns;
-        let next = (0..REGIONS)
-            .filter_map(|i| {
-                let slot = &self.slots[i];
-                let (source, turn) = slot.queued.filter(|_| slot.state == State::Waiting)?;
-                Some((i, source, now.wrapping_sub(turn)))
-            })
-            .max_by_key(|&(_, _, waited)| waited);
-        let Some((i, source, _)) = next else { return };
+        // the one whose turn came first
+        let mut next: Option<(usize, u32)> = None;
+        for (i, slot) in self.slots.iter().enumerate() {
+            let Some((_, turn)) = slot.queued.as_ref() else {
+                continue;
+            };
+            let waited = self.turns.wrapping_sub(*turn);
+            if slot.state == State::Waiting && next.is_none_or(|(_, longest)| waited > longest) {
+                next = Some((i, waited));
+            }
+        }
+        let Some((i, _)) = next else { return };
+        let Some((source, _)) = self.slots[i].queued else {
+            return;
+        };
         let order = Order {
             source,
             first_page: self.slots[i].run.start,
