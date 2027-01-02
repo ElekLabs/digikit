@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use crate::panel_input::{PanelInput, batch_level};
 use coldfire::{Bus, Cpu, InterruptPolicy};
 use dt2_firmware_loader::{decode_syx, parse};
 use emmc_card::{Card, CardIdentity};
@@ -478,15 +479,13 @@ pub struct Emulator {
     error: Option<String>,
     panel: device_profile::PanelProfile,
     held_masks: [u8; 16],
-    input_packets: VecDeque<u8>,
+    panel_input: PanelInput,
     input_irqs: u64,
-    rx_pending: bool,
     uart_ring_ptr: u32,
     uart_consume: u32,
     uart_callback: u32,
     uart_rx_isr: u32,
     input_ready: bool,
-    input_attempted_in_chunk: bool,
     midi: crate::midi::MidiPort,
     policy: ExecutionPolicy,
     softfloat: SoftfloatAbi,
@@ -1082,15 +1081,13 @@ impl Emulator {
             error: None,
             panel,
             held_masks: [0; 16],
-            input_packets: VecDeque::new(),
+            panel_input: PanelInput::new(ips),
             input_irqs: 0,
-            rx_pending: false,
             uart_ring_ptr,
             uart_consume,
             uart_callback,
             uart_rx_isr,
             input_ready: false,
-            input_attempted_in_chunk: false,
             midi: Default::default(),
             policy,
             softfloat,
@@ -1154,7 +1151,6 @@ impl Emulator {
 
     pub fn step_chunk(&mut self, budget: u32) -> Snapshot {
         let budget = budget.min(CHUNK_MAX);
-        self.input_attempted_in_chunk = false;
         self.learn_count_spin();
         let mut iterations = 0;
         #[cfg(feature = "cf-profile")]
@@ -2243,12 +2239,7 @@ impl Emulator {
             return Err("unknown panel encoder".into());
         }
         let packets = detents.unsigned_abs().div_ceil(128) as usize;
-        if self
-            .input_packets
-            .len()
-            .saturating_add(packets.saturating_mul(2))
-            > 1024
-        {
+        if !self.panel_input.has_room(packets) {
             return Err("panel input queue full".into());
         }
         #[cfg(feature = "diagnostic-events")]
@@ -2335,7 +2326,7 @@ impl Emulator {
                     .or((self.fs_starts == 0 && fs_not_needed).then_some(true))
             }),
             input_ready: self.input_ready,
-            input_pending: self.input_packets.len() + usize::from(self.rx_pending),
+            input_pending: self.panel_input.pending(),
             input_irqs: self.input_irqs,
             mainloop_hits: self.mainloop_hits,
             mainloop_pc: self.mainloop,
@@ -2387,16 +2378,20 @@ impl Emulator {
             || self.cpu.last_exception.is_some()
             || self.cpu.last_unimplemented.is_some()
             || self.cpu.d[4..8] != [0; 4]
-            || !self.input_packets.is_empty()
-            || self.rx_pending
             || self.bus.board.dspi1_irq()
             || self.irq1_pending
-            || self.input_attempted_in_chunk
             || self.midi.busy()
             || !self.bus.board.ram_matches(clear.entry, &clear.code)
         {
             return 0;
         }
+        // A queued panel packet is delivered at its due tick: the batch ends there.
+        let remaining = self
+            .panel_input
+            .due_in(self.cpu.icount)
+            .map_or(remaining, |due| {
+                remaining.min(u32::try_from(due).unwrap_or(u32::MAX))
+            });
         let count = clear.iterations(self.cpu.a[0], self.cpu.d[1], remaining);
         if count == 0 {
             return 0;
@@ -2508,11 +2503,8 @@ impl Emulator {
             || self.cpu.sr & 0xc000 != 0
             || self.cpu.last_exception.is_some()
             || self.cpu.last_unimplemented.is_some()
-            || !self.input_packets.is_empty()
-            || self.rx_pending
             || self.bus.board.dspi1_irq()
             || self.irq1_pending
-            || self.input_attempted_in_chunk
             || self.midi.din_busy()
             || self.midi.usb.active.is_some()
         {
@@ -2531,6 +2523,16 @@ impl Emulator {
             Some(due_in) => usb_wait.min(due_in),
             None => usb_wait,
         };
+        // A queued panel packet: idle up to the instruction that makes its delivery due.
+        let usb_wait = match self.panel_input.due_in(self.cpu.icount) {
+            Some(0) => return 0,
+            Some(due_in) => usb_wait.min(due_in),
+            None => usb_wait,
+        };
+        // Its receive interrupt waits: an idle loop cannot unmask it, so skip only while it cannot be taken.
+        if self.panel_input.irq_pending() && self.panel_irq_batch_level().is_none() {
+            return 0;
+        }
         if let Some(counter) = counter {
             let mut code = [0x52, 0xb9, 0, 0, 0, 0, 0x60, 0xf8];
             code[2..6].copy_from_slice(&counter.to_be_bytes());
@@ -2770,9 +2772,7 @@ impl Emulator {
     fn run_fast_loop<const PROF: bool>(&mut self, budget: u32) -> u32 {
         if budget == 0
             || self.error.is_some()
-            || self.rx_pending
             || self.irq1_pending
-            || !self.input_packets.is_empty()
             || self.midi.din_busy()
             || self.fs_clear_pending.is_some()
             || self.cpu.state != coldfire::RunState::Running
@@ -2813,6 +2813,20 @@ impl Emulator {
             } else {
                 limit = limit.min(self.cpu.icount.wrapping_add(calls).saturating_add(due_in));
             }
+        }
+        // Panel input: run up to the instruction that makes a queued packet due. A receive interrupt that waits for the priority mask
+        // ends the batch at the instruction that lowers the mask, as a masked timer does.
+        if let Some(due_in) = self.panel_input.due_in(self.cpu.icount) {
+            if due_in == 0 {
+                return 0;
+            }
+            limit = limit.min(self.cpu.icount.wrapping_add(calls).saturating_add(due_in));
+        }
+        if self.panel_input.irq_pending() {
+            let Some(panel_level) = self.panel_irq_batch_level() else {
+                return 0;
+            };
+            level = level.max(panel_level);
         }
         // A MIDI DIN output transfer on the wire: run up to the instruction that makes its completion due, then let `step_once`
         // offer the interrupt.
@@ -3156,8 +3170,7 @@ impl Emulator {
                 }
             }
         }
-        // `service_input` is a no-op unless a packet is queued or acknowledged.
-        if self.rx_pending || !self.input_packets.is_empty() {
+        if self.panel_input.wants_step(self.cpu.icount) {
             match self.service_input() {
                 Ok(true) => return,
                 Ok(false) => {}
@@ -3515,12 +3528,7 @@ impl Emulator {
     }
 
     fn queue_packet(&mut self, header: u8, value: u8) -> Result<(), String> {
-        if self.input_packets.len() > 1022 {
-            return Err("panel input queue full".into());
-        }
-        self.input_packets.push_back(header);
-        self.input_packets.push_back(value);
-        Ok(())
+        self.panel_input.push(header, value, self.cpu.icount)
     }
 
     fn input_state(&mut self) -> Option<(u32, u32, u32)> {
@@ -4618,41 +4626,8 @@ impl Emulator {
         }
     }
 
-    fn service_input(&mut self) -> Result<bool, String> {
-        if !self.rx_pending {
-            if self.input_packets.is_empty() || self.input_attempted_in_chunk {
-                return Ok(false);
-            }
-            self.input_attempted_in_chunk = true;
-            let Some((base, consumed, mut daddr)) = self.input_state() else {
-                return Ok(false);
-            };
-            self.input_ready = true;
-            self.mark(Mark::InputReady, "before_input_delivery");
-            let used = ((daddr - base).wrapping_sub(consumed)) & 1023;
-            let free = 1023 - used;
-            let packets = (free as usize / 2).min(self.input_packets.len() / 2);
-            for _ in 0..packets {
-                for _ in 0..2 {
-                    let byte = self.input_packets.pop_front().expect("whole packet");
-                    self.bus
-                        .board
-                        .write_guest(daddr, 1, u32::from(byte))
-                        .map_err(|_| "panel input ring write")?;
-                    daddr = base + ((daddr - base + 1) & 1023);
-                }
-            }
-            if packets != 0 {
-                self.bus
-                    .board
-                    .write32(TCD34_DADDR, daddr)
-                    .map_err(|_| "panel input DADDR write")?;
-                self.rx_pending = true;
-            }
-        }
-        if !self.rx_pending {
-            return Ok(false);
-        }
+    /// The panel receive interrupt's level as the interrupt controller has it: 0 while it is masked there.
+    fn panel_irq_level(&mut self) -> Result<u8, String> {
         let level = self
             .bus
             .board
@@ -4664,7 +4639,44 @@ impl Emulator {
             .board
             .read32(INTC1_BASE + 0x0c)
             .map_err(|_| "panel input IMRL")?;
-        if level == 0 || (imrl >> 26) & 1 != 0 || ((self.cpu.sr >> 8) & 7) >= u16::from(level) {
+        Ok(if (imrl >> 26) & 1 != 0 { 0 } else { level })
+    }
+
+    /// `panel_input::batch_level` for the running guest; an unreadable controller goes to `step_once`, which reports it.
+    fn panel_irq_batch_level(&mut self) -> Option<u8> {
+        let level = self.panel_irq_level().ok()?;
+        batch_level(level, (self.cpu.sr >> 8) & 7)
+    }
+
+    /// Write the due packets into the guest's receive ring, then offer the receive interrupt.
+    fn service_input(&mut self) -> Result<bool, String> {
+        let now = self.cpu.icount;
+        if !self.panel_input.irq_pending() {
+            let Some((base, consumed, mut daddr)) = self.input_state() else {
+                self.panel_input.retry(now);
+                return Ok(false);
+            };
+            self.input_ready = true;
+            self.mark(Mark::InputReady, "before_input_delivery");
+            let used = ((daddr - base).wrapping_sub(consumed)) & 1023;
+            let bytes = self.panel_input.take((1023 - used) as usize, now);
+            if bytes.is_empty() {
+                return Ok(false);
+            }
+            for byte in bytes {
+                self.bus
+                    .board
+                    .write_guest(daddr, 1, u32::from(byte))
+                    .map_err(|_| "panel input ring write")?;
+                daddr = base + ((daddr - base + 1) & 1023);
+            }
+            self.bus
+                .board
+                .write32(TCD34_DADDR, daddr)
+                .map_err(|_| "panel input DADDR write")?;
+        }
+        let level = self.panel_irq_level()?;
+        if batch_level(level, (self.cpu.sr >> 8) & 7).is_some() {
             return Ok(false);
         }
         let stack = if self.cpu.sr & 0x2000 == 0 && self.cpu.ctrl.cacr & 0x20 != 0 {
@@ -4686,7 +4698,7 @@ impl Emulator {
                 self.input_irqs += 1;
                 #[cfg(feature = "diagnostic-events")]
                 self.event(EventKind::InputIrq, u64::from(RX_VECTOR));
-                self.rx_pending = false;
+                self.panel_input.irq_taken();
                 Ok(true)
             }
             Ok(false) => Err("panel RX handler rejected".into()),
@@ -5280,10 +5292,8 @@ impl Emulator {
             w.u64(*v);
         }
         w.raw(&self.held_masks);
-        w.bytes(&self.input_packets.iter().copied().collect::<Vec<_>>());
-        w.bool(self.rx_pending);
+        self.panel_input.snap_save(&mut w);
         w.bool(self.input_ready);
-        w.bool(self.input_attempted_in_chunk);
         let k = &self.softfloat.counts;
         for v in [
             k.add_hits,
@@ -5507,10 +5517,14 @@ impl Emulator {
             *v = r.u64()?;
         }
         self.held_masks.copy_from_slice(r.raw(16)?);
-        self.input_packets = r.bytes()?.iter().copied().collect();
-        self.rx_pending = r.bool()?;
-        self.input_ready = r.bool()?;
-        self.input_attempted_in_chunk = r.bool()?;
+        if self.panel_input.snap_load(&mut r)? {
+            self.input_ready = r.bool()?;
+        } else {
+            self.panel_input.snap_load_legacy(&mut r, self.cpu.icount)?;
+            self.input_ready = r.bool()?;
+            // The older layout's once-a-chunk flag.
+            r.bool()?;
+        }
         let k = &mut self.softfloat.counts;
         for slot in [
             &mut k.add_hits,
@@ -6008,7 +6022,7 @@ mod tests {
                 "{file}: the RX interrupt of the delivered packets is taken"
             );
             assert!(
-                runtime.input_packets.is_empty(),
+                runtime.panel_input.pending() == 0,
                 "{file}: packets delivered"
             );
         }
@@ -6579,7 +6593,7 @@ mod tests {
         let original = emu.cpu.clone();
         for mode in 0..6 {
             emu.cpu = original.clone();
-            emu.input_packets.clear();
+            emu.panel_input = PanelInput::new(emu.ips);
             emu.bus.board.attach_time(Time::with_dtims(
                 TimerPolicy::Oracle,
                 vec![3],
@@ -6598,7 +6612,7 @@ mod tests {
                     emu.cpu.d[1] -= 1;
                 }
                 3 => {
-                    emu.input_packets.push_back(0);
+                    emu.panel_input.push(0x20, 0, emu.cpu.icount).unwrap();
                 }
                 4 => {
                     emu.bus.board.write8(clear.loop_pc, 0).unwrap();
@@ -7471,7 +7485,7 @@ mod tests {
             };
             let runtime = Emulator::new(&syx, None).unwrap();
             assert_eq!(runtime.cpu.icount, 0);
-            assert_eq!(runtime.input_packets.len(), 0);
+            assert_eq!(runtime.panel_input.pending(), 0);
             assert!(runtime.intro_callback_return >= MAIN_LOAD);
         }
     }
@@ -7484,12 +7498,12 @@ mod tests {
         let mut runtime = Emulator::new(&syx, None).unwrap();
         runtime.button(19, false).unwrap();
         assert!(
-            runtime.input_packets.is_empty(),
+            runtime.panel_input.pending() == 0,
             "initial release is a no-op, not receipt evidence"
         );
         runtime.button(21, true).unwrap();
         runtime.button(21, false).unwrap();
-        assert_eq!(runtime.input_packets, [0x22, 0x10, 0x22, 0]);
+        assert_eq!(runtime.panel_input.bytes(), [0x22, 0x10, 0x22, 0]);
         assert_eq!(runtime.held_masks[2], 0);
         assert_eq!(runtime.cpu.icount, 0);
     }
@@ -7505,18 +7519,18 @@ mod tests {
         runtime.button(2, true).unwrap();
         runtime.turn(1, 130).unwrap();
         assert_eq!(
-            runtime.input_packets,
+            runtime.panel_input.bytes(),
             [0x20, 1, 0x20, 3, 0x30, 127, 0x30, 3]
         );
-        runtime.input_packets = VecDeque::from(vec![0; 1024]);
+        while runtime.panel_input.push(0, 0, 0).is_ok() {}
         assert!(runtime.button(3, true).is_err());
         assert_eq!(runtime.held_masks[0], 3);
 
-        let before = runtime.input_packets.clone();
+        let before = runtime.panel_input.bytes();
         assert!(runtime.turn(1, i32::MIN).is_err());
-        assert_eq!(runtime.input_packets, before);
+        assert_eq!(runtime.panel_input.bytes(), before);
         assert!(runtime.turn(1, i32::MAX).is_err());
-        assert_eq!(runtime.input_packets, before);
+        assert_eq!(runtime.panel_input.bytes(), before);
     }
 }
 
