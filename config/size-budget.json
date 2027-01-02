@@ -30,8 +30,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 525312,
-      "reason": "2027-01-02: 524,204 B. The sample drawing, its texts and the sample viewport are linked into the modules that use them (-10.8 KB), which takes the package under the 533,168 B of main before SHOT's loop offers (+1.9 KB)."
+      "limit": 517120,
+      "reason": "2027-01-02: 515,792 B. The sample drawing, the chooser view and the other draws of one kind of user are linked into the modules that use them (-19.2 KB), which takes the package under the 533,168 B of main before SHOT's loop offers (+1.9 KB)."
     },
     "service/fx": {
       "limit": 96256,
