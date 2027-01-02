@@ -8,6 +8,9 @@ export const channelOf = (record: Pick<SavedRecord, 'source'> | undefined) => (r
 export const kindOf = (record: Pick<SavedRecord, 'source'> | undefined) => (record?.source ?? 0) >> 4;
 export const isAction = (record: Pick<SavedRecord, 'target'> | undefined) => (record?.target ?? 0) >> 5 === 3;
 
+/** The number of the FX track that a reply names. A module older than the field says 0; its devices have the FX track at 16. */
+export const fxTrackOf = (reply: { fxTrack: number }): number => reply.fxTrack || 16;
+
 /** The kinds of a source (DK_MIDI_*). */
 export const NRPN = 2;
 export const NOTE = 3;
@@ -32,12 +35,12 @@ export const identityOf = (mapping: Pick<Mapping, 'slot' | 'record'>) => {
 };
 
 /** The mappings by group, in the order of the device's screen: by track, FX after the tracks, the modules of actions, unusable records last. */
-export function trackGroups(mappings: readonly Mapping[]): { title: string; slots: number[] }[] {
+export function trackGroups(mappings: readonly Mapping[], fxTrack: number): { title: string; slots: number[] }[] {
   const order = (m: Mapping) => (m.state === State.UNUSABLE ? 0x2_0000_0000 : isAction(m.record) ? 0x1_0000_0000 + (m.record?.module ?? 0) : trackOf(m.record));
   const groups = new Map<number, { title: string; slots: number[] }>();
   for (const mapping of mappings.toSorted((a, b) => order(a) - order(b) || a.slot - b.slot)) {
     const key = order(mapping);
-    const title = key >= 0x2_0000_0000 ? 'Unknown' : key >= 0x1_0000_0000 ? mapping.module || 'Not loaded' : trackName(key);
+    const title = key >= 0x2_0000_0000 ? 'Unknown' : key >= 0x1_0000_0000 ? mapping.module || 'Not loaded' : trackName(key, fxTrack);
     const group = groups.get(key);
     if (group) group.slots.push(mapping.slot);
     else groups.set(key, { title, slots: [mapping.slot] });
@@ -97,7 +100,7 @@ export function learnText(learn: LearnReply): string[] {
   // an action has no track, and a key or a pad of the controller starts it
   const control = isAction(learn)
     ? `Step 2 of 2: send a note or CC. Action: ${knob}.`
-    : `Step 2 of 2: move a control on your controller. Knob: ${knob}, ${trackName(learn.track)}.`;
+    : `Step 2 of 2: move a control on your controller. Knob: ${knob}, ${trackName(learn.track, fxTrackOf(learn))}.`;
   const lines = [learn.stage === Stage.CONTROL ? control : 'Step 1 of 2: press a knob on the instrument.'];
   if (learn.refusal !== Refusal.NONE) lines.push(refusalText(learn.refusal));
   else if (learn.saved) lines.push(`${controlText(learn.source, learn.number)} saved for ${knob}.`);

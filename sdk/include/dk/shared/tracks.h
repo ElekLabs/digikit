@@ -6,8 +6,6 @@
 #ifndef DK_GEN_TRACKS_H
 #define DK_GEN_TRACKS_H
 
-/** The number of the FX track, on a device where digikit writes it. */
-#define DK_TRACK_FX 16u
 /** The name of the FX track. */
 #define DK_TRACK_FX_NAME "FX"
 /** The name of a track with a sound, before its number. */

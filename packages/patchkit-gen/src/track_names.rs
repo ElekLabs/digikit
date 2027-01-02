@@ -1,7 +1,7 @@
 //! The names of the tracks for code that cannot read a device file: the C header of the modules and the TypeScript of the Workbench
-//! (`patchkit gen`). The names are the model's (`Track`'s `Display`). One module is built for every device and its name function takes
-//! only the track number, so a number must have one name on all devices. The table of those names is the case list that the C and the
-//! TypeScript forms are tested against.
+//! (`patchkit gen`). The names are the model's (`Track`'s `Display`). The words are the same in all device files, because one module is
+//! built for all of them. Which number is the FX track differs: it comes after the tracks with a sound, so a caller asks the device for
+//! that count. The case list is what the C and the TypeScript forms are tested against.
 
 use crate::devgen::GenFile;
 use crate::error::*;
@@ -20,81 +20,61 @@ struct Names {
     /// The name of a track with a sound; ends in `{n}`.
     sound: String,
     fx: String,
-    /// The number of the FX track on the devices that write it.
-    fx_track: u8,
-    /// The name of each track that digikit shows: those with a sound, and a written FX track.
-    by_number: BTreeMap<u8, String>,
+    /// The name of each track of each device, by (the device's tracks with a sound, track number).
+    cases: BTreeMap<(u64, u8), String>,
 }
 
-fn same<T: PartialEq + Clone + std::fmt::Debug>(
-    slot: &mut Option<T>,
-    value: T,
-    what: &str,
-    device: &str,
-) -> Result<()> {
+fn same(slot: &mut Option<String>, value: &str, what: &str, device: &str) -> Result<()> {
     match slot {
-        Some(have) if *have != value => Err(err!(
-            "{device}: [[track]]: {what} is {value:?}, another device file says {have:?}: one module is built for all devices"
+        Some(have) if have != value => Err(err!(
+            "{device}: [[track]]: {what} is \"{value}\", another device file says \"{have}\": one module is built for all devices"
         )),
         _ => {
-            *slot = Some(value);
+            *slot = Some(value.to_string());
             Ok(())
         }
     }
 }
 
 fn names<'a>(devices: impl IntoIterator<Item = (&'a str, &'a TrackFacts)>) -> Result<Names> {
-    let (mut sound, mut fx, mut fx_track) = (None, None, None);
-    let mut by_number = BTreeMap::new();
+    let (mut sound, mut fx) = (None, None);
+    let mut cases = BTreeMap::new();
     for (device, facts) in devices {
         let tracks = facts.device_tracks().tracks();
-        for track in tracks
-            .all()
-            .filter(|t| t.kind().has_sound() || t.writable())
-        {
-            let name = track.to_string();
-            if let Some(have) = by_number.insert(track.number(), name.clone())
-                && have != name
-            {
-                return Err(err!(
-                    "{device}: [[track]]: track number {} is \"{name}\", another device file says \"{have}\": one module is built for all devices and `dk_track_name` (<dk/core/track_name.h>) and `trackName` (module-ui) take only the number. Give both the device's FX track (C: dk_device_track_count(); a module page: a field of its reply)",
-                    track.number()
-                ));
-            }
-            if track.kind() == Kind::Fx {
-                fx = Some(name);
-                fx_track = Some(track.number());
-            }
+        for track in tracks.all() {
+            cases.insert((facts.sound_count(), track.number()), track.to_string());
         }
-        for group in tracks.groups().filter(|g| g.kind().has_sound()) {
+        for group in tracks.groups() {
             let name = group.name();
-            if !name.ends_with("{n}") {
+            if group.kind() == Kind::Fx {
+                same(&mut fx, name, "the name of the FX track", device)?;
+            } else if name.ends_with("{n}") {
+                same(&mut sound, name, "the name of a track", device)?;
+            } else {
                 return Err(err!(
                     "{device}: [[track]]: the name of a track with a sound ends in {{n}}"
                 ));
             }
-            same(&mut sound, name.to_string(), "the name of a track", device)?;
         }
     }
-    match (sound, fx, fx_track) {
-        (Some(sound), Some(fx), Some(fx_track)) => Ok(Names {
-            sound,
-            fx,
-            fx_track,
-            by_number,
-        }),
+    match (sound, fx) {
+        (Some(sound), Some(fx)) => Ok(Names { sound, fx, cases }),
         _ => Err(err!(
-            "[[track]]: the device files name no track with a sound, or no FX track that is written"
+            "[[track]]: the device files name no track with a sound, or no FX track"
         )),
     }
 }
 
-/// One `[number, name]` on each line.
-fn cases(by_number: &BTreeMap<u8, String>) -> String {
+/// One `[tracks with a sound, number, name]` on each line.
+fn case_list(cases: &BTreeMap<(u64, u8), String>) -> String {
     let mut out = String::new();
-    for (number, name) in by_number {
+    for ((sound_count, number), name) in cases {
         let sep = if out.is_empty() { "" } else { ",\n" };
-        let _ = write!(out, "{sep}  [{number}, {}]", serde_json::json!(name));
+        let _ = write!(
+            out,
+            "{sep}  [{sound_count}, {number}, {}]",
+            serde_json::json!(name)
+        );
     }
     format!("[\n{out}\n]\n")
 }
@@ -106,18 +86,17 @@ pub fn files<'a>(
     let n = names(devices)?;
     let word = n.sound.trim_end_matches("{n}").to_uppercase();
     let header = format!(
-        "/**\n * @file dk/shared/tracks.h\n *\n * The numbers and names of the tracks. <dk/core/track_name.h> gives the name of a track. */\n/* Generated by `patchkit gen` from the device files ([[track]]). Do not edit. */\n#ifndef DK_GEN_TRACKS_H\n#define DK_GEN_TRACKS_H\n\n/** The number of the FX track, on a device where digikit writes it. */\n#define DK_TRACK_FX {}u\n/** The name of the FX track. */\n#define DK_TRACK_FX_NAME \"{}\"\n/** The name of a track with a sound, before its number. */\n#define DK_TRACK_NAME_WORD \"{word}\"\n\n#endif\n",
-        n.fx_track,
+        "/**\n * @file dk/shared/tracks.h\n *\n * The numbers and names of the tracks. <dk/core/track_name.h> gives the name of a track. */\n/* Generated by `patchkit gen` from the device files ([[track]]). Do not edit. */\n#ifndef DK_GEN_TRACKS_H\n#define DK_GEN_TRACKS_H\n\n/** The name of the FX track. */\n#define DK_TRACK_FX_NAME \"{}\"\n/** The name of a track with a sound, before its number. */\n#define DK_TRACK_NAME_WORD \"{word}\"\n\n#endif\n",
         n.fx.to_uppercase(),
     );
     let ts = format!(
-        "// Generated by `patchkit gen` from the device files ([[track]]). Do not edit.\n\n/** The number of the FX track, on a device where digikit writes it. */\nexport const FX_TRACK = {};\nexport const FX_TRACK_NAME = '{}';\n/** The name of a track with a sound; `{{n}}` stands for its number from 1. */\nexport const SOUND_TRACK_NAME = '{}';\n",
-        n.fx_track, n.fx, n.sound,
+        "// Generated by `patchkit gen` from the device files ([[track]]). Do not edit.\n\nexport const FX_TRACK_NAME = '{}';\n/** The name of a track with a sound; `{{n}}` stands for its number from 1. */\nexport const SOUND_TRACK_NAME = '{}';\n",
+        n.fx, n.sound,
     );
     Ok(vec![
         (HEADER_OUT.to_string(), header),
         (TS_OUT.to_string(), ts),
-        (CASES_OUT.to_string(), cases(&n.by_number)),
+        (CASES_OUT.to_string(), case_list(&n.cases)),
     ])
 }
 

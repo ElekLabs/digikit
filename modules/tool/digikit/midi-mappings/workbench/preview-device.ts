@@ -19,6 +19,8 @@ const LIST_PAGE = 6;
 export class SampleDevice {
   readonly #mappings: SampleMapping[];
   #revision = 1;
+  /** The number of the FX track that the replies name; 0 as a module that is older than the field. */
+  fxTrack = 16;
   /** A refusal that every write gets, for the tests and the pictures. */
   refuse = Refusal.NONE;
   learn = { stage: Stage.OFF, refusal: Refusal.NONE, saved: false, number: 0, name: '', track: 0, target: 0 };
@@ -56,6 +58,7 @@ export class SampleDevice {
         revision: this.#revision,
         mappings: rest.slice(0, LIST_PAGE).map((mapping) => ({ slot: mapping.slot, name: mapping.name, state: mapping.state ?? State.WORKS, record: recordOf(mapping) })),
         next: rest.length > LIST_PAGE ? rest[LIST_PAGE]!.slot : 0,
+        fxTrack: this.fxTrack,
       };
     },
     change: ({ slot, seen, number, channel, from, to }) => {
@@ -85,7 +88,7 @@ export class SampleDevice {
       this.learn = { ...this.learn, stage: Stage.OFF };
       return { refusal: Refusal.NONE };
     },
-    learn: () => this.learn,
+    learn: () => ({ ...this.learn, fxTrack: this.fxTrack }),
   };
 }
 

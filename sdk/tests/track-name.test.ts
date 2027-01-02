@@ -9,5 +9,5 @@ test('dk_track_name gives each track the name of the device model, in capitals',
     includes: ['sdk/include'],
     warnings: ['-Wall', '-Wextra', '-Werror'],
   });
-  expect(harness.run({ timeoutMs: 60_000, args: cases.flatMap(([number, name]) => [String(number), String(name)]) }).status).toBe(0);
+  expect(harness.run({ timeoutMs: 60_000, args: cases.flat().map(String) }).status).toBe(0);
 }, 120_000);

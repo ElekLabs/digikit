@@ -77,8 +77,8 @@ message Record {
   uint32 source = 1;
   // The CC or note number, or the NRPN number.
   uint32 number = 2;
-  // The kind of the target in the high 3 bits (1 and 2 a knob, 3 an action), the track of a knob in the low 5 bits (16 is
-  // the FX track).
+  // The kind of the target in the high 3 bits (1 and 2 a knob, 3 an action), the track of a knob in the low 5 bits (the
+  // fx_track of the reply is the FX track).
   uint32 target = 3;
   // The knob's value at CC value 0 and at CC value 127.
   uint32 from = 4;
@@ -107,6 +107,8 @@ message ListReply {
   uint32 revision = 1;
   repeated Mapping mappings = 2 [(dk.max_count) = 6];
   uint32 next = 3;
+  // The number of the FX track. 0: the module is older than this field; each of its devices has the FX track at 16.
+  uint32 fx_track = 4;
 }
 
 message ChangeRequest {
@@ -148,6 +150,8 @@ message LearnReply {
   uint32 source = 7;
   // What is selected or was last saved, as Record.target; 0 when there is nothing.
   uint32 target = 8;
+  // As ListReply.fx_track.
+  uint32 fx_track = 9;
 }
 
 message WriteReply {

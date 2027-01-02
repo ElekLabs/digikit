@@ -29,7 +29,7 @@ uint32_t mapping_group(const dk_midi_row *row)
 
 void mapping_text_group(char out[MAPPING_TEXT_BYTES], uint32_t group, const action_list *actions)
 {
-    if (group <= MAPPING_GROUP_FX) {
+    if (group <= dk_device_track_count()) {
         dk_track_name(out, MAPPING_TEXT_BYTES, group);
         return;
     }
