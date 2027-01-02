@@ -72,7 +72,12 @@ export const LAYERS = [
   {
     name: 'components',
     // the drawing sources of the system package are the same layer as the component headers; dk/ui/ui.h includes every component
-    files: [`${UI}/components/**`, `${UI}/ui.h`, `${PACKAGE}/src/**`],
+    files: [
+      `${UI}/components/**`,
+      `${UI}/ui.h`,
+      `${PACKAGE}/src/**`,
+      'sdk/src/ui/{browser_view,page_dots,page_row,param_page,scroll_page}.{c,h}',
+    ],
     uses: [...DRAWING, 'layout', 'widgets', 'keynames'],
     instead:
       'a component handles no keys: take the state as a view struct and leave keys and focus to the controls layer',
@@ -85,8 +90,8 @@ export const LAYERS = [
   },
   {
     name: 'controls',
-    // keys and focus; the focus folder of the package joins them to the components
-    files: [`${UI}/controls/**`, `${UI}/gen/focus_consts.h`, `${PACKAGE}/focus/**`],
+    // keys and focus; the SDK's focus draws and chooser view join them to the components
+    files: [`${UI}/controls/**`, `${UI}/gen/focus_consts.h`, 'sdk/src/ui/focus/**', 'sdk/src/chooser/view.c'],
     uses: [...DRAWING, 'layout', 'widgets', 'components', 'keys', 'keynames', 'system'],
     instead: 'move the shared part down into a component or a widget',
   },

@@ -1,7 +1,8 @@
-/* core/ui-components: the sample chooser's view (<dk/ui/controls/chooser_view.h>), a composite of the focus and the drawing components of the package. The module owns the state and the flow; this reads
-   both on every call (immediate mode) and keeps nothing. Linked into the system package and compiled by the host stories. */
-#include "focus_internal.h"
-#include "../src/scroll_page.h"
+/* The chooser view (<dk/ui/controls/chooser_view.h>), a composite of the focus and the drawing components. The module owns the state and the flow; this reads both on every call (immediate mode) and
+   keeps nothing. A module that draws it links this (with the draws of ../ui/focus/ and the text page); the host stories compile the same file. */
+#include "../ui/focus/draws.h"
+#include "../ui/scroll_page.h"
+#include "../ui/style_load.h"
 #include <dk/core/module.h>
 #include <dk/core/status.h>
 #include <dk/platform/input_event.h>
@@ -23,14 +24,14 @@ static void copy_text(char *to, uint32_t cap, const char *from)
     to[i] = 0;
 }
 
-/* A refusal is logged on the device (a warning event with `what` and `value`, like the style structs of the package); a host build has no log. */
+/* A refusal is logged on the device (a warning event with `what` and `value`, as for a style struct); a host build has no log. */
 static void refuse(const char *what, uint32_t value)
 {
 #if __STDC_HOSTED__
     (void)what;
     (void)value;
 #else
-    dk_ui_style_refused(what, value);
+    DK_UI_STYLE_REFUSED(what, value);
 #endif
 }
 
@@ -45,7 +46,7 @@ static int32_t level_ok(int32_t level)
     return level >= 0 && level < DK_CHOOSER_LEVELS;
 }
 
-/* The flow's structs as this runtime reads them, the one rule of the structs the package only reads: a field past the caller's `size` stays zero, so it reads as absent; a `size` below the first
+/* The flow's structs as this code reads them, the one rule of the structs it only reads: a field past the caller's `size` stays zero, so it reads as absent; a `size` below the first
    version is refused. 1 when `out` can be used. */
 static int32_t rows_load(const dk_chooser_rows *in, dk_chooser_rows *out)
 {

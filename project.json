@@ -59,6 +59,7 @@
         "{workspaceRoot}/sdk/include/**/*.{h,inc}",
         "{workspaceRoot}/runtime/core/include/**/*.h",
         "{workspaceRoot}/runtime/apps/ui-components/**/*.{c,h}",
+        "{workspaceRoot}/sdk/src/**/*.{c,h}",
         "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*.{c,h}",
         "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
         "{workspaceRoot}/**/*_screen.{c,h}",

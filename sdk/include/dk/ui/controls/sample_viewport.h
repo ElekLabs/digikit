@@ -105,7 +105,8 @@ int32_t dk_sample_viewport_loop(dk_sample_viewport *vp, uint32_t frame);
 int32_t dk_sample_viewport_zoom(dk_sample_viewport *vp, int32_t delta);
 
 /**
- * Returns the frame for a START or END parameter word: `frames` * `word` / 0x7f00, rounded down.
+ * Returns the frame for a START or END parameter word: `frames` * `word` / 0x7f00, rounded to the nearest frame (a half goes up).
+ * Use it for each marker that you draw or play, so that the picture and the sound agree.
  * @param frames the length of the sample in frames
  * @param word the START or END word, 0 to 0x7f00; a larger word gives the end
  * @return the frame, 0 to `frames`

@@ -1,5 +1,4 @@
-/* core/ui-components: the rules of the sample chooser's rows (<dk/chooser/logic.h>): sort, find, and whether a folder is gone. Pure functions, no state. Linked into the
-   system package and compiled by the host tests; see param_row.c. */
+/* The rules of the chooser's rows (<dk/chooser/logic.h>): sort, find, and whether a folder is gone. Pure functions, no state. */
 #include <dk/chooser/logic.h>
 #include <dk/core/status.h>
 

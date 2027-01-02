@@ -1,4 +1,5 @@
 # The exports of the system package that do not have users of more than one kind (tools/nx/package-users.mjs, `node tools/nx/package-users.mjs --list`).
+# A call from the package's own C counts as a user too, as the menu does.
 # The package holds what mostly everything shares: prefer linking a new drawing or rule from sdk/src into the module that calls it.
 
 [[exception]]
@@ -18,28 +19,6 @@ names = [
 ]
 
 [[exception]]
-reason = "The chooser view and its row rules: only SHOT, through the sample picker. Open: link them into the module too."
-names = [
-    "dk_chooser_dir_gone",
-    "dk_chooser_row_find",
-    "dk_chooser_row_insert",
-    "dk_chooser_view_attach_sized",
-    "dk_chooser_view_draw",
-    "dk_chooser_view_input",
-    "dk_chooser_view_select",
-    "dk_chooser_view_selected",
-    "dk_chooser_view_set_folder",
-    "dk_chooser_view_set_info",
-    "dk_chooser_view_set_level",
-    "dk_chooser_view_set_panel",
-    "dk_chooser_view_show",
-    "dk_path_parent",
-    "dk_path_split",
-    "dk_text_secs",
-    "dk_text_size",
-]
-
-[[exception]]
 reason = "The parameter table as one kind of user reads and turns it today; the store of the values is in the package."
 names = [
     "dk_param_find",
@@ -50,36 +29,40 @@ names = [
 ]
 
 [[exception]]
-reason = "Components and helpers of the design system that no module or service calls today. Open: drop or link them into a module."
+reason = "The focus state and its behaviour are one Rust owner in the package, so a module cannot carry a part of it. The cells of a focus: only mantra."
 names = [
-    "dk_canvas_sub_counted_into",
-    "dk_focus_list_draw",
-    "dk_param_cell_draw",
-    "dk_param_cell_draw_picture",
-    "dk_param_page_draw",
-    "dk_param_text",
-    "dk_search_bar_draw",
+    "dk_focus_add_cells",
+    "dk_focus_cells_page",
+    "dk_focus_cells_pages",
+    "dk_focus_peeked_cell",
 ]
 
 [[exception]]
-reason = "Components and helpers that only tool modules call today."
+reason = "The focus state and its behaviour are one Rust owner in the package. The side panel and the scroll page of a focus: the chooser view, which SHOT links, reaches them through these calls."
+names = [
+    "dk_focus_add_panel",
+    "dk_focus_add_scroll",
+    "dk_focus_focused",
+    "dk_focus_panel_selected",
+    "dk_focus_panel_show",
+    "dk_focus_panel_shown",
+    "dk_focus_panel_top",
+    "dk_focus_scroll_set",
+    "dk_focus_scroll_to_top",
+    "dk_focus_scroll_top",
+    "dk_focus_set",
+]
+
+[[exception]]
+reason = "Its code is the column layout and the scroll text that other exports hold (dk_column_row_draw, dk_search_bar_advance); linked, a module would carry a second copy of both. One user: shortcut-manager."
 names = [
     "dk_column_row_advance",
-    "dk_focus_add_cells",
-    "dk_focus_add_list",
-    "dk_focus_cells_page",
-    "dk_focus_cells_pages",
-    "dk_focus_init_sized",
-    "dk_focus_list_select",
-    "dk_focus_list_selected",
-    "dk_focus_list_shown",
-    "dk_focus_list_top",
-    "dk_focus_peeked_cell",
-    "dk_focus_route",
-    "dk_page_dots_draw",
+]
+
+[[exception]]
+reason = "A loop over the cell draw that the package holds for dk_param_cell_draw: the export costs the loop and a name. One user: mantra."
+names = [
     "dk_param_row_draw",
-    "dk_text_equal",
-    "dk_text_itoa",
 ]
 
 [[exception]]

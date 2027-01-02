@@ -425,7 +425,7 @@ static void the_event_names_the_cause_and_the_call(void)
         assert(reported(status, CALL_ZOOM) == status);
     for (uint32_t i = 0; i < 3; i++)
         assert(logged[i][0] == i + 1 && logged[i][1] == CALL_ZOOM);
-    assert(logged_kind == DK_LOG_VIEWPORT_REFUSED && logged_flags == LOG_F_ERROR);
+    assert(logged_kind == DK_LOG_VIEWPORT_REFUSED && logged_flags == DK_LOG_F_ERROR);
 }
 
 static void a_page_that_draws_with_a_bad_state_every_pass_logs_once(void)

@@ -1,10 +1,13 @@
 // What may sit in the always loaded part: the decision over who uses each export that the system package serves. The package holds what
-// mostly everything shares, so an export needs users of more than one kind, or the DIGIKIT menu itself; anything else is linked into the
+// mostly everything shares, so an export needs users of more than one kind, the DIGIKIT menu, or the package's own code
+// (package-callers.ts); anything else is linked into the
 // module that uses it (sdk/src) or stands in the list of exceptions with its reason (config/package-users.toml). Pure: the names, the
 // users and the exceptions are given (tools/nx/package-users.mjs reads them).
 
 /** The owner name of the DIGIKIT menu, which is part of the package. */
 export const MENU = 'menu';
+/** The owner name of the system package's own code: it calls the export, so the code is there whoever else does. */
+export const PACKAGE = 'package';
 
 export interface UserException {
   reason: string;
@@ -14,14 +17,14 @@ export interface UserException {
 export interface PackageUse {
   /** The names of the imports that the system package serves. */
   exports: string[];
-  /** Export name to its users: `menu`, or `kind/...` (`machine/author/name`, `service/lfo`). */
+  /** Export name to its users: `menu`, `package`, or `kind/...` (`machine/author/name`, `service/lfo`). */
   users: ReadonlyMap<string, readonly string[]>;
   exceptions: UserException[];
 }
 
-/** Is an export with these users shared: the menu calls it, or users of at least two kinds do. */
+/** Is an export with these users shared: the menu or the package calls it, or users of at least two kinds do. */
 export function isShared(users: readonly string[]): boolean {
-  return users.includes(MENU) || new Set(users.map((u) => u.split('/')[0])).size > 1;
+  return users.includes(MENU) || users.includes(PACKAGE) || new Set(users.map((u) => u.split('/')[0])).size > 1;
 }
 
 /** What the package holds against the rule, as messages; none when every export is shared or excepted and every exception is needed. */

@@ -3457,8 +3457,8 @@ fn log_kinds_h(sdk: &Sdk) -> String {
     );
     let _ = writeln!(
         s,
-        "/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */\n#define DK_LOG_F_KEEP {}\n",
-        sdk.log.f_keep
+        "/** A flag of `dk_log_event`: the event is an error; the log keeps it also when debug is off. */\n#define DK_LOG_F_ERROR {}\n/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */\n#define DK_LOG_F_KEEP {}\n",
+        sdk.log.f_error, sdk.log.f_keep
     );
     s.push_str("enum {\n");
     for k in &sdk.log.kind {

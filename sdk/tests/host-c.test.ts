@@ -10,14 +10,14 @@ interface FontWidths {
 const smallFont = small as FontWidths;
 
 // the C of the components that the system package serves to modules (runtime/apps/ui-components): the host tests compile the same files as the device
-const paramComponents = ['sub_canvas', 'param_row', 'param_page'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
+const paramComponents = [...['sub_canvas', 'param_row'].map((n) => `runtime/apps/ui-components/src/${n}.c`), 'sdk/src/ui/param_page.c'];
 const subCanvas = 'runtime/apps/ui-components/src/sub_canvas.c';
 // the drawings and rules of the sample widgets, which a module links into itself
 const playMark = 'sdk/src/sample/ui/play_mark.c';
 const frameWindow = ['sdk/src/sample/frame_window.c', 'sdk/src/sample/fraction.c'];
 const waveformParts = [...frameWindow, ...['peaks', 'range_markers', 'playhead', 'waveform'].map((n) => `sdk/src/sample/ui/${n}.c`)];
 // the list, bar and panel components of the same package (the draws a test of a page or of a component's contract calls)
-const listComponents = ['sub_canvas', 'scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar', 'page_dots', 'scroll_text'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
+const listComponents = ['sub_canvas', 'scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar', 'scroll_text'].map((n) => `runtime/apps/ui-components/src/${n}.c`).concat('sdk/src/ui/page_dots.c');
 
 function runHostC(source: string, ...extra: string[]) {
   buildCHarness({ sources: [source, ...extra], includes: ['sdk/include'] }).run({ timeoutMs: 10_000 });
@@ -64,10 +64,9 @@ it('splits a row into fixed and flex columns and draws their texts aligned, the 
 }, 40_000);
 
 it('wraps a text page so that its rows give back every character, measured with the digikit font', () => {
-  const dir = 'runtime/apps/ui-components/src';
   buildCHarness({
-    sources: ['sdk/tests/ui/scroll_page_wrap.c', ...listComponents, `${dir}/scroll_page.c`],
-    includes: ['sdk/include', dir],
+    sources: ['sdk/tests/ui/scroll_page_wrap.c', ...listComponents, 'sdk/src/ui/page_row.c', 'sdk/src/ui/scroll_page.c'],
+    includes: ['sdk/include', 'sdk/src/ui'],
     defines: [`SMALL_WIDTHS="${smallFont.widths}"`, `SMALL_SPACING=${smallFont.spacing}`],
   }).run({ timeoutMs: 10_000 });
 }, 40_000);
@@ -94,12 +93,12 @@ it('takes the markers of a moved loop at the next pass as each case of the table
 
 it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () => {
   const dir = 'runtime/apps/ui-components/src';
-  runHostC('sdk/tests/sample/info_lines.c', 'sdk/src/sample/slot_text.c', 'sdk/src/chooser/file_info.c', 'sdk/src/chooser/info_lines.c', `${dir}/text.c`, `${dir}/path.c`);
+  runHostC('sdk/tests/sample/info_lines.c', 'sdk/src/sample/slot_text.c', 'sdk/src/chooser/file_info.c', 'sdk/src/chooser/info_lines.c', 'sdk/src/core/text.c', `${dir}/text.c`, `${dir}/path.c`);
 }, 40_000);
 
 it('tells the module its result when the chooser view is gone, over a pool that closes late', () => {
   const dir = 'runtime/apps/ui-components/src';
-  runHostC('sdk/tests/chooser/screen.c', 'sdk/src/chooser/chooser.c', 'sdk/src/chooser/screen.c', 'sdk/src/chooser/file_info.c', 'sdk/src/chooser/info_lines.c', 'sdk/src/sample/slot_text.c', ...['row_sort', 'text', 'path'].map((n) => `${dir}/${n}.c`));
+  runHostC('sdk/tests/chooser/screen.c', 'sdk/src/chooser/chooser.c', 'sdk/src/chooser/screen.c', 'sdk/src/chooser/file_info.c', 'sdk/src/chooser/info_lines.c', 'sdk/src/sample/slot_text.c', 'sdk/src/chooser/row_sort.c', 'sdk/src/core/path.c', 'sdk/src/core/text.c', ...['text', 'path'].map((n) => `${dir}/${n}.c`));
 }, 40_000);
 
 it('reads and writes big-endian 32-bit fields', () => {
@@ -107,11 +106,11 @@ it('reads and writes big-endian 32-bit fields', () => {
 }, 40_000);
 
 it('bounds every text helper to its buffer and formats numbers', () => {
-  runHostC('sdk/tests/core/text.c', 'runtime/apps/ui-components/src/text.c');
+  runHostC('sdk/tests/core/text.c', 'runtime/apps/ui-components/src/text.c', 'sdk/src/core/text.c');
 }, 40_000);
 
 it('joins, splits and names paths within the public limit', () => {
-  runHostC('sdk/tests/core/path.c', 'runtime/apps/ui-components/src/path.c', 'runtime/apps/ui-components/src/text.c');
+  runHostC('sdk/tests/core/path.c', 'runtime/apps/ui-components/src/path.c', 'sdk/src/core/path.c', 'runtime/apps/ui-components/src/text.c');
 }, 40_000);
 
 it('the native page callback reports H and level independently and rejects short frames', () => {

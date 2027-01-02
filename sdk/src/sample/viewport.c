@@ -23,8 +23,6 @@ enum { STATE_SIZE = 32, STATE_VERSION = 2 };
 enum { WORD_FULL = 0x7f00 };
 /* The largest zoom step (16 doublings). */
 enum { STEPS_MAX = 128 };
-/* The error flag of a log event (dkrt_sdk::logk::F_ERROR). */
-enum { LOG_F_ERROR = 1 };
 /* The calls, the `call` argument of the VIEWPORT_REFUSED event. */
 enum { CALL_INIT = 1, CALL_ENTER, CALL_SYNC, CALL_ZOOM, CALL_LOOP };
 
@@ -49,7 +47,7 @@ static int32_t __attribute__((noinline)) reported(int32_t status, uint32_t call)
     if (status < 0 && !(said & (1u << -status))) {
         uint32_t a[5] = {(uint32_t)-status, call, 0, 0, 0};
         said |= 1u << -status;
-        dk_log_event(DK_LOG_VIEWPORT_REFUSED, LOG_F_ERROR, a);
+        dk_log_event(DK_LOG_VIEWPORT_REFUSED, DK_LOG_F_ERROR, a);
     }
     return status;
 }
@@ -265,9 +263,4 @@ int32_t dk_sample_viewport_zoom(dk_sample_viewport *vp, int32_t delta)
         v->first = fit_first(v, minus_floor(at, offset), new_span);
     }
     return reported(status, CALL_ZOOM);
-}
-
-uint32_t dk_frame_window_frame_of_word(uint32_t frames, uint32_t word)
-{
-    return dk_sample_fraction(frames, word < WORD_FULL ? word : WORD_FULL, WORD_FULL);
 }

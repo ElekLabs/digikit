@@ -1,5 +1,5 @@
-/* core/ui-components: the page dots (<dk/ui/components/page_dots.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
-#include "ui_components.h"
+/* The page dots (<dk/ui/components/page_dots.h>). A module that draws them links this. */
+#include "style_load.h"
 #include <dk/ui/components/page_dots.h>
 
 void dk_page_dots_draw(const dk_canvas *c, uint32_t current, uint32_t count,

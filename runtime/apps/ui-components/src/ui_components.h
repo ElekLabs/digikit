@@ -12,22 +12,7 @@ void dk_ui_style_refused(const char *what, uint32_t value);
 #define DK_UI_STYLE_REFUSED(name, size) dk_ui_style_refused(name, size)
 #endif
 #include "../../../../sdk/src/ui/style_load.h"
-
-/** Row `i` of a resolved view into `out`, whichever source it has (the row function, or the array at its stride); `out` is zeroed first (package-internal). */
-void dk_browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out);
-
-/** The rows of `text` wrapped for the box `c` (package-internal: the focus's page draw sets them in its scroll component). */
-struct dk_page_lines;
-uint32_t dk_scroll_page_rows(const dk_canvas *c, const struct dk_page_lines *lines);
-
-/** The view and the style of a browser list call, resolved once (`view` and `style` over the stock ones, as `dk_ui_style_load` does). `style` NULL is the stock style.
- *  @return 1 when `v` and `s` hold what to draw with; 0 after the loud refusal (draw nothing). */
-int dk_browser_list_resolve(const dk_browser_view *view, dk_browser_view *v,
-                            const dk_browser_list_style *style, dk_browser_list_style *s);
-
-/** The draw of `dk_browser_list_draw` over a view and a style that were resolved already (private: the focus's draw resolves once and sets the cursor). */
-uint32_t dk_browser_list_draw_resolved(const dk_canvas *c, const dk_browser_view *v,
-                                       const dk_browser_list_style *s);
+#include "../../../../sdk/src/ui/browser_view.h"
 
 /** Draws one cell with an already resolved style (private: the row and the page resolve once per call, the cell imports resolve their own). */
 void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,

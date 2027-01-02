@@ -1,8 +1,8 @@
-/* Stories of the text page (src/scroll_page.h, package-internal): a read-only page that the scroll component of a focus moves, the text wrapped by the width of its box. */
+/* Stories of the text page (sdk/src/ui/scroll_page.h): a read-only page that the scroll component of a focus moves, the text wrapped by the width of its box. */
 #include <dk/ui/ui.h>
-#include "../../../../sdk/stories/stories.h"
+#include "../stories.h"
 #include "scroll_page.h"
-#include "focus_internal.h"
+#include "focus/draws.h"
 
 static const char *const page_text[] = {"SAMPLE 2",
                                         "KICK808",

@@ -5,18 +5,14 @@
    An END one frame after START counts as that close too: one frame cannot loop, and a modulation that crosses passes it. */
 #ifndef SHOT_PIECE_H
 #define SHOT_PIECE_H
+#include <dk/peer/frame_of_word.h>
 #include <stdint.h>
 #include "shot_params.h"
 
-/* The frame of a START, END or loop word (0 to 0x7f00, a word outside gives the end it passed): frames * word / 0x7f00 rounded, at most frames. In 32 bits. */
+/* The frame of a START, END or loop word (0 to 0x7f00, a word outside gives the end it passed): the SDK's one rule (<dk/peer/frame_of_word.h>) for a signed word. */
 static inline __attribute__((always_inline)) uint32_t shot_frame_of(int32_t word, uint32_t frames)
 {
-    uint32_t w = word < 0 ? 0 : (uint32_t)word > 0x7f00u ? 0x7f00u : (uint32_t)word;
-    uint32_t whole = frames / 32512u, rest = (frames % 32512u) * w;
-    uint32_t f = whole * w + rest / 32512u;
-    if (2 * (rest % 32512u) >= 32512u)
-        ++f;
-    return f > frames ? frames : f;
+    return dk_frame_of_word_inline(frames, word < 0 ? 0 : (uint32_t)word);
 }
 
 /* The shortest piece of a sample of `frames` frames: the frames of the closest the knobs go, at least 2, at most the sample. */

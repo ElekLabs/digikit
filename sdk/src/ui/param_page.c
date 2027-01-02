@@ -1,10 +1,10 @@
-/* core/ui-components: the parameter page (<dk/ui/components/param_page.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
+/* The parameter page (<dk/ui/components/param_page.h>): a grid of the package's parameter cells. A module that draws it links this. */
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_page.h>
 #include <dk/ui/layout/grid.h>
 #include <dk/ui/layout/knob_grid.h>
-#include "ui_components.h"
+#include "style_load.h"
 
 void dk_param_page_draw(const dk_canvas *c, const dk_param_cell *cells, uint32_t n,
                         const dk_glyph *knob, const dk_param_page_style *page,
@@ -21,7 +21,10 @@ void dk_param_page_draw(const dk_canvas *c, const dk_param_cell *cells, uint32_t
     if (page &&
         !dk_ui_style_load(&own, sizeof own, page, DK_PARAM_PAGE_STYLE_SIZE_V1, "param_page_style"))
         return;
-    if (!dk_ui_row_style_resolve(&cell_style, style))
+    cell_style =
+        dk_param_row_style_stock(); /* checked here: a refused style draws no cell, and says so once */
+    if (style && !dk_ui_style_load(&cell_style, sizeof cell_style, style,
+                                   DK_PARAM_ROW_STYLE_SIZE_V1, "param_row_style"))
         return;
     page = &own;
     if (page->cols < 1)
@@ -31,7 +34,6 @@ void dk_param_page_draw(const dk_canvas *c, const dk_param_cell *cells, uint32_t
                          (int32_t)c->height - page->y);
     for (uint32_t k = 0; k < page->cols * page->rows; k++) {
         dk_sub_canvas cell = dk_layout_grid_cell(&area.canvas, &grid, k);
-        dk_param_cell_draw_resolved(&cell.canvas, k < n ? &cells[k] : &empty, 0, 0, knob,
-                                    &cell_style);
+        dk_param_cell_draw(&cell.canvas, k < n ? &cells[k] : &empty, knob, &cell_style);
     }
 }

@@ -1,7 +1,7 @@
-/* Stories of the plain list of a focus (`dk_focus_list_draw_plain`, focus/focus_internal.h), the stock sample browser's look. They sit beside the component: it is the package's own, no module calls it. */
+/* Stories of the plain list of a focus (`dk_focus_list_draw_plain`, sdk/src/ui/focus/draws.h), the stock sample browser's look. */
 #include <dk/ui/ui.h>
-#include "../../../../sdk/stories/stories.h"
-#include "focus_internal.h"
+#include "../stories.h"
+#include "focus/draws.h"
 
 /* The plain list of a focus (`dk_focus_list_draw_plain`), the look of the stock sample browser (finding 234): a folder bar over rows at pitch 8 that the window follows. `presses` DOWN presses, with FUNC
    held for the first when `func`; the keys go through dk_focus_route as in a module. */

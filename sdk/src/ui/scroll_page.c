@@ -1,39 +1,12 @@
-/* core/ui-components: the text page of a focus (<dk/ui/components/scroll_page.h>, `dk_focus_scroll_page_draw`). Linked into the system package and compiled by the host stories; see side_panel.c. */
-#include "ui_components.h"
-#include <dk/ui/components/column_row.h>
+/* scroll_page.h. A module that draws such a page links this. */
+#include "page_row.h"
 #include "scroll_page.h"
+#include <dk/ui/components/column_row.h>
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/layout/list_area.h>
 
 /* a row is drawn through a sub canvas, which draws at most DK_CANVAS_TEXT_MAX characters (the NUL not counted): a longer row would lose its end */
 enum { PAGE_PITCH = 8, PAGE_ROW_MAX = DK_CANVAS_TEXT_MAX };
-
-uint32_t dk_page_row(const dk_canvas *c, const char *text, uint32_t *pos, int32_t room)
-{
-    uint32_t start = *pos, len = 0, cut, brk = 0;
-    int32_t used = 0;
-    char one[2] = {0, 0};
-    /* a width is the glyphs plus the font's spacing between neighbours, so a row summed character by character adds that spacing itself */
-    const int32_t gap = c->text_width(c, "..") - 2 * c->text_width(c, ".");
-    while (text[start + len] && len < PAGE_ROW_MAX) {
-        int32_t w;
-        if (len > 0 && (text[start + len] == ' ' || text[start + len - 1] == '/'))
-            brk = len;
-        one[0] = text[start + len];
-        w = c->text_width(c, one) + (len > 0 ? gap : 0);
-        if (used + w > room && len > 0)
-            break;
-        used += w;
-        len++;
-    }
-    cut = len;
-    if (text[start + len] && brk > 0)
-        cut = brk;
-    *pos = start + cut;
-    while (text[*pos] == ' ')
-        (*pos)++;
-    return cut;
-}
 
 /* The box of the rows and the bar of a page box, and the room of a row's text. */
 static int32_t page_layout(const dk_canvas *c, dk_sub_canvas *area, dk_sub_canvas *bar,

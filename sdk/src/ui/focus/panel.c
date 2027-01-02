@@ -1,6 +1,5 @@
-/* core/ui-components: the side panel of a focus (<dk/ui/components/side_panel.h>, `dk_focus_panel_draw`). The panel's cursor and window are the focus's, so this draw reads them and calls the plain draw.
-   Linked into the system package and compiled by the host stories; see side_panel.c. */
-#include "focus_internal.h"
+/* The side panel of a focus (`dk_focus_panel_draw`, draws.h): the panel's cursor and window are the focus's, so this draw reads them and calls the package's panel draw. */
+#include "draws.h"
 #include <dk/ui/components/side_panel.h>
 
 uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component panel, uint32_t side,

@@ -1,5 +1,6 @@
 // The always loaded part against the rule of packages/runtime-abi/src/package-users.ts: each import that the system package serves has
-// users of more than one kind among modules/ and services/ (or the menu), or an exception in config/package-users.toml. `lint` runs it.
+// users of more than one kind among modules/ and services/ (or the menu, or the package's own C), or an exception in
+// config/package-users.toml. `lint` runs it.
 //
 //   node tools/nx/package-users.mjs [--list]
 //
@@ -10,9 +11,11 @@ import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { MENU, packageUseProblems } from '../../packages/runtime-abi/src/package-users.ts';
+import { functionBodies, neededInPackage } from '../../packages/runtime-abi/src/package-callers.ts';
+import { MENU, PACKAGE, packageUseProblems } from '../../packages/runtime-abi/src/package-users.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const PACKAGE_UNIT = 'runtime/apps/ui-components/part.c';
 const IMPORT_TABLE = 'runtime/core/src/rs/src/package/gen_import_table.rs';
 const EXCEPTIONS = 'config/package-users.toml';
 
@@ -60,6 +63,15 @@ function reached(seed, definitions) {
   return seen;
 }
 
+/** The functions of the package's C: its one translation unit with every source that it includes, and the SDK's header inlines. */
+function packageFunctions() {
+  const headers = globSync('sdk/include/dk/**/*.h', { cwd: root });
+  const sources = [...read(PACKAGE_UNIT).matchAll(/^#include "([^"]+\.c)"/gm)].map(([, path]) =>
+    join(dirname(PACKAGE_UNIT), path),
+  );
+  return new Map([...headers, ...sources].flatMap((path) => [...functionBodies(read(path))]));
+}
+
 /** Owner name to its folder: `machine/author/name`, `service/name`, and the menu. */
 function owners() {
   const modules = globSync('modules/*/*/*', { cwd: root }).map((d) => [d.slice('modules/'.length), d]);
@@ -77,6 +89,8 @@ for (const [owner, folder] of owners()) {
     if (!/\/(tests|build|target)\//.test(path)) for (const name of names(read(path))) seed.add(name);
   for (const name of reached(seed, definitions)) if (known.has(name)) users.get(name).push(owner);
 }
+
+for (const name of neededInPackage(exported, packageFunctions())) users.get(name).push(PACKAGE);
 
 if (process.argv.includes('--list'))
   for (const [name, of] of users) console.log(`${name}: ${of.length ? of.toSorted().join(' ') : '-'}`);

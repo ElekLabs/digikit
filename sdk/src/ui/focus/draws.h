@@ -1,45 +1,13 @@
-/* core/ui-components: what the focus connectors of the package read of a focus (package-internal: none of these is an import of a module). The files that include this header are the focus layer
-   of the package (focus_list.c, plain_list.c, focus_panel.c, focus_scroll_page.c, chooser_view.c): they read the cursor, the window and the scroll position of the module's focus and call the drawing
-   components with them. The folder is the controls layer of tools/lint/ui-layers/map.mjs. */
-#ifndef DK_UI_COMPONENTS_FOCUS_INTERNAL_H
-#define DK_UI_COMPONENTS_FOCUS_INTERNAL_H
-#include "../src/ui_components.h"
-#include <dk/ui/controls/focus.h>
-
-/** The cursor and the window of a panel and the page of a scroll component: read and reported by the draws of the package (a list's are the public calls of focus.h). */
-uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
-uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
-void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
-uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
-void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
-
-/* The verbs and the draws of the side panel, the scroll view and the plain list of a focus. They are used by the chooser view of this part only: no module calls them, so none is an import. */
+/* The draws of a focus that the chooser view uses (plain_list.c, panel.c, scroll_page.c): they read the cursor, the window and the scroll position of the module's focus and call the drawing components with
+   them. SDK sources that a module links; `dk_focus_list_draw` (list.c) is the public one, in <dk/ui/controls/focus.h>. */
+#ifndef DK_SDK_UI_FOCUS_DRAWS_H
+#define DK_SDK_UI_FOCUS_DRAWS_H
 #include <dk/ui/components/browser_list.h>
+#include <dk/ui/controls/focus.h>
+#include <dk/ui/controls/focus_panel.h>
+#include <dk/ui/controls/focus_scroll.h>
 
-/** Declare a side panel of the view: a list of text rows beside the main list, with its own cursor, its own window and the keys of a list. The panel has no focus until the module gives it
-    one (`dk_focus_set`), usually when the list reports `DK_FOCUS_LIST_ADJUSTED`; which panel is open is which component has the focus. NO and the arrow that points back to the list report
-    `DK_FOCUS_PANEL_LEAVE`. The texts are the module's: it gives the count with `dk_focus_panel_show` and draws them (`dk_focus_panel_draw`, <dk/ui/components/side_panel.h>). A refusal is logged and the
-    focus stays as it was.
-    @param side 0 for a panel at the left edge (`DK_PANEL_SIDE_LEFT`), 1 for the right edge
-    @return the component, or `DK_FOCUS_NONE` when refused (a bad side, a full focus) */
-dk_component dk_focus_add_panel(dk_focus *focus, uint32_t side);
-
-/** The panel `panel` shows `count` rows with the cursor on `row` (kept in range). Safe to repeat. Call it when the panel opens. */
-void dk_focus_panel_show(dk_focus *focus, dk_component panel, uint32_t count, uint32_t row);
-
-/** Declare a read-only page that is taller than the screen (INFO text). UP and DOWN move it a row, with FUNC a page, the level knob by the list's feel; NO on a tap reports
-    `DK_FOCUS_SCROLL_BACK`. The text and the rows are drawn by `dk_focus_scroll_page_draw` (../src/scroll_page.h). It has no focus until the module gives it one (`dk_focus_set`).
-    @return the component, or `DK_FOCUS_NONE` when refused (a full focus) */
-dk_component dk_focus_add_scroll(dk_focus *focus);
-
-/** The page of `scroll` goes back to its first row. Call it when the page opens with new text. Safe to repeat. */
-void dk_focus_scroll_to_top(dk_focus *focus, dk_component scroll);
-
-/** Give the component `component` the focus: its chords go to the view pool. Refused (logged) for a component that does not exist. Safe to repeat. */
-void dk_focus_set(dk_focus *focus, dk_component component);
-
-/** The component that has the focus, or `DK_FOCUS_NONE` when the focus has no component. */
-dk_component dk_focus_focused(dk_focus *focus);
+struct dk_page_lines;
 
 /**
  * Draws the list that a focus serves as plain rows in `c`, the look of the stock sample browser (finding 234 [D]): compact rows at pitch 8, the cursor row inverted, each row `left`, the name and `right`
@@ -74,11 +42,11 @@ uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component p
 
 /**
  * Draws a text page in `c`, which is its box, below the screen's title bar, from the first row of the scroll component of a focus (`dk_focus_add_scroll`). Tells the focus how many rows the text has when
- * wrapped and how many the box holds, so the page rests with its last row at the bottom. (../src/scroll_page.h has the drawing without a focus).
+ * wrapped and how many the box holds, so the page rests with its last row at the bottom. (../scroll_page.h has the drawing without a focus).
  * @param c the box; NULL draws nothing
  * @param focus the view's focus
  * @param scroll the component `dk_focus_add_scroll` returned
- * @param lines the lines (../src/scroll_page.h), pulled on every call; NULL draws nothing
+ * @param lines the lines (../scroll_page.h), pulled on every call; NULL draws nothing
  * @return the rows the box holds, or 0 when nothing was drawn
  */
 uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,

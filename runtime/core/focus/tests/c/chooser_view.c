@@ -1,12 +1,12 @@
-/* The chooser view of the system package (runtime/apps/ui-components/focus/chooser_view.c) over the real focus glue (c_seam.rs): the size rule, the refusals, the key routing and the INFO text. The draws
+/* The chooser view that a module links (sdk/src/chooser/view.c) over the real focus glue (c_seam.rs): the size rule, the refusals, the key routing and the INFO text. The draws
    are stubs: what they draw is the stories' business. `chooser_view_c_run` returns 0, or the number of the first check that failed. */
-#include "../../../../apps/ui-components/focus/chooser_view.c"
+#include "../../../../../sdk/src/chooser/view.c"
 #include <signal.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* the draws of the package that the view calls */
+/* the draws that the view calls */
 void dk_canvas_sub_into(dk_sub_canvas *out, const dk_canvas *parent, int32_t x, int32_t y,
                         int32_t w, int32_t h)
 {

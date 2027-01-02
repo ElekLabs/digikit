@@ -1,7 +1,6 @@
-/* core/ui-components: the text page of a focus (<dk/ui/controls/focus.h>, `dk_focus_scroll_page_draw`). The scroll component keeps the first row, so this draw reads it and calls the page draw. Linked into
-   the system package and compiled by the host stories; see src/scroll_page.c. */
-#include "focus_internal.h"
-#include "../src/scroll_page.h"
+/* The text page of a focus (`dk_focus_scroll_page_draw`, draws.h): the scroll component keeps the first row, so this draw reads it and calls the page draw. */
+#include "../scroll_page.h"
+#include "draws.h"
 
 enum { FOCUS_PAGE_PITCH = 8 };
 

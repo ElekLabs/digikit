@@ -8,7 +8,7 @@
  */
 #ifndef DK_CHOOSER_LOGIC_H
 #define DK_CHOOSER_LOGIC_H
-/* For maintainers: the row rules are imports of the system package (runtime/apps/ui-components/src/row_sort.c). The texts of a slot
+/* For maintainers: the module build links the row rules into the module that calls them (sdk/src/chooser/row_sort.c). The texts of a slot
    (`dk_sample_slot_*`) and of a file (`dk_sample_file_info_*`) are linked into the module that calls them (sdk/src/sample/slot_text.c, sdk/src/chooser/file_info.c). The host
    tests run both (runtime/platform/ui/host/tests/picker.rs). On the Digitakt II (with Drive) the open of a folder that does not exist fails with DK_E_NOT_FOUND; on the Digitone II and the Syntakt (the store)
    a folder that no file is under ends in it too. */
