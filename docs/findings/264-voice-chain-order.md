@@ -51,3 +51,17 @@ routing 1 changes the sound of overdrive and SRR on the Digitakt II.
 
 - **[C]** Finding 06 ("Per-voice hook on DN2") and finding 53 call `0xb80c39` the amplitude envelope, before the filter. The envelope record (finding
   115) is played by `0xb80345`, after the filter.
+
+## The amount of bit reduction **[D]**
+
+The BR knob reaches the quantizer (`0x1cdd8b` DT2, `0xb8251b` DN2) of finding 266:
+
+| Step | DT2 | DN2 |
+| --- | --- | --- |
+| frame word of the track (parameter BR) | offset 304, read at `0x1c2673` | offset 354, read at `0x1c2b9b` |
+| times `0x38010204` (1/32512) into the track record | store at `0x1c281e`, record + `0x58` | store at `0x1c2be9`, record + `0x1b8` |
+| the voice driver copies it into word 0 of the voice's control block | `0x1c6639` to `0x1c6642`, block `0x2459cc` | `0x1c910b` to `0x1c9114`, block `0x250020` |
+| the quantizer runs when that word is above 0 | `0x1cddb1` | `0xb82541` |
+
+Records: `0x2506ec`, `0xdc` bytes a track (DT2); `0x2554b8`, `0x234` bytes (DN2). Blocks: `0x14` bytes a voice.
+

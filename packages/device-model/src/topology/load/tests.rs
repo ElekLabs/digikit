@@ -152,6 +152,16 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
             "goes with a proof",
         ),
         ("evidence = \"m\", ", "", "needs its evidence"),
+        (
+            "node = \"master.module\"",
+            "node = \"master.module\", feedback = true",
+            "needs its evidence",
+        ),
+        (
+            "sink = true",
+            "sink = true\nposition = 1",
+            "unknown field `position`",
+        ),
         ("proof = \"none\"", "proof = \"guess\"", "proof is"),
         (
             "node = \"master.module\"",

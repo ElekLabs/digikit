@@ -73,7 +73,7 @@ name = "Base-width filter"
 stage = "voice"
 tracks = ["digital"]
 part = "track.filter"
-evidence = "finding 266: the pair stage between the saturator and the filter; Syntakt manual 5.1"
+evidence = "finding 266: the pair stage between the saturator and the filter, by the BASE and WDTH knobs; Syntakt manual 5.1"
 from = [{ node = "track.overdrive" }]
 
 [[topology.node]]

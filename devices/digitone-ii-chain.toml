@@ -237,7 +237,7 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
 fn = "dsp.stage.fn.held_sample"
-evidence = "finding 266: a quantizer on the machine's block, before the overdrive; Digitone II manual 4.1"
+evidence = "finding 266: a quantizer on the machine's block, before the overdrive, by the BR knob; Digitone II manual 4.1"
 from = [{ node = "track.machine" }]
 
 [[topology.node]]
@@ -318,7 +318,7 @@ id = "input.lr"
 name = "Inputs L/R"
 stage = "sends"
 source = true
-evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses; finding 265: the sends driver"
+evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses; finding 265: the In Send knobs gain them into the three send buses"
 
 [[topology.node]]
 id = "send.chorus"
@@ -390,7 +390,7 @@ stage = "master"
 evidence = "finding 53: clip and overdrive after the dynamics"
 from = [
     { node = "master.compressor" },
-    { node = "master.mixer", evidence = "finding 266: COMPRESSOR ROUTING is on this device too; its manual 4.2.2 shows no way past" },
+    { node = "master.mixer", evidence = "finding 266: COMPRESSOR ROUTING takes tracks, inputs and the FX return past it; the manual shows no way past" },
 ]
 
 [[topology.node]]
