@@ -271,6 +271,11 @@ quiet = true
 run = "node tools/nx/gate.mjs --level test"
 description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default origin/main); no builds, devices or emulator (docs/TESTING.md Levels)"
 
+[verify]
+quiet = true
+run = "node tools/devtools/verify.mjs"
+description = "Before a pull request: the git hooks, the base of a fork, commit messages, pull request scope, then level test (lint, ast-grep, layers, format, types, quick tests); -- --label NAME for a scope label that a maintainer agreed to"
+
 ["test:changed"]
 run = "node tools/nx/changed-tests.mjs"
 description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device runs the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra device runs and basic device check print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
@@ -423,8 +428,8 @@ description = "Fix the formatting of every language: prettier, ruff format, carg
 
 [lint]
 depends = ["lint:py", "lint:rust"]
-run = ["pnpm lint", "pnpm fmt:check"]
-description = "All linters"
+run = ["pnpm nx:pilot run workspace:lint", "pnpm fmt:check"]
+description = "All linters: Python, Rust, TypeScript, ast-grep, the architecture and layer checks, and the format check"
 
 # --- performance ---
 

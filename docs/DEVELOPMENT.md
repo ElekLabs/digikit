@@ -48,6 +48,39 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 
 The UI layer check runs in `mise run lint`; alone it is `node tools/lint/ui-layers/check.mjs` (it needs `clang`). See [the design system](DESIGN-SYSTEM.md#rules-that-the-checks-enforce).
 
+### Before a pull request
+
+```sh
+mise run verify
+```
+
+It checks that the git hooks are installed, the base of a fork, the commit messages and the
+[pull request scope](../CONTRIBUTING.md#branches-and-pull-requests). When these pass, it runs level `test`. It needs no
+firmware. Each check prints `ok`, `warn` or `FAIL`.
+
+In a fork, `verify` compares your branch with the `main` of ElekLabs/digikit, but the lint baselines compare with the
+`main` of your fork. When that misses commits that your branch has, the base check fails: sync the fork, then run
+`git fetch origin`.
+
+For a scope label that a maintainer agreed to, run `mise run verify -- --label NAME`.
+
+You can skip the hooks, so CI is the proof.
+
+### A pull request from a fork
+
+For maintainers:
+
+1. The check `pr-scope` runs by itself, also with merge conflicts. It uses the script of `main` and never runs code of
+   the pull request.
+2. CI runs by itself too, except for a person who is new to GitHub. In that case, first read the changes under
+   `.github/`, `tools/`, the mise files, `lefthook.yml` and `package.json`, then select 'Approve and run' (setting:
+   Settings > Actions > General > Approval for running fork pull request workflows). CI does not run while the pull
+   request has conflicts with `main`.
+3. Review when the checks are green.
+4. Add a label only for an agreed exception. The check then runs again by itself.
+5. CI runs no DSP test. Run `mise run module:check ID` and the
+   [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) yourself.
+
 ## Check a module's DSP
 
 A machine or effect keeps its tests in `tests/dsp/*.dsp.ts` ([DSP test files](INSTRUMENTATION.md#dsp-test-files)).
