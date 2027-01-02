@@ -79,7 +79,7 @@ for (const [owner, folder] of owners()) {
 }
 
 if (process.argv.includes('--list'))
-  for (const [name, of] of users) console.log(`${name}: ${of.toSorted().join(' ') || '-'}`);
+  for (const [name, of] of users) console.log(`${name}: ${of.length ? of.toSorted().join(' ') : '-'}`);
 const { exception: exceptions = [] } = parse(read(EXCEPTIONS));
 const problems = packageUseProblems({ exports: exported, users, exceptions });
 if (problems.length) {
