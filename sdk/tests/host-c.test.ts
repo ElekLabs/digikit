@@ -12,8 +12,10 @@ const smallFont = small as FontWidths;
 // the C of the components that the system package serves to modules (runtime/apps/ui-components): the host tests compile the same files as the device
 const paramComponents = ['sub_canvas', 'param_row', 'param_page'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 const subCanvas = 'runtime/apps/ui-components/src/sub_canvas.c';
-const sampleView = 'runtime/apps/ui-components/src/sample_view.c';
-const waveformParts = ['frame_window', 'peaks', 'range_markers', 'playhead', 'waveform'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
+// the drawings and rules of the sample widgets, which a module links into itself
+const playMark = 'sdk/src/sample/ui/play_mark.c';
+const frameWindow = ['sdk/src/sample/frame_window.c', 'sdk/src/sample/fraction.c'];
+const waveformParts = [...frameWindow, ...['peaks', 'range_markers', 'playhead', 'waveform'].map((n) => `sdk/src/sample/ui/${n}.c`)];
 // the list, bar and panel components of the same package (the draws a test of a page or of a component's contract calls)
 const listComponents = ['sub_canvas', 'scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar', 'page_dots', 'scroll_text'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 
@@ -34,7 +36,7 @@ it('lays out the SampleStore v1 table as its header states', () => {
 }, 40_000);
 
 it('draws the page widgets inside their bounds', () => {
-  runHostC('sdk/tests/page/widgets.c', subCanvas, sampleView);
+  runHostC('sdk/tests/page/widgets.c', subCanvas, playMark);
 }, 40_000);
 
 it('draws the parameter row cell by cell, with the selection and the range of each draw', () => {
@@ -70,6 +72,14 @@ it('wraps a text page so that its rows give back every character, measured with 
   }).run({ timeoutMs: 10_000 });
 }, 40_000);
 
+it('zooms and scrolls the sample viewport, and says a refused call once for its cause', () => {
+  runHostC('sdk/tests/sample/viewport.c', 'sdk/src/sample/fraction.c');
+}, 40_000);
+
+it('takes a proportion as the 64-bit product does', () => {
+  runHostC('sdk/tests/sample/fraction.c', 'sdk/src/sample/fraction.c');
+}, 40_000);
+
 it('gives the loop and the fade of each case of the table', () => {
   runHostC('sdk/tests/sample/loop_piece.c', 'sdk/src/sample/loop_piece.c');
 }, 40_000);
@@ -84,12 +94,12 @@ it('takes the markers of a moved loop at the next pass as each case of the table
 
 it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () => {
   const dir = 'runtime/apps/ui-components/src';
-  runHostC('sdk/tests/sample/info_lines.c', `${dir}/sample_text.c`, `${dir}/text.c`, `${dir}/path.c`);
+  runHostC('sdk/tests/sample/info_lines.c', 'sdk/src/sample/slot_text.c', 'sdk/src/chooser/file_info.c', 'sdk/src/chooser/info_lines.c', `${dir}/text.c`, `${dir}/path.c`);
 }, 40_000);
 
 it('tells the module its result when the chooser view is gone, over a pool that closes late', () => {
   const dir = 'runtime/apps/ui-components/src';
-  runHostC('sdk/tests/chooser/screen.c', 'sdk/src/chooser/chooser.c', 'sdk/src/chooser/screen.c', ...['row_sort', 'sample_text', 'text', 'path'].map((n) => `${dir}/${n}.c`));
+  runHostC('sdk/tests/chooser/screen.c', 'sdk/src/chooser/chooser.c', 'sdk/src/chooser/screen.c', 'sdk/src/chooser/file_info.c', 'sdk/src/chooser/info_lines.c', 'sdk/src/sample/slot_text.c', ...['row_sort', 'text', 'path'].map((n) => `${dir}/${n}.c`));
 }, 40_000);
 
 it('reads and writes big-endian 32-bit fields', () => {

@@ -1,6 +1,7 @@
-/* core/ui-components: the texts of the sample chooser and the sample picker (<dk/chooser/logic.h>): the pool row, the error texts, and the INFO lines of a slot and of a file. Pure functions
-   of values the module passes in: no state, no callbacks, no service calls. Linked into the system package and compiled by the host tests; see param_row.c. */
-#include "ui_components.h"
+/* The texts of a sample pool slot (<dk/chooser/logic.h>): the pool row, the error texts and the INFO lines. Pure functions of values the module passes in: no state, no callbacks,
+   no service calls. */
+#include "../chooser/info_lines.h"
+#include "../ui/style_load.h"
 #include <dk/chooser/logic.h>
 #include <dk/core/path.h>
 #include <dk/core/status.h>
@@ -122,62 +123,36 @@ void dk_sample_slot_cell(dk_chooser_cell *out, int32_t index, int32_t current,
     }
 }
 
-/* ---- the INFO lines ---- */
-
-/* One walk over the lines of a page: `n` counts the lines given so far, and line `want` is copied into `out` (cut to `cap`) when it comes. A count is a walk with no `out`. The slot and the
-   file give their lines in the order they show, so the count and the text come from the same code. */
-typedef struct info_walk {
-    uint32_t want, n, cap;
-    char *out;
-} info_walk;
-
-static void info_put(info_walk *w, const char *text)
-{
-    if (w->out && w->n == w->want)
-        dk_text_copy(w->out, w->cap, text);
-    w->n++;
-}
-
-/* A line of three parts. */
-static void info_put_parts(info_walk *w, const char *a, const char *b, const char *c)
-{
-    char line[48];
-    uint32_t n = dk_text_append(line, sizeof line, 0, a);
-    n = dk_text_append(line, sizeof line, n, b);
-    dk_text_append(line, sizeof line, n, c);
-    info_put(w, line);
-}
-
 /* The lines of a slot: its number, then EMPTY; or the name and the path (a slot with a file), the format and the length (a ready slot whose format is known), the state or the error. */
 static uint32_t slot_walk(const dk_sample_slot_info *in, uint32_t want, char *out, uint32_t cap)
 {
     dk_sample_slot_info s = dk_sample_slot_info_init();
-    info_walk w = {want, 0, cap, out};
+    dk_info_lines w = {want, 0, cap, out};
     char num[12], text[32];
     if (!in || !dk_ui_style_load(&s, sizeof s, in, DK_SAMPLE_SLOT_INFO_SIZE_V1, "sample_slot_info"))
         return 0;
     dk_text_utoa(num, (uint32_t)s.index);
-    info_put_parts(&w, "SAMPLE ", num, "");
+    dk_info_lines_put_parts(&w, "SAMPLE ", num, "");
     if (s.status == DK_SAMPLE_UNUSED) {
-        info_put(&w, "EMPTY");
+        dk_info_lines_put(&w, "EMPTY");
         return w.n;
     }
     if (s.path && s.path[0]) {
-        info_put(&w, dk_path_leaf(s.path));
-        info_put(&w, s.path);
+        dk_info_lines_put(&w, dk_path_leaf(s.path));
+        dk_info_lines_put(&w, s.path);
     }
     if (s.status == DK_SAMPLE_READY && s.rate) {
         dk_text_utoa(num, s.rate);
-        info_put_parts(&w, s.channels == 2 ? "STEREO " : "MONO ", num, " HZ");
+        dk_info_lines_put_parts(&w, s.channels == 2 ? "STEREO " : "MONO ", num, " HZ");
         dk_text_utoa(num, s.frames);
-        info_put_parts(&w, num, " FRAMES", "");
+        dk_info_lines_put_parts(&w, num, " FRAMES", "");
         dk_text_secs(text, s.frames, s.rate);
-        info_put_parts(&w, "LENGTH ", text, "");
+        dk_info_lines_put_parts(&w, "LENGTH ", text, "");
     }
     if (s.status < 0) {
         dk_sample_slot_err_info(text, s.status);
-        info_put(&w, "STATE");
-        info_put(&w, text);
+        dk_info_lines_put(&w, "STATE");
+        dk_info_lines_put(&w, text);
     } else {
         const char *state = s.status == DK_SAMPLE_QUEUED    ? "QUEUED"
                             : s.status == DK_SAMPLE_LOADING ? "LOADING"
@@ -187,7 +162,7 @@ static uint32_t slot_walk(const dk_sample_slot_info *in, uint32_t want, char *ou
             dk_text_utoa(num, (uint32_t)s.status);
             state = num;
         }
-        info_put_parts(&w, "STATE ", state, "");
+        dk_info_lines_put_parts(&w, "STATE ", state, "");
     }
     return w.n;
 }
@@ -203,35 +178,4 @@ void dk_sample_slot_info_line(const dk_sample_slot_info *info, uint32_t i, char 
         return;
     out[0] = 0;
     slot_walk(info, i, out, cap);
-}
-
-/* The lines of a file: its name, its path (the folder and the name joined; "" when they do not fit a path) and, when the size is known, its size. */
-static uint32_t file_walk(const dk_chooser_row *e, const char *dir, uint32_t want, char *out,
-                          uint32_t cap)
-{
-    info_walk w = {want, 0, cap, out};
-    char path[DK_CHOOSER_PATH], num[12];
-    if (!e)
-        return 0;
-    info_put(&w, e->name);
-    info_put(&w, dk_path_join(path, sizeof path, dir ? dir : "", e->name) ? path : "");
-    if (e->size) {
-        dk_text_utoa(num, e->size);
-        info_put_parts(&w, "SIZE ", num, " BYTES");
-    }
-    return w.n;
-}
-
-uint32_t dk_sample_file_info_count(const dk_chooser_row *entry)
-{
-    return file_walk(entry, "", 0, 0, 0);
-}
-
-void dk_sample_file_info_line(const dk_chooser_row *entry, const char *dir, uint32_t i, char *out,
-                              uint32_t cap)
-{
-    if (!out || cap == 0)
-        return;
-    out[0] = 0;
-    file_walk(entry, dir, i, out, cap);
 }

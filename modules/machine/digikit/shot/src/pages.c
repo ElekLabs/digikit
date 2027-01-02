@@ -221,11 +221,10 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     /* The markers are frames of the whole stored word, so a fine word (a click of a zoomed knob) moves them. Entering the page (after page 1 was drawn) makes START the active
        marker and brings it into view; then the active marker is the one turned last. */
     wave_track *track = &tracks[f->track];
-    dk_sample_viewport_in in = {
-        .frames = frames,
-        .width = PLOT_WIDTH,
-        .start_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_START])),
-        .end_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_END]))};
+    dk_sample_viewport_in in = {.frames = frames,
+                                .width = PLOT_WIDTH,
+                                .start_frame = shot_frame_of(f->word_values[SHOT_P_START], frames),
+                                .end_frame = shot_frame_of(f->word_values[SHOT_P_END], frames)};
     /* The markers frame the piece that plays: an END before START swaps them, and the knob that turns then moves the other line. */
     uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
     int crossed = end_frame < start_frame;
@@ -237,7 +236,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
                                                word_of(f->word_values[SHOT_P_XFD]));
     dk_loop_input input = {.start = start_frame,
                            .end = end_frame,
-                           .loop = dk_frame_window_frame_of_word(frames, words.loop),
+                           .loop = shot_frame_of((int32_t)words.loop, frames),
                            .frames = frames,
                            .least = shot_least(frames),
                            .amount = words.fade,

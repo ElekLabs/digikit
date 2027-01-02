@@ -12,7 +12,7 @@
 #ifndef DK_UI_WIDGETS_RANGE_MARKERS_H
 #define DK_UI_WIDGETS_RANGE_MARKERS_H
 /* For maintainers: the stock source of the lines and of the arrows is the Digitakt II slice editor (finding 207 section 6); the triangles and the loop start marker are ours, not
-   stock. The numbers are in <dk/ui/metrics/range_markers.h>. The drawing is in runtime/apps/ui-components/src/range_markers.c, in the system package. */
+   stock. The numbers are in <dk/ui/metrics/range_markers.h>. The drawing is sdk/src/sample/ui/range_markers.c, linked into the module that calls it. */
 #include <stddef.h>
 #include <dk/platform/canvas.h>
 #include <dk/sample/frame_window.h>
@@ -34,8 +34,8 @@ typedef struct dk_range_markers_view {
     uint32_t end_frame;     /**< the frame of the END marker */
     int32_t
         active; /**< the marker that the knob moves, a `dk_range_mark`: its line is solid, the others are dotted */
-    const uint32_t *
-        loop_frame; /**< the frame of the loop start marker; NULL for no loop start marker. @since runtime 0.21.8 */
+    const uint32_t
+        *loop_frame; /**< the frame of the loop start marker; NULL for no loop start marker. */
 } dk_range_markers_view;
 
 /** The smallest `size` that a `dk_range_markers_view` and a `dk_range_markers_style` can have. They never change. */
@@ -87,7 +87,6 @@ static inline dk_range_markers_style dk_range_markers_style_stock(void)
  * @param c the box of the plot; NULL or a canvas without a `fill_rect` call draws nothing
  * @param view the window and the frames; NULL draws nothing
  * @param style the measurements; NULL for the stock style. When the `size` of the view or the style is too small, the call logs a warning and draws nothing
- * @since runtime 0.20.6
  */
 void dk_range_markers_draw(const dk_canvas *c, const dk_range_markers_view *view,
                            const dk_range_markers_style *style);

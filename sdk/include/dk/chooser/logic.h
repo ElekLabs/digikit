@@ -8,8 +8,9 @@
  */
 #ifndef DK_CHOOSER_LOGIC_H
 #define DK_CHOOSER_LOGIC_H
-/* For maintainers: every function is an import of the system package (runtime/apps/ui-components/src/row_sort.c and sample_text.c). The host tests run them
-   (runtime/platform/ui/host/tests/picker.rs). On the Digitakt II (with Drive) the open of a folder that does not exist fails with DK_E_NOT_FOUND; on the Digitone II and the Syntakt (the store)
+/* For maintainers: the row rules are imports of the system package (runtime/apps/ui-components/src/row_sort.c). The texts of a slot
+   (`dk_sample_slot_*`) and of a file (`dk_sample_file_info_*`) are linked into the module that calls them (sdk/src/sample/slot_text.c, sdk/src/chooser/file_info.c). The host
+   tests run both (runtime/platform/ui/host/tests/picker.rs). On the Digitakt II (with Drive) the open of a folder that does not exist fails with DK_E_NOT_FOUND; on the Digitone II and the Syntakt (the store)
    a folder that no file is under ends in it too. */
 #include <stddef.h>
 #include <stdint.h>
@@ -66,7 +67,6 @@ int dk_chooser_dir_gone(int code);
  * Tells if YES on a pool slot selects it: true for a slot with a sample that is queued, loading or ready.
  * @param status the status of the slot (`DK_SAMPLE_*`, or a negative error code)
  * @return 1 when the slot can be selected, else 0
- * @since 0.20.7
  */
 int dk_sample_slot_selectable(int status);
 
@@ -74,7 +74,6 @@ int dk_sample_slot_selectable(int status);
  * Tells if the side panel of a slot offers REPLACE: true for each status but unused, errors too.
  * @param status the status of the slot (`DK_SAMPLE_*`, or a negative error code)
  * @return 1 when REPLACE is offered, else 0
- * @since 0.20.7
  */
 int dk_sample_slot_replaceable(int status);
 
@@ -82,7 +81,6 @@ int dk_sample_slot_replaceable(int status);
  * Writes the INFO text of a sample error code.
  * @param out a buffer of 32 bytes
  * @param code an error code (`DK_SAMPLE_E_*`)
- * @since 0.20.7
  */
 void dk_sample_slot_err_info(char *out, int code);
 
@@ -93,7 +91,6 @@ void dk_sample_slot_err_info(char *out, int code);
  * @param code the error code (`DK_SAMPLE_E_*`)
  * @param need_bytes the size of the file in bytes; 0 when unknown
  * @param free_frames the result of `dk_sample_pool_free`, in mono frames; below 0 when unknown (then there is no "MAX" part)
- * @since 0.20.7
  */
 void dk_sample_slot_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames);
 
@@ -114,7 +111,6 @@ typedef struct dk_sample_slot_state {
 /**
  * Returns a slot state with `size` set, status unused, no name and no format.
  * @return the state to fill
- * @since 0.20.7
  */
 static inline dk_sample_slot_state dk_sample_slot_state_init(void)
 {
@@ -129,7 +125,6 @@ static inline dk_sample_slot_state dk_sample_slot_state_init(void)
  * @param index the slot, 0 to 15
  * @param current not 0 when your machine uses this slot: the row shows '>' after the number
  * @param state the slot, from `dk_sample_slot_state_init`; when it is NULL or its `size` is too small, the row is empty
- * @since 0.20.7
  */
 void dk_sample_slot_cell(dk_chooser_cell *out, int32_t index, int32_t current,
                          const dk_sample_slot_state *state);
@@ -156,7 +151,6 @@ typedef struct dk_sample_slot_info {
 /**
  * Returns a slot info with `size` set, status unused, no path and all other fields 0.
  * @return the info to fill
- * @since 0.20.7
  */
 static inline dk_sample_slot_info dk_sample_slot_info_init(void)
 {
@@ -168,7 +162,6 @@ static inline dk_sample_slot_info dk_sample_slot_info_init(void)
  * Counts the INFO lines of a slot. The first line is the slot number. An unused slot then has "EMPTY". Another slot has its name and path, the format and length of a ready sample, and its state or error.
  * @param info the slot, from `dk_sample_slot_info_init`
  * @return the number of lines; 0 when `info` is NULL or its `size` is too small
- * @since 0.20.7
  */
 uint32_t dk_sample_slot_info_count(const dk_sample_slot_info *info);
 
@@ -178,7 +171,6 @@ uint32_t dk_sample_slot_info_count(const dk_sample_slot_info *info);
  * @param i the line, from 0; a line past the count gives ""
  * @param out the buffer; `DK_SAMPLE_INFO_LINE` bytes hold any line
  * @param cap the size of `out` in bytes; with 0 nothing is written
- * @since 0.20.7
  */
 void dk_sample_slot_info_line(const dk_sample_slot_info *info, uint32_t i, char *out, uint32_t cap);
 
@@ -186,7 +178,6 @@ void dk_sample_slot_info_line(const dk_sample_slot_info *info, uint32_t i, char 
  * Counts the INFO lines of a file in a folder: the name, the path and, when the size is known, the size.
  * @param entry the row of the file
  * @return 3 with a size, 2 without; 0 when `entry` is NULL
- * @since 0.20.7
  */
 uint32_t dk_sample_file_info_count(const dk_chooser_row *entry);
 
@@ -197,7 +188,6 @@ uint32_t dk_sample_file_info_count(const dk_chooser_row *entry);
  * @param i the line, from 0; a line past the count gives ""
  * @param out the buffer
  * @param cap the size of `out` in bytes; with 0 nothing is written
- * @since 0.20.7
  */
 void dk_sample_file_info_line(const dk_chooser_row *entry, const char *dir, uint32_t i, char *out,
                               uint32_t cap);

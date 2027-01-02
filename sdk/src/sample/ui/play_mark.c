@@ -1,5 +1,4 @@
-/* core/ui-components: the PLAY mark of the sample page (<dk/sample/view.h>). The waveform with its markers is waveform.c, peaks.c, range_markers.c and playhead.c; the frames and columns of a window are frame_window.c.
-   Linked into the system package and compiled by the host tests; the header keeps the declaration. */
+/* The PLAY mark of a sample page (<dk/sample/view.h>). */
 #include <dk/sample/view.h>
 
 /* Our portable direction/loop mark. Uses only canvas primitives, no stock assets.

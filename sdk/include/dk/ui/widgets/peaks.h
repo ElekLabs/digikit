@@ -10,8 +10,8 @@
  */
 #ifndef DK_UI_WIDGETS_PEAKS_H
 #define DK_UI_WIDGETS_PEAKS_H
-/* For maintainers: the stock look is the Digitakt II slice editor (finding 207 section 6); the numbers are in <dk/ui/metrics/peaks.h>. The drawing is in
-   runtime/apps/ui-components/src/peaks.c, in the system package. */
+/* For maintainers: the stock look is the Digitakt II slice editor (finding 207 section 6); the numbers are in <dk/ui/metrics/peaks.h>. The drawing is
+   sdk/src/sample/ui/peaks.c, linked into the module that calls it. */
 #include <dk/platform/canvas.h>
 #include <dk/sample/frame_window.h>
 #include <dk/sample/pool.h>
@@ -47,12 +47,11 @@ typedef struct dk_peaks_view {
     uint32_t exact_cols; /**< the number of peaks in `exact` */
     const dk_sample_peak *
         held; /**< peaks of an older window, over the frames from `held_first` to `held_first + held_span`, shown while the new ones are not ready; NULL for none */
-    uint32_t held_first; /**< the first frame of the `held` peaks */
-    uint32_t held_span;  /**< the number of frames of the `held` peaks */
-    uint32_t held_cols;  /**< the number of `held` peaks */
-    const dk_peaks_hatch *
-        hatches; /**< the parts to hatch, `hatch_count` of them; NULL for none. @since runtime 0.21.8 */
-    uint32_t hatch_count; /**< the number of `hatches`. @since runtime 0.21.8 */
+    uint32_t held_first;           /**< the first frame of the `held` peaks */
+    uint32_t held_span;            /**< the number of frames of the `held` peaks */
+    uint32_t held_cols;            /**< the number of `held` peaks */
+    const dk_peaks_hatch *hatches; /**< the parts to hatch, `hatch_count` of them; NULL for none. */
+    uint32_t hatch_count;          /**< the number of `hatches`. */
 } dk_peaks_view;
 
 /** The smallest `size` that a `dk_peaks_view` and a `dk_peaks_style` can have. They never change. */
@@ -93,7 +92,6 @@ static inline dk_peaks_style dk_peaks_style_stock(void)
  * @param c the box of the plot; NULL or a canvas without a `fill_rect` call draws nothing
  * @param view what to show; NULL draws nothing
  * @param style the measurements; NULL for the stock style. When the `size` of the view or the style is too small, the call logs a warning and draws nothing
- * @since runtime 0.20.6
  */
 void dk_peaks_draw(const dk_canvas *c, const dk_peaks_view *view, const dk_peaks_style *style);
 #endif

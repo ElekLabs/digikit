@@ -1,5 +1,5 @@
-/* core/ui-components: the waveform of a sample with its markers (<dk/ui/components/waveform.h>), composed of the peaks, the range markers and the playhead. Linked into the system package and compiled by the host stories and tests; see param_row.c. */
-#include "ui_components.h"
+/* The waveform of a sample with its markers (<dk/ui/components/waveform.h>), composed of the peaks, the range markers and the playhead. */
+#include "../../ui/style_load.h"
 #include <dk/ui/components/waveform.h>
 
 void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,

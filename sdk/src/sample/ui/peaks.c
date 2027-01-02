@@ -1,5 +1,6 @@
-/* core/ui-components: the peaks of the waveform (<dk/ui/widgets/peaks.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
-#include "ui_components.h"
+/* The peaks of the waveform (<dk/ui/widgets/peaks.h>). */
+#include "../../ui/style_load.h"
+#include "../frame_window_place.h"
 #include <dk/ui/widgets/peaks.h>
 
 /* The peak of column x from the exact columns, the held window or the overview; 0 when no source covers it. */

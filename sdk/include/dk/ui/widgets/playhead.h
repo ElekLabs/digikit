@@ -6,7 +6,7 @@
  */
 #ifndef DK_UI_WIDGETS_PLAYHEAD_H
 #define DK_UI_WIDGETS_PLAYHEAD_H
-/* For maintainers: the stock line is finding 207 section 6. The drawing is in runtime/apps/ui-components/src/playhead.c, in the system package. */
+/* For maintainers: the stock line is finding 207 section 6. The drawing is sdk/src/sample/ui/playhead.c, linked into the module that calls it. */
 #include <dk/platform/canvas.h>
 #include <dk/sample/frame_window.h>
 #include <dk/ui/metrics/playhead.h>
@@ -36,7 +36,6 @@ static inline dk_playhead_style dk_playhead_style_stock(void)
  * @param window the visible frames and the number of columns; NULL, or fewer than 2 columns, draws nothing
  * @param frame the frame to mark; outside the window, nothing is drawn
  * @param style the measurements; NULL for the stock style. When `style->size` is too small, the call logs a warning and draws nothing
- * @since runtime 0.20.6
  */
 void dk_playhead_draw(const dk_canvas *c, const dk_frame_window *window, uint32_t frame,
                       const dk_playhead_style *style);

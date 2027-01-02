@@ -1,5 +1,5 @@
-/* core/ui-components: the START, END and loop start markers of the waveform (<dk/ui/widgets/range_markers.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
-#include "ui_components.h"
+/* The START, END and loop start markers of the waveform (<dk/ui/widgets/range_markers.h>). */
+#include "../../ui/style_load.h"
 #include <dk/ui/widgets/range_markers.h>
 
 /* Private: a fill clipped to the box [0, w) x [0, h). */

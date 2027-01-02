@@ -6,6 +6,7 @@
 #include <dk_glyphs.h>
 #include <dk/ui/controls/sample_viewport.h>
 #include <dk/platform/playhead.h>
+#include <dk/shared/log_kinds.h>
 #include <dk/ui/metrics/font_metrics.h>
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
@@ -18,6 +19,13 @@ static int current_state = DK_SAMPLE_READY, available, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
+/* the sample viewport's refusal log (a state that a page did not set up): once for each cause */
+void dk_log_event(uint32_t kind, uint32_t flags, const uint32_t *a)
+{
+    static uint32_t said;
+    assert(kind == DK_LOG_VIEWPORT_REFUSED && flags && !(said & (1u << a[0])));
+    said |= 1u << a[0];
+}
 uint32_t dk_stub_columns[DK_STUB_TUNE_FRAMES * 17];
 static void dk_stub_columns_init(void)
 {
@@ -577,43 +585,43 @@ int main(void)
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1500 && window_first == 0);
-    /* START turned to unit 10 (frame 48000 * 2560 / 32512 = 3779) is right of the view [0, 1500]: the view moved by more than its own size, so START is centred: first = 3779 - 750. */
+    /* START turned to unit 10 (frame 48000 * 2560 / 32512 = 3779.5, rounded as the voice rounds: 3780) is right of the view [0, 1500]: the view moved by more than its own size, so START is centred: first = 3780 - 750. */
     f.word_values[SHOT_P_START] = 10 << 8;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 3029);
-    /* One detent in: START is at offset 750 of 1500, so offset = 750 * 1376 / 1500 = 688 in the new view: first = 3779 - 688 = 3091. */
+    assert(window_first == 3030);
+    /* One detent in: START is at offset 750 of 1500, so offset = 750 * 1376 / 1500 = 688 in the new view: first = 3780 - 688 = 3092. */
     event.delta = 1;
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
-    assert(window_span == 1376 && window_first == 3091);
-    /* One detent out: offset 688 of 1376 gives 688 * 1500 / 1376 = 750: first = 3029. */
+    assert(window_span == 1376 && window_first == 3092);
+    /* One detent out: offset 688 of 1376 gives 688 * 1500 / 1376 = 750: first = 3030. */
     event.delta = -1;
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
-    assert(window_span == 1500 && window_first == 3029);
-    /* START one click up inside the view does not pan; a fine word (low byte) moves the marker: unit 10 and 0xff of it is frame 3779 + 1 (48000 * 2815 / 32512 = 4155). */
+    assert(window_span == 1500 && window_first == 3030);
+    /* START one click up inside the view does not pan; a fine word (low byte) moves the marker: unit 10 and 0xff of it is a later frame (48000 * 2815 / 32512 = 4156). */
     f.word_values[SHOT_P_START] = (10 << 8) | 0xff;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 3029);
+    assert(window_first == 3030);
     f.word_values[SHOT_P_START] = 10 << 8;
     shot_range_draw(&canvas, &f);
-    /* END turned to unit 64 (frame 48000 * 16384 / 32512 = 24188) is far right of the view: END is active and centred, first = 24188 - 750 = 23438. */
+    /* END turned to unit 64 (frame 48000 * 16384 / 32512 = 24189) is far right of the view: END is active and centred, first = 24189 - 750 = 23439. */
     f.word_values[SHOT_P_END] = 64 << 8;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 23438);
-    /* One detent in keeps END's place: offset 750 of 1500 gives 688 of 1376, first = 24188 - 688 = 23500. */
+    assert(window_first == 23439);
+    /* One detent in keeps END's place: offset 750 of 1500 gives 688 of 1376, first = 24189 - 688 = 23501. */
     event.delta = 1;
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
-    assert(window_span == 1376 && window_first == 23500);
-    /* END to unit 63 (frame 23811) lies inside [23500, 24876]: the view does not pan. */
+    assert(window_span == 1376 && window_first == 23501);
+    /* END to unit 63 (frame 23811) lies inside [23501, 24877]: the view does not pan. */
     f.word_values[SHOT_P_END] = 63 << 8;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 23500);
-    /* END a little past the right edge (word 0x4226, frame 25000: 124 past 24876, less than a view) scrolls the view by that distance, END staying at the right edge: first = 25000 - 1376. */
+    assert(window_first == 23501);
+    /* END a little past the right edge (word 0x4226, frame 25001: 124 past 24877, less than a view) scrolls the view by that distance, END staying at the right edge: first = 25001 - 1376. */
     f.word_values[SHOT_P_END] = 0x4226;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 23624);
+    assert(window_first == 23625);
     f.word_values[SHOT_P_END] = 63 << 8;
     shot_range_draw(&canvas, &f);
     /* Entering page 2 after page 1 was drawn: END changed meanwhile is no turn. START is the active marker and is brought into the view (it is outside it: the view sits at END), so the
@@ -624,7 +632,7 @@ int main(void)
     f.word_values[SHOT_P_END] = 127 << 8;
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
-    assert(window_first == 3091);
+    assert(window_first == 3092);
     for (int x = 10; x <= 17; x++)
         assert(bitmap[47][x] == 1);
     for (int x = 86; x <= 98; x++)

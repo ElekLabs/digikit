@@ -1,5 +1,5 @@
-/* core/ui-components: the playhead line of the waveform (<dk/ui/widgets/playhead.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
-#include "ui_components.h"
+/* The playhead line of the waveform (<dk/ui/widgets/playhead.h>). */
+#include "../../ui/style_load.h"
 #include <dk/ui/widgets/playhead.h>
 
 void dk_playhead_draw(const dk_canvas *c, const dk_frame_window *window, uint32_t frame,

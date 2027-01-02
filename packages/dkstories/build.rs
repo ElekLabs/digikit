@@ -28,14 +28,8 @@ const NO_STORY: &[(&str, &str)] = &[
         "focus_internal",
         "the package's shared declarations, no component",
     ),
-    ("frame_window", "frame and column arithmetic, draws nothing"),
     ("path", "path texts, draws nothing"),
     ("row_sort", "the chooser's row rules, draws nothing"),
-    ("sample_text", "the chooser's texts, draws nothing"),
-    (
-        "sample_view",
-        "no story yet: the PLAY mark, whose draw calls sdk/tests/page/widgets.c checks",
-    ),
     ("sub_canvas", "the boxes every story draws in"),
     ("text", "text helpers, draws nothing"),
     ("key_names", "key name texts, draws nothing"),
@@ -293,6 +287,11 @@ fn main() {
     let components = root.join("../runtime/apps/ui-components/src");
     println!("cargo:rerun-if-changed={}", components.display());
     collect(&components, &mut sources);
+    // the drawings that a module links into itself, of the sample widgets and components: the same C, with the frame window rule they draw by
+    let sample = root.join("src/sample");
+    println!("cargo:rerun-if-changed={}", sample.join("ui").display());
+    collect(&sample.join("ui"), &mut sources);
+    sources.extend([sample.join("frame_window.c"), sample.join("fraction.c")]);
     // the focus connectors of the package (the draws that read the module's focus, and the chooser view) sit beside the drawing sources
     let focus = root.join("../runtime/apps/ui-components/focus");
     println!("cargo:rerun-if-changed={}", focus.display());

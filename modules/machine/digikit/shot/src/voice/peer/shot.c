@@ -59,23 +59,12 @@ INLINE uint32_t mulsh(uint32_t a, uint32_t b, uint32_t s)
     return (dk_q31_mulhi_u32(a, b) << (32 - s)) | ((a * b) >> s);
 }
 
-/* frames * word / SHOT_WORD_SPAN rounded, at most frames. */
-INLINE uint32_t frame_of(int32_t word, uint32_t frames)
-{
-    uint32_t w = word < 0 ? 0 : (uint32_t)word > SHOT_WORD_SPAN ? SHOT_WORD_SPAN : (uint32_t)word;
-    uint32_t whole = frames / 32512u, rest = (frames % 32512u) * w;
-    uint32_t f = whole * w + rest / 32512u;
-    if (2 * (rest % 32512u) >= 32512u)
-        ++f;
-    return f > frames ? frames : f;
-}
-
 /* The frames a note plays, [start, end) (src/shot_piece.h). */
 INLINE void region_of(const int32_t *params, int32_t start_word, uint32_t frames, uint32_t *start,
                       uint32_t *end)
 {
-    *start = frame_of(start_word, frames);
-    *end = frame_of(params[SHOT_P_END], frames);
+    *start = shot_frame_of(start_word, frames);
+    *end = shot_frame_of(params[SHOT_P_END], frames);
     shot_piece(start, end, frames);
 }
 
@@ -154,7 +143,7 @@ INLINE dk_loop_piece loop_of(const int32_t *params, uint32_t mode, uint32_t fram
     const shot_loop_words words = shot_loop_words_of(mode, params[SHOT_P_LOOP], params[SHOT_P_XFD]);
     const dk_loop_input in = {.start = start,
                               .end = end,
-                              .loop = frame_of(words.loop, frames),
+                              .loop = shot_frame_of(words.loop, frames),
                               .frames = frames,
                               .least = shot_least(frames),
                               .amount = words.fade < 0 ? 0 : (uint32_t)words.fade,

@@ -9,7 +9,7 @@
 #ifndef DK_UI_COMPONENTS_WAVEFORM_H
 #define DK_UI_COMPONENTS_WAVEFORM_H
 /* For maintainers: it is made of <dk/ui/widgets/peaks.h>, range_markers.h and playhead.h. The stock source is the Digitakt II slice editor (finding 207 section 6); the Digitone II
-   and the Syntakt have no stock waveform view. `dk_frame_window` is what the sample viewport gives. The drawing is in runtime/apps/ui-components/src/waveform.c. */
+   and the Syntakt have no stock waveform view. `dk_frame_window` is what the sample viewport gives. The drawing is sdk/src/sample/ui/waveform.c, linked into the module that calls it. */
 #include <stddef.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/font_metrics.h>
@@ -50,11 +50,10 @@ typedef struct dk_waveform_view {
     uint32_t held_cols;  /**< the number of `held` peaks */
     const uint32_t *
         playhead; /**< the frame of the playhead; NULL for no playhead. It is drawn only inside the window */
-    const uint32_t *
-        loop_frame; /**< the frame of the loop start marker; NULL for none. @since runtime 0.21.8 */
-    const dk_peaks_hatch *
-        hatches; /**< the parts of the wave to hatch, `hatch_count` of them; NULL for none. @since runtime 0.21.8 */
-    uint32_t hatch_count; /**< the number of `hatches`. @since runtime 0.21.8 */
+    const uint32_t *loop_frame; /**< the frame of the loop start marker; NULL for none. */
+    const dk_peaks_hatch
+        *hatches; /**< the parts of the wave to hatch, `hatch_count` of them; NULL for none. */
+    uint32_t hatch_count; /**< the number of `hatches`. */
 } dk_waveform_view;
 
 /** The smallest `size` that a `dk_waveform_view` can have. It never changes. */
@@ -99,7 +98,6 @@ static inline dk_waveform_style dk_waveform_style_stock(void)
  * @param c the plot box; NULL, or a canvas without a `fill_rect` call, draws nothing
  * @param view what to show; NULL draws nothing
  * @param style the measurements; NULL for the stock style. When the `size` of the view or of `style` is too small, the call logs a warning and draws nothing
- * @since runtime 0.20.6
  */
 void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *view,
                       const dk_waveform_style *style);

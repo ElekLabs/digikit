@@ -20,6 +20,8 @@
         "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
         "{workspaceRoot}/tools/lint/ui-layers/screen-dirs.txt",
         "{workspaceRoot}/sdk/src/chooser/screen.{c,h}",
+        "{workspaceRoot}/sdk/src/sample/{frame_window.c,frame_window_place.h,fraction.c,fraction.h,ui/*.c}",
+        "{workspaceRoot}/sdk/src/ui/style_load.h",
         "{workspaceRoot}/tests/fixtures/modules/{demo-fx,demo-machine}/src/*.{c,h}",
         "{workspaceRoot}/runtime/core/menu-list/{src,Cargo.toml}/**/*",
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
