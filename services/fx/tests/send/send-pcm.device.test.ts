@@ -9,10 +9,10 @@ import { FX, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
 import { selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, pokeHalfword, soundWordAddress } from '@digi/regression/runtime/fx-track-ui.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
+import { awaitSilentOutput, captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { addedFactorOf, alignedCompare, readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { awaitFreeSlots, chordCase } from './send-bus-chord.ts';
+import { chordCase } from './send-bus-chord.ts';
 import { trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), PCM, on the card with the send effect and the sine track: knob turns and notes on one
@@ -22,6 +22,9 @@ import { trackRouteSuite } from './track-send-support.ts';
 // slot sum and free slots on the send route (runtime/platform/fx/tests/fx-send.rig.test.ts, fx-send-slots.rig.test.ts); which effects get a
 // send cell, the send limit and the capacity refusal (services/fx/tests/row_wants.rs, bound_table.rs, refusals.rs). The knob words, pages and
 // settings are in track-send-knobs.device.test.ts, the second send effect in second-send-effect.device.test.ts.
+
+/** The longest silence inside a tail of this card's effect (`FX`): a gain keeps no samples. */
+const LONGEST_GAP_FRAMES = 0;
 
 trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['send'], dsp: 'sharc' /* PCM compares */ }, (t) => {
   const { device, context, chain, amounts, capacity, pageTwo } = t;
@@ -35,8 +38,7 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     await selectSine(runtime, profile);
     const slotBus = hasSlotBus(device, FIRMWARE[device]) ? slotBusAddress(device, FIRMWARE[device]) : undefined;
     const note = async (tag: string) => {
-      // the sine's release goes on after the key on a device with voice slots
-      if (slotBus !== undefined) await awaitFreeSlots(session, slotBus);
+      await awaitSilentOutput(session, LONGEST_GAP_FRAMES); // the sine's release goes on after the key
       const file = path.join(artifacts, `${tag}.wav`);
       await captureNote(session, { file, trigger: (await pausedTrigger(session)).trigger, tag });
       await rpc(session, 'run.mode', { mode: 'free' });

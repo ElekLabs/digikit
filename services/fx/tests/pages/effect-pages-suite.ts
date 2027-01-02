@@ -37,6 +37,9 @@ import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 
+/** The longest silence inside a tail of the effect of these cards (`GAIN`): a gain keeps no samples. */
+const LONGEST_GAP_FRAMES = 0;
+
 const RT = rootsOf('rt-dynfx');
 // The card of a leg: its machine modules (named by the leg), then the effect. `stock` selects the machines only, `effect` adds the effect.
 const cardOf = (machines: readonly string[]) => {
@@ -111,7 +114,7 @@ for (const device of devices ?? DEVICES) {
         const note = async (runtime: TestRuntime, tag: string) => {
           const file = path.join(artifacts, `${tag}.wav`);
           record(artifacts, `${tag}-timing`, { triggerFrame: triggerFrame(device) });
-          await trackNote(runtime, file, triggerFrame(device));
+          await trackNote(runtime, file, triggerFrame(device), LONGEST_GAP_FRAMES);
           return { file };
         };
         const rowWords = async (runtime: TestRuntime) => {

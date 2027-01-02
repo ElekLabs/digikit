@@ -28,7 +28,7 @@ async function slotPeaks(session: Session, slotBus: number): Promise<number[]> {
 }
 
 /** The session runs until every voice slot is free (its bus is silent): a capture that starts here holds no tail of an earlier note. */
-export async function awaitFreeSlots(session: Session, slotBus: number): Promise<void> {
+async function awaitFreeSlots(session: Session, slotBus: number): Promise<void> {
   await pollEmulated(
     session,
     () => slotPeaks(session, slotBus),
