@@ -28,6 +28,8 @@ export class Channel<T> {
 
 const remotePort = 'Elektron Digitone II';
 const symbols = isTauri() && new URLSearchParams(location.search).has('symbols');
+/** The signal path asks which image the fake emulator runs (`symbols-mock`). */
+const runsPathDevice = new URLSearchParams(location.search).has('pathDevice');
 const symbolsSnapshot: RuntimeSnapshot = {
   polled: true,
   status: {
@@ -184,7 +186,7 @@ export async function invoke<T>(
     }
     case 'emu_call': {
       const method = text(a.method);
-      if (symbols && method === 'runtime.maps') {
+      if ((symbols || runsPathDevice) && method === 'runtime.maps') {
         const { device, firmware, sha256 } = previewSymbolImage;
         return {
           image_sha256: sha256,

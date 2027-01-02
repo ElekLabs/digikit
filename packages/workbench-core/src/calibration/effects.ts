@@ -31,6 +31,18 @@ export function moduleDispatch(modules: DkModule[], ids: string[]): DispatchRow[
     });
 }
 
+/** The effect modules that run, by the site they run at, with the short name that the Workbench shows for each. */
+export function loadedEffects(modules: DkModule[]): ReadonlyMap<string, string[]> {
+  const sites = new Map<string, string[]>();
+  for (const { module, route } of moduleDispatch(
+    modules,
+    modules.map(({ name }) => name),
+  )) {
+    if (route) sites.set(route, [...new Set([...(sites.get(route) ?? []), module.split('/').pop()!])]);
+  }
+  return sites;
+}
+
 export function sessionEffects(session: Pick<DkSession, 'modules'>) {
   return async (reference: string, route: ExpectedEffectRoute): Promise<DispatchRow> => {
     const { id, n } = parseMachineRef(reference, 'effect');

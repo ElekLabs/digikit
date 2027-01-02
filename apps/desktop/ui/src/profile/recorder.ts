@@ -147,6 +147,8 @@ export type SessionCaptureContextOf = (target: 'emulator' | 'hardware') => Sessi
 export interface ProfileDeps {
   session: () => Promise<ProfileSession>;
   sessionContext?: () => SessionCaptureContext | undefined;
+  /** A stopped recording with a sound chip series, as its `dk.profile/1` document. */
+  captured?(profile: ReturnType<typeof buildProfile>): void;
   /** The controller's rpc: set when the target is the emulator (Start then also starts `cf.profile` and `sharc.profile`). */
   rpc?: EmuRpc;
   /** Who else has `cf.profile` in the app (a live measurement): a recording takes it back before it clears the counters. */
@@ -648,6 +650,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
             };
           if (capture.run.firmware_sha256 || capture.trace || capture.traceError || capture.dsp)
             stoppedCapture = capture;
+          if (capture.sharc && capture.run.firmware_sha256) deps.captured?.(buildProfile(capture));
         } catch {
           // Export can still read the available counters, leaving the identity out if it cannot verify it.
         }

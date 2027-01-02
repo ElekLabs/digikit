@@ -32,7 +32,7 @@ use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_CLAIMED, E_RANGE, E_REG_DEVICE};
 
-/// The voice tracks of the device with id `device`, from its profile (`[digikit] tracks` of its device file). Evaluated at compile time: a file built for a device with no profile, or with more tracks
+/// The voice tracks of the device with id `device`, from its profile (`[[track]]` of its device file). Evaluated at compile time: a file built for a device with no profile, or with more tracks
 /// than the masks are wide, does not compile.
 const fn voice_tracks(device: u32) -> u32 {
     let mut i = 0;

@@ -26,6 +26,7 @@
 use crate::error::*;
 use crate::module::Library;
 pub use crate::module::check_needed_when;
+use crate::track_facts::TrackFacts;
 use patchkit_contract::resource::DeviceLimits;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -75,21 +76,13 @@ struct MirrorDoc {
     #[serde(default)]
     type_stride: u64,
 }
-/// `[sound_knobs]`: the knobs of the device's own sound tracks, by the owners of their stock parameter rows (the device-knobs service).
+/// `[sound_knobs]`: where the device-knobs service reads a track's sound. Which knobs a track has is in `[[part]]`.
 #[derive(Deserialize, Debug, Default, Clone)]
 #[serde(deny_unknown_fields)]
 struct SoundKnobsDoc {
-    /// The owners below this are the machine types.
-    machine_owners: u64,
-    /// The owners that every sound track has.
-    common: Vec<u64>,
     /// Where the first sound's record lies in a kit's record.
     sounds_off: u64,
-    /// The owner of the knobs of filter type 0, the number of types with knobs and the byte of the type in a sound (all 0: no owner per filter type).
-    #[serde(default)]
-    filter_owner_first: u64,
-    #[serde(default)]
-    filter_types: u64,
+    /// The byte of the filter type in a sound (0: no owner per filter type).
     #[serde(default)]
     filter_type_off: u64,
 }
@@ -274,6 +267,8 @@ struct AdapterPeerAudio {
     timer: u32,
     bank_frames: u32,
     renderer_slot_bytes: u32,
+    /// `[[track]]`: the digital tracks.
+    #[serde(skip)]
     digital_tracks: u32,
     /// The frame halfword that MAIN sends as `knob_invert_top - value`, and the machine types (below 64) for which it sends the value itself.
     knob_invert_word: u32,
@@ -523,12 +518,6 @@ struct Digikit {
     keep_bytes: u64,
     sample_path_max: u64,
     peek: Vec<[u64; 2]>,
-    /// The tracks of the device (0: not given).
-    #[serde(default)]
-    tracks: u64,
-    /// The track that holds the effects; absent: no effect value may be read or written.
-    #[serde(default)]
-    fx_track: Option<u64>,
     #[serde(default)]
     span_clock: u64,
     #[serde(default)]
@@ -610,6 +599,7 @@ struct Entry {
     /// The `[capabilities] dsp` word as the generated `DspKind` variant.
     dsp_kind: &'static str,
     peer_layout: Option<AdapterPeerAudio>,
+    tracks: TrackFacts,
     board: BoardF,
     digikit: DigikitF,
     /// `None`: no `[card.store]` (`DEV_HAS_STORE` clear).
@@ -648,16 +638,6 @@ struct Entry {
     dsp_headroom: u64,
     /// The voice terms of the selection rule (the adapter's cost of one voice, the credit for the stock voice it replaces); 0 where `dsp_headroom` is.
     voice_terms: [u64; 2],
-}
-
-impl Entry {
-    /// How many tracks, from the first, can hold one of our machines. On a peer device that is the digital tracks (`[adapter.peer_audio] digital_tracks`: the
-    /// others are analog and nothing of ours writes to them), else `[digikit] tracks` (0: not given).
-    fn machine_tracks(&self) -> u64 {
-        self.peer_layout
-            .as_ref()
-            .map_or(self.digikit.tracks, |p| u64::from(p.digital_tracks))
-    }
 }
 
 /// The DSP budget of a device: see `Entry::dsp_headroom` and `Entry::voice_terms`.
@@ -950,8 +930,6 @@ struct DigikitF {
     sample_path_max: u64,
     samples_in_store: bool,
     peek: Vec<[u64; 2]>,
-    tracks: u64,
-    fx_track: Option<u64>,
     span_clock: u64,
     span_clock_hz: u64,
 }
@@ -1090,7 +1068,9 @@ impl Facts {
                 .map(|k| k.param_slots.clone())
                 .unwrap_or_default();
             let frame = d.modules.and_then(|m| m.frame);
+            let tracks = TrackFacts::read(&short, t, cap.dsp == "peer")?;
             let peer_layout = peer_layout.map(|mut p| {
+                p.digital_tracks = tracks.digital_count();
                 p.frame = frame.clone();
                 p.param_slots = param_slots;
                 p
@@ -1108,6 +1088,7 @@ impl Facts {
                             _ => "None",
                         },
                         peer_layout,
+                        tracks,
                         board: BoardF {
                             console_uart_base: b.console_uart_base,
                             ddr_cached_base: b.ddr_cached_base,
@@ -1129,8 +1110,6 @@ impl Facts {
                             sample_path_max: k.sample_path_max,
                             samples_in_store,
                             peek: k.peek,
-                            tracks: k.tracks,
-                            fx_track: k.fx_track,
                             span_clock: k.span_clock,
                             span_clock_hz: k.span_clock_hz,
                         },
@@ -2201,11 +2180,15 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             k.sample_path_max,
             "[digikit] sample_path_max",
         ),
-        c("TRACKS", k.tracks, "[digikit] tracks (0: not given)"),
+        c(
+            "TRACKS",
+            e.tracks.sound_count(),
+            "the [[track]] tracks with a sound (0: none)",
+        ),
         c(
             "MACHINE_TRACKS",
-            e.machine_tracks(),
-            "the tracks that can hold a run-time machine ([adapter.peer_audio] digital_tracks, else [digikit] tracks)",
+            e.tracks.machine_tracks(),
+            "the [[track]] tracks from 0 that digikit writes: those that can hold a run-time machine",
         ),
         c(
             "STORE_FIRST",
@@ -3179,8 +3162,9 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             items.push_str("    ]");
             items
         };
-        let fx_track = k
-            .fx_track
+        let fx_track = e
+            .tracks
+            .written_fx_track()
             .map_or_else(|| "None".to_string(), |t| format!("Some({t})"));
         let safe_key = if e.caps & DEV_HAS_SAFE_KEY != 0 {
             format!("Some({})", k.safe_key)
@@ -3209,7 +3193,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             v("DYN_TYPE_FIRST")?,
             v("DYN_TYPES")?,
             v("TRACKS")?,
-            e.machine_tracks(),
+            e.tracks.machine_tracks(),
             v("KEY_FLAG_PRESS")?,
             v("KEY_FLAG_FUNC")?,
             v("KEY_FLAG_REPEAT")?,
@@ -3312,13 +3296,13 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
 /// (`services/fx/src/image/device_facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
 /// The machines service's own device table (the shared device profile has no such fields): for each device the click id of encoder A (`[input.click]`; 0: none) and
-/// how many tracks can hold one of our machines (`Entry::machine_tracks`). A device that gives neither has no entry.
+/// how many tracks can hold one of our machines (`TrackFacts::machine_tracks`). A device that gives neither has no entry.
 fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;
     for dev in devs {
         let e = &facts.docs[*dev];
-        let tracks = e.machine_tracks();
+        let tracks = e.tracks.machine_tracks();
         if e.click_first == 0 && tracks == 0 {
             continue;
         }
@@ -3365,26 +3349,26 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         let Some(k) = &e.sound_knobs else {
             continue;
         };
-        let by_type = k.filter_types != 0;
-        let owners = [k.machine_owners, k.filter_owner_first + k.filter_types];
-        if owners.iter().chain(&k.common).any(|o| *o > 255)
-            || (by_type && k.filter_type_off == 0)
-        {
+        let owners = e
+            .tracks
+            .knob_owners(dev)?
+            .ok_or_else(|| err!("{dev}: [sound_knobs] needs the [[part]] of a digital track"))?;
+        if owners.filter.is_some() && k.filter_type_off == 0 {
             return Err(err!(
-                "{dev}: [sound_knobs] owners are below 256, and filter types need filter_type_off"
+                "{dev}: filter types need [sound_knobs] filter_type_off"
             ));
         }
-        let first = match by_type {
-            true => format!("Some({})", k.filter_owner_first),
-            false => "None".into(),
+        let (first, filter_types) = match owners.filter {
+            Some((first, count)) => (format!("Some({first})"), count),
+            None => ("None".into(), 0),
         };
-        let common: Vec<String> = k.common.iter().map(u64::to_string).collect();
+        let common: Vec<String> = owners.common.iter().map(u8::to_string).collect();
         let _ = writeln!(
             body,
             "    DeviceFacts {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n        sounds_off: {},\n    }},",
             e.digikit.id,
-            k.machine_owners,
-            k.filter_types,
+            owners.machine_owners,
+            filter_types,
             common.join(", "),
             hex(k.filter_type_off as i64),
             hex(k.sounds_off as i64)
@@ -3392,7 +3376,7 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         n += 1;
     }
     Ok(format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs]).\n\nuse super::DeviceFacts;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceFacts; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([[part]], [sound_knobs]).\n\nuse super::DeviceFacts;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceFacts; {n}] = [\n{body}];\n"
     ))
 }
 
@@ -4475,6 +4459,12 @@ pub fn sdk_files(root: &std::path::Path) -> Result<Vec<(String, String)>> {
             crate::sdkgen::C_KEY_LABELS_OUT.to_string(),
             crate::devgen::key_labels_h(&facts),
         ));
+        files.extend(crate::track_names::files(
+            facts
+                .docs
+                .iter()
+                .map(|(device, e)| (device.as_str(), &e.tracks)),
+        )?);
     }
     Ok(files)
 }

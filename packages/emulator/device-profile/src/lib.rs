@@ -12,6 +12,7 @@ use std::{
     fmt,
 };
 
+use dkdevice_model::track::{DeviceTracks, Kind};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -81,6 +82,8 @@ pub struct DeviceProfile {
 pub struct PeerWireProfile {
     /// `peer_mailbox`: byte offset of the 512-byte mailbox in the window.
     pub peer_mailbox: u32,
+    /// `[[track]]`: the digital tracks.
+    #[serde(skip)]
     pub digital_tracks: u32,
     pub voice_types: u32,
     pub voice_stride: u32,
@@ -425,6 +428,25 @@ struct SourceFirmware {
     softfloat_abi: bool,
 }
 
+/// `[adapter.peer_audio]` with the digital tracks of the device's `[[track]]`.
+fn peer_wire(
+    source: &str,
+    text: &str,
+    adapter: Option<&SourceAdapter>,
+) -> Result<Option<PeerWireProfile>, RegistryError> {
+    let Some(wire) = adapter.and_then(|a| a.peer_audio) else {
+        return Ok(None);
+    };
+    let tracks = DeviceTracks::from_device_toml(text).map_err(|error| RegistryError::Invalid {
+        source: source.into(),
+        detail: error.to_string(),
+    })?;
+    Ok(Some(PeerWireProfile {
+        digital_tracks: u32::from(tracks.tracks().count_of(Kind::Digital)),
+        ..wire
+    }))
+}
+
 impl Registry {
     /// Parses canonical device documents. Physical-panel fields are purposely
     /// ignored here; callers resolve firmware identity and contracts only.
@@ -602,7 +624,7 @@ impl Registry {
                 peer: emulator.peer,
                 peer_window_fill: emulator.peer_window_fill,
                 peer_audio: emulator.peer_audio,
-                peer_wire: parsed.adapter.as_ref().and_then(|a| a.peer_audio),
+                peer_wire: peer_wire(source, text, parsed.adapter.as_ref())?,
                 led_protocol: emulator.led_protocol,
                 instructions_per_second: emulator.instructions_per_second,
             });

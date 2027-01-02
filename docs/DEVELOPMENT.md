@@ -959,6 +959,15 @@ The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-sp
 
 `mise run test:integration` includes `@digi/desktop:test-host-integration`: `ui/tests/preview/workbench-layout.test.ts` drives the preview in headless Chromium (it starts its own Vite server and Chromium on free ports; it needs `dist/workbench-preview`, built by the target's `preview-assets` dependency, and Chromium at `CHROME` or `/Applications`). It covers the menus' keyboard and focus return, one shortcut press doing one thing, screen focus, the dock's two sides and their survival of a reload, and the close question. To run it alone: `pnpm nx:pilot run @digi/desktop:test-host-integration`. `DIGI_PREVIEW_URL=http://127.0.0.1:PORT/ mise run preview-assets` takes the images from a preview that already runs on another port.
 
+The `path-*` scenes show the Path view of Explore: each device at both widths, modules in the module places, an analog track and no
+target; the `path-full-*` scenes take the whole length of a picture, also of another OS release and of a device on a MIDI port.
+They have no numbers; `--capture FILE` (a `dk.profile/1` file that the Profile tab saved from the emulator with the sound chip)
+shows the load of that recording.
+
+The places of the boxes and lines are generated. After a change of the topology or of `packages/workbench-core/src/path`, run
+`node packages/workbench-core/scripts/path-layout.ts` (no output) and commit `src/path/gen/places.json`; with `--check` it only
+reports a stale file.
+
 `mise run preview-assets` regenerates the preview images (`tools/devtools/preview_assets.mjs`). It starts the workbench preview itself when nothing answers on `http://127.0.0.1:5199/` (or use a running `mise run wb:preview`), runs the `readme-*` and `social-card` scenes of `tools/devtools/ui_shots.mjs`, and writes:
 
 - `docs/images/workbench-*.png` and `-thumb.png`: the workbench screenshots, and the table between the `preview-assets` markers in README.md. The Emulator and Remote shots draw `apps/web/public/images/device-*.png` on the faceplate screen.

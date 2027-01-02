@@ -32,7 +32,7 @@ dkrt-svc-rows = { path = "../../../services/rows" }
 dkrt-svc-bitmap = { path = "../../../services/bitmap" }
 dkrt-svc-rt = { path = "../svc-rt" }
 dkrt-service-suite = { path = "../service-suite" }
-dkchain = { path = "../../../packages/chain", default-features = false }
+dkdevice-model = { path = "../../../packages/device-model", default-features = false }
 
 # Like the runtime crate, it depends on a fixture that is a workspace of its own: it is built on its own.
 [workspace]

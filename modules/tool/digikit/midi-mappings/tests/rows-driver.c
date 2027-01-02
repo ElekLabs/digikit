@@ -55,7 +55,7 @@ int main(void)
     /* the list: by track, FX after the tracks, unusable records last, by slot in a track, a heading before each next group */
     midi_fake_empty();
     midi_fake_unusable(0);
-    midi_fake_stock(1, FAKE_TIME, 82, 0, MAPPING_GROUP_FX);
+    midi_fake_stock(1, FAKE_TIME, 82, 0, MIDI_FAKE_TRACKS);
     midi_fake_stock(2, FAKE_PAN, 10, 3, 1);
     midi_fake_stock(3, FAKE_CUTOFF, 74, 0, 0);
     action_list_open(&actions, &midi_fake_effects.actions);
@@ -85,7 +85,7 @@ int main(void)
     assert(view.count == 1 && view.item_count == 1 && view.narrowed);
     is(view.group, "TRACK 2");
     uint32_t groups[MAPPING_GROUPS];
-    assert(mapping_list_groups(&list, groups) == 4 && groups[2] == MAPPING_GROUP_FX &&
+    assert(mapping_list_groups(&list, groups) == 4 && groups[2] == MIDI_FAKE_TRACKS &&
            groups[3] == MAPPING_GROUP_UNKNOWN);
 
     /* the list is read again when the service says so and not before */

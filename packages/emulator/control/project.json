@@ -96,7 +96,7 @@
       "{workspaceRoot}/packages/dkports/**/*",
       "{workspaceRoot}/packages/dkpatchrecord/**/*",
       "{workspaceRoot}/packages/dksharc/**/*",
-      "{workspaceRoot}/packages/chain/**/*",
+      "{workspaceRoot}/packages/device-model/**/*",
       "{workspaceRoot}/packages/dkheader/**/*",
       "{workspaceRoot}/packages/module-tables/**/*",
       "{workspaceRoot}/packages/dkdecl/**/*",

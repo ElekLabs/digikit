@@ -15,7 +15,7 @@
       { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
       "{workspaceRoot}/.config/nextest.toml",
       "{workspaceRoot}/tools/nx/{rust-env,cargo,cargo-depfiles}.mjs",
-      "{workspaceRoot}/packages/{chain,dkcontrols,dkdecl,dkheader,module-tables,service-declarations}/{Cargo.toml,build.rs,src/**/*}",
+      "{workspaceRoot}/packages/{device-model,dkcontrols,dkdecl,dkheader,module-tables,service-declarations}/{Cargo.toml,build.rs,src/**/*}",
       "{workspaceRoot}/ports/bindings/rs/**/*",
       "{workspaceRoot}/services/*/{Cargo.toml,build.rs,src/**/*}",
       "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",

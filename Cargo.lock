@@ -1069,6 +1069,7 @@ dependencies = [
 name = "device-profile"
 version = "0.1.0"
 dependencies = [
+ "dkdevice-model",
  "serde",
  "sha2",
  "toml 0.9.12+spec-1.1.0",
@@ -1273,14 +1274,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkchain"
-version = "0.1.0"
-dependencies = [
- "serde",
- "toml 0.9.12+spec-1.1.0",
-]
-
-[[package]]
 name = "dkcontrols"
 version = "0.1.0"
 dependencies = [
@@ -1293,6 +1286,14 @@ version = "0.1.0"
 dependencies = [
  "prost-reflect",
  "protox",
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "dkdevice-model"
+version = "0.1.0"
+dependencies = [
  "serde",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -1343,7 +1344,7 @@ name = "dkprof"
 version = "0.1.0"
 dependencies = [
  "dkaddrmap",
- "dkchain",
+ "dkdevice-model",
  "dkports",
  "dkrt-fit",
  "dksharc",
@@ -1485,7 +1486,7 @@ dependencies = [
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
- "dkchain",
+ "dkdevice-model",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -4004,7 +4005,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
- "dkchain",
+ "dkdevice-model",
  "dkpatchrecord",
  "dkports",
  "dkupload",
@@ -4019,8 +4020,9 @@ dependencies = [
 name = "patchkit-gen"
 version = "0.1.0"
 dependencies = [
- "dkchain",
+ "dkdevice-model",
  "dkheader",
+ "dkports",
  "dkprof",
  "dkrt-abi",
  "dkrt-fit",
@@ -4135,6 +4137,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 name = "periph"
 version = "0.0.1"
 dependencies = [
+ "dkdevice-model",
  "dkheader",
  "dkrt-sdk",
  "flate2",

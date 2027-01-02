@@ -60,12 +60,13 @@ typedef struct {
 } mappings_ListRequest;
 
 /* ListReply */
-#define mappings_ListReply_MAX_SIZE 828u
+#define mappings_ListReply_MAX_SIZE 834u
 typedef struct {
     uint32_t revision;
     mappings_Mapping mappings[6];
     uint32_t mappings_count;
     uint32_t next;
+    uint32_t fx_track;
 } mappings_ListReply;
 
 /* ChangeRequest */
@@ -104,7 +105,7 @@ typedef struct {
 } mappings_LearnRequest;
 
 /* LearnReply */
-#define mappings_LearnReply_MAX_SIZE 81u
+#define mappings_LearnReply_MAX_SIZE 87u
 typedef struct {
     int32_t stage;
     int32_t refusal;
@@ -115,6 +116,7 @@ typedef struct {
     uint32_t track;
     uint32_t source;
     uint32_t target;
+    uint32_t fx_track;
 } mappings_LearnReply;
 
 /* WriteReply */

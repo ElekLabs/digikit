@@ -2,6 +2,7 @@
 //! to a `PeerWireModel` and each answer field is compared. The checked-in recordings hold only our own protocol words (no firmware bytes);
 //! recordings of longer runs under `out/peer-wire/` (see docs/findings/ the Syntakt link mode) are replayed too when they exist.
 
+use dkdevice_model::track::{DeviceTracks, Kind};
 use periph::peer_wire::{Exchange, Geometry, PeerWireModel, WIRE_WORDS, WireWindow, word};
 use std::path::{Path, PathBuf};
 
@@ -20,7 +21,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
-/// `[adapter.peer_audio]` of devices/syntakt.toml: the one place the geometry is written.
+/// The geometry of devices/syntakt.toml: `[adapter.peer_audio]`, and the digital tracks of `[[track]]`.
 fn geometry() -> Geometry {
     let text = std::fs::read_to_string(root().join("devices/syntakt.toml")).unwrap();
     let section = text
@@ -50,7 +51,12 @@ fn geometry() -> Geometry {
         )
     };
     Geometry {
-        tracks: value("digital_tracks"),
+        tracks: u32::from(
+            DeviceTracks::from_device_toml(&text)
+                .unwrap()
+                .tracks()
+                .count_of(Kind::Digital),
+        ),
         voice_types: value("voice_types"),
         voice_stride: value("voice_stride"),
         voice_code_bytes: value("voice_code_bytes"),

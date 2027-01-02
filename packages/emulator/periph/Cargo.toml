@@ -24,6 +24,9 @@ flate2 = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
+[dev-dependencies]
+dkdevice-model = { path = "../../device-model" }
+
 [lib]
 name = "periph"
 crate-type = ["rlib"]

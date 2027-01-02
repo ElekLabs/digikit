@@ -31,8 +31,8 @@ export declare type Record = Message<"mappings.Record"> & {
   number: number;
 
   /**
-   * The kind of the target in the high 3 bits (1 and 2 a knob, 3 an action), the track of a knob in the low 5 bits (16 is
-   * the FX track).
+   * The kind of the target in the high 3 bits (1 and 2 a knob, 3 an action), the track of a knob in the low 5 bits (the
+   * fx_track of the reply is the FX track).
    *
    * @generated from field: uint32 target = 3;
    */
@@ -148,6 +148,13 @@ export declare type ListReply = Message<"mappings.ListReply"> & {
    * @generated from field: uint32 next = 3;
    */
   next: number;
+
+  /**
+   * The number of the FX track. 0: the module is older than this field; each of its devices has the FX track at 16.
+   *
+   * @generated from field: uint32 fx_track = 4;
+   */
+  fxTrack: number;
 };
 
 /**
@@ -311,6 +318,13 @@ export declare type LearnReply = Message<"mappings.LearnReply"> & {
    * @generated from field: uint32 target = 8;
    */
   target: number;
+
+  /**
+   * As ListReply.fx_track.
+   *
+   * @generated from field: uint32 fx_track = 9;
+   */
+  fxTrack: number;
 };
 
 /**

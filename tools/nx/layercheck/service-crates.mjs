@@ -29,7 +29,7 @@ const DEPS = new Set([
   'dkrt-svc-bitmap',
   'dkrt-svc-device-knob-rows',
   'dkcontrols',
-  'dkchain',
+  'dkdevice-model',
 ]);
 const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-service-suite', 'dkrt-svc-rt']);
 // `dkrt_svc_rt` is the support crate of a service file (runtime/core/svc-rt), not a service

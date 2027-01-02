@@ -1,0 +1,260 @@
+.path-frame-size {
+  container-type: inline-size;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.path-view {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.explore-split.path .explore-page {
+  flex: 0 0 min(30%, 340px);
+  padding: 16px;
+  border-left: 1px solid var(--line);
+}
+.path-sources {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  padding: 8px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.path-sources button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.path-sources button[aria-selected='true'] {
+  border-color: var(--action);
+  background: var(--panel-3);
+}
+/* the inputs stand apart, under the tracks */
+.path-sources button:not(.input) + .input {
+  margin-top: 12px;
+}
+.path-sources small {
+  color: var(--ink-3);
+}
+.path-main {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 8px;
+  overflow: auto;
+  /* a shade at an edge beyond which the picture goes on: the cover moves with the content and hides it at the end */
+  background:
+    linear-gradient(var(--panel), var(--panel)) right / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--line-2), transparent) right / 24px 100% no-repeat scroll;
+}
+.explore-split.path .explore-page p {
+  margin: 8px 0;
+}
+.path-load p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 6px 0;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+}
+.path-picture {
+  position: relative;
+  margin: 0 auto 24px;
+}
+.path-box,
+.path-group {
+  position: absolute;
+  box-sizing: border-box;
+}
+/* the boxes that share their lines, under one name; an outline keeps their places counted from its corner */
+.path-group {
+  outline: 1px solid var(--line-2);
+  outline-offset: -1px;
+  border-radius: var(--r-s);
+}
+.path-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 10px;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+.path-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-s);
+  color: var(--ink);
+  background: var(--panel-2);
+  font: inherit;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+.path-box svg,
+.path-group svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+.path-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.path-box.one-line .path-text {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.path-box.small .path-name {
+  font-weight: 400;
+}
+.path-box.one-line .path-name {
+  white-space: nowrap;
+}
+/* only the frame and the icon of a box fade: its words stay readable */
+.path-box.dim {
+  border-color: var(--line);
+}
+.path-box.dim svg {
+  opacity: 0.4;
+}
+.path-box.dim .path-name {
+  color: var(--ink-2);
+}
+.path-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.path-facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: hidden;
+  font-size: var(--t-xs);
+  line-height: 14px;
+  white-space: nowrap;
+}
+/* words and a load together need the room under the icon too */
+.path-box.full .path-facts {
+  margin-left: -22px;
+}
+.path-box.full > svg {
+  align-self: flex-start;
+  margin-top: 5px;
+}
+.path-facts small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+  color: var(--ink-3);
+}
+.path-number {
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.path-box.module .path-facts small {
+  color: var(--action);
+}
+.path-box.module {
+  border-left: 4px solid var(--action);
+  border-top-right-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.path-box.unproven {
+  border-style: dashed;
+}
+.path-box[aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--panel-3);
+  outline: 1px solid var(--action);
+}
+/* the keys' ring stands inside the box, apart from the edge that marks the selected one: a module's clipped
+   corner would cut an outline outside */
+.path-box:focus-visible,
+.path-sources button:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -4px;
+}
+.path-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.path-line {
+  fill: none;
+  stroke: var(--ink-3);
+  marker-end: url('#path-arrow');
+  opacity: 0.7;
+}
+/* the main way is the brightest; sends and returns are fainter */
+.path-line.main {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  opacity: 1;
+}
+.path-line.dim {
+  opacity: 0.2;
+}
+.path-line.lit {
+  stroke: var(--action);
+  stroke-width: 1.5;
+  marker-end: url('#path-arrow-lit');
+  opacity: 1;
+}
+.path-line.unproven {
+  stroke-dasharray: 4 3;
+}
+.path-lines marker path {
+  fill: var(--ink-3);
+}
+.path-lines #path-arrow-lit path {
+  fill: var(--action);
+}
+@container (width < 560px) {
+  .path-view {
+    flex-direction: column;
+  }
+  .path-sources button:not(.input) + .input {
+    margin-top: 0;
+    margin-left: 12px;
+  }
+  .path-view .path-sources {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

@@ -7,6 +7,7 @@
 // `log=1` keeps the Log drawer visible and follows the running emulator's runtime log for the duration of the preview.
 // `idle=1` leaves the panels out (the status ticks stay): the baseline a measurement of the panels is compared with.
 import { stageFiles } from '../src/profile/stage-files';
+import { createActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
 import '@fontsource-variable/archivo/wdth.css';
@@ -116,6 +117,7 @@ function Shell() {
                 dock={apps.layout}
                 host={host}
                 stageFiles={stageFiles}
+                calibrations={createActiveCalibrations(apps.app.storage)}
                 visible={shown()}
                 source={apps.app.target.bindSession()}
               />

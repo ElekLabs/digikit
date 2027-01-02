@@ -61,6 +61,23 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function bareModule(index: number, name: string): DkModule {
+  const cf = { cf_base: 0, cf_size: 0, dsp_off: 0, dsp_len: 0 };
+  return {
+    index,
+    name,
+    version: 0,
+    needs: 0,
+    ...cf,
+    sections: {},
+    rows: 0,
+    types: [],
+    faults: 0,
+    guard_off: false,
+    effects: [],
+  };
+}
+
 function bootModules(
   headers: HeaderReader,
   files: Map<string, Uint8Array>,
@@ -371,7 +388,14 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
         return { modules: card.changes, blocks: Math.round((Date.now() - card.bootedAt) * 1.5) };
       },
       async modules() {
-        return (await store()).boot.modules;
+        const { modules } = (await store()).boot;
+        return modules.concat(
+          sim.effects.map(({ name, route }, row) => {
+            const running = route === 'master' ? 1 : 2;
+            const effects = [{ row, running, saved: running, allowed: 3, dflt: running }];
+            return { ...bareModule(modules.length + row, name), effects };
+          }),
+        );
       },
       async loaded() {
         const { modules } = (await store()).boot;
