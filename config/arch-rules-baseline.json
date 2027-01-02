@@ -5,6 +5,7 @@
   "apps/desktop/src-tauri/src/workspace/save/tests.rs: no-allow-too-many-arguments": 1,
   "apps/desktop/ui/src/desktop-env.ts: eslint/max-params": 1,
   "apps/desktop/ui/src/WorkbenchShell.tsx: eslint/max-lines": 1,
+  "modules/tool/digikit/debug/src/c/sampler/sampler-device.c: no-hand-declared-sdk-call": 1,
   "modules/tool/tools/bootscreen/examples/mascot.mjs: eslint/max-params": 1,
   "packages/dk-session/src/dkupload-core.ts: eslint/max-lines": 1,
   "packages/dkbulk/src/client.rs: no-allow-too-many-arguments": 1,

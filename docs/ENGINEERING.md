@@ -125,7 +125,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | Every crate takes the lints | `tools/lint/arch-rules.mjs`: each workspace member has `[lints] workspace = true` | 0 |
 | No new Python tool | `tools/lint/new-python.mjs`, part of `arch-rules`: a `.py` file added under `tools/` outside `tools/coldfire`, `tools/sharc_dev` and `tools/firmware` fails; a moved one does not ([plan](plans/typescript-tooling.md)) | 0 |
 | No `static mut` | ast-grep `no-static-mut` | 226 |
-| Generic code lives once, in the system package: no `static` function (inline or not) in a UI or sample header that has more than one statement or one that is not a `return` or an expression (a loop, a branch or a switch counts; no file is exempt, the old cases are in the baseline) | ast-grep `no-fat-inline` (`tools/lint/arch/rules`), run by the pre-commit hook on `.c` and `.h` too; the layer check `objects` fails a content module that defines a function the system package serves as an import | the cases of `no-fat-inline` in `config/arch-rules-baseline.json` |
+| Generic code lives once, in the system package: no `static` function (inline or not) in a UI, sample or page header that has more than one statement or one that is not a `return` or an expression (a loop, a branch or a switch counts; no file is exempt, the old cases are in the baseline) | ast-grep `no-fat-inline` (`tools/lint/arch/rules`), run by the pre-commit hook on `.c` and `.h` too; the layer check `objects` fails a content module that defines a function the system package serves as an import | the cases of `no-fat-inline` in `config/arch-rules-baseline.json` |
 | A UI layer includes only the layers below it; a screen file includes no key, settings, files, focus or view header | Clang's `-fmodules-decluse` over the map of `tools/lint/ui-layers` (the `ui-layers` target, in `lint`; [design system](DESIGN-SYSTEM.md)) | 1 (an entry of `EXCEPTIONS`) |
 | A `*_screen.c` only draws: no state, no function declared by hand, no `#if` (the row above keeps it from the calls of other layers) | ast-grep `screen-draws-only` | 0 |
 | A story draws each `*_screen.c` of the menu and the modules | the story build (`packages/dkstories/build.rs`, `mise run stories:check`) | 0 |
@@ -148,6 +148,9 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | The device test selection stays a pure function of file names | oxlint `no-restricted-imports` for `device-selection.mjs` | 0 |
 | Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
 | The flashed part, the system package and each service file stay within limits that rise only with a dated reason | `size-budget`, a CI step ([Size budget](#size-budget)) | the limits of `config/size-budget.json` |
+| A module includes the SDK header of a call and does not declare `dk_*` by hand | ast-grep `no-hand-declared-sdk-call` | 1 |
+| A module leaves the repository only with the label `module-removal`; a pull request from a fork changes one module or shared code, not both (label `agreed-scope`) | `tools/lint/pr-scope.mjs`, run by the workflow `pr-scope.yml` | none allowed |
+| Only `pr-scope.yml` runs on `pull_request_target`, which has the rights of the repository | ast-grep `one-pull-request-target` | none allowed |
 | State is private; a part of a service is its own module | the compiler | none |
 | Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |
 
