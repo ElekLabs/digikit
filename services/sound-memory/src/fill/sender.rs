@@ -1,25 +1,12 @@
 //! The pages of one fill, on the worker task: each page of the source is sent until the DSP's acknowledgement names it. The effects are
 //! passed in: the DSP end (`Link`) and the bytes (`Source`).
+use crate::failed::Failed;
 use crate::link::{Ack, Broken, Link, Next, PageLink, TAG_ASK};
+use crate::pages::Extent;
 use crate::source::{Scratch, Source, PAGE_BYTES, SCRATCH_BYTES};
 
 /// Sleeps in one wait (an armed receiver, or one page with its resends): the bound when the block clock stands still.
 const WAIT_SLEEPS: u32 = 6000;
-
-/// Why a fill ended without its bytes.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Failed {
-    /// Nobody waits for the fill any more.
-    Cancelled,
-    /// The source could not read.
-    Read,
-    /// The DSP rejected a page's tag.
-    Rejected,
-    /// The DSP did not answer in time, or reported another error.
-    NoAnswer,
-    /// The receiver is dead: no later fill can work until a boot.
-    Dead,
-}
 
 /// The buffers of a fill (all-zero bytes are valid: `.bss`).
 pub struct Buffers {
@@ -42,11 +29,12 @@ impl Buffers {
     }
 }
 
-/// Send the pages of `source` to the region that starts at page `first_page` of the memory.
+/// Send the pages of `source` to the region that holds the pages `run` of the memory. A page that the source puts outside the region is not
+/// sent: it would land in another one.
 pub fn send_pages(
     link: &mut impl Link,
     source: &mut impl Source,
-    first_page: u32,
+    run: Extent,
     buffers: &mut Buffers,
     cancelled: impl Fn() -> bool,
 ) -> Result<(), Failed> {
@@ -62,7 +50,8 @@ pub fn send_pages(
         let Some(index) = next.map_err(|_| Failed::Read)? else {
             return Ok(());
         };
-        sender.page(&buffers.page, first_page + index)?;
+        let page = run.page(index).ok_or(Failed::Read)?;
+        sender.page(&buffers.page, page)?;
     }
 }
 

@@ -2,7 +2,7 @@
 //
 // The ColdFire sends 4,100-byte LP0 frames: a tag word and 1,024 payload words, one 4 KiB page. The stock LP0 driver fills the armed receive
 // descriptor and calls _page_receiver_page in interrupt context. The callback checks the tag, copies the page into DDR through the NW32 alias
-// and arms the descriptor again. Tag, rules and acknowledgement are in services/samples/sound-memory/src/link/wire.rs. The range comes from the
+// and arms the descriptor again. Tag, rules and acknowledgement are in services/sound-memory/src/link/wire.rs. The range comes from the
 // flashed port block.
 //   tag = 0xD0000000 | seq8 << 20 | page_index20        the page index counts 4 KiB pages from the start of the memory
 //   accept   prefix 0xD, page index < the pages of the memory, seq == last seq + 1 (mod 256): copy, count, remember the tag
@@ -490,7 +490,7 @@ _pr_unasked:
 _pr_arm:
     DK_ENTER(1);
     DK_SAVE(2, R3);
-    I4 = DM(_memory_port_block);
+    I4 = DM(_memory_port_block + DK_MEMORY_DESCRIPTOR);
     R0 = 0;
     DM(0, I4) = R0;
     R0 = DM(_memory_port_block + DK_MEMORY_BUFFER);
@@ -505,7 +505,7 @@ _pr_arm:
     DM(5, I4) = R0;
     DM(6, I4) = R0;
     R4 = DM(_memory_port_block + DK_MEMORY_HANDLE);
-    R8 = DM(_memory_port_block);
+    R8 = DM(_memory_port_block + DK_MEMORY_DESCRIPTOR);
     R12 = 1;
     DM(I7, M7) = R0;
     DK_CALL(_lp0_submit, _pr_after_submit);

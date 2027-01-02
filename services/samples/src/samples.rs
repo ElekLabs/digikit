@@ -151,6 +151,7 @@ impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
     /// Discover the storage and initialize the tracks in place, without copying 35 kB through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Self>) -> Result<(), Status> {
         let p = slot.as_mut_ptr();
+        let memory = F::memory(core)?;
         // SAFETY: each field is written whole through its own pointer; the three `init` calls work on `MaybeUninit` views of the fields
         unsafe {
             Tracks::init(&mut *(addr_of_mut!((*p).tracks) as *mut MaybeUninit<Tracks>));
@@ -160,7 +161,7 @@ impl<C: CoreApi, F: ServiceFile> Provider<C> for Samples<F> {
             );
             Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
             addr_of_mut!((*p).table).write(&POOL_TABLE);
-            addr_of_mut!((*p).storage).write(AnyStorage::choose(core, F::memory(core)));
+            addr_of_mut!((*p).storage).write(AnyStorage::choose(core, memory));
             (*p).start_storage(core)?;
         }
         Ok(())
@@ -228,23 +229,12 @@ impl<F: ServiceFile> Samples<F> {
         }
         Ok(())
     }
-
-    /// The stock adapter's `dkpool_tick` of one pass, over `stock`: in the early phase only. It fires `pool_done` and `pool_lost`, which reach the owner as events
-    /// (`samples/reentry.rs`).
-    pub fn pre_tick_with(stock: &StockPool, phase: u32) {
-        if phase == tick_phase::EARLY {
-            // SAFETY: the adapter's call
-            unsafe { stock.deliver() };
-        }
-    }
 }
 
 impl<C: CoreApi, F: ServiceFile> Ticker<C> for Samples<F> {
-    /// The stock adapter's tick runs before the owner is entered (the table's tick function calls this first, outside the guard), so its events run at once, with the owner idle, and
-    /// apply before the writes pump and the track step of this pass. The other storages step inside the owner (`tick`).
+    /// What a storage does before the owner is entered (the table's tick function calls this first, outside the guard). The other steps run inside the owner (`tick`).
     fn pre_tick(core: &C, phase: u32) {
-        // SAFETY: the table of the image holds the addresses of the adapter's functions
-        Self::pre_tick_with(&unsafe { StockPool::from_info(core) }, phase)
+        AnyStorage::<F::Memory>::pre_tick(core, phase)
     }
 
     fn tick(&mut self, core: &C, phase: u32) {

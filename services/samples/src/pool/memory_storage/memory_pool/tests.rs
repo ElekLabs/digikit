@@ -167,11 +167,13 @@ fn a_failed_fill_frees_its_region_and_the_next_one_works() {
 }
 
 #[test]
-fn a_memory_that_stops_answering_fails_that_load_and_refuses_the_later_ones() {
+fn a_dead_receiver_fails_that_load_and_refuses_the_later_ones() {
     fakes::put("a", fakes::file(1, 3000, 2));
     let mut r = rig();
     let _a = r.load(1, 1, c"a");
-    assert_eq!(r.run_with(Some(Fault::NoAnswer)), [done(1, E_READ)]);
+    assert_eq!(r.pool.tick(&r.core), None);
+    assert!(r.memory.die());
+    assert_eq!(r.pool.tick(&r.core), Some(done(1, E_READ)));
     assert_eq!(r.load(2, 2, c"a").0, E_READ);
 }
 

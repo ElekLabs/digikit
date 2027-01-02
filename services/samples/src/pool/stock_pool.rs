@@ -6,6 +6,7 @@
 //! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no storage: every storage has a window step.
 use crate::pool::file_storage::{Done, FileStorage, StepStorage};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::service::tick_phase;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
 
@@ -40,8 +41,8 @@ pub const INFO_NAME: &[u8] = b"sample_pool_info";
 
 /// The adapter's calls, or none. A host test gives its own.
 ///
-/// Without an adapter a call with an answer refuses; `deliver`, `release` and `cancel` do nothing. That hides no failure a user can meet: a
-/// device whose storage this is refuses to start the service without it, `add` and `set` refuse, and a refusal in `deliver` or `release`
+/// Without an adapter a call with an answer refuses; `pre_tick`, `release` and `cancel` do nothing. That hides no failure a user can meet: a
+/// device whose storage this is refuses to start the service without it, `add` and `set` refuse, and a refusal in `pre_tick` or `release`
 /// would break the clean-up of a module.
 #[derive(Clone, Copy)]
 pub struct StockPool {
@@ -68,14 +69,13 @@ impl StockPool {
         }
     }
 
-    /// The adapter's `dkpool_tick`: it reports finished loads and a lost pool by the slots `pool_done` and `pool_lost`, so it is called
-    /// outside the owner.
-    ///
-    /// # Safety
-    /// The calls are the adapter's.
-    pub unsafe fn deliver(&self) {
-        if let Some(f) = self.fns {
-            (f.tick)()
+    /// One UI pass before the owner is entered, in the early phase only: the adapter's `dkpool_tick`. It reports finished loads and a
+    /// lost pool by the slots `pool_done` and `pool_lost`, which reach the owner as events (`samples/reentry.rs`) and apply before the
+    /// writes and the track step of this pass.
+    pub fn pre_tick(&self, phase: u32) {
+        if let Some(f) = self.fns.filter(|_| phase == tick_phase::EARLY) {
+            // SAFETY: the adapter's call
+            unsafe { (f.tick)() }
         }
     }
 }

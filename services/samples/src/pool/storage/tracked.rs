@@ -3,7 +3,7 @@ use super::{Peaks, Storage};
 use crate::pool::answer::Answer;
 use crate::pool::entry::Entry;
 use crate::pool::file_storage::StepStorage;
-use crate::pool::store_pool::{Counted, Overviews};
+use crate::pool::store_pool::Overviews;
 use crate::pool::table::PoolCell;
 use crate::pool::tracks::Tracks;
 use crate::pool::window_source::WindowSource;
@@ -83,12 +83,6 @@ impl<F: StepStorage> Storage for Tracked<F> {
             .core()
             .peak_handle(client, index as usize, token)
             .is_ok()
-    }
-
-    fn take_overview(&self, _: &mut Overviews, _: Counted<'_>) {}
-
-    fn detach<C: CoreApi>(&mut self, _: &C, _: &PoolCell, _: u8) -> Option<usize> {
-        None
     }
 
     fn release<C: CoreApi>(

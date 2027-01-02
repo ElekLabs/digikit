@@ -158,7 +158,7 @@ _memory_boot_hook:
     R0 = _memory_dma_storage;
     R1 = 63; R0 = R0 + R1; R1 = -64; R0 = R0 AND R1;
     DM(_memory_dma_base) = R0;
-    DM(_memory_port_block) = R0;
+    DM(_memory_descriptor) = R0;
     R1 = 64; R1 = R0 + R1; DM(_memory_link_state) = R1;
     R1 = 192; R1 = R0 + R1; DM(_memory_buffer) = R1;
     R1 = 4352; R1 = R0 + R1; DM(_memory_dma_limit) = R1;
@@ -373,11 +373,17 @@ _memory_page_leave:
 .GLOBAL _memory_dma_base; .VAR _memory_dma_base = 0;
 .GLOBAL _memory_dma_limit; .VAR _memory_dma_limit = 0;
 .GLOBAL _memory_boot_error; .VAR _memory_boot_error = 0;
-// The port block (dsp/contract/dk_memory_port.inc): these words are consecutive and in this order. The page receiver (of the samples service) writes all but the
-// first four and the last two, which are the range as this core was built for it: the receiver has no range of its own. _memory_status: 0 not armed, 1 armed and idle, 2 armed after an error, 3 dead; also the callback's context word. _memory_error: 1, 2, 3, 8
-// set-up failures; 4, 5 a rejected page; 9 the rearm failed. _memory_error_count counts rejected pages, _memory_received accepted pages since boot, _memory_last_tag is
-// the last accepted tag.
-.GLOBAL _memory_port_block; .VAR _memory_port_block = 0;
+// The port block (dsp/contract/dk_memory_port.inc): these words are consecutive and in this order, and new ones go at the end only. The
+// first four state the block to a later card. The page receiver (of the samples service) writes the words from _memory_status to
+// _memory_armed; _memory_base and _memory_page_count are the range as this core was built for it: the receiver has no range of its own.
+// _memory_status: 0 not armed, 1 armed and idle, 2 armed after an error, 3 dead; also the callback's context word. _memory_error: 1, 2,
+// 3, 8 set-up failures; 4, 5 a rejected page; 9 the rearm failed. _memory_error_count counts rejected pages, _memory_received accepted
+// pages since boot, _memory_last_tag is the last accepted tag.
+.GLOBAL _memory_port_block; .VAR _memory_port_block = DK_MEMORY_BLOCK_BYTES;
+.GLOBAL _memory_version; .VAR _memory_version = DK_MEMORY_VERSION_NUMBER;
+.GLOBAL _memory_buffer_bytes; .VAR _memory_buffer_bytes = DK_MEMORY_BUFFER_ROOM;
+.GLOBAL _memory_buffers; .VAR _memory_buffers = DK_MEMORY_BUFFER_COUNT;
+.GLOBAL _memory_descriptor; .VAR _memory_descriptor = 0;
 .GLOBAL _memory_link_state; .VAR _memory_link_state = 0;
 .GLOBAL _memory_buffer; .VAR _memory_buffer = 0;
 .GLOBAL _memory_boot_status; .VAR _memory_boot_status = 0;
@@ -391,3 +397,5 @@ _memory_page_leave:
 .GLOBAL _memory_armed; .VAR _memory_armed = 0;
 .GLOBAL _memory_base; .VAR _memory_base = DSP_MEMORY_BASE_NW32;
 .GLOBAL _memory_page_count; .VAR _memory_page_count = DSP_MEMORY_PAGES;
+// DK_MEMORY_SPARE_WORDS words
+.GLOBAL _memory_spare; .VAR _memory_spare = 0; .VAR = 0; .VAR = 0; .VAR = 0;

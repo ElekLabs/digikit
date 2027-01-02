@@ -180,7 +180,7 @@ class Port {
 
 const tag = (seq: number, page: number): number => u32(0xd0000000 | (seq << 20) | page);
 
-// ---- the protocol as the sender has it (services/samples/src/pool/ddr/wire.rs) ----
+// ---- the protocol as the sender has it (services/sound-memory/src/link/wire.rs) ----
 
 /** The receiver's decision on a page tag: 0 accept, 1 repeat of the last one, 4 bad tag, 5 bad sequence number. */
 function rule(last: number, t: number): number {
@@ -236,6 +236,19 @@ describe('the DN2 page receiver on the rig', () => {
       await p.init(); // later blocks only report
       const c = await p.vals('_test_open_calls', '_test_submit_calls');
       expect([c._test_open_calls, c._test_submit_calls]).toEqual([1, 1]);
+    }),
+  );
+
+  it(
+    'the head of the port block states the block and the buffer that are there',
+    withPool(async (p) => {
+      await p.boot();
+      const block = p.rig.data._memory_port_block!;
+      const [bytes, , room, buffers] = await p.rig.peek(block / 4, 4);
+      // the block ends after its last word, the four spare words
+      expect(bytes).toBe(p.rig.data._memory_spare! + 16 - block);
+      expect(room).toBe((await p.val('_memory_dma_limit')) - (await p.val('_memory_buffer')));
+      expect(buffers).toBe(1);
     }),
   );
 
@@ -300,8 +313,9 @@ describe('the DN2 page receiver on the rig', () => {
         const verdict = rule(last, t);
         const payload = await p.sendPage(t);
         submits += 1; // every callback arms again
-        if (verdict === 0 || verdict === 1) expect(await p.dest(page), `0x${t.toString(16)}`).toEqual(payload);
-        else if (before !== null) expect(await p.dest(page), `0x${t.toString(16)}`).toEqual(before); // a rejected page writes nothing
+        // an accepted page holds the payload, a rejected one is as it was; a page outside the memory has nothing to read
+        const want = verdict <= 1 ? payload : before;
+        expect(want === null ? null : await p.dest(page), `0x${t.toString(16)}`).toEqual(want);
         if (verdict === 0) {
           accepted += 1;
           last = t;

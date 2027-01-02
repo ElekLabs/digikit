@@ -70,24 +70,30 @@ pub(crate) trait Storage {
         token: u32,
     ) -> bool;
 
-    /// An overview counted by a job becomes the one shown.
-    fn take_overview(&self, overviews: &mut Overviews, counted: Counted<'_>);
+    /// An overview counted by a job becomes the one shown. Only a storage that answers `Peaks::Uncounted` asks for one: a storage that
+    /// counts each overview while it loads has no use for it.
+    fn take_overview(&self, _overviews: &mut Overviews, _counted: Counted<'_>) {}
 
-    /// The module with consumer id `consumer` is detached: the client slot it had, whose peak window the caller stops.
-    fn detach<C: CoreApi>(&mut self, core: &C, table: &PoolCell, consumer: u8) -> Option<usize>;
+    /// The module with consumer id `consumer` is detached: the client slot it had, whose peak window the caller stops. A storage that
+    /// holds by module record gives back in `release`: it has no slot here.
+    fn detach<C: CoreApi>(&mut self, _core: &C, _table: &PoolCell, _consumer: u8) -> Option<usize> {
+        None
+    }
 
-    /// Give back what module record `module` holds. `stop_window(client)` is called for each client given back.
+    /// Give back what module record `module` holds. `stop_window(client)` is called for each client given back. A storage that holds
+    /// by consumer gives back in `detach`.
     fn release<C: CoreApi>(
         &mut self,
-        core: &C,
-        table: &PoolCell,
-        tracks: &mut Tracks,
-        module: usize,
-        stop_window: impl FnMut(usize),
-    );
+        _core: &C,
+        _table: &PoolCell,
+        _tracks: &mut Tracks,
+        _module: usize,
+        _stop_window: impl FnMut(usize),
+    ) {
+    }
 
-    /// The storage lost every sample.
-    fn lost<C: CoreApi>(&mut self, core: &C, table: &PoolCell, tracks: &mut Tracks);
+    /// The storage lost every sample. A storage that never reports a loss has nothing to do.
+    fn lost<C: CoreApi>(&mut self, _core: &C, _table: &PoolCell, _tracks: &mut Tracks) {}
 
     /// One step, in the early phase of the UI pass.
     fn tick<C: CoreApi>(

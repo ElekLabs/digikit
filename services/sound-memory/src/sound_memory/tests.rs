@@ -1,6 +1,7 @@
 use super::test_source::Bytes;
 use super::*;
 use crate::link::FakeLink;
+use crate::{Fault, PAGE_BYTES};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 

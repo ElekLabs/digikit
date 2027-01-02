@@ -29,8 +29,8 @@ struct TestFile;
 impl ServiceFile for TestFile {
     type Memory = NoMemory;
 
-    fn memory<C: dkrt_abi::core_api::CoreApi>(_: &C) -> Option<NoMemory> {
-        None
+    fn memory<C: dkrt_abi::core_api::CoreApi>(_: &C) -> Result<Option<NoMemory>, i32> {
+        Ok(None)
     }
 
     fn job_link() -> JobLink {

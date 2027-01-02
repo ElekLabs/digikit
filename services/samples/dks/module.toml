@@ -11,8 +11,8 @@ author = "digikit"
 status = "experimental"
 summary = "The samples service of the runtime as a service file: the per-track sample pools and the peak windows; it exports the nine dk_sample_pool_* functions, takes the pool event slots of the sample-pool adapter and the DSP section parts of the track table"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-# the flashed part of the storage of each device: the stock pool adapter (DT2), the memory port (DN2)
-requires = ["core/sample-pool", "core/dsp-memory-port"]
+# the flashed part of the storage of each device: the stock pool adapter (DT2), the memory port and the store reader (DN2)
+requires = ["core/sample-pool", "core/dsp-memory-port", "core/store-reader"]
 conflicts = []
 
 [targets]

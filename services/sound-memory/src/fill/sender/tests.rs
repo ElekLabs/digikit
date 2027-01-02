@@ -6,7 +6,11 @@ use std::cell::Cell;
 
 fn send(link: &mut FakeLink, source: &mut Bytes, cancel: impl Fn() -> bool) -> Result<(), Failed> {
     let mut buffers = Box::new(Buffers::new());
-    send_pages(link, source, 0, &mut buffers, cancel)
+    let run = Extent {
+        start: 0,
+        count: 64,
+    };
+    send_pages(link, source, run, &mut buffers, cancel)
 }
 
 /// The pages that went out, and the pages the receiver counted.
@@ -95,4 +99,15 @@ fn a_cancel_settles_the_page_in_flight_and_sends_no_further_one() {
         Err(Failed::Cancelled)
     );
     assert_eq!(link.receiver().tags.len(), 0);
+}
+
+#[test]
+fn a_page_outside_the_region_is_not_sent() {
+    let mut link = FakeLink::armed();
+    let mut buffers = Box::new(Buffers::new());
+    let run = Extent { start: 8, count: 2 };
+    let result = send_pages(&mut link, &mut Bytes::pages(3), run, &mut buffers, || false);
+    assert_eq!(result, Err(Failed::Read));
+    let pages: std::vec::Vec<u32> = link.receiver().pages.keys().copied().collect();
+    assert_eq!(pages, [8, 9], "the page after the region is another one's");
 }

@@ -2,6 +2,7 @@
 //! adapter calls. The handle a module holds is its client number, as a pointer (never null: a client is 1 or more); each call resolves it inside the service.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
 use dkrt_svc_samples::events::PoolEvent;
@@ -37,7 +38,7 @@ pub type Owner = Samples<File>;
 
 impl ServiceFile for File {
     #[cfg(feature = "sound-memory")]
-    type Memory = crate::memory::DspMemoryPool;
+    type Memory = crate::memory_pool::DspMemoryPool;
     #[cfg(not(feature = "sound-memory"))]
     type Memory = NoMemory;
 
@@ -45,13 +46,13 @@ impl ServiceFile for File {
         JobLink::new(&DK_PEAK_JOBS, peak_done)
     }
 
-    fn memory<C: CoreApi>(core: &C) -> Option<Self::Memory> {
+    fn memory<C: CoreApi>(core: &C) -> Result<Option<Self::Memory>, Status> {
         #[cfg(feature = "sound-memory")]
-        return crate::memory::connect(core);
+        return crate::memory_pool::connect(core);
         #[cfg(not(feature = "sound-memory"))]
         {
             let _ = core;
-            None
+            Ok(None)
         }
     }
 }

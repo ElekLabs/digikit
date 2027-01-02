@@ -21,7 +21,8 @@ const SERVICE_ROOTS = ['services', 'tests/fixtures/services'];
 // dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo; dkrt-svc-device-knob-rows the stock row behind a
 // code, which midi and knobs read;
 // dkcontrols is the pure no_std knob turn rule (curve and motion) that machines applies;
-// dkrt-sound-memory is the DSP memory of the samples service, a crate inside its folder that knows bytes only
+// dkrt-sound-memory is the DSP memory of the Digitone II: a crate of its own (no service), which knows bytes only and which the samples
+// service file holds
 const DEPS = new Set([
   'dkrt-abi',
   'dkrt-sdk',

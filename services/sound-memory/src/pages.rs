@@ -20,6 +20,13 @@ pub struct Extent {
     pub count: u32,
 }
 
+impl Extent {
+    /// The page of the memory that is page `index` of this run; `None` past its end.
+    pub fn page(&self, index: u32) -> Option<u32> {
+        (index < self.count).then(|| self.start + index)
+    }
+}
+
 pub struct Pages {
     base: u32,
     total: u32,

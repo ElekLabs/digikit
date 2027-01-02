@@ -32,6 +32,16 @@ impl<M: StepStorage> AnyStorage<M> {
     }
 }
 
+impl<M: StepStorage> AnyStorage<M> {
+    /// The work of a storage that runs outside the owner. Only the stock pool has some: its adapter reports by events, which reach the
+    /// owner at once while it is idle. It is an associated function because no owner is entered yet; an image that has the adapter's
+    /// table is one whose storage is the stock pool, and on any other the adapter is empty.
+    pub(crate) fn pre_tick<C: CoreApi>(core: &C, phase: u32) {
+        // SAFETY: the table of the image holds the addresses of the adapter's functions
+        unsafe { StockPool::from_info(core) }.pre_tick(phase)
+    }
+}
+
 /// `$call` on the storage that `$held` holds, named `$storage`.
 macro_rules! on_storage {
     ($held:expr, $storage:ident => $call:expr) => {

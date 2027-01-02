@@ -15,8 +15,8 @@
 //!   and `[modules.frame]` of the device file (docs/design/module-sdk.md 5.2). Only those names, no other constant.
 //! - `gas-sample-pool`: `.equ SP_SLOT_FLOOR` for the stock pool adapter's ColdFire assembly, one file per device, from `[adapter.sample_pool]`
 //!   (docs/design/sample-api-1.5.md 2.3). Only that name.
-//! - `gas-dsp-memory`: `.equ DSP_MEMORY_BASE` and `DSP_MEMORY_BYTES`, the DDR range of the DSP that `[adapter.sample_pool]` reserves, for the
-//!   ColdFire table of the memory port, one file per device.
+//! - `header-dsp-memory`: `#define DSP_MEMORY_BASE` and `DSP_MEMORY_BYTES`, the DDR range of the DSP that `[adapter.sample_pool]`
+//!   reserves, for the ColdFire table of the memory port, one file per device.
 //! - `gas-card-guard`: `.equ CG_*` lines for the card guard's ColdFire assembly, one file per device, from `[card.guard]` (the allow-list rows; docs/plans/card-write-guard.md). Only those names.
 //! - `gas-peer-audio` / `header-peer-audio`: the adapter's shared mailbox and private PCM bank layout.
 //! - `rust-peer-wire`: the wire's numbers (`peer_wire.rs`) as the Rust module of the emulator's peer wire model; `header-peer-audio` carries the same numbers as `PA_WIRE_*`, `PA_CMD_*` and `PA_REPLY_*`.
@@ -3930,10 +3930,10 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
             }
-            "gas-dsp-memory" => {
+            "header-dsp-memory" => {
                 if !g.path.contains("{dev}") {
                     return Err(err!(
-                        "{module}: a `gas-dsp-memory` gen is one file per device: put {{dev}} in the path"
+                        "{module}: a `header-dsp-memory` gen is one file per device: put {{dev}} in the path"
                     ));
                 }
                 for dev in &devs {
@@ -3944,7 +3944,7 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                         .ok_or_else(|| err!("{module}: {dev} has no [adapter.sample_pool]"))?;
                     out.push((
                         g.path.replace("{dev}", dev),
-                        gas(module, dev, &dsp_memory_constants(p), None),
+                        sharc(module, dev, &dsp_memory_constants(p), None),
                     ));
                 }
             }

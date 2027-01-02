@@ -70,7 +70,6 @@ members = [
     "runtime/platform/ui/views",
     # every service is a folder: the crates of services/ and of the test services, and the rules crate that names them (generated)
     "services/*",
-    "services/samples/sound-memory",
     "tests/fixtures/services/*",
     "packages/service-rules",
     # host test harness for <dk/platform/ui.h> (fake dk_ui_* calls, driver, C sample)

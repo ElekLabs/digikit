@@ -24,8 +24,8 @@ unsafe extern "C" fn ignore_end(_: *mut u8, _: i32) {}
 impl ServiceFile for TestFile {
     type Memory = NoMemory;
 
-    fn memory<C: dkrt_abi::core_api::CoreApi>(_: &C) -> Option<NoMemory> {
-        None
+    fn memory<C: dkrt_abi::core_api::CoreApi>(_: &C) -> Result<Option<NoMemory>, i32> {
+        Ok(None)
     }
 
     fn job_link() -> JobLink {
@@ -144,16 +144,16 @@ fn the_adapter_tick_is_early_only_and_needs_the_pool_adapter() {
     ADAPTER_TICKS.with(|n| n.set(0));
     let ticks = || ADAPTER_TICKS.with(|n| n.get());
     // no sample-pool adapter in the image: nothing runs
-    Sut::pre_tick_with(&StockPool::none(), tick_phase::EARLY);
+    StockPool::none().pre_tick(tick_phase::EARLY);
     assert_eq!(ticks(), 0);
     // with the adapter: the early phase runs the adapter's tick, a late pass is not the service's
     let pool = StockPool::new(Some(pool::PoolFns {
         tick: counting_tick,
         ..pool::refusing()
     }));
-    Sut::pre_tick_with(&pool, tick_phase::LATE);
+    pool.pre_tick(tick_phase::LATE);
     assert_eq!(ticks(), 0);
-    Sut::pre_tick_with(&pool, tick_phase::EARLY);
+    pool.pre_tick(tick_phase::EARLY);
     assert_eq!(ticks(), 1);
 }
 
@@ -241,7 +241,7 @@ fn the_adapters_events_apply_before_the_tick_of_the_pass() {
     .unwrap();
     OWNER.with(|o| o.set(&cell as *const Cell));
     // the pre-tick step, as the table's tick function calls it outside the guard
-    Sut::pre_tick_with(&pool, tick_phase::EARLY);
+    pool.pre_tick(tick_phase::EARLY);
     assert_eq!(
         core.calls().len(),
         1,

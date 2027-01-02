@@ -111,20 +111,6 @@ impl Storage for StorePool {
         StorePool::release(self, core, table, consumer)
     }
 
-    // a store's module is given back by `detach`
-    fn release<C: CoreApi>(
-        &mut self,
-        _: &C,
-        _: &PoolCell,
-        _: &mut Tracks,
-        _: usize,
-        _: impl FnMut(usize),
-    ) {
-    }
-
-    // a store reports no loss: its epoch tells it (`StorePool::tick`)
-    fn lost<C: CoreApi>(&mut self, _: &C, _: &PoolCell, _: &mut Tracks) {}
-
     fn tick<C: CoreApi>(
         &mut self,
         core: &C,

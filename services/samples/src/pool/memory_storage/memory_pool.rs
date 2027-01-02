@@ -46,21 +46,19 @@ pub struct MemoryPool<M: Memory<Source = SampleSource>> {
 }
 
 impl<M: Memory<Source = SampleSource>> MemoryPool<M> {
-    /// A pool over the memory that `memory` makes, made where it lives: it is too large for a task's stack. `false`, with `out`
-    /// unmade, when there is no memory.
+    /// A pool over `memory`, made where it lives: it is too large for a task's stack. The pool does not own the sound memory: `memory`
+    /// is the way to it, which another user beside the pool would take too.
     pub fn init_in(
         out: &mut MaybeUninit<Self>,
-        memory: impl FnOnce(&mut MaybeUninit<M>) -> bool,
+        memory: M,
         files: StoreReader,
         loaded: &'static LoadedFiles,
         overviews: &'static EntryOverviews,
-    ) -> bool {
+    ) {
         let p = out.as_mut_ptr();
         // SAFETY: each field is written whole through its own pointer; a `MaybeUninit` may view an unmade field
         unsafe {
-            if !memory(&mut *addr_of_mut!((*p).memory).cast::<MaybeUninit<M>>()) {
-                return false;
-            }
+            addr_of_mut!((*p).memory).write(memory);
             Catalogue::init_in(&mut *addr_of_mut!((*p).catalogue).cast());
             let requests = addr_of_mut!((*p).requests).cast::<Option<Request>>();
             for i in 0..REQUESTS {
@@ -71,7 +69,6 @@ impl<M: Memory<Source = SampleSource>> MemoryPool<M> {
             addr_of_mut!((*p).loaded).write(loaded);
             addr_of_mut!((*p).overviews).write(overviews);
         }
-        true
     }
 
     /// As `init_in`, by value, for a host.
@@ -82,12 +79,8 @@ impl<M: Memory<Source = SampleSource>> MemoryPool<M> {
         overviews: &'static EntryOverviews,
     ) -> Self {
         let mut out = MaybeUninit::uninit();
-        let make = |m: &mut MaybeUninit<M>| {
-            m.write(memory);
-            true
-        };
-        Self::init_in(&mut out, make, files, loaded, overviews);
-        // SAFETY: made above: this memory is always there
+        Self::init_in(&mut out, memory, files, loaded, overviews);
+        // SAFETY: made above
         unsafe { out.assume_init() }
     }
 

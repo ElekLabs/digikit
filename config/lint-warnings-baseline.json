@@ -520,7 +520,6 @@
   "runtime/platform/plusdrive-write/tests/plusdrive-write-files.device.test.ts: eslint/no-shadow": 1,
   "runtime/platform/plusdrive-write/tests/plusdrive-write-hash.device.test.ts: eslint/no-shadow": 2,
   "runtime/platform/plusdrive-write/tests/plusdrive-write-support.ts: eslint/no-shadow": 1,
-  "runtime/platform/dsp-memory-port/tests/page-receiver.rig.test.ts: vitest/no-conditional-expect": 2,
   "runtime/platform/sdhc-large/tests/sdhc-large.device.test.ts: vitest/no-conditional-expect": 10,
   "runtime/platform/usb-bulk-audio/tests/usb-bulk-audio.device.test.ts: eslint/no-shadow": 2,
   "runtime/platform/usb-bulk-audio/tests/usb-bulk-audio.device.test.ts: vitest/no-conditional-expect": 2,

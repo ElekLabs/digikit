@@ -4,8 +4,10 @@
 //! ```text
 //! Idle --post (UI)--> Posted (worker: the step) --end of the job (UI)--> Done --take (UI)--> Idle
 //! ```
-use super::sender::{send_pages, Buffers, Failed};
+use super::sender::{send_pages, Buffers};
+use crate::failed::Failed;
 use crate::link::Link;
+use crate::pages::Extent;
 use crate::source::Source;
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
@@ -17,11 +19,11 @@ const IDLE: u32 = 0;
 const POSTED: u32 = 1;
 const DONE: u32 = 2;
 
-/// What one job sends: the bytes of `source`, to the region at page `first_page`.
+/// What one job sends: the bytes of `source`, to the region that holds the pages `run`.
 #[derive(Clone, Copy)]
 pub struct Order<S> {
     pub source: S,
-    pub first_page: u32,
+    pub run: Extent,
 }
 
 /// All of it starts as zero bytes, so the static is `.bss` and adds nothing to the service file: `order` and `result` are written before
@@ -125,7 +127,7 @@ impl<L: Link, S: Source> FillJob<L, S> {
         data.result.write(send_pages(
             link,
             &mut order.source,
-            order.first_page,
+            order.run,
             &mut data.buffers,
             // SAFETY: one aligned byte
             || unsafe { read_volatile(job.cancelled.get()) },

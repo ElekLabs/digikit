@@ -3,4 +3,3 @@ mod job;
 mod sender;
 
 pub use job::{FillJob, Order};
-pub use sender::Failed;

@@ -1,14 +1,18 @@
 //! The `samples` service as a service file (`services/samples.dks`): the crate `dkrt-svc-samples` over the `dkc_*` imports, the nine `dk_sample_pool_*` exports
 //! (`exports.rs`, listed in `gen_exports.rs`) and the two pool event slots the stock sample-pool adapter calls (`pool_done`, `pool_lost`). The stock adapter's calls come from its table
-//! `sample_pool_info` (`StockPool::from_info`); the DN2 object has the pool over sound memory (`memory.rs`). The file has no ColdFire hook (docs/plans/runtime-slimming.md, RS-S).
+//! `sample_pool_info` (`StockPool::from_info`); the DN2 object has the pool over sound memory (`sound.rs`, `memory_pool.rs`). The file has no ColdFire hook (docs/plans/runtime-slimming.md, RS-S).
 // a host build (the assembly test of the runtime) has std; the file is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]
 
 #[rustfmt::skip]
 mod gen_exports;
+#[cfg(feature = "sound-memory")]
+mod board;
 pub mod exports;
 #[cfg(feature = "sound-memory")]
-mod memory;
+mod memory_pool;
+#[cfg(feature = "sound-memory")]
+mod sound;
 
 pub use exports::Owner;
 
