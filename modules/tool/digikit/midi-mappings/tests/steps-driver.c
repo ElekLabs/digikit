@@ -21,6 +21,10 @@ int32_t dk_param_info(dk_param_id p, dk_param_info_t *out)
     (void)out;
     return -1;
 }
+uint32_t dk_device_track_count(void)
+{
+    return 16;
+}
 static int32_t track;
 static const char *action = "";
 

@@ -3,11 +3,15 @@ import { Match, Show, Switch, type JSX } from 'solid-js';
 import FunctionPage from './FunctionPage';
 import ParameterPage from './ParameterPage';
 import RunningFacts from './live/RunningFacts';
+import StagePage from './path/StagePage';
 import type { Exploration } from './exploration';
 
 export default function DetailPage(props: { exploration: Exploration }): JSX.Element {
   return (
     <Switch>
+      <Match when={props.exploration.item()?.kind === 'stage'}>
+        <StagePage exploration={props.exploration} />
+      </Match>
       <Match when={props.exploration.page()?.function}>
         {(found) => (
           <FunctionPage
@@ -34,7 +38,9 @@ export default function DetailPage(props: { exploration: Exploration }): JSX.Ele
         <p class="explore-note">Not in this database.</p>
       </Match>
       <Match when={!props.exploration.item()}>
-        <p class="explore-note">Select a parameter or a function.</p>
+        <p class="explore-note">
+          {props.exploration.mode() === 'path' ? 'Select a step.' : 'Select a parameter or a function.'}
+        </p>
       </Match>
     </Switch>
   );

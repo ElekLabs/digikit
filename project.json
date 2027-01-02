@@ -462,7 +462,7 @@
       "description": "Every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once). The tests of tools/nx run in tools:test-host."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "package-users", "test-levels", "key-slots", "test-source", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang"], "target": "check-generated" }],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "package-users", "test-levels", "key-slots", "test-source", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang", "@digi/workbench-core"], "target": "check-generated" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

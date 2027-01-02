@@ -5,6 +5,8 @@ fn part(stage: &str, id: &str, fns: &[&str]) -> PartRow {
         stage: stage.into(),
         id: id.into(),
         fns: fns.iter().map(|f| f.to_string()).collect(),
+        nodes: vec![],
+        outside: None,
     }
 }
 
@@ -63,6 +65,19 @@ fn the_parts_and_unassigned_add_up_to_the_total() {
     assert_eq!(r.total.per_block, Some(8.0));
     let share: f64 = r.rows.iter().map(|x| x.count.share).sum::<f64>() + r.unassigned.share;
     assert!((share - 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_row_names_the_nodes_that_share_its_sum_or_why_it_is_in_none() {
+    let mut i = input();
+    i.parts[0].nodes = vec!["send.chorus".into(), "send.delay".into()];
+    i.parts[1].outside = Some("helpers".into());
+    let r = StageTable::new(&i).unwrap().sum(&[(0x100, 4)], None);
+    assert_eq!(r.rows[0].nodes, ["send.chorus", "send.delay"]);
+    assert_eq!(r.rows[0].count.self_count, 4);
+    assert_eq!(r.rows[1].outside.as_deref(), Some("helpers"));
+    let shown = text(&r);
+    assert!(shown.contains("send.chorus, send.delay") && shown.contains("helpers"));
 }
 
 #[test]

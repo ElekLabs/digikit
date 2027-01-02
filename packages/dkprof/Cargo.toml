@@ -17,7 +17,7 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 dkaddrmap = { path = "../dkaddrmap" }
 # The chain file loader (`ChainData`): the parts of a stage and the rule that makes them a partition.
-dkchain = { path = "../chain" }
+dkdevice-model = { path = "../device-model" }
 # The anchors of a port text (`anchors_of`): the one reader of the port files.
 dkports = { path = "../dkports" }
 dksharc = { path = "../dksharc" }

@@ -1,6 +1,7 @@
 // The stage profile's input and rows (packages/dkprof `stage`, docs/design/stage-profile.md). dkprof.wasm reads the chain file and the port's
 // `dsp/stage` file and adds the counts up; this file only fetches the two texts and lists the rows (or the reason there are none) for a table.
 import type { ProfileReportRequest } from '@digi/dk-session/dkprof';
+import { firmwareOf } from '../data/firmware-hash.ts';
 
 /** The `stages` request of `dp_profile_report`: the texts of the chain file and of the port's `dsp/stage` file, or the reason there are none. */
 export type StageInput = NonNullable<ProfileReportRequest['stages']>;
@@ -15,7 +16,13 @@ interface Counts {
 
 /** `stages` of a SHARC series of the report (`dkprof::stage::StageReport`). */
 export interface StageReport {
-  rows: ({ stage: string; part: string } & Counts)[];
+  rows: ({
+    stage: string;
+    part: string;
+    /** The nodes of the topology that share this sum (`[[topology.node]]`); none for a part that `outside` explains. */
+    nodes?: string[];
+    outside?: string;
+  } & Counts)[];
   unassigned: Counts;
   total: Counts;
 }
@@ -43,7 +50,12 @@ export function stageView(report: {
 export function stageRows(stages: StageReport): (Counts & { label: string; detail: string })[] {
   const row = (c: Counts, label: string) => ({ ...c, label, detail: stageDetail(c) });
   return [
-    ...stages.rows.map((r) => row(r, `${r.stage} · ${r.part}`)),
+    ...stages.rows.map((r) => {
+      // what the sum covers: the nodes that share it, or why it is in none
+      const covers = r.outside ?? r.nodes?.join(', ');
+      const shown = row(r, `${r.stage} · ${r.part}`);
+      return covers ? { ...shown, detail: `${shown.detail} · ${covers}` } : shown;
+    }),
     row(stages.unassigned, 'unassigned'),
     row(stages.total, 'total'),
   ];
@@ -85,7 +97,7 @@ export async function stageInputOf(
     const name = profile.target ?? 'this profile';
     return { device: name, unavailable: `no device ${name} in the registry` };
   }
-  const firmware = device.firmware.find((f) => [f.sha256, f.boot?.mainSha256].includes(profile.sha256?.toLowerCase()));
+  const firmware = firmwareOf(device.firmware, profile.sha256);
   if (!firmware) return { device: device.id, unavailable: `no ${device.id} firmware with the hash of this profile` };
   const name = `${device.id}-${firmware.version}`;
   try {

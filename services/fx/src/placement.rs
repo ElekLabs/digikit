@@ -1,7 +1,7 @@
-//! The question to the planner: which route an effect gets. The rule is `dkchain::Planner::route`; this file turns the effect, the saved route and what is taken into its
+//! The question to the planner: which route an effect gets. The rule is `dkdevice_model::chain::Planner::route`; this file turns the effect, the saved route and what is taken into its
 //! question. An effect whose route cannot be given gets a refusal, never another route.
 use crate::effects::{Effect, ModuleId, Routes};
-use dkchain::{Planner, Reach, Refusal, Route, Slots, Used, Wish};
+use dkdevice_model::chain::{Planner, Reach, Refusal, Route, Slots, Used, Wish};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::settings_owner::Owner;

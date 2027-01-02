@@ -101,10 +101,10 @@ text = "Multi-stage envelope: one block of gain values"
 
 [[function]]
 addr = 0xb80c39
-name = "amp_envelope"
-finding = "53"
+name = "dc_filter"
+finding = "264"
 mark = "D"
-text = "Amplitude envelope that ends a voice"
+text = "First-order high-pass (5 Hz) that every voice passes"
 
 [[function]]
 addr = 0xb8135a

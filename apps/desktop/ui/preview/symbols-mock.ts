@@ -2,6 +2,8 @@ import { previewHome } from './preview-home';
 import type { SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createFirmwareSymbols } from '../src/firmware/firmware-symbols';
+import { stockFirmware } from '@digi/devices';
+import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
 
 export const previewSymbolImage = { device: 'dt2', firmware: '1.17', sha256: 'a'.repeat(64) };
@@ -18,9 +20,27 @@ const releases = [
   },
 }));
 
+/** The signal path is of a real release: the fake emulator runs the newest one of the device, and `other`
+ * shows another one beside it. A capture names the firmware by its hash. */
+function showPathDevice(explore: ReturnType<typeof createFakeExplore>, id?: string | null, other?: string | null) {
+  const device = registry.devices.find((candidate) => candidate.id === id);
+  const stock = device && stockFirmware(device);
+  if (!device || !stock) return;
+  Object.assign(previewSymbolImage, { device: device.id, firmware: stock.version, sha256: stock.sha256 });
+  const shown = device.firmware.find((firmware) => firmware.version === other) ?? stock;
+  explore.releases = async () => [{ device: device.id, firmware: shown.version, sha256: shown.sha256 }];
+}
+
 /** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
-export function createPreviewSymbols(withReleases = false, noMain = false): SymbolsHost {
-  return { ...createSymbols(withReleases), explore: createFakeExplore({ noMain, filler: 1500 }) };
+export function createPreviewSymbols(
+  withReleases = false,
+  noMain = false,
+  pathDevice?: string | null,
+  pathRelease?: string | null,
+): SymbolsHost {
+  const explore = createFakeExplore({ noMain, filler: 1500 });
+  showPathDevice(explore, pathDevice, pathRelease);
+  return { ...createSymbols(withReleases), explore };
 }
 
 function createSymbols(withReleases: boolean): SymbolsHost {

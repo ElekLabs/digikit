@@ -5,7 +5,7 @@ import { Mappings, type Mapping } from './gen/midi_mappings_pb.js';
 import LearnCard from './LearnCard';
 import MappingRow from './MappingRow';
 import { errorText, identityOf, trackGroups } from './mapping-text';
-import { readMappings } from './read-mappings';
+import { readMappings, type MappingList } from './read-mappings';
 import './midi-mappings.css';
 
 /** The MIDI mappings of the instrument by track, and LEARN. */
@@ -15,16 +15,20 @@ export default function Panel(props: ModulePageProps) {
   const list = useQuery(() => readMappings(service));
 
   // a later read that fails keeps what is shown
-  const mappings = createMemo<Mapping[] | undefined>((last) => {
+  const read = createMemo<MappingList | undefined>((last) => {
     const out = list();
     return out?.ok ? out.value : last;
   });
+  const mappings = (): Mapping[] | undefined => read()?.mappings;
   const failure = () => {
     const out = list();
     return out && !out.ok ? errorText(out.error) : '';
   };
   const bySlot = createMemo(() => new Map(mappings()?.map((mapping) => [mapping.slot, mapping])));
-  const groups = createMemo(() => trackGroups(mappings() ?? []));
+  const groups = createMemo(() => {
+    const now = read();
+    return now ? trackGroups(now.mappings, now.fxTrack) : [];
+  });
 
   return (
     <div class="mm-page">

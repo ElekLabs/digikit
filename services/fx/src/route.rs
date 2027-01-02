@@ -1,7 +1,7 @@
-//! A route of an effect: the one `Route` of `dkchain`, and what a record's flags say of it. The setting byte of a route is `Route::wire` (0 master, 1 send).
+//! A route of an effect: the one `Route` of `dkdevice-model`, and what a record's flags say of it. The setting byte of a route is `Route::wire` (0 master, 1 send).
 use crate::effects::Routes;
 use crate::image::send_layout::*;
-pub use dkchain::Route;
+pub use dkdevice_model::chain::Route;
 
 /// The routes of a record's flags word: the routes it allows and its default. The loader has checked the word.
 pub(crate) fn routes_of(flags: u32) -> Routes {

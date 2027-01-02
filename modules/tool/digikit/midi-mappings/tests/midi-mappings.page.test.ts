@@ -47,6 +47,14 @@ describe('the MIDI mappings page', () => {
     expect(button(rows(host).at(-1), 'Edit')).toBeUndefined();
   });
 
+  it('names the FX track for a module that is older than the reply field', async () => {
+    const device = sample();
+    device.fxTrack = 0;
+    const host = open(device);
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
+    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toContain('FX');
+  });
+
   it('saves a new range and CC number and deletes a mapping', async () => {
     const device = sample();
     const host = open(device);

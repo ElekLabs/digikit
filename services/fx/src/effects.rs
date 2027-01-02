@@ -5,7 +5,7 @@
 //! page, and a send cell when it runs on a send bus). All-zero bytes are the free rows, so the owner `Fx` is made in place from zero bytes.
 use crate::image::send_layout::KEY_MAX;
 use core::num::NonZeroU8;
-use dkchain::Route;
+use dkdevice_model::chain::Route;
 use dkrt_abi::dsp::MAX_FX;
 #[cfg(test)]
 pub(crate) mod fixture;

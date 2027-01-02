@@ -7,6 +7,11 @@
 
 #include "fake.h"
 
+uint32_t dk_device_track_count(void)
+{
+    return MIDI_FAKE_TRACKS;
+}
+
 midi_fake_service midi_fake;
 
 /* what a knob is part of, and its short name, as dk_midi_names gives them */
@@ -244,5 +249,5 @@ void midi_fake_sample(void)
     midi_fake.row[4].state = DK_MIDI_ABSENT;
     midi_fake_stock(5, FAKE_PAN, 10, 0, 1);
     midi_fake_stock(6, FAKE_ENV, 11, 0, 1);
-    midi_fake_stock(7, FAKE_TIME, 82, 0, MAPPING_GROUP_FX);
+    midi_fake_stock(7, FAKE_TIME, 82, 0, MIDI_FAKE_TRACKS);
 }

@@ -7,6 +7,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal, onCleanup } from 'solid-js';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Calibrator } from '../../src/profile/calibration/calibration-backend';
+import { createActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { createCalibrationHub } from '../../src/profile/calibration/calibration-hub';
 import { createCalibrationState } from '../../src/profile/calibration/calibration-state';
 import type { ProfileReading, Recorder } from '../../src/profile/recorder';
@@ -297,7 +298,7 @@ test('Calibration takes over an active Profile read, blocks Profile commands, an
     fit: async () => ({}),
   };
   const { owner, calibration, dispose } = createRoot((dispose) => {
-    const hub = createCalibrationHub(memoryKeyValue());
+    const hub = createCalibrationHub(createActiveCalibrations(memoryKeyValue()));
     const owner = createProfileSession({ ...f.deps, calibrating: hub.calibrating });
     const calibration = createCalibrationState({
       calibrator,

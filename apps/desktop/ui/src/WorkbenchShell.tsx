@@ -83,6 +83,7 @@ import SettingsPage from './settings/SettingsPage';
 import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log/log-follow';
 import { createDkProfLoader } from './dkprof-env';
+import { createActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log/log-names-backend';
 import { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import { installDebugModule } from './live/install-debug';
@@ -117,6 +118,7 @@ import ExplorePage, { catalogUnavailable, exploreUnavailable, type ExploreReques
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
 import { stageFiles } from './profile/stage-files';
+import { createTargetCaptures, type TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import TitleBar from './TitleBar';
 import RemotePage from './remote/RemotePage';
 import RemoteAudio from './remote/RemoteAudio';
@@ -155,6 +157,8 @@ export interface WorkbenchShellOptions {
   initialDockHeight?: number;
   /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
   utilizationSeed?: (now: number) => UtilizationPoint[];
+  /** The preview only: captures of the sound chip that the app starts with. */
+  targetCaptures?: TargetCaptures;
   /** The host could not name its edition: the app runs as the user edition and says so in an error notice. */
   editionFailure?: Error;
 }
@@ -205,6 +209,7 @@ export default function WorkbenchShell(
   const setFirmwareError = (text: string, cause?: unknown) =>
     text ? notices.post({ key: 'firmware', tone: 'error', text }, cause) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
+  const targetCaptures = untrack(() => props.targetCaptures) ?? createTargetCaptures();
   // the dock's views with code of their own: the shell holds each load, for the dock moves a view from side to side while it loads
   const PerformancePanel = deferredView(() => import('./profile/PerformancePanel'), 'Opening performance history…');
   const AnalyzerPanel = deferredView(() => import('./analyzer/AnalyzerPanel'), 'Opening analyzer…');
@@ -888,6 +893,8 @@ export default function WorkbenchShell(
   };
   // the runtime logs of the emulator and of the device on the MIDI port chosen last (nothing is read while the emulator is paused)
   const dkprof = createDkProfLoader(props.host);
+  // one for the Calibration tab, the Profile tab and the signal path of Explore
+  const calibrations = createActiveCalibrations(app.storage);
   const logFollow = createLogFollow({
     follow: log.followOn,
     push: logWriter.logInputs,
@@ -1246,6 +1253,9 @@ export default function WorkbenchShell(
                   databasesChanged={functionLocator.forget}
                   liveRun={liveRun}
                   installDebug={installDebug}
+                  captures={targetCaptures}
+                  stageFiles={stageFiles}
+                  calibrations={calibrations}
                 />
                 <Show when={page() === 'firmware'}>
                   <FirmwarePage />
@@ -1279,6 +1289,8 @@ export default function WorkbenchShell(
                   host={props.host}
                   profiler={profiler}
                   stageFiles={stageFiles}
+                  calibrations={calibrations}
+                  captures={targetCaptures}
                   visible={workspacePage()}
                   liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}
                   savedCapture={savedPerformance.current()}

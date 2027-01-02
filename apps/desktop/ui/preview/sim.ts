@@ -24,6 +24,8 @@ export interface SimState {
   /** Milliseconds spent verifying each sample (verify=200). */
   verify: number;
   paused: boolean;
+  /** Effect modules that run on the target, for the signal path. */
+  effects: { name: string; route: 'master' | 'send' }[];
   mode: 'modules' | 'samples';
   /** The device storage can make folders (mkdir=0: it cannot). */
   mkdir: boolean;
@@ -56,6 +58,7 @@ export const PARAMS = [
 
 const query = new URLSearchParams(location.search);
 export const sim: SimState = {
+  effects: [],
   dev: (query.get('dev') as SimState['dev']) ?? 'ok',
   folder: (query.get('folder') as SimState['folder']) ?? 'files',
   speed: Number(query.get('speed') ?? 3),

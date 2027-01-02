@@ -1,0 +1,1311 @@
+{
+  "digitakt-ii": {
+    "edges": [
+      {
+        "from": "track.machine",
+        "proof": "firmware",
+        "to": "track.bit_reduction"
+      },
+      {
+        "from": "track.bit_reduction",
+        "proof": "firmware",
+        "to": "track.overdrive"
+      },
+      {
+        "from": "track.overdrive",
+        "proof": "firmware",
+        "to": "track.srr"
+      },
+      {
+        "from": "track.srr",
+        "proof": "firmware",
+        "to": "track.base_width"
+      },
+      {
+        "from": "track.base_width",
+        "proof": "firmware",
+        "to": "track.filter"
+      },
+      {
+        "from": "track.filter",
+        "proof": "firmware",
+        "to": "track.amp"
+      },
+      {
+        "from": "track.amp",
+        "proof": "firmware",
+        "to": "track.pan"
+      },
+      {
+        "from": "track.pan",
+        "proof": "manual",
+        "to": "track.level"
+      },
+      {
+        "from": "track.level",
+        "proof": "firmware",
+        "to": "send.chorus"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.chorus"
+      },
+      {
+        "from": "track.level",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "send.chorus",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "track.level",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "send.chorus",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "send.delay",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "track.level",
+        "proof": "firmware",
+        "to": "send.module"
+      },
+      {
+        "from": "track.level",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.chorus",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.delay",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.reverb",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.module",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "master.mixer",
+        "proof": "firmware",
+        "to": "master.compressor"
+      },
+      {
+        "from": "master.compressor",
+        "proof": "firmware",
+        "to": "master.overdrive"
+      },
+      {
+        "from": "master.mixer",
+        "proof": "firmware",
+        "to": "master.overdrive"
+      },
+      {
+        "from": "master.overdrive",
+        "proof": "firmware",
+        "to": "master.module"
+      },
+      {
+        "from": "master.module",
+        "proof": "firmware",
+        "to": "master.output"
+      },
+      {
+        "from": "input.usb",
+        "proof": "manual",
+        "to": "master.output"
+      }
+    ],
+    "inputPaths": {
+      "input.lr": [
+        "input.lr",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ],
+      "input.usb": [
+        "input.usb",
+        "master.output"
+      ]
+    },
+    "nodes": [
+      {
+        "analog": false,
+        "id": "track.machine",
+        "kind": "machine",
+        "name": "Machine",
+        "owner": "stock",
+        "part": "track.machine",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.bit_reduction",
+        "kind": "bit_reduction",
+        "name": "Bit reduction",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.overdrive",
+        "id": "track.overdrive",
+        "kind": "overdrive",
+        "name": "Overdrive",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "setBy": "OVR Routing",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.stage.fn.held_sample",
+        "id": "track.srr",
+        "kind": "sample_rate_reduction",
+        "name": "Sample rate reduction",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "setBy": "SRR Routing",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.base_width",
+        "kind": "base_width",
+        "name": "Base-width filter",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "setBy": "BW Routing",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.filter",
+        "kind": "filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.stage.fn.gain_stage",
+        "id": "track.amp",
+        "kind": "amp",
+        "name": "Amp envelope",
+        "owner": "stock",
+        "part": "track.amp",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.pan",
+        "kind": "pan",
+        "name": "Pan",
+        "owner": "stock",
+        "part": "track.amp",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.level",
+        "kind": "level",
+        "name": "Track level",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "input.lr",
+        "kind": "input",
+        "name": "Inputs L/R",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.chorus",
+        "kind": "chorus",
+        "name": "Chorus",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.delay",
+        "kind": "delay",
+        "name": "Delay",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.reverb",
+        "kind": "reverb",
+        "name": "Reverb",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.module",
+        "kind": "effect",
+        "name": "Send effect",
+        "owner": "modulePlace",
+        "proof": "firmware",
+        "site": "send",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.mixer",
+        "kind": "mixer",
+        "name": "Mixer",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.compressor",
+        "kind": "compressor",
+        "name": "Compressor",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.overdrive",
+        "id": "master.overdrive",
+        "kind": "overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.module",
+        "kind": "effect",
+        "name": "Master effect",
+        "owner": "modulePlace",
+        "proof": "firmware",
+        "site": "master",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "input.usb",
+        "kind": "usb",
+        "name": "From USB",
+        "owner": "stock",
+        "proof": "manual",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.output",
+        "kind": "output",
+        "name": "Outputs and USB",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      }
+    ],
+    "paths": {
+      "digital": [
+        "track.machine",
+        "track.bit_reduction",
+        "track.overdrive",
+        "track.srr",
+        "track.base_width",
+        "track.filter",
+        "track.amp",
+        "track.pan",
+        "track.level",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "send.module",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ]
+    },
+    "readOn": "1.17"
+  },
+  "digitone-ii": {
+    "edges": [
+      {
+        "from": "track.machine",
+        "proof": "firmware",
+        "to": "track.bit_reduction"
+      },
+      {
+        "from": "track.bit_reduction",
+        "proof": "firmware",
+        "to": "track.overdrive"
+      },
+      {
+        "from": "track.overdrive",
+        "proof": "firmware",
+        "to": "track.dc_filter"
+      },
+      {
+        "from": "track.dc_filter",
+        "proof": "firmware",
+        "to": "track.srr"
+      },
+      {
+        "from": "track.srr",
+        "proof": "firmware",
+        "to": "track.base_width"
+      },
+      {
+        "from": "track.base_width",
+        "proof": "firmware",
+        "to": "track.filter"
+      },
+      {
+        "from": "track.filter",
+        "proof": "firmware",
+        "to": "track.amp"
+      },
+      {
+        "from": "track.amp",
+        "proof": "firmware",
+        "to": "track.pan"
+      },
+      {
+        "from": "track.pan",
+        "proof": "manual",
+        "to": "send.chorus"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.chorus"
+      },
+      {
+        "from": "track.pan",
+        "proof": "manual",
+        "to": "send.delay"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "send.chorus",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "track.pan",
+        "proof": "manual",
+        "to": "send.reverb"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "send.chorus",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "send.delay",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "track.pan",
+        "proof": "manual",
+        "to": "send.module"
+      },
+      {
+        "from": "track.pan",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.chorus",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.delay",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.reverb",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.module",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "master.mixer",
+        "proof": "firmware",
+        "to": "master.compressor"
+      },
+      {
+        "from": "master.compressor",
+        "proof": "firmware",
+        "to": "master.overdrive"
+      },
+      {
+        "from": "master.mixer",
+        "proof": "firmware",
+        "to": "master.overdrive"
+      },
+      {
+        "from": "master.overdrive",
+        "proof": "firmware",
+        "to": "master.module"
+      },
+      {
+        "from": "master.module",
+        "proof": "firmware",
+        "to": "master.output"
+      }
+    ],
+    "inputPaths": {
+      "input.lr": [
+        "input.lr",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ]
+    },
+    "nodes": [
+      {
+        "analog": false,
+        "id": "track.machine",
+        "kind": "machine",
+        "name": "Machine",
+        "owner": "stock",
+        "part": "track.machine",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.stage.fn.held_sample",
+        "id": "track.bit_reduction",
+        "kind": "bit_reduction",
+        "name": "Bit reduction",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.shaper",
+        "id": "track.overdrive",
+        "kind": "overdrive",
+        "name": "Overdrive",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "setBy": "OVR Routing",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.first_order_process",
+        "id": "track.dc_filter",
+        "kind": "dc_filter",
+        "name": "DC filter",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.held_sample",
+        "id": "track.srr",
+        "kind": "sample_rate_reduction",
+        "name": "Sample rate reduction",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "setBy": "SRR Routing",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.uy_process",
+        "id": "track.base_width",
+        "kind": "base_width",
+        "name": "Base-width filter",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "setBy": "BW Routing",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.filter",
+        "kind": "filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "fn": "dsp.voice.fn.gain_stage",
+        "id": "track.amp",
+        "kind": "amp",
+        "name": "Amp envelope",
+        "owner": "stock",
+        "part": "track.amp",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.pan",
+        "kind": "level",
+        "name": "Level and pan",
+        "owner": "stock",
+        "part": "track.amp",
+        "proof": "firmware",
+        "stage": "tracks",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "input.lr",
+        "kind": "input",
+        "name": "Inputs L/R",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.chorus",
+        "kind": "chorus",
+        "name": "Chorus",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.delay",
+        "kind": "delay",
+        "name": "Delay",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.reverb",
+        "kind": "reverb",
+        "name": "Reverb",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.module",
+        "kind": "effect",
+        "name": "Send effect",
+        "owner": "modulePlace",
+        "proof": "firmware",
+        "site": "send",
+        "stage": "sends",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.mixer",
+        "kind": "mixer",
+        "name": "Mixer",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.compressor",
+        "kind": "compressor",
+        "name": "Compressor",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.overdrive",
+        "kind": "overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.module",
+        "kind": "effect",
+        "name": "Master effect",
+        "owner": "modulePlace",
+        "proof": "firmware",
+        "site": "master",
+        "stage": "master",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.output",
+        "kind": "output",
+        "name": "Outputs and USB",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "master",
+        "tracks": []
+      }
+    ],
+    "paths": {
+      "digital": [
+        "track.machine",
+        "track.bit_reduction",
+        "track.overdrive",
+        "track.dc_filter",
+        "track.srr",
+        "track.base_width",
+        "track.filter",
+        "track.amp",
+        "track.pan",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "send.module",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ]
+    },
+    "readOn": "1.12"
+  },
+  "syntakt": {
+    "edges": [
+      {
+        "from": "track.machine",
+        "proof": "firmware",
+        "to": "track.overdrive"
+      },
+      {
+        "from": "track.overdrive",
+        "proof": "firmware",
+        "to": "track.base_width"
+      },
+      {
+        "from": "track.base_width",
+        "proof": "firmware",
+        "to": "track.filter"
+      },
+      {
+        "from": "track.filter",
+        "proof": "firmware",
+        "to": "track.amp"
+      },
+      {
+        "from": "track.amp",
+        "proof": "firmware",
+        "to": "track.pan"
+      },
+      {
+        "from": "analog.machine",
+        "proof": "manual",
+        "to": "analog.overdrive"
+      },
+      {
+        "from": "analog.noise",
+        "proof": "manual",
+        "to": "analog.overdrive"
+      },
+      {
+        "from": "analog.overdrive",
+        "proof": "manual",
+        "to": "analog.filter"
+      },
+      {
+        "from": "analog.filter",
+        "proof": "manual",
+        "to": "analog.amp"
+      },
+      {
+        "from": "analog.amp",
+        "proof": "manual",
+        "to": "analog.pan"
+      },
+      {
+        "from": "track.pan",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "analog.pan",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "feedback": true,
+        "from": "fx.amp",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.delay"
+      },
+      {
+        "from": "track.pan",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "send.delay",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "analog.pan",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "feedback": true,
+        "from": "fx.amp",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "input.lr",
+        "proof": "firmware",
+        "to": "send.reverb"
+      },
+      {
+        "from": "track.pan",
+        "proof": "manual",
+        "to": "fx.drive"
+      },
+      {
+        "from": "analog.pan",
+        "proof": "manual",
+        "to": "fx.drive"
+      },
+      {
+        "from": "send.delay",
+        "proof": "manual",
+        "to": "fx.drive"
+      },
+      {
+        "from": "send.reverb",
+        "proof": "manual",
+        "to": "fx.drive"
+      },
+      {
+        "from": "input.lr",
+        "proof": "manual",
+        "to": "fx.drive"
+      },
+      {
+        "from": "fx.drive",
+        "proof": "manual",
+        "to": "fx.filter"
+      },
+      {
+        "from": "fx.filter",
+        "proof": "manual",
+        "to": "fx.amp"
+      },
+      {
+        "from": "track.pan",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.delay",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "send.reverb",
+        "proof": "firmware",
+        "to": "master.mixer"
+      },
+      {
+        "from": "input.lr",
+        "proof": "manual",
+        "to": "master.mixer"
+      },
+      {
+        "from": "master.mixer",
+        "proof": "manual",
+        "to": "master.main"
+      },
+      {
+        "from": "analog.pan",
+        "proof": "manual",
+        "to": "master.main"
+      },
+      {
+        "from": "fx.amp",
+        "proof": "manual",
+        "to": "master.main"
+      },
+      {
+        "from": "master.main",
+        "proof": "manual",
+        "to": "master.output"
+      }
+    ],
+    "inputPaths": {
+      "input.lr": [
+        "input.lr",
+        "send.delay",
+        "send.reverb",
+        "fx.drive",
+        "fx.filter",
+        "fx.amp",
+        "master.mixer",
+        "master.main",
+        "master.output"
+      ]
+    },
+    "nodes": [
+      {
+        "analog": false,
+        "id": "track.machine",
+        "kind": "machine",
+        "name": "Machine",
+        "owner": "stock",
+        "part": "track.machine",
+        "proof": "firmware",
+        "stage": "voice",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.overdrive",
+        "kind": "overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "voice",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.base_width",
+        "kind": "base_width",
+        "name": "Base-width filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "stage": "voice",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.filter",
+        "kind": "filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "stage": "voice",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.amp",
+        "kind": "amp",
+        "name": "Amp envelope",
+        "owner": "stock",
+        "part": "track.amp_sends",
+        "proof": "firmware",
+        "stage": "voice",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.pan",
+        "kind": "level",
+        "name": "Level and pan",
+        "owner": "stock",
+        "part": "track.amp_sends",
+        "proof": "firmware",
+        "stage": "mixer",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": true,
+        "id": "analog.machine",
+        "kind": "generator",
+        "name": "Analog sound generator",
+        "owner": "stock",
+        "proof": "firmware",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "analog.noise",
+        "kind": "noise",
+        "name": "Noise generator",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "id": "analog.overdrive",
+        "kind": "overdrive",
+        "name": "Overdrive",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "id": "analog.filter",
+        "kind": "filter",
+        "name": "Filter",
+        "owner": "stock",
+        "part": "analog.filter",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "id": "analog.amp",
+        "kind": "amp",
+        "name": "Amp",
+        "owner": "stock",
+        "part": "analog.amp",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "id": "analog.pan",
+        "kind": "pan",
+        "name": "Pan",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "input.lr",
+        "kind": "input",
+        "name": "External in",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "mixer",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.delay",
+        "kind": "delay",
+        "name": "Delay",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "mixer",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "send.reverb",
+        "kind": "reverb",
+        "name": "Reverb",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "mixer",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "id": "fx.drive",
+        "kind": "overdrive",
+        "name": "Drive",
+        "owner": "stock",
+        "proof": "manual",
+        "setBy": "ROUTING: TRACKS + EFFECTS",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "id": "fx.filter",
+        "kind": "filter",
+        "name": "Filter",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "id": "fx.amp",
+        "kind": "amp",
+        "name": "Amp",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.mixer",
+        "kind": "mixer",
+        "name": "Digital mix",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "mixer",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "id": "master.main",
+        "kind": "mixer",
+        "name": "Main mix",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": []
+      },
+      {
+        "analog": false,
+        "id": "master.output",
+        "kind": "output",
+        "name": "Outputs",
+        "owner": "stock",
+        "proof": "firmware",
+        "stage": "main",
+        "tracks": []
+      }
+    ],
+    "paths": {
+      "analog": [
+        "analog.machine",
+        "analog.noise",
+        "analog.overdrive",
+        "analog.filter",
+        "analog.amp",
+        "analog.pan",
+        "send.delay",
+        "send.reverb",
+        "fx.drive",
+        "fx.filter",
+        "fx.amp",
+        "master.mixer",
+        "master.main",
+        "master.output"
+      ],
+      "digital": [
+        "track.machine",
+        "track.overdrive",
+        "track.base_width",
+        "track.filter",
+        "track.amp",
+        "track.pan",
+        "send.delay",
+        "send.reverb",
+        "fx.drive",
+        "fx.filter",
+        "fx.amp",
+        "master.mixer",
+        "master.main",
+        "master.output"
+      ]
+    },
+    "readOn": "1.42"
+  }
+}

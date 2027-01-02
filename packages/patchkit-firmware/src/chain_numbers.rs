@@ -2,7 +2,7 @@
 //! home; the profile of the device carries them under the names the flashed image reads.
 
 use crate::error::*;
-use dkchain::{ChainData, Route};
+use dkdevice_model::chain::{ChainData, Route};
 
 /// (the place as a `limit = "chain:PLACE"` writes it, the name of the number in the device's profile).
 pub const CHAIN_NUMBERS: [(&str, &str); 2] =

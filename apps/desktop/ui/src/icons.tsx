@@ -1,15 +1,28 @@
 // The stroke icons of the workbench buttons (16x16 paths), shared by the Workbench and the UI preview.
-export function Icon(props: { d: string; width?: number }) {
+import { For } from 'solid-js';
+
+/** A drawing of more than one part: a line, a faint line, a filled dot or a dashed line. */
+export type Drawing = readonly (readonly ['line' | 'faint' | 'dot' | 'dashed', string])[];
+
+export function Icon(props: { d: string | Drawing; width?: number }) {
+  const parts = (): Drawing => (typeof props.d === 'string' ? [['line', props.d]] : props.d);
+  const width = () => props.width ?? 1.6;
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d={props.d}
-        fill="none"
-        stroke="currentColor"
-        stroke-width={props.width ?? 1.6}
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
+      <For each={parts()}>
+        {([part, d]) => (
+          <path
+            d={d}
+            fill={part === 'dot' ? 'currentColor' : 'none'}
+            stroke={part === 'dot' ? 'none' : 'currentColor'}
+            stroke-width={part === 'faint' ? width() - 0.3 : width()}
+            stroke-dasharray={part === 'dashed' ? '1 2.4' : undefined}
+            opacity={part === 'faint' ? 0.45 : undefined}
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        )}
+      </For>
     </svg>
   );
 }
