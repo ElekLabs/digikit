@@ -19,8 +19,8 @@ src/pages.rs      `Pages`: the page rows (`publish`, `retract`)
 src/page_plan.rs  which pages each effect view shows: a pure rule over the placed effects
 src/view_pages.rs `ViewPages`: makes the page lists of the three live views equal to that rule (`view_pages/facts.rs`: where the views are; `firmware.rs`: the calls into `dks/src/views.rs`, which holds the port's addresses and the stock functions)
 src/sends.rs      `Sends`: the send cells and amounts (`sends/send_cell.rs`: `lease`, `release`; `kit_amounts.rs`: `KitAmounts`, the Sound words; `live.rs`: the tick over the live kit; `project.rs`: `arrive`, `project`, `save`)
-src/route.rs      the route of a record: `Route` (`dkchain`'s) and `routes_of`, what the record's flags allow and default to
-src/placement.rs  the question to the planner (`dkchain::Planner::route`): the route an effect gets from its record, the saved route and the send cells in use; the one rule of the route
+src/route.rs      the route of a record: `Route` (`dkdevice-model`'s) and `routes_of`, what the record's flags allow and default to
+src/placement.rs  the question to the planner (`dkdevice_model::chain::Planner::route`): the route an effect gets from its record, the saved route and the send cells in use; the one rule of the route
 src/route_choice.rs  `Choice`: what the FX ROUTING list asks of one effect row (its module, saved route, the routes it may be given now)
 src/route_change.rs  `RouteChange`: the rows listed, the effect chosen, the routes offered and the reload a pick waits for (`request`, `poll`, `effect_gone`)
 src/route_change/moves.rs `Moves`: what a project's install asks to move, and which effect goes next
@@ -67,7 +67,7 @@ The eight hooks of the effect pages, three of them the kit hooks (assembler in `
 
 ## Needs
 
-the `project` service (a hard need: `dk_project_part_register`, `_reserve`, `_bytes` and `_splice`; `project.dks` loads before `fx.dks` and a reload of it reloads fx, which registers again; a card with `fx.dks` and no `project.dks` refuses fx and names the project service), `core/rows` (`rows_info` and the two blocks of parameter rows), the DSP loader's effect rows, the settings and the ledger pool of the runtime, and `dkchain` for the one rule of the route (`placement.rs`).
+the `project` service (a hard need: `dk_project_part_register`, `_reserve`, `_bytes` and `_splice`; `project.dks` loads before `fx.dks` and a reload of it reloads fx, which registers again; a card with `fx.dks` and no `project.dks` refuses fx and names the project service), `core/rows` (`rows_info` and the two blocks of parameter rows), the DSP loader's effect rows, the settings and the ledger pool of the runtime, and `dkdevice-model` for the one rule of the route (`placement.rs`).
 
 State: the owner holds what is private to it, in parts that import neither each other nor `Fx` (they share the types of `effects.rs` and `image/`, and `Fx` calls them in order): the rows
 (`Effects`: who holds each, its module id, route and allowed routes; `DspRows`: the words published to the DSP), the knobs, the send cells, the page strings, the route change in progress, the

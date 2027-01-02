@@ -29,6 +29,7 @@
         "{workspaceRoot}/packages/dkpatchrecord/**/*",
         "{workspaceRoot}/packages/emulator/sharc-peer/**/*",
         "{workspaceRoot}/packages/emulator/device-profile/**/*",
+        "{workspaceRoot}/packages/device-model/**/*",
         "{workspaceRoot}/packages/emulator/loader/**/*",
         "{workspaceRoot}/packages/emulator/plusdrive/**/*",
         "!{workspaceRoot}/packages/**/*.md",

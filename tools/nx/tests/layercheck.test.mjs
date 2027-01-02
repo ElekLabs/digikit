@@ -18,7 +18,7 @@ import { checkSelfContained } from '../layercheck/self-contained.mjs';
 import { checkServiceCrates } from '../layercheck/service-crates.mjs';
 import { checkSources } from '../layercheck/sources.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
-import { checkBehaviourCrate } from '../layercheck/behaviour-crate.mjs';
+import { checkPureCrates } from '../layercheck/pure-crates.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -558,20 +558,22 @@ describe('flashed-components', () => {
   });
 });
 
-describe('behaviour-crate', () => {
-  const cargo = (deps) => `[package]\nname = "dkcontrols"\n\n${deps}`;
+describe('pure-crates', () => {
+  const cargo = (name, deps) => ({ [`packages/${name}/Cargo.toml`]: `[package]\nname = "x"\n\n${deps}` });
+  const messages = (controls, model) =>
+    checkPureCrates(tree({ ...cargo('dkcontrols', controls), ...cargo('device-model', model) })).map((v) => v.message);
 
-  it('flags every kind of dkcontrols dependency but dkrt-sdk, and ignores dev dependencies', () => {
-    const text = (deps) =>
-      checkBehaviourCrate(tree({ 'packages/dkcontrols/Cargo.toml': cargo(deps) })).map((v) => v.message);
+  it('flags every kind of dependency a pure crate does not list, and ignores dev dependencies', () => {
     expect(
-      text(
+      messages(
         '[dependencies]\ndkrt-sdk.workspace = true\nfoo.workspace = true\nbar = "1"\n[dependencies.baz]\nversion = "1"\n[dev-dependencies]\nqux = "1"\n',
+        '[dependencies]\nserde = "1"\ntoml = "1"\ndkports = { path = "../dkports" }\n',
       ),
     ).toEqual([
       'the behaviour crate depends on foo',
       'the behaviour crate depends on bar',
       'the behaviour crate depends on baz',
+      'the device model depends on dkports',
     ]);
   });
 });

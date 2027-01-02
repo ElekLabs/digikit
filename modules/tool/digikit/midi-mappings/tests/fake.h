@@ -21,6 +21,9 @@ typedef struct midi_fake_service {
     dk_midi_row seen;      /* the row that the last save or delete named */
 } midi_fake_service;
 
+/* The tracks with a sound of the fake device; the same number is its FX track. */
+#define MIDI_FAKE_TRACKS 16u
+
 extern midi_fake_service midi_fake;
 extern const mapping_page_effects midi_fake_effects;
 

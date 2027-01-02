@@ -4,14 +4,13 @@ import { createComputed, createEffect, createMemo, createResource, createSignal,
 import type { FirmwareCpu, FirmwareDatabase, FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { functionKey } from '@digi/workbench-core/function-id.ts';
-import type { ExploreItem } from '../exploration';
+import type { ExploreItem, ExploreMode } from '../exploration';
 import { codeAtlas } from './code-atlas';
 import { runHighlight } from './highlight';
 import { WHOLE_MAP, focusOnFunction, goInto, goOut, withinAtlas, type MapFocus, type MapTarget } from './map-focus';
 
-export type ExploreMode = 'list' | 'map';
-
 export interface MapExplorationDeps {
+  mode(): ExploreMode;
   host(): FirmwareExploreHost | undefined;
   release(): string | undefined;
   databases(): FirmwareDatabase[];
@@ -28,7 +27,6 @@ export type MapExploration = ReturnType<typeof createMapExploration>;
 const sameFocus = (a: MapFocus, b: MapFocus) => JSON.stringify(a) === JSON.stringify(b);
 
 export function createMapExploration(deps: MapExplorationDeps) {
-  const [mode, setMode] = createSignal<ExploreMode>('list');
   const [focus, setFocus] = createSignal<MapFocus>(WHOLE_MAP, { equals: sameFocus });
   const [parameterId, setParameterId] = createSignal<string>();
   const [replay, setReplay] = createSignal(0);
@@ -47,7 +45,7 @@ export function createMapExploration(deps: MapExplorationDeps) {
     const host = deps.host();
     const sha256 = deps.release();
     const key = built();
-    if (mode() !== 'map' || !host || !sha256 || !key || last?.key === key) return last;
+    if (deps.mode() !== 'map' || !host || !sha256 || !key || last?.key === key) return last;
     const cpus = deps
       .databases()
       .filter((database) => database.state === 'ready')
@@ -71,7 +69,7 @@ export function createMapExploration(deps: MapExplorationDeps) {
       const host = deps.host();
       const sha256 = deps.release();
       const id = parameterId();
-      return mode() === 'map' && host && sha256 && id ? { host, sha256, id, check: deps.checks() } : false;
+      return deps.mode() === 'map' && host && sha256 && id ? { host, sha256, id, check: deps.checks() } : false;
     },
     async (request) => {
       const parameter = await request.host.parameter(request.sha256, request.id);
@@ -88,7 +86,7 @@ export function createMapExploration(deps: MapExplorationDeps) {
       const host = deps.host();
       const sha256 = deps.release();
       const text = deps.text().trim();
-      return mode() === 'map' && host && sha256 && text ? { host, sha256, text, check: deps.checks() } : false;
+      return deps.mode() === 'map' && host && sha256 && text ? { host, sha256, text, check: deps.checks() } : false;
     },
     async (request) => ({ ...request, matches: await request.host.matches(request.sha256, request.text) }),
   );
@@ -123,7 +121,10 @@ export function createMapExploration(deps: MapExplorationDeps) {
         setFocus(withinAtlas(at, known));
         return;
       }
-      const selected = item && known.find(functionKey({ release: known.release, cpu: item.cpu, entry: item.entry }));
+      const selected =
+        item?.kind === 'function'
+          ? known.find(functionKey({ release: known.release, cpu: item.cpu, entry: item.entry }))
+          : undefined;
       if (selected) setFocus(focusOnFunction(selected));
       else setFocus(withinAtlas(at.level === 'function' ? goOut(at) : at, known));
     }),
@@ -137,8 +138,6 @@ export function createMapExploration(deps: MapExplorationDeps) {
   }
 
   return {
-    mode,
-    setMode,
     focus,
     atlas,
     highlight,

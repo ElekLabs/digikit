@@ -777,7 +777,9 @@ mod tests {
                 stage: "tracks".into(),
                 id: "voice".into(),
                 fns: vec!["f.voice".into()],
-            }],
+nodes: vec![],
+outside: None,
+}],
             anchors: dkports::anchors_of(
                 "[[anchor]]\nname = \"f.voice\"\ncpu = \"sharc\"\naddr = 0\npm = 256\nlen = 64\nsha256 = \"\"\nmark = \"\"\nrule = \"\"\n",
             )

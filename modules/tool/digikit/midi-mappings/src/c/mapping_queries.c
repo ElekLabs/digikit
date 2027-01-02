@@ -91,6 +91,7 @@ int32_t mappings_list(dk_module_ctx *ctx, const mappings_ListRequest *request,
     reply->mappings_count = count;
     reply->next = n > (int32_t)PAGE ? rows[PAGE].slot : 0;
     reply->revision = dk_midi_revision();
+    reply->fx_track = dk_device_track_count();
     return 0;
 }
 

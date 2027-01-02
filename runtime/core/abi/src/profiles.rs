@@ -150,7 +150,7 @@ pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
 /// `dn2`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DN2: [(u32, u32); 28] = [
+pub const LIMITS_DN2: [(u32, u32); 26] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -163,10 +163,8 @@ pub const LIMITS_DN2: [(u32, u32); 28] = [
     (0x37b31182, 48),
     (0x37e4c805, 2),
     (0x4972a3f4, 4096),
-    (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
-    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 15),
     (0xa112af54, 2097120),
@@ -182,7 +180,7 @@ pub const LIMITS_DN2: [(u32, u32); 28] = [
 ];
 
 /// `dt2`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DT2: [(u32, u32); 28] = [
+pub const LIMITS_DT2: [(u32, u32); 26] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -195,10 +193,8 @@ pub const LIMITS_DT2: [(u32, u32); 28] = [
     (0x37b31182, 32),
     (0x37e4c805, 2),
     (0x4972a3f4, 4096),
-    (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
-    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 174),
     (0xa112af54, 2097120),
@@ -214,7 +210,7 @@ pub const LIMITS_DT2: [(u32, u32); 28] = [
 ];
 
 /// `st`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_ST: [(u32, u32); 23] = [
+pub const LIMITS_ST: [(u32, u32); 22] = [
     (0x128318f6, 0),
     (0x130fe28e, 0),
     (0x170dd0ea, 16),
@@ -226,7 +222,6 @@ pub const LIMITS_ST: [(u32, u32); 23] = [
     (0x37b31182, 0),
     (0x37e4c805, 0),
     (0x4972a3f4, 4096),
-    (0x50b1805d, 12),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
     (0x7e6968ac, 39),

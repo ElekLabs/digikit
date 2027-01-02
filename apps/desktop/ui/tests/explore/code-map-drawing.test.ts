@@ -2,7 +2,8 @@
 import { expect, test } from 'vitest';
 import { layoutTiles } from '../../src/explore/map/layout-tiles';
 import { HOME, panBy, projection, toPicture, zoomAt } from '../../src/explore/map/map-camera';
-import { cursorItems, neighbour, type Direction } from '../../src/explore/map/map-cursor';
+import { cursorItems } from '../../src/explore/map/map-cursor';
+import { neighbour, type Direction } from '../../src/explore/neighbour';
 import { WHOLE_MAP } from '../../src/explore/map/map-focus';
 import { fitted, labelsFor } from '../../src/explore/map/map-labels';
 import { dimmedBy, linksOf, type MapFilters } from '../../src/explore/map/map-scene';

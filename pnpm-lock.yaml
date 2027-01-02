@@ -840,6 +840,9 @@ importers:
       '@types/node':
         specifier: 22.15.0
         version: 22.15.0
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -3384,6 +3387,9 @@ packages:
 
   electron-to-chromium@1.5.440:
     resolution: {integrity: sha512-SghDzqdJokdz8zP8YNlvS74+CwLRoUPDGvP/gFA+HrKVw+pOshUAgx8pXR37xl/u16zGae746rFNWvZ/22kU2Q==}
+
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   emmet@2.4.11:
     resolution: {integrity: sha512-23QPJB3moh/U9sT4rQzGgeyyGIrcM+GH5uVYg2C6wZIxAIJq7Ng3QLT79tl8FUwDXhyq9SusfknOrofAKqvgyQ==}
@@ -7735,6 +7741,8 @@ snapshots:
   ejs@5.0.1: {}
 
   electron-to-chromium@1.5.440: {}
+
+  elkjs@0.12.2: {}
 
   emmet@2.4.11:
     dependencies:

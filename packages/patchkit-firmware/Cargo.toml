@@ -14,7 +14,7 @@ path = "src/lib.rs"
 
 
 [dependencies]
-dkchain = { path = "../chain" }
+dkdevice-model = { path = "../device-model" }
 dt2-firmware-loader = { path = "../emulator/loader" }
 dkpatchrecord = { path = "../dkpatchrecord" }
 dkports = { path = "../dkports" }

@@ -333,7 +333,7 @@ pub struct DkrtDevice {
     pub dyn_type_first: u32,
     /// run-time machine types (0 without DEV_HAS_DSP)
     pub dyn_types: u32,
-    /// [digikit] tracks: the tracks of the device (0: not given)
+    /// [[track]]: the tracks of the device with a sound (0: not given)
     pub tracks: u32,
     /// [input.keys]: the id of each logical key in the firmware's key events, indexed by the key's number (0: the device has no such key)
     pub key_codes: [u32; DEV_KEYS],

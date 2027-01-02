@@ -1,4 +1,4 @@
-# stage: the functions that the stage profile sums into parts (devices/<stem>-chain.toml `[[chain.stage.part]]`, docs/design/stage-profile.md).
+# stage: the functions that the stage profile sums into parts (devices/<stem>-chain.toml `[[chain.stage.cost_group]]`, docs/design/stage-profile.md).
 # One row per sharcdb function that carries the weight of a block (finding 231) on DT2 1.17 and DN2 1.12; the DSP blobs of DT2 1.16 and DN2 1.11 are
 # byte-identical (finding 53), so one list serves all four images. Each anchor covers the whole function: `len` is its span in bytes, because the
 # profile credits counts to addresses inside it (a count belongs to the function that holds its address), not only to the entry.

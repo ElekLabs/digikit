@@ -191,7 +191,6 @@
         "dsp_tail_words": 15,
         "dsp_voices": 16,
         "fx_slots": 3,
-        "fx_track": 16,
         "id": 2,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -210,8 +209,7 @@
         "shortcut_bindings": 16,
         "span_clock": 4228317196,
         "span_clock_hz": 132000000,
-        "stage_bytes": 131072,
-        "tracks": 16
+        "stage_bytes": 131072
       }
     },
     "dt2": {
@@ -223,7 +221,6 @@
         "dsp_tail_words": 174,
         "dsp_voices": 16,
         "fx_slots": 3,
-        "fx_track": 16,
         "id": 1,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -242,8 +239,7 @@
         "shortcut_bindings": 16,
         "span_clock": 4228317196,
         "span_clock_hz": 132000000,
-        "stage_bytes": 131072,
-        "tracks": 16
+        "stage_bytes": 131072
       }
     },
     "st": {
@@ -270,8 +266,7 @@
         "shortcut_bindings": 16,
         "span_clock": 4228349964,
         "span_clock_hz": 132000000,
-        "stage_bytes": 131072,
-        "tracks": 12
+        "stage_bytes": 131072
       }
     }
   },

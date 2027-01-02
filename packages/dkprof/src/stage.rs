@@ -1,12 +1,12 @@
 //! The stage profile: the self counts of a SHARC series added up per part of a stage of the signal path (docs/design/stage-profile.md).
 //!
-//! The parts come from `[[chain.stage.part]]` of the device's chain file (`dkchain`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
+//! The parts come from `[[chain.stage.cost_group]]` of the device's chain file (`dkdevice-model`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
 //! An anchor of that file covers a whole function, so a count at any address inside it belongs to its part. This is the one place that adds
 //! counts up per stage: the CLI and the workbench get the rows from `dkprof.wasm`. The callers pass the text of the chain file and of the
-//! port's `dsp/stage` file; this module reads both (`dkchain`, `dkports`), so no caller parses either format.
+//! port's `dsp/stage` file; this module reads both (`dkdevice-model`, `dkports`), so no caller parses either format.
 
 use crate::calibrate::Calibration;
-use dkchain::{ChainData, Part, check_parts};
+use dkdevice_model::chain::{ChainData, CostGroup, CostShare, check_cost_groups};
 use dkports::Anchor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,6 +17,10 @@ pub struct PartRow {
     pub stage: String,
     pub id: String,
     pub fns: Vec<String>,
+    /// The nodes of the topology that share this sum.
+    pub nodes: Vec<String>,
+    /// Why the part is in no node.
+    pub outside: Option<String>,
 }
 
 /// The parts of a device and the anchors its image resolves, read.
@@ -62,12 +66,21 @@ impl StageInput {
         let anchors =
             dkports::anchors_of(port).map_err(|e| format!("dsp/stage port file of {d}: {e}"))?;
         let parts = data
-            .parts()
+            .cost_groups()
             .iter()
-            .map(|p| PartRow {
-                stage: p.stage().to_string(),
-                id: p.id().to_string(),
-                fns: p.fns().to_vec(),
+            .zip(data.cost_shares())
+            .map(|(p, share)| {
+                let (nodes, outside) = match share {
+                    CostShare::Nodes(nodes) => (nodes.to_vec(), None),
+                    CostShare::Outside(why) => (vec![], Some(why.to_string())),
+                };
+                PartRow {
+                    stage: p.stage().to_string(),
+                    id: p.id().to_string(),
+                    fns: p.fns().to_vec(),
+                    nodes,
+                    outside,
+                }
             })
             .collect();
         Ok(StageParts { parts, anchors })
@@ -82,7 +95,8 @@ impl StageInput {
 /// The address ranges of every part of a device, ready to take counts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StageTable {
-    parts: Vec<(String, String)>,
+    /// The parts in table order, without their functions.
+    parts: Vec<PartRow>,
     /// `(start, end, part)` sorted by start, ends exclusive; no two overlap.
     ranges: Vec<(u64, u64, usize)>,
 }
@@ -91,12 +105,12 @@ impl StageTable {
     /// Check the parts with the rule of the chain file and resolve each function name to its range. An anchor name the image does not
     /// resolve, or two ranges that overlap, is refused: a part must not name what the profile cannot place.
     pub fn new(input: &StageParts) -> Result<StageTable, String> {
-        let parts: Vec<Part<'_, String>> = input
+        let parts: Vec<CostGroup<'_, String>> = input
             .parts
             .iter()
-            .map(|p| Part::new(&p.stage, &p.id, &p.fns))
+            .map(|p| CostGroup::new(&p.stage, &p.id, &p.fns))
             .collect();
-        check_parts(&parts).map_err(|e| format!("stage parts: {e:?}"))?;
+        check_cost_groups(&parts).map_err(|e| format!("stage parts: {e:?}"))?;
         let by_name: BTreeMap<&str, &Anchor> =
             input.anchors.iter().map(|a| (a.name.as_str(), a)).collect();
         let mut ranges = vec![];
@@ -131,9 +145,13 @@ impl StageTable {
             ));
         }
         Ok(StageTable {
-            parts: parts
+            parts: input
+                .parts
                 .iter()
-                .map(|p| (p.stage().to_string(), p.id().to_string()))
+                .map(|p| PartRow {
+                    fns: vec![],
+                    ..p.clone()
+                })
                 .collect(),
             ranges,
         })
@@ -176,9 +194,11 @@ impl StageTable {
                 .parts
                 .iter()
                 .zip(&counts)
-                .map(|((stage, part), &n)| StageRow {
-                    stage: stage.clone(),
-                    part: part.clone(),
+                .map(|(p, &n)| StageRow {
+                    stage: p.stage.clone(),
+                    part: p.id.clone(),
+                    nodes: p.nodes.clone(),
+                    outside: p.outside.clone(),
                     count: row(n),
                 })
                 .collect(),
@@ -217,6 +237,12 @@ impl StageCount {
 pub struct StageRow {
     pub stage: String,
     pub part: String,
+    /// The nodes of the topology whose sum this is; several are shown together, the sum is never divided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<String>,
+    /// Why the count is in no node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outside: Option<String>,
     #[serde(flatten)]
     pub count: StageCount,
 }
@@ -257,10 +283,21 @@ pub fn text(r: &StageReport) -> String {
         format!("{:>14} {:5.1}%{pb}{est}{pct}", c.self_count, c.share)
     };
     for row in &r.rows {
-        let _ = writeln!(s, "  {:<8} {:<8} {}", row.stage, row.part, cell(&row.count));
+        // what the sum covers: the nodes that share it, or why it is in none
+        let covers = match &row.outside {
+            Some(why) => why.clone(),
+            None => row.nodes.join(", "),
+        };
+        let _ = writeln!(
+            s,
+            "  {:<8} {:<12} {}  {covers}",
+            row.stage,
+            row.part,
+            cell(&row.count)
+        );
     }
-    let _ = writeln!(s, "  {:<17} {}", "unassigned", cell(&r.unassigned));
-    let _ = writeln!(s, "  {:<17} {}", "total", cell(&r.total));
+    let _ = writeln!(s, "  {:<21} {}", "unassigned", cell(&r.unassigned));
+    let _ = writeln!(s, "  {:<21} {}", "total", cell(&r.total));
     s
 }
 

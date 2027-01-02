@@ -42,6 +42,23 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project workbench-core-integration",
         "cwd": "."
       }
+    },
+    "check-generated": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The places of the signal path (src/path/gen/places.json, written by scripts/path-layout.ts from the topology with elkjs) are current.",
+      "inputs": [
+        "{projectRoot}/scripts/path-layout.ts",
+        "{projectRoot}/src/path/**/*",
+        "{workspaceRoot}/packages/devices/src/topology.ts",
+        "{workspaceRoot}/packages/devices/src/gen/topology.json",
+        { "externalDependencies": ["elkjs"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node packages/workbench-core/scripts/path-layout.ts --check",
+        "cwd": "."
+      }
     }
   }
 }

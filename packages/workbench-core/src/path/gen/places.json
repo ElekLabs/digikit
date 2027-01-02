@@ -1,0 +1,704 @@
+{
+  "digitakt-ii": {
+    "digital": {
+      "width": 535,
+      "height": 1064,
+      "boxes": {
+        "track.machine": [12,12,184,46],
+        "track.bit_reduction": [12,74,184,30],
+        "track.overdrive": [12,120,184,42],
+        "track.srr": [12,178,184,42],
+        "track.base_width": [12,236,184,42],
+        "track.filter": [12,294,184,46],
+        "track.amp": [12,356,184,46],
+        "track.pan": [12,418,184,30],
+        "track.level": [12,464,184,30],
+        "master.mixer": [12,750,184,46],
+        "master.compressor": [12,816,184,46],
+        "master.overdrive": [12,882,184,46],
+        "master.module": [12,944,184,46],
+        "master.output": [12,1006,184,46],
+        "send.chorus": [329,542,184,46],
+        "send.delay": [309,608,184,46],
+        "send.reverb": [329,674,184,46],
+        "send.module": [125,542,184,46]
+      },
+      "frames": {
+        "frame-send.chorus": [115,514,408,216]
+      },
+      "lines": {
+        "frame-send.chorus master.mixer": [
+          [319,730],
+          [319,740],
+          [144,740],
+          [144,750]
+        ],
+        "track.machine track.bit_reduction": [
+          [104,58],
+          [104,74]
+        ],
+        "track.bit_reduction track.overdrive": [
+          [104,104],
+          [104,120]
+        ],
+        "track.overdrive track.srr": [
+          [104,162],
+          [104,178]
+        ],
+        "track.srr track.base_width": [
+          [104,220],
+          [104,236]
+        ],
+        "track.base_width track.filter": [
+          [104,278],
+          [104,294]
+        ],
+        "track.filter track.amp": [
+          [104,340],
+          [104,356]
+        ],
+        "track.amp track.pan": [
+          [104,402],
+          [104,418]
+        ],
+        "track.pan track.level": [
+          [104,448],
+          [104,464]
+        ],
+        "track.level frame-send.chorus": [
+          [144,494],
+          [144,504],
+          [319,504],
+          [319,514]
+        ],
+        "track.level master.mixer": [
+          [104,494],
+          [104,750]
+        ],
+        "master.mixer master.compressor": [
+          [104,796],
+          [104,816]
+        ],
+        "master.mixer master.overdrive": [
+          [144,796],
+          [144,806],
+          [206,806],
+          [206,872],
+          [144,872],
+          [144,882]
+        ],
+        "master.compressor master.overdrive": [
+          [104,862],
+          [104,882]
+        ],
+        "master.overdrive master.module": [
+          [104,928],
+          [104,944]
+        ],
+        "master.module master.output": [
+          [104,990],
+          [104,1006]
+        ],
+        "send.chorus send.delay": [
+          [401,588],
+          [401,608]
+        ],
+        "send.chorus send.reverb": [
+          [441,588],
+          [441,598],
+          [503,598],
+          [503,664],
+          [441,664],
+          [441,674]
+        ],
+        "send.delay send.reverb": [
+          [401,654],
+          [401,674]
+        ]
+      }
+    },
+    "input.lr": {
+      "width": 351,
+      "height": 628,
+      "boxes": {
+        "input.lr": [12,12,184,46],
+        "master.mixer": [12,314,184,46],
+        "master.compressor": [12,380,184,46],
+        "master.overdrive": [12,446,184,46],
+        "master.module": [12,508,184,46],
+        "master.output": [12,570,184,46],
+        "send.chorus": [145,106,184,46],
+        "send.delay": [125,172,184,46],
+        "send.reverb": [145,238,184,46]
+      },
+      "frames": {
+        "frame-send.chorus": [115,78,224,216]
+      },
+      "lines": {
+        "frame-send.chorus master.mixer": [
+          [227,294],
+          [227,304],
+          [144,304],
+          [144,314]
+        ],
+        "input.lr frame-send.chorus": [
+          [144,58],
+          [144,68],
+          [227,68],
+          [227,78]
+        ],
+        "input.lr master.mixer": [
+          [104,58],
+          [104,314]
+        ],
+        "master.mixer master.compressor": [
+          [104,360],
+          [104,380]
+        ],
+        "master.mixer master.overdrive": [
+          [144,360],
+          [144,370],
+          [206,370],
+          [206,436],
+          [144,436],
+          [144,446]
+        ],
+        "master.compressor master.overdrive": [
+          [104,426],
+          [104,446]
+        ],
+        "master.overdrive master.module": [
+          [104,492],
+          [104,508]
+        ],
+        "master.module master.output": [
+          [104,554],
+          [104,570]
+        ],
+        "send.chorus send.delay": [
+          [217,152],
+          [217,172]
+        ],
+        "send.chorus send.reverb": [
+          [257,152],
+          [257,162],
+          [319,162],
+          [319,228],
+          [257,228],
+          [257,238]
+        ],
+        "send.delay send.reverb": [
+          [217,218],
+          [217,238]
+        ]
+      }
+    },
+    "input.usb": {
+      "width": 208,
+      "height": 132,
+      "boxes": {
+        "input.usb": [12,12,184,46],
+        "master.output": [12,74,184,46]
+      },
+      "frames": {},
+      "lines": {
+        "input.usb master.output": [
+          [104,58],
+          [104,74]
+        ]
+      }
+    }
+  },
+  "digitone-ii": {
+    "digital": {
+      "width": 535,
+      "height": 1064,
+      "boxes": {
+        "track.machine": [12,12,184,46],
+        "track.bit_reduction": [12,74,184,30],
+        "track.overdrive": [12,120,184,42],
+        "track.dc_filter": [12,178,184,30],
+        "track.srr": [12,224,184,42],
+        "track.base_width": [12,282,184,42],
+        "track.filter": [12,340,184,46],
+        "track.amp": [12,402,184,46],
+        "track.pan": [12,464,184,30],
+        "master.mixer": [12,750,184,46],
+        "master.compressor": [12,816,184,46],
+        "master.overdrive": [12,882,184,46],
+        "master.module": [12,944,184,46],
+        "master.output": [12,1006,184,46],
+        "send.chorus": [329,542,184,46],
+        "send.delay": [309,608,184,46],
+        "send.reverb": [329,674,184,46],
+        "send.module": [125,542,184,46]
+      },
+      "frames": {
+        "frame-send.chorus": [115,514,408,216]
+      },
+      "lines": {
+        "frame-send.chorus master.mixer": [
+          [319,730],
+          [319,740],
+          [144,740],
+          [144,750]
+        ],
+        "track.machine track.bit_reduction": [
+          [104,58],
+          [104,74]
+        ],
+        "track.bit_reduction track.overdrive": [
+          [104,104],
+          [104,120]
+        ],
+        "track.overdrive track.dc_filter": [
+          [104,162],
+          [104,178]
+        ],
+        "track.dc_filter track.srr": [
+          [104,208],
+          [104,224]
+        ],
+        "track.srr track.base_width": [
+          [104,266],
+          [104,282]
+        ],
+        "track.base_width track.filter": [
+          [104,324],
+          [104,340]
+        ],
+        "track.filter track.amp": [
+          [104,386],
+          [104,402]
+        ],
+        "track.amp track.pan": [
+          [104,448],
+          [104,464]
+        ],
+        "track.pan frame-send.chorus": [
+          [144,494],
+          [144,504],
+          [319,504],
+          [319,514]
+        ],
+        "track.pan master.mixer": [
+          [104,494],
+          [104,750]
+        ],
+        "master.mixer master.compressor": [
+          [104,796],
+          [104,816]
+        ],
+        "master.mixer master.overdrive": [
+          [144,796],
+          [144,806],
+          [206,806],
+          [206,872],
+          [144,872],
+          [144,882]
+        ],
+        "master.compressor master.overdrive": [
+          [104,862],
+          [104,882]
+        ],
+        "master.overdrive master.module": [
+          [104,928],
+          [104,944]
+        ],
+        "master.module master.output": [
+          [104,990],
+          [104,1006]
+        ],
+        "send.chorus send.delay": [
+          [401,588],
+          [401,608]
+        ],
+        "send.chorus send.reverb": [
+          [441,588],
+          [441,598],
+          [503,598],
+          [503,664],
+          [441,664],
+          [441,674]
+        ],
+        "send.delay send.reverb": [
+          [401,654],
+          [401,674]
+        ]
+      }
+    },
+    "input.lr": {
+      "width": 351,
+      "height": 628,
+      "boxes": {
+        "input.lr": [12,12,184,46],
+        "master.mixer": [12,314,184,46],
+        "master.compressor": [12,380,184,46],
+        "master.overdrive": [12,446,184,46],
+        "master.module": [12,508,184,46],
+        "master.output": [12,570,184,46],
+        "send.chorus": [145,106,184,46],
+        "send.delay": [125,172,184,46],
+        "send.reverb": [145,238,184,46]
+      },
+      "frames": {
+        "frame-send.chorus": [115,78,224,216]
+      },
+      "lines": {
+        "frame-send.chorus master.mixer": [
+          [227,294],
+          [227,304],
+          [144,304],
+          [144,314]
+        ],
+        "input.lr frame-send.chorus": [
+          [144,58],
+          [144,68],
+          [227,68],
+          [227,78]
+        ],
+        "input.lr master.mixer": [
+          [104,58],
+          [104,314]
+        ],
+        "master.mixer master.compressor": [
+          [104,360],
+          [104,380]
+        ],
+        "master.mixer master.overdrive": [
+          [144,360],
+          [144,370],
+          [206,370],
+          [206,436],
+          [144,436],
+          [144,446]
+        ],
+        "master.compressor master.overdrive": [
+          [104,426],
+          [104,446]
+        ],
+        "master.overdrive master.module": [
+          [104,492],
+          [104,508]
+        ],
+        "master.module master.output": [
+          [104,554],
+          [104,570]
+        ],
+        "send.chorus send.delay": [
+          [217,152],
+          [217,172]
+        ],
+        "send.chorus send.reverb": [
+          [257,152],
+          [257,162],
+          [319,162],
+          [319,228],
+          [257,228],
+          [257,238]
+        ],
+        "send.delay send.reverb": [
+          [217,218],
+          [217,238]
+        ]
+      }
+    }
+  },
+  "syntakt": {
+    "analog": {
+      "width": 529,
+      "height": 868,
+      "boxes": {
+        "analog.machine": [210,12,184,46],
+        "analog.noise": [12,12,184,46],
+        "analog.overdrive": [12,78,184,42],
+        "analog.filter": [12,136,184,46],
+        "analog.amp": [12,198,184,46],
+        "analog.pan": [12,260,184,42],
+        "master.mixer": [115,512,184,46],
+        "master.main": [12,748,184,46],
+        "master.output": [12,810,184,46],
+        "send.delay": [166,350,184,46],
+        "send.reverb": [166,416,184,46],
+        "fx.drive": [323,540,184,46],
+        "fx.filter": [323,606,184,46],
+        "fx.amp": [323,672,184,46]
+      },
+      "frames": {
+        "frame-send.delay": [156,322,204,150],
+        "frame-fx.drive": [313,512,204,216]
+      },
+      "lines": {
+        "frame-send.delay frame-fx.drive": [
+          [309,472],
+          [309,482],
+          [466,482],
+          [466,512]
+        ],
+        "frame-send.delay master.mixer": [
+          [207,472],
+          [207,512]
+        ],
+        "frame-fx.drive frame-send.delay": [
+          [415,512],
+          [415,492],
+          [258,492],
+          [258,472]
+        ],
+        "frame-fx.drive master.main": [
+          [415,728],
+          [415,738],
+          [184,738],
+          [184,748]
+        ],
+        "analog.machine analog.overdrive": [
+          [302,58],
+          [302,68],
+          [144,68],
+          [144,78]
+        ],
+        "analog.noise analog.overdrive": [
+          [104,58],
+          [104,78]
+        ],
+        "analog.overdrive analog.filter": [
+          [104,120],
+          [104,136]
+        ],
+        "analog.filter analog.amp": [
+          [104,182],
+          [104,198]
+        ],
+        "analog.amp analog.pan": [
+          [104,244],
+          [104,260]
+        ],
+        "analog.pan frame-send.delay": [
+          [184,302],
+          [184,312],
+          [258,312],
+          [258,322]
+        ],
+        "analog.pan frame-fx.drive": [
+          [144,302],
+          [144,502],
+          [364,502],
+          [364,512]
+        ],
+        "analog.pan master.main": [
+          [104,302],
+          [104,748]
+        ],
+        "master.mixer master.main": [
+          [207,558],
+          [207,568],
+          [144,568],
+          [144,748]
+        ],
+        "master.main master.output": [
+          [104,794],
+          [104,810]
+        ],
+        "send.delay send.reverb": [
+          [258,396],
+          [258,416]
+        ],
+        "fx.drive fx.filter": [
+          [415,586],
+          [415,606]
+        ],
+        "fx.filter fx.amp": [
+          [415,652],
+          [415,672]
+        ]
+      }
+    },
+    "digital": {
+      "width": 426,
+      "height": 898,
+      "boxes": {
+        "track.machine": [12,12,184,46],
+        "track.overdrive": [12,74,184,30],
+        "track.base_width": [12,120,184,42],
+        "track.filter": [12,178,184,46],
+        "track.amp": [12,240,184,46],
+        "track.pan": [12,302,184,30],
+        "master.mixer": [12,552,184,46],
+        "master.main": [12,778,184,46],
+        "master.output": [12,840,184,46],
+        "send.delay": [165,380,184,46],
+        "send.reverb": [165,446,184,46],
+        "fx.drive": [220,570,184,46],
+        "fx.filter": [220,636,184,46],
+        "fx.amp": [220,702,184,46]
+      },
+      "frames": {
+        "frame-send.delay": [155,352,204,150],
+        "frame-fx.drive": [210,542,204,216]
+      },
+      "lines": {
+        "frame-send.delay frame-fx.drive": [
+          [308,502],
+          [308,512],
+          [363,512],
+          [363,542]
+        ],
+        "frame-send.delay master.mixer": [
+          [206,502],
+          [206,542],
+          [144,542],
+          [144,552]
+        ],
+        "frame-fx.drive frame-send.delay": [
+          [312,542],
+          [312,522],
+          [257,522],
+          [257,502]
+        ],
+        "frame-fx.drive master.main": [
+          [312,758],
+          [312,768],
+          [144,768],
+          [144,778]
+        ],
+        "track.machine track.overdrive": [
+          [104,58],
+          [104,74]
+        ],
+        "track.overdrive track.base_width": [
+          [104,104],
+          [104,120]
+        ],
+        "track.base_width track.filter": [
+          [104,162],
+          [104,178]
+        ],
+        "track.filter track.amp": [
+          [104,224],
+          [104,240]
+        ],
+        "track.amp track.pan": [
+          [104,286],
+          [104,302]
+        ],
+        "track.pan frame-send.delay": [
+          [184,332],
+          [184,342],
+          [257,342],
+          [257,352]
+        ],
+        "track.pan frame-fx.drive": [
+          [144,332],
+          [144,532],
+          [261,532],
+          [261,542]
+        ],
+        "track.pan master.mixer": [
+          [104,332],
+          [104,552]
+        ],
+        "master.mixer master.main": [
+          [104,598],
+          [104,778]
+        ],
+        "master.main master.output": [
+          [104,824],
+          [104,840]
+        ],
+        "send.delay send.reverb": [
+          [257,426],
+          [257,446]
+        ],
+        "fx.drive fx.filter": [
+          [312,616],
+          [312,636]
+        ],
+        "fx.filter fx.amp": [
+          [312,682],
+          [312,702]
+        ]
+      }
+    },
+    "input.lr": {
+      "width": 426,
+      "height": 624,
+      "boxes": {
+        "input.lr": [12,12,184,46],
+        "master.mixer": [12,278,184,46],
+        "master.main": [12,504,184,46],
+        "master.output": [12,566,184,46],
+        "send.delay": [165,106,184,46],
+        "send.reverb": [165,172,184,46],
+        "fx.drive": [220,296,184,46],
+        "fx.filter": [220,362,184,46],
+        "fx.amp": [220,428,184,46]
+      },
+      "frames": {
+        "frame-send.delay": [155,78,204,150],
+        "frame-fx.drive": [210,268,204,216]
+      },
+      "lines": {
+        "frame-send.delay frame-fx.drive": [
+          [308,228],
+          [308,238],
+          [363,238],
+          [363,268]
+        ],
+        "frame-send.delay master.mixer": [
+          [206,228],
+          [206,268],
+          [144,268],
+          [144,278]
+        ],
+        "frame-fx.drive frame-send.delay": [
+          [312,268],
+          [312,248],
+          [257,248],
+          [257,228]
+        ],
+        "frame-fx.drive master.main": [
+          [312,484],
+          [312,494],
+          [144,494],
+          [144,504]
+        ],
+        "input.lr frame-send.delay": [
+          [184,58],
+          [184,68],
+          [257,68],
+          [257,78]
+        ],
+        "input.lr frame-fx.drive": [
+          [144,58],
+          [144,258],
+          [261,258],
+          [261,268]
+        ],
+        "input.lr master.mixer": [
+          [104,58],
+          [104,278]
+        ],
+        "master.mixer master.main": [
+          [104,324],
+          [104,504]
+        ],
+        "master.main master.output": [
+          [104,550],
+          [104,566]
+        ],
+        "send.delay send.reverb": [
+          [257,152],
+          [257,172]
+        ],
+        "fx.drive fx.filter": [
+          [312,342],
+          [312,362]
+        ],
+        "fx.filter fx.amp": [
+          [312,408],
+          [312,428]
+        ]
+      }
+    }
+  }
+}
