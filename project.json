@@ -114,6 +114,7 @@
         "{workspaceRoot}/**/*.mjs",
         "{workspaceRoot}/sdk/include/**/*.h",
         "{workspaceRoot}/**/*_screen.{c,h}",
+        "{workspaceRoot}/modules/**/*.{c,h}",
         { "externalDependencies": ["@ast-grep/cli", "oxlint", "smol-toml"] }
       ],
       "outputs": [],
