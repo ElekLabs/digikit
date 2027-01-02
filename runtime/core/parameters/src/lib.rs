@@ -11,7 +11,6 @@
 //! - `page_refresh`: [`PageRefresh`], one redraw per pass.
 #![cfg_attr(not(test), no_std)]
 
-mod choice;
 mod declarations;
 mod device;
 mod located;

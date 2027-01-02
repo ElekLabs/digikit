@@ -5,8 +5,8 @@ import { buildCHarness, type CHarness, type CHarnessOptions } from '../../../../
 
 export const MODULE = 'modules/tool/digikit/mantra';
 
-/** The package's text and path helpers (`dk_text_*`, `dk_path_*`): the same C as on the device. */
-export const TEXT_SOURCE = 'runtime/apps/ui-components/src/text.c';
+/** The text and path helpers (`dk_text_*`, `dk_path_*`): the same C as on the device, the package's and the module's linked ones. */
+export const TEXT_SOURCES = ['runtime/apps/ui-components/src/text.c', 'sdk/src/core/text.c'];
 const PATH_SOURCE = 'runtime/apps/ui-components/src/path.c';
 
 const root = path.join(import.meta.dirname, '../../../../..');
@@ -47,9 +47,9 @@ export function buildMantra({ driver, folders, except = [], ownScripts = false, 
       `${MODULE}/tests/${driver}`,
       ...folders.flatMap((folder) => cFiles(path.posix.join(MODULE, 'src/c', folder))).filter((file) => !left.has(file)),
       // The script store reads saved scripts: a fake card. Real or fake scripts.
-      ...(folders.includes('generator') ? [`${fakes}/fake-card.c`, ...real, PATH_SOURCE, TEXT_SOURCE] : []),
+      ...(folders.includes('generator') ? [`${fakes}/fake-card.c`, ...real, PATH_SOURCE, ...TEXT_SOURCES] : []),
       // The generator folder brings the text helpers already.
-      ...sources.filter((file) => !(folders.includes('generator') && file === TEXT_SOURCE)),
+      ...sources.filter((file) => !(folders.includes('generator') && TEXT_SOURCES.includes(file))),
     ],
     includes: [`${MODULE}/workbench/gen`, `${MODULE}/src/c`, `${MODULE}/tests`, `${MODULE}/tests/fakes`, 'sdk/include', ...(options.includes ?? [])],
   });

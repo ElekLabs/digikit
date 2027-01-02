@@ -233,6 +233,30 @@ pub mod machine {
         pub static PERTYPE_TABLE: u8;
     }
 
+    unsafe extern "C" {
+        /// DT2: the frame builder's pointer to the live kit, the literal of the sound-pointer test in the per-word mirror setter (0x80004704). Behind it at +8, one pointer a track: the sound whose words the frame builder's copy holds (0 when the copy is not one sound's); a track's sound of the kit lies at kit + 0x34 + 0x450 per track, its machine type at +0xa2. Stock copies the type into the frame builder's rows only for its own types (`FUN_400da514`: below 7).
+        #[link_name = "cf.machine.value.frame_kit"]
+        pub static FRAME_KIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// The smoother's output: the rows of the tracks as the frame builder reads them.
+        #[link_name = "cf.machine.value.smoothed"]
+        pub static SMOOTHED: u8;
+    }
+
+    unsafe extern "C" {
+        /// The smoother's filter state: one 32-bit value (the word << 16) for each word of the output.
+        #[link_name = "cf.machine.value.smoother_state"]
+        pub static SMOOTHER_STATE: u8;
+    }
+
+    unsafe extern "C" {
+        /// Syntakt: the machine type of each track, one byte each, as the smoother reads it.
+        #[link_name = "cf.machine.value.track_types"]
+        pub static TRACK_TYPES: u8;
+    }
+
     /// Entry of the machine selection view's item builder (view at 4(sp)); the hook remembers the view for a reload's list rebuild.
     pub type ViewBuildHook = unsafe extern "C" fn(view: u32);
 }

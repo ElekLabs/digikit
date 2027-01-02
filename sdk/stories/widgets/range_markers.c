@@ -61,7 +61,7 @@ static void range_markers_arrows(const dk_canvas *c)
     marks_under(&box.canvas, 10000, 20000);
     dk_range_markers_draw(&box.canvas, &v, 0);
 }
-/* the markers on the two edges of the window: the flags flip inwards */
+/* the markers on the two edges of the window: the triangles turn inwards */
 static void range_markers_edges(const dk_canvas *c)
 {
     dk_sub_canvas box = dk_story_waveform_box(c);
@@ -76,19 +76,56 @@ static void range_markers_crossed(const dk_canvas *c)
     dk_range_markers_draw(&box.canvas, &v, 0);
 }
 
+/* the markers of a loop: START at the top, the loop start (active) and END at the foot with the rail between them, over full-scale audio */
+static void range_markers_loop(const dk_canvas *c)
+{
+    dk_sub_canvas box = dk_story_waveform_box(c);
+    uint32_t loop = 24000;
+    dk_range_markers_view v = marks_window(0, MARKS_FRAMES, 12000, 40000, DK_RANGE_LOOP);
+    v.loop_frame = &loop;
+    marks_under(&box.canvas, 0, MARKS_FRAMES);
+    dk_range_markers_draw(&box.canvas, &v, 0);
+}
+/* the loop start and END outside the window on the same side: one arrow */
+static void range_markers_loop_outside(const dk_canvas *c)
+{
+    dk_sub_canvas box = dk_story_waveform_box(c);
+    uint32_t loop = 40000;
+    dk_range_markers_view v = marks_window(0, 20000, 5000, 46000, DK_RANGE_START);
+    v.loop_frame = &loop;
+    marks_under(&box.canvas, 0, 20000);
+    dk_range_markers_draw(&box.canvas, &v, 0);
+}
+/* END before the loop start: the two triangles turn outwards, no rail */
+static void range_markers_loop_crossed(const dk_canvas *c)
+{
+    dk_sub_canvas box = dk_story_waveform_box(c);
+    uint32_t loop = 36000;
+    dk_range_markers_view v = marks_window(0, MARKS_FRAMES, 4800, 12000, DK_RANGE_LOOP);
+    v.loop_frame = &loop;
+    dk_range_markers_draw(&box.canvas, &v, 0);
+}
+
 static const dk_story range_markers_stories[] = {
+    {"range-markers-loop", range_markers_loop, 0,
+     "a loop: START on top, the loop start (active) and END at the foot, the rail from the loop start to END",
+     DK_STORY_PAGE},
+    {"range-markers-loop-outside", range_markers_loop_outside, 0,
+     "the loop start and END right of the window: one arrow for both", DK_STORY_PAGE},
+    {"range-markers-loop-crossed", range_markers_loop_crossed, 0,
+     "END before the loop start: no rail", DK_STORY_PAGE},
     {"range-markers-showcase", range_markers_showcase, 0,
-     "START (active: solid line, flag on top), END (dotted line, flag below) and the rail between them",
+     "START (active: solid line, triangle on top), END (dotted line, triangle at the foot) and the rail between them",
      DK_STORY_PAGE},
     {"range-markers-end-active", range_markers_end_active, 0,
      "END is the active marker: its line is solid, START's dotted", DK_STORY_PAGE},
     {"range-markers-loud", range_markers_loud, 0,
-     "both markers over full-scale audio: lines, flags and rail read on it", DK_STORY_PAGE},
+     "both markers over full-scale audio: lines, triangles and rail read on it", DK_STORY_PAGE},
     {"range-markers-arrows", range_markers_arrows, 0,
      "both markers outside the window over full-scale audio: an arrow at each side, START's on top, END's below",
      DK_STORY_PAGE},
     {"range-markers-edges", range_markers_edges, 0,
-     "START and END on the two edges of the window: the flags hang inwards", DK_STORY_PAGE},
+     "START and END on the two edges of the window: the triangles turn inwards", DK_STORY_PAGE},
     {"range-markers-crossed", range_markers_crossed, 0, "END before START: both markers, no rail",
      DK_STORY_PAGE},
 };

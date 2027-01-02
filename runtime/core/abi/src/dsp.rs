@@ -36,8 +36,8 @@ pub use dkheader::{FX_DESC, FX_FLAGS, FX_NPARAMS, FX_PARAMS, FX_PROCESS, FX_STAT
 pub use dkheader::{VOICE_V1, VOICE_V2, VOICE_V3};
 /// Most voice states a module may reserve.
 pub const MAX_STATE_VOICES: u32 = dkheader::MAX_STATE_VOICES;
-/// Steps to publish a row: 8 ranges, the pc, note_on, state base, stride, clear, the latch mask, the zeroed-tracks mask, the cleared disabled word, the type.
-pub const ROW_STEPS: u32 = 17;
+/// Steps to publish a row: 8 ranges, the pc, note_on, state base, stride, clear, the latch mask, the places of the words, the zeroed-tracks mask, the cleared disabled word, the type.
+pub const ROW_STEPS: u32 = 18;
 /// Effect rows: the most a chain takes (`DK_FX_MAX`), the bytes of an effect record in a DSP section of version 4, the words of a row of `core/fx`, the pc of
 /// a free row and the steps to publish a row: 8 parameter words, desc, state, mix, enabled, the 4 amount words and the route (finding 62), the pc.
 pub const MAX_FX: usize = dkheader::MAX_FX as usize;

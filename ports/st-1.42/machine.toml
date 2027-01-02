@@ -444,6 +444,16 @@ mark = "V"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.site.smoothed"
+cpu = "cf"
+kind = "code"
+addr = 0x40097ab2
+len = 6
+sha256 = "826b2ba9268345ff22e03cd488e0021c25d8dae15144687705879cc11c73c445"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.site.track_type_store"
 cpu = "cf"
 kind = "code"
@@ -452,6 +462,39 @@ len = 6
 sha256 = "650299aa1ed2688fafeb495329c9ef3bd8546032bb12735ac047a77d113265ae"
 mark = "D"
 rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.value.smoothed"
+cpu = "cf"
+kind = "value"
+addr = 0x80006348
+src = 0x400979ec
+len = 4
+sha256 = "fad06462933e65bab487ef3692561a1d34f20b31158641c70015e537e8cee9da"
+mark = "D"
+rule = "fw/machine:cf_sram_literal"
+
+[[anchor]]
+name = "cf.machine.value.smoother_state"
+cpu = "cf"
+kind = "value"
+addr = 0x8000e9b0
+src = 0x400979e6
+len = 4
+sha256 = "96bbadc32e9bf380906569e92d014dc4919c277e8d89025ab61d604145e14990"
+mark = "D"
+rule = "fw/machine:cf_sram_literal"
+
+[[anchor]]
+name = "cf.machine.value.track_types"
+cpu = "cf"
+kind = "value"
+addr = 0x80002f50
+src = 0x40097a40
+len = 4
+sha256 = "6fcce328f25e73192d7bf9e568d781697db6de8482d3da40e734f836427b58b5"
+mark = "D"
+rule = "fw/machine:cf_sram_literal"
 
 [[hook]]
 name = "cf.machine.hook.dispatch"
@@ -482,6 +525,15 @@ name = "cf.machine.hook.paste_sound_undo"
 site = "cf.machine.site.paste_sound_undo"
 mode = "replace"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.smoothed"
+site = "cf.machine.site.smoothed"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "826b2ba9268345ff"
 
 [[hook]]
 name = "cf.machine.hook.track_type_store"

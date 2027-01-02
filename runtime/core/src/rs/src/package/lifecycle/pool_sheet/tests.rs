@@ -428,6 +428,36 @@ fn a_pool_that_draws_from_another_and_the_aggregate_are_read_from_the_item() {
 
 const POOL_OWNER_CORE: u32 = CORE;
 
+/// A claim on the voices' pool (`machines.voice_cost`) is what a voice takes on the device: the Digitone II credits the replaced voice. No other claim changes.
+#[test]
+fn a_claim_on_the_voices_pool_carries_the_voice_terms_of_the_device() {
+    let claims = [
+        claim("machines", "voice_cost", 10_000),
+        claim("machines", "types", 10_000),
+    ];
+    let user = bytes(&Table {
+        claims: &claims,
+        ..Table::default()
+    });
+    for device in [dkrt_abi::profiles::DN2, dkrt_abi::profiles::DT2] {
+        let views = [(id(0), user.as_slice())];
+        let s = PoolSheet::read(&views, device.id, ARENA, HEADROOM, &NoTables);
+        let terms = dkrt_fit::VoiceTerms::of_profile(dkrt_abi::profiles::limits(device.id));
+        assert_ne!(terms, dkrt_fit::VoiceTerms::NONE, "{}", device.id);
+        // no service provides the pools here: the wants are on the absent service's
+        let on = |pool: &str| PoolKey::new(Owner::absent(name_hash("machines")), name_hash(pool));
+        assert_eq!(
+            s.wants(id(0)),
+            [
+                Want::new(on("voice_cost"), terms.claim(10_000)),
+                Want::new(on("types"), 10_000)
+            ],
+            "{}",
+            device.id
+        );
+    }
+}
+
 /// A number the image does not know is told from a 0 it states: only the first refuses the service.
 #[test]
 fn a_limit_the_image_does_not_know_is_not_a_zero() {

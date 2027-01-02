@@ -1,8 +1,11 @@
 //! Authored machine entry points, generated knob declarations and the DSP frame layout.
 
+mod frame;
+
 use crate::source::read;
 use patchkit_module::module::{AllocTable, EntryDef, IdRef, ModuleInfo, ModuleKind, UsesByDevice};
 use serde::Deserialize;
+pub(crate) use self::frame::{Frame, Place};
 use std::{
     collections::HashMap,
     fs,
@@ -54,28 +57,9 @@ impl Layout {
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct Frame {
-    base: u32,
-    stride: u32,
-    #[serde(default)]
-    group: u32,
-    #[serde(default)]
-    gap: u32,
-}
-
-impl Frame {
-    pub(crate) fn index(&self, voice: u32, knob: u32) -> u32 {
-        self.base
-            + self.stride * voice
-            + knob
-            + knob.checked_div(self.group).unwrap_or(0) * self.gap
-    }
-}
-
 pub(crate) struct Param {
     pub(crate) id: String,
-    pub(crate) knob: u32,
+    pub(crate) place: Place,
     pub(crate) lo: u32,
     pub(crate) hi: u32,
     pub(crate) default: u32,
@@ -108,6 +92,8 @@ pub(crate) struct MachineSpec {
     pub(crate) sample_records: Option<String>,
     /// The data symbol of the control sets of the sample pool.
     pub(crate) sample_control: Option<String>,
+    /// `machines.voice_cost` of the manifest for this device: the instructions a block of one voice that it claims.
+    pub(crate) voice_cost: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +162,8 @@ struct GalleryParam {
     max: u32,
     default: u32,
     latched_word: Option<u32>,
+    /// Where the value is kept: 0x80000000 and up names a word of the track's sound, not a knob.
+    slot: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -283,6 +271,8 @@ impl MachineSpec {
         let layout = adapter.voice_unit;
         let machine_type = machine_type(root, base, device, &manifest, machine_id, literal)?;
         let params = machine_params(&dir, module, device, &manifest, machine_index, &adapter)?;
+        let cost = manifest.uses.for_device(device).dsp_cost_voice;
+        let voice_cost = (cost != 0).then_some(cost);
         Ok(Some(Self {
             module: module.into(),
             device: device.into(),
@@ -298,6 +288,7 @@ impl MachineSpec {
             fixtures: manifest.conformance.fixtures,
             sample_records: manifest.conformance.sample_records,
             sample_control: manifest.conformance.sample_control,
+            voice_cost,
         }))
     }
 }
@@ -392,7 +383,7 @@ fn machine_params(
             }
         }
     }
-    Ok(gallery
+    let mut out: Vec<Param> = gallery
         .machines
         .get(index)
         .and_then(|machine| machine.devices.get(device))
@@ -417,7 +408,7 @@ fn machine_params(
                         })
                         .flatten(),
                     id: p.id.clone(),
-                    knob,
+                    place: Place::Knob(knob),
                     lo: p.min,
                     hi: p.max,
                     default: p.default,
@@ -428,7 +419,7 @@ fn machine_params(
                 // The stock SAMPLE tune row consumed by the rig.
                 Some(Param {
                     id: "tune".into(),
-                    knob,
+                    place: Place::Knob(knob),
                     lo: 0,
                     hi: 0x7f00,
                     default: 0x4000,
@@ -440,7 +431,32 @@ fn machine_params(
                 None
             }
         })
-        .collect())
+        .collect();
+    add_word_params(&mut out, params);
+    Ok(out)
+}
+
+/// A parameter on a word of the sound has no knob (the machines service's `NativeSlot`). The voice reads the words in
+/// the order of the declaration, so a machine that has one takes that order for all, after the stock rows.
+fn add_word_params(out: &mut Vec<Param>, params: &[GalleryParam]) {
+    let words = params.iter().filter_map(|p| {
+        let slot = p.slot.filter(|&slot| slot >= 0x8000_0000)?;
+        Some(Param {
+            id: p.id.clone(),
+            place: Place::Word(slot & 0xff),
+            lo: p.min,
+            hi: p.max,
+            default: p.default,
+            stock: false,
+            voice_knob: None,
+            latched_word: None,
+        })
+    });
+    let count = out.len();
+    out.extend(words);
+    if out.len() > count {
+        out.sort_by_key(|p| (!p.stock).then(|| params.iter().position(|d| d.id == p.id)));
+    }
 }
 
 fn device_layout(root: &Path, device: &str) -> Result<(MachineAdapter, Frame), String> {

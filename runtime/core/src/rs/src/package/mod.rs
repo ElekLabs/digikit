@@ -21,7 +21,6 @@ pub(crate) mod files;
 mod focus;
 pub mod playhead;
 pub(crate) mod unplaced;
-pub(crate) mod viewport;
 #[rustfmt::skip]
 pub(crate) mod gen_services;
 pub(crate) mod handlers;

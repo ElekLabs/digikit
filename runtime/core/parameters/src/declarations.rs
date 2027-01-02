@@ -1,6 +1,5 @@
 //! [`Declarations`]: the parameters that the loaded modules declare with tables, as the store reads them: the one source of which parameters there are and what each is
 //! called. Nothing is copied or kept: every question reads the entries again.
-use crate::choice::is_choice;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::declared::{unit_kind, DeclaredParameter};
@@ -11,6 +10,7 @@ use dkrt_abi::parameter::{
 };
 use dkrt_abi::provider::Status;
 use dkrt_abi::PROVIDER_BASE;
+use dkrt_sdk::choice::is_choice;
 use dkrt_sdk::declaration::PARAMETER_FLAG_NO_LFO;
 use dkrt_sdk::{E_NOT_FOUND, OK};
 
@@ -152,7 +152,7 @@ pub fn locate(
         0 => 0,
         at => declarations.glyph_kind(at),
     };
-    if is_choice(entry.feel, glyph) {
+    if is_choice(u32::from(entry.feel), entry.offered(), glyph) {
         info.flags |= PARAMETER_CHOICE;
     }
     if kind == unit_kind::SETTING {

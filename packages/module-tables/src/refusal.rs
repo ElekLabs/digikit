@@ -10,7 +10,7 @@ pub enum Reason {
     NotWhole = 1,
     /// More entries than a module may have.
     OverLimit = 2,
-    /// A stride (the `size` of the first entry) under the least an entry has.
+    /// A stride (the `size` of the first entry) that no SDK gave out ([`crate::RecordSizes`]).
     BadStride = 3,
     /// A field that does not read: a string or a function outside the image, a string with no end, an odd address, a pointer where a number is expected.
     Unreadable = 4,

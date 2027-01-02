@@ -12,7 +12,7 @@ const fn text(at: u32) -> Field {
     Field::new(at, Kind::Text)
 }
 
-pub(crate) const FIELDS: [Field; 17] = [
+pub(crate) const FIELDS: [Field; 20] = [
     text(layout::PARAMETER_DEF_ID),
     text(layout::PARAMETER_DEF_UNIT),
     text(layout::PARAMETER_DEF_LABEL),
@@ -30,6 +30,9 @@ pub(crate) const FIELDS: [Field; 17] = [
     number(layout::PARAMETER_DEF_MIN_GAP),
     Field::new(layout::PARAMETER_DEF_ON_CLICK, Kind::Code),
     Field::new(layout::PARAMETER_DEF_ARG, Kind::Value),
+    text(layout::PARAMETER_DEF_DEPENDS),
+    number(layout::PARAMETER_DEF_OFFERED),
+    number(layout::PARAMETER_DEF_RETIRED),
 ];
 
 pub struct ParameterDef<'m, M: Memory>(pub(crate) Row<'m, M>);
@@ -119,6 +122,19 @@ impl<'m, M: Memory> ParameterDef<'m, M> {
 
     pub fn arg(&self) -> Option<u32> {
         self.0.pointer(layout::PARAMETER_DEF_ARG)
+    }
+
+    /// The id of the list parameter this one depends on.
+    pub fn depends(&self) -> Option<&'m [u8]> {
+        self.0.optional_text(layout::PARAMETER_DEF_DEPENDS)
+    }
+
+    /// The offered options of a list parameter (`DK_OFFERED`), and its retired ones (`DK_RETIRED`); 0: none.
+    pub fn options(&self) -> [u32; 2] {
+        [
+            self.0.number(layout::PARAMETER_DEF_OFFERED),
+            self.0.number(layout::PARAMETER_DEF_RETIRED),
+        ]
     }
 
     /// Whether `arg` is set, the word of a setting.

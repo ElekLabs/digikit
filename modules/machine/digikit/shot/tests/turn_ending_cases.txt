@@ -1,0 +1,30 @@
+# What a turn of PLAY does under a note, and when a marker ends a one-shot. Every implementation of the two rules is tested
+# against this table: src/voice/peer/{turn,ending}.h, src/voice/dsp/{turn,ending}.inc and shot_model.py. The answers are
+# worked out by hand. PLAY modes: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 6 REV.L+, 7 FWD.L+.
+#
+# turn  name | asked-PLAY-value playing-mode done ending fading(blocks left) | plays leaves-the-old-reading
+turn same_play_is_no_turn            | 3 3 0 0 0 | 3 0
+turn retired_4_is_fwd                | 4 3 0 0 0 | 3 0
+turn retired_5_is_fwd                | 5 3 0 0 0 | 3 0
+turn fwd_to_reverse                  | 0 3 0 0 0 | 0 1
+turn a_loop_to_a_one_shot            | 3 2 0 0 0 | 3 1
+turn the_old_loop_to_the_new_one     | 7 2 0 0 0 | 7 1
+turn the_new_loop_to_the_old_one     | 2 7 0 0 0 | 2 1
+turn reverse_old_loop_to_the_new_one | 6 1 0 0 0 | 6 1
+turn a_done_note_takes_it            | 0 3 1 0 0 | 0 0
+turn a_turn_waits_for_the_short_fade | 0 3 0 0 2 | 3 0
+turn new_loop_points_wait_too        | 7 2 0 0 1 | 2 0
+turn a_turn_waits_while_the_note_ends | 0 3 0 3 0 | 3 0
+#
+# ends  name | PLAY(0 REV, 3 FWD) cursor range-start range-end last-range-end frames-a-block-moves | ends
+# The window ahead of the cursor is 3 frames.
+ends inside_the_range                | 3 100 0 500 500 33 | 0
+ends below_the_start                 | 3  99 100 500 500 33 | 1
+ends at_the_end                      | 3 500 0 500 500 33 | 1
+ends the_end_came_down_into_reach    | 3 464 0 500 900 33 | 1
+ends the_end_came_down_out_of_reach  | 3 463 0 500 900 33 | 0
+ends an_end_that_stays_is_played_out | 3 480 0 500 500 33 | 0
+ends the_end_moved_up                | 3 480 0 600 500 33 | 0
+ends reverse_reads_away_from_the_end | 0 480 0 500 900 33 | 0
+ends reverse_above_the_end           | 0 500 0 500 900 33 | 1
+ends reverse_below_the_start         | 0  99 100 500 500 33 | 1

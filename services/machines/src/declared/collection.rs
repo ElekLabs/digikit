@@ -59,6 +59,13 @@ pub struct CParam {
     pub bound_gap: u8,
     /// No LFO may move it (`DK_PARAM_NO_LFO`).
     pub no_lfo: bool,
+    /// It never takes the level's knob (`DK_PARAM_KEEPS_LEVEL`).
+    pub keeps_level: bool,
+    /// The offered and retired options of a list parameter (`DK_OFFERED`, `DK_RETIRED`); 0 and 0: no list.
+    pub offered: u32,
+    pub retired: u32,
+    /// The list parameter this one depends on (`depends`): its collection index + 1, 0 for none.
+    pub depends: u8,
 }
 
 const M0: CMachine = CMachine {
@@ -95,6 +102,10 @@ const P0: CParam = CParam {
     bound: 0,
     bound_gap: 0,
     no_lfo: false,
+    keeps_level: false,
+    offered: 0,
+    retired: 0,
+    depends: 0,
 };
 
 /// What a module declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses. They are valid from `OpenCollection::begin` to `OpenCollection::end`, which every end of the load reaches before the loader frees the block.

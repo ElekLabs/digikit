@@ -15,7 +15,7 @@ pub use table_sizes::TableSizes;
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
-use crate::packed_table::PackedTable;
+use crate::packed_table::{EntrySizes, PackedTable};
 use action_decl::ACTION_ENTRY_BYTES;
 use binding_decl::BINDING_ENTRY_BYTES;
 
@@ -39,13 +39,13 @@ pub struct ModuleShortcuts {
 const ACTIONS: PackedTable = PackedTable {
     table: "dk_module_actions",
     count: "dk_module_actions_count",
-    entry: ACTION_ENTRY_BYTES,
+    entry: EntrySizes::AtLeast(ACTION_ENTRY_BYTES),
     max: MAX_ACTIONS,
 };
 const BINDINGS: PackedTable = PackedTable {
     table: "dk_module_bindings",
     count: "dk_module_bindings_count",
-    entry: BINDING_ENTRY_BYTES,
+    entry: EntrySizes::AtLeast(BINDING_ENTRY_BYTES),
     max: MAX_BINDINGS,
 };
 

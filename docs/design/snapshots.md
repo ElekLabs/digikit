@@ -215,8 +215,8 @@ MORPH, and the control change that it takes moves it (the MIDI task keeps the la
 
 ### Choices
 
-- A module's knob: the row template on/off, play or sample slot, or a glyph with one picture for each state (`runtime/core/parameters/src/choice.rs`). PR
-  #1668 brings this rule to `dkrt_sdk::choice`, which also knows offered options: then `choice.rs` only calls it.
+- A module's knob: the row template on/off, play or sample slot, or offered options, or a glyph with one picture for each state. The rule is
+  `dkrt_sdk::choice`; the parameter directory, the machines service and the packer call it.
 - A knob of the device: the firmware's own feel of its encoder. A knob that holds after each step (a list, a picker, on or off), one whose range is at
   most one unit, and one that the firmware holds no feel for, is a choice (`services/device-knobs` `choice.rs`, [finding 253](../findings/253-stock-knob-choice-feel.md)).
   One rule for the three devices. A few ordered numbers turn in steps too (slice grid, bars, algorithm): they switch once, and do not move in a line.

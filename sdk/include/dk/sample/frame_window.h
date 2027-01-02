@@ -9,7 +9,7 @@
 #ifndef DK_SAMPLE_FRAME_WINDOW_H
 #define DK_SAMPLE_FRAME_WINDOW_H
 /* For maintainers: this header is the one owner of the frames-to-columns rule; the widgets that draw at a frame (<dk/ui/widgets/peaks.h>, range_markers.h, playhead.h) use it. The two
-   conversions are in the system package (runtime/apps/ui-components/src/frame_window.c). */
+   conversions are sdk/src/sample/frame_window.c, linked into the module that calls them. */
 #include <stdint.h>
 
 /** The visible frames of a sample and the columns they are drawn in. */

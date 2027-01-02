@@ -307,3 +307,112 @@ fn an_encoder_outside_the_page_steps_nothing_so_no_turn_escapes_the_bound() {
     assert_eq!(s.turn(0, ENCODERS, 0, (8, false), 0, None), None);
     assert_eq!(s.turn(0, ENCODERS, 0, (1, false), 0, None), None);
 }
+
+/// The list 0, 4, 5, 3 with 1 retired for 4 and 2 for 5, on row 0; rows 1 and 2 depend on it with the defaults 0 and 7 units; row 3 is another parameter.
+fn listed() -> KnobTurns {
+    let mut s = KnobTurns::new();
+    s.set(0, 0, 5 << 8, 1, PLAY).unwrap();
+    for k in 1..4 {
+        s.set(k, 0, 127 << 8, 1, ENCODER).unwrap();
+    }
+    assert!(s.set_list(0, Options::new(0x4651, 0x0650)));
+    s.set_dependent(1, 0, 0);
+    s.set_dependent(2, 0, 7 << 8);
+    s
+}
+
+#[test]
+fn a_list_steps_its_offered_values_and_goes_on_from_a_successor() {
+    // (stored value, direction) -> stored value
+    let table = [
+        (0, 1, 4),
+        (4, 1, 5),
+        (5, 1, 3),
+        (3, 1, 3),
+        (3, -1, 5),
+        (5, -1, 4),
+        (4, -1, 0),
+        (0, -1, 0),
+        (1, 1, 5),
+        (1, -1, 0),
+        (2, 1, 3),
+        (2, -1, 4),
+    ];
+    for (from, direction, to) in table {
+        let mut s = listed();
+        let (from, to) = (from << 8, to << 8);
+        // the dead zone, then the counts of one step
+        assert_eq!(
+            s.turn(0, 0, 0, (8 * direction, false), from, None),
+            Some(from)
+        );
+        let turned = s.turn(0, 0, 0, (6 * direction, false), from, None);
+        assert_eq!(turned, Some(to), "from {from} by {direction}");
+    }
+}
+
+#[test]
+fn a_retired_value_wakes_once_and_an_offered_one_never() {
+    let s = listed();
+    let wake = |listed: i32| {
+        let mut writes = std::vec::Vec::new();
+        s.wake(0, listed << 8, |k, raw| writes.push((k, raw >> 8)));
+        writes
+    };
+    assert_eq!(wake(1), [(1, 0), (2, 7), (0, 4)]);
+    assert_eq!(wake(2), [(1, 0), (2, 7), (0, 5)]);
+    // the successor it wrote is offered: the next turn writes nothing more
+    for offered in [0, 3, 4, 5] {
+        assert!(wake(offered).is_empty(), "{offered}");
+    }
+}
+
+#[test]
+fn a_turn_of_the_list_or_of_a_dependent_wakes_the_list() {
+    let s = listed();
+    assert_eq!(s.woken_list(0), Some(0));
+    assert_eq!(s.woken_list(1), Some(0));
+    assert_eq!(s.woken_list(3), None);
+}
+
+#[test]
+fn a_walk_from_each_retired_value_reaches_every_offered_one_and_comes_back() {
+    // offered 0, 6, 7, 3; 1 retired for 6, 2 for 7, 4 and 5 for 3
+    let options = Options::new(0x4871, 0x0044_0870);
+    for (retired, successor) in [(1, 6), (2, 7), (4, 3), (5, 3)] {
+        for directions in [[-1, -1, -1, 1, 1, 1, 1], [1, 1, 1, -1, -1, -1, -1]] {
+            let mut s = KnobTurns::new();
+            s.set(0, 0, 7 << 8, 1, PLAY).unwrap();
+            assert!(s.set_list(0, options));
+            let mut value = retired << 8;
+            s.wake(0, value, |_, raw| value = raw);
+            assert_eq!(value >> 8, successor);
+            let offered = [0, 6, 7, 3];
+            let mut at = offered.iter().position(|&v| v == successor).unwrap() as i32;
+            for direction in directions {
+                // each step from a knob at rest: the dead zone, then the counts of one step
+                s.motions[0] = KnobMotion::new();
+                value = s
+                    .turn(0, 0, 0, (8 * direction, false), value, None)
+                    .unwrap();
+                value = s
+                    .turn(0, 0, 0, (6 * direction, false), value, None)
+                    .unwrap();
+                at = (at + direction).clamp(0, 3);
+                assert_eq!(
+                    value >> 8,
+                    offered[at as usize],
+                    "from {retired}: {directions:?} at {direction}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_row_given_back_is_no_list_and_frees_its_room() {
+    let mut s = listed();
+    assert_eq!(s.free_lists(), 3);
+    s.forget(0);
+    assert_eq!(s.free_lists(), 4);
+}

@@ -6,7 +6,7 @@ let harness: CHarness;
 
 beforeAll(() => {
   harness = buildCHarness({
-    sources: [path.join(import.meta.dirname, 'remote-pacing.c'), 'runtime/apps/ui-components/src/text.c'],
+    sources: [path.join(import.meta.dirname, 'remote-pacing.c'), 'runtime/apps/ui-components/src/text.c', 'sdk/src/core/text.c'],
     includes: ['sdk/include'],
   });
 });

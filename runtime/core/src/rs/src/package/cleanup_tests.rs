@@ -389,7 +389,7 @@ fn voice_latch_mask_is_published_before_the_type() {
         // the same two rows, not published, with a latch mask
         release_voice_rows(0);
         claim_voice_rows(0, 2, 5);
-        while LINK.events.len() < 4 {
+        while LINK.events.len() < 5 {
             pass();
         }
         let at = 24 * VOICE_INFO[6];
@@ -397,6 +397,7 @@ fn voice_latch_mask_is_published_before_the_type() {
             LINK.events,
             [
                 Event::Word(1, at + 22, 5),
+                Event::Word(1, at + 14, 0), // where the adapter reads each param from
                 Event::Word(1, at + 23, 0),
                 Event::Word(1, at + 10, 0),
                 Event::Word(1, at, 0) // the type word last (type 0: no profile)

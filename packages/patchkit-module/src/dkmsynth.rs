@@ -142,21 +142,21 @@ fn declaration_object(spec: &Spec) -> Dko {
 }
 
 /// One field of a table entry.
-enum Word {
+pub(crate) enum Word {
     Number(u32),
     Text(String),
 }
 
 /// An object of data sections being built.
 #[derive(Default)]
-struct Tables {
+pub(crate) struct Tables {
     sections: Vec<DkoSection>,
     symbols: Vec<DkoSymbol>,
     relocs: Vec<DkoReloc>,
 }
 
 impl Tables {
-    fn section(&mut self, section: &str, symbol: &str, bytes: Vec<u8>) {
+    pub(crate) fn section(&mut self, section: &str, symbol: &str, bytes: Vec<u8>) {
         self.sections.push(DkoSection {
             name: section.into(),
             kind: "data".into(),
@@ -174,7 +174,7 @@ impl Tables {
     }
 
     /// The table `name` and its count; each entry starts with its size. A table of no entry is left out.
-    fn table(&mut self, name: &str, stride: u32, entries: Vec<Vec<(u32, Word)>>) {
+    pub(crate) fn table(&mut self, name: &str, stride: u32, entries: Vec<Vec<(u32, Word)>>) {
         if entries.is_empty() {
             return;
         }
@@ -212,7 +212,7 @@ impl Tables {
         );
     }
 
-    fn finish(self) -> Dko {
+    pub(crate) fn finish(self) -> Dko {
         Dko {
             format: crate::dko::FORMAT,
             arch: "cf".into(),

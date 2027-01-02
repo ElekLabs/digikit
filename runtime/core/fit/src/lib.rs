@@ -12,6 +12,8 @@
 #![no_std]
 
 pub mod ledger;
+mod voice;
+pub use voice::{claimed, VoiceTerms, OFFSET_KEY};
 
 use dkrt_sdk::proto::{
     CORE_POOLS, CORE_POOL_ARENA, CORE_POOL_DSP_AREA, CORE_POOL_DSP_COST, CORE_POOL_MODULES,
@@ -169,7 +171,7 @@ fn claim_take(pools: &mut [Pool], i: usize, units: u32) {
 /// What a selection takes of the DSP block, in instructions per block, and whether it fits the headroom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DspCheck {
-    /// `max(machines) * voices + sum(fx)`.
+    /// The largest voice claim ([`VoiceTerms::claim`]) for every voice, plus `sum(fx)`.
     pub own: u32,
     pub headroom: u32,
     pub fits: bool,
@@ -180,13 +182,20 @@ pub fn dsp_own(voices: u32, voice_max: u32, fx_sum: u32) -> u32 {
     voice_max.saturating_mul(voices).saturating_add(fx_sum)
 }
 
-/// The selection rule: `max(machines) * voices + sum(fx) <= headroom`. `machines` are the per-voice costs of the selected machine modules (the worst steady
+/// The selection rule: `voices * max(0, max(machines) + adapter - replaced) + sum(fx) <= headroom`, with no voice load when no machine is selected. `machines` are the per-voice costs of the selected machine modules (the worst steady
 /// block of one voice), `fx` the costs of the effects. The stock firmware's load and the safety margin are already out of `headroom`.
-pub fn check_selection(voices: u32, headroom: u32, machines: &[u32], fx: &[u32]) -> DspCheck {
+pub fn check_selection(
+    voices: u32,
+    headroom: u32,
+    terms: VoiceTerms,
+    machines: &[u32],
+    fx: &[u32],
+) -> DspCheck {
     let mut voice_max = 0;
     for &m in machines {
-        if m > voice_max {
-            voice_max = m;
+        let claim = terms.claim(m);
+        if claim > voice_max {
+            voice_max = claim;
         }
     }
     let mut fx_sum = 0u32;

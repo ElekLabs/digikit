@@ -26,6 +26,9 @@ pub struct Declaration {
     /// Of a machine.
     #[serde(skip_serializing_if = "Option::is_none")]
     voice: Option<Voice>,
+    /// The instructions a block of one voice that a machine's manifest claims for the device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    voice_cost: Option<u32>,
     /// The module's folder in the repository at `root`, with `/`: where its test files are. A module from elsewhere has
     /// none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +93,7 @@ fn described(
             })
             .collect(),
         voice: subject.as_ref().and_then(|subject| subject.voice()),
+        voice_cost: subject.as_ref().and_then(|subject| subject.voice_cost()),
         folder,
         error,
     }
@@ -147,6 +151,7 @@ pub fn stock() -> Declaration {
             stock_tune: false,
         }],
         voice: None,
+        voice_cost: None,
         folder: None,
         error: None,
     }

@@ -34,6 +34,8 @@ const samplePath = 'turn-fixture';
 const FOLDER = 'turnproof';
 // The stock encoder moves a word of these pages by one unit (0x100) for a turn of 4 detents at the pace of scheduledTurns' default; a single detent is below a unit.
 const STEP = 4;
+// The stock TUNE knob's turn is the firmware's own: a knob at rest swallows an event of 4 detents whole, so each event of the turn carries 8.
+const TUNE_STEP = 8;
 // The encoders of SHOT's control page (src/module.c `binds`: PITCH 0, SMP 3); the words they turn sit in the stock slots of [adapter.machine] (param_slots, tune_slot).
 // the machine page's logical key; the panel of the Digitone II prints it SYN
 const PAGE_KEY = 'SRC';
@@ -168,7 +170,7 @@ for (const device of DEVICES)
         const dotLit = (s: boolean[][]) => s[tuneAt.y + dotAt.y]![tuneAt.x + dotAt.x]!;
         expect(dotLit(await grid(session)), 'no fraction dot at rest').toBe(false);
         const tuneStart = tuneArea(await grid(session));
-        expect((await turns.turnUntilMoved(tuneEnc, tuneOf, STEP)).value, 'a turn of the stock TUNE knob moves its word by one semitone').toBe(tune0 + 1);
+        expect((await turns.turnUntilMoved(tuneEnc, tuneOf, TUNE_STEP)).value, 'a turn of the stock TUNE knob moves its word by one semitone').toBe(tune0 + 1);
         const tuned = await settled((s) => tuneArea(s) !== tuneStart, 'the tune glyph repaints after a turn of TUNE');
         expect(dotLit(tuned), 'one semitone of TUNE is whole: no fraction dot').toBe(false);
       });

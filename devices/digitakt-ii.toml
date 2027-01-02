@@ -753,9 +753,17 @@ group = 4
 gap = 2
 mirror_base = 25
 
-# The machine adapter's device facts (docs/design/module-sdk.md 5.2); generated into core/dsp-voice build/gen/adapter-{dev}.inc.
 # The knob position of parameter i is 0x6d + 48 t + slot + 2 (slot >> 2): base, stride, group and gap come from [modules.frame] above,
 # the block length from [board] (dsp_clock_hz / dsp_blocks_per_second, rounded).
+# Words of a track's sound that a machine with its own voice can use as two more parameters: stock splits the sample number (word 28) into them in the frame builder's
+# interrupt, which the machines service gates per machine type (docs/findings/253-words-29-30-as-track-values.md). The hooks name these two words.
+[machines]
+native_words = [29, 30]
+# The rows of words that the frame builder smooths once a block (finding 04, "The smoother"): one row a track, `header_words` words and then the words of the sound.
+# The service copies the choice words over the smoothed row. The machine type of a track is in the sounds behind the kit pointer (the rows hold stock types only).
+mirror = { row_words = 71, header_words = 17 }
+
+# The machine adapter's device facts (docs/design/module-sdk.md 5.2); generated into core/dsp-voice build/gen/adapter-{dev}.inc.
 [adapter.machine]
 voices          = 16                      # tracks; each track is rendered on its even voice (2t)
 voice_unit      = "track"                 # "track": voice record, voices in pairs; "slot": trig edge

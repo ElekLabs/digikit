@@ -246,4 +246,20 @@ uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component li
                             const struct dk_browser_view *rows,
                             const struct dk_browser_list_style *style);
 
+/**
+ * Gives a component the focus: its keys go to your screen. A component that does not exist is refused and logged.
+ * @param focus the focus of the view
+ * @param component a component that an add call returned
+ * @since runtime 0.22.0
+ */
+void dk_focus_set(dk_focus *focus, dk_component component);
+
+/**
+ * Returns the component that has the focus.
+ * @param focus the focus of the view
+ * @return the component, or `DK_FOCUS_NONE` when the focus has no component
+ * @since runtime 0.22.0
+ */
+dk_component dk_focus_focused(dk_focus *focus);
+
 #endif

@@ -17,7 +17,7 @@ impl OpenCollection {
         numbers: &TypeNumbers,
         rec: usize,
         c: &ModuleCommitCtx,
-        voices: &mut Voices,
+        (voices, lists): (&mut Voices, u32),
     ) -> i32 {
         if !self.gate.is_open_for(rec) {
             return OK; // no `module_begin` for this record: nothing was collected
@@ -44,7 +44,7 @@ impl OpenCollection {
         let voice = machines_with_rows(core, numbers, voices, rec, b, c.keys);
         let sink = &mut *c.sink;
         if c.phase == commit_phase::PREPARE {
-            let r = check_commit(b, &p, c.keys, &free_rows(core, reg, inf));
+            let r = check_commit(b, &p, c.keys, &free_rows(core, reg, inf, lists));
             if r != OK {
                 return r;
             }
@@ -92,7 +92,7 @@ impl OpenCollection {
                         [core.boot_index(), m as u32, latched, 0, 0],
                     );
                 }
-                let r = voices.set_declared(row, rng, latched);
+                let r = voices.set_declared(row, rng, latched, voice_places(b, &p, &plan, m));
                 if r != OK {
                     return r;
                 }

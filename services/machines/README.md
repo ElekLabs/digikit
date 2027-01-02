@@ -36,6 +36,14 @@ module_records/  a module's records arrive and leave
   apply.rs         `attach` (the rows of a module) and the walk's state `Applied`
   unload.rs        what a module's stop gives back
   parking.rs       the placeholder of an absent number (park, hold, release)
+native_words/    words 29 and 30 of a sound as two more places of a machine's parameters (Digitakt II)
+  places.rs        `Places`, the one rule for where each parameter of a machine is: a knob position or a word
+  record_slot.rs   the `slot` word of a parameter record on a word, with its machine
+  table.rs         `NativeWords`, the owner of the table the hooks of the frame builder's interrupt read (DKRT_NATIVE_WORDS)
+choices/         the parameters that are a list or a picker: the voice takes them whole
+  rule.rs          `is_choice`, told from the declaration
+  words.rs         `ChoiceWords`, the owner of the table of each type's choice words (DKRT_CHOICE_WORDS); words/copy.rs is the copy of the frame builder's interrupt
+  rows.rs          `MirrorRows`, the smoothed rows of a device and where a track's type is
 voices/          what the DSP or the peer CPU plays
   voices.rs        `Voices`, the owner of the voice rows and the declared ranges
   voice_rows.rs    the voice rows and their verbs (fields private)
@@ -66,13 +74,22 @@ Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests tha
 (the file's code over the cell), `records.rs`, `collection.rs`, `assign.rs`, `carry.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
 `roundtrip`, `rows` and `voice`.
 
-Three tables stay named statics of the crate, each with its reader:
+## Words 29 and 30
+
+A device can offer words of a track's sound that have no knob position (`[machines] native_words` of its device file; the Digitakt II: 29 and 30, finding 253). A machine
+with more parameters than the knob positions before the level puts the next ones there, when a voice of its own plays it (a machine that plays the stock sample keeps its
+sample number in those words). A machine that fits the knobs keeps the places it always had. A parameter on a word is saved, locked, moved by an LFO and copied by the
+firmware; it has no MIDI CC or NRPN, and its value is not clamped for the voice.
+
+Four tables stay named statics of the crate, each with its reader:
 
 | Static | Reader |
 | --- | --- |
 | `DKRT_ASSIGN` (`type_numbers.rs`) | device tests by symbol (`machines-kit`, `fx-evidence`); only `TypeNumbers` holds a reference to it |
 | `DKRT_GUARD` (`voice_faults.rs`) | the MODULES reply (`Describe`), on another task than the poll that writes it |
 | `DKRT_MF_TAB` (`image_table.rs`) | the assembler hooks (the `T_*` offsets of `hooks-*.s`) |
+| `DKRT_NATIVE_WORDS` (`native_words/table.rs`) | the hooks of `hooks-dt2.s`: the two gates of the frame builder and the parameter code of words 29 and 30 |
+| `DKRT_CHOICE_WORDS` (`choices/words.rs`) | `dks_copy_choices`, the hook at the end of the frame builder's smoother (`hooks-choices.s`) |
 
 `Describe::describe` (`module_report::describe`) gives the five words of the MODULES reply for a module record. It has no `&self` and never enters the owner, because the command handler may ask
 while the UI task is inside a call of the owner. It reads the view that the owner publishes (`published::publish`) and `DKRT_GUARD`. A module with no voice row, no type and no fault gets no word.
@@ -83,6 +100,12 @@ answer `E_STATE`, the key hook passes the event and the turn hook consumes nothi
 
 State carry: over a reload the owner exports the sticky map and the machine rows that read MISSING; the next copy takes the map for its first plan of numbers and holds those rows again in
 `import`. Bytes that do not parse change nothing.
+
+## Retired options
+
+A list parameter can declare the options its knob offers and those that are retired (`offered`, `retired` and `depends` of `dk_parameter_def`).
+`Options` (`controls/knob_turns/options.rs`) owns the rule: a retired value plays and is shown, a step goes on from its successor, and the first turn of a
+parameter that depends on the list gives the list its successor and each dependent its default in the sound.
 
 ## Rows
 
