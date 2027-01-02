@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
+import { createActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
+import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
+import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot } from 'solid-js';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createExploration } from '../../src/explore/exploration';
+import { createPathExploration } from '../../src/explore/path/path-exploration';
 
 const [dt2, dn2] = await createFakeExplore().releases();
 const fx = { name: 'test/demo-fx', rows: 0, types: [], effects: [{ row: 0, running: 2 }] };
@@ -52,4 +56,31 @@ test('a selected step ends with its picture: another view, source or release', a
   select();
   exploration.chooseRelease(dn2!.sha256);
   expect(exploration.item()).toBeUndefined();
+});
+
+test('a newly loaded calibration changes the numbers of the capture on screen', async () => {
+  const calibrations = createActiveCalibrations(memoryKeyValue());
+  const capture = { takenAt: 0, profile: { run: { target: 'dt2', firmware_sha256: dt2!.sha256 } } };
+  const report = (value: number): StageReport => {
+    const counts = { self_count: 1, share: value, pct_of_block: value };
+    return { rows: [{ stage: 's', part: 'p', nodes: ['send.delay'], ...counts }], unassigned: counts, total: counts };
+  };
+  const path = createRoot((end) => {
+    dispose = end;
+    return createPathExploration({
+      release: () => ({ device: 'dt2', firmware: dt2!.firmware, sha256: dt2!.sha256 }),
+      target: () => source.target,
+      targetImage: () => dt2!.sha256,
+      captures: { last: () => capture } as never,
+      calibrationOf: () => calibrations.get('dt2')?.doc,
+      stagesOf: async (_, calibration) => report(calibration?.dsp?.factor.budget ?? 1),
+      open: () => undefined,
+      findFunction: async () => undefined,
+      effects: () => undefined,
+    });
+  });
+  await vi.waitFor(() => expect(path.costs()?.boxes.get('send.delay')).toBe(1));
+  const doc = { schema: 'dk.calibration/1', key: { device: 'dt2' }, dsp: { factor: { fit: 1, budget: 2 }, error: {} } };
+  expect(calibrations.load('c.json', JSON.stringify(doc), 'dt2')).toBeUndefined();
+  await vi.waitFor(() => expect(path.costs()?.boxes.get('send.delay')).toBe(2));
 });

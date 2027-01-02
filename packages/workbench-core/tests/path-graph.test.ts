@@ -101,3 +101,11 @@ test('the main way leaves out the sends and the way past a step', () => {
 test('a kind without a path has an empty picture', () => {
   expect(graphOf(made, 'fx')).toEqual({ nodes: [], frames: [], lines: [], edges: [] });
 });
+
+/** The nodes that no picture shows, by device, each with the reason. */
+const unseen: Record<string, Record<string, string>> = {};
+
+test.each(Object.entries(topologies))('every node is in a picture or named here with a reason: %s', (device, of) => {
+  const seen = new Set(picturesOf(of).flatMap((source) => graphOf(of, source).nodes.map((each) => each.id)));
+  expect(of.nodes.flatMap((each) => (seen.has(each.id) ? [] : [each.id]))).toEqual(Object.keys(unseen[device] ?? {}));
+});

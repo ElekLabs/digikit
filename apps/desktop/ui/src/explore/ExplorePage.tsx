@@ -7,7 +7,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { LiveRun } from '@digi/workbench-core/live/live-run.ts';
 import type { TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import type { StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
-import type { KeyValue } from '@digi/workbench-core/storage.ts';
+import type { ActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { createCaptureStages } from './path/capture-stages';
 import FirmwareCatalog, { type CatalogSelection } from './catalog/FirmwareCatalog';
 import ExploreView from './ExploreView';
@@ -40,12 +40,13 @@ export default function ExplorePage(props: {
   /** What the signal path shows numbers from. */
   captures?: TargetCaptures;
   stageFiles: StageFiles;
-  storage: KeyValue;
+  calibrations: ActiveCalibrations;
 }): JSX.Element {
   const [view, setView] = createSignal<'explore' | 'catalog'>('explore');
   const [selection, setSelection] = createSignal<CatalogSelection>();
   /** The catalog was opened by the link here: its way back is to Explore. */
   const [linked, setLinked] = createSignal(false);
+  const captureStages = createCaptureStages(props);
   const exploration = createExploration({
     get host() {
       return props.host.symbols?.explore;
@@ -65,7 +66,8 @@ export default function ExplorePage(props: {
     get captures() {
       return props.captures;
     },
-    stagesOf: createCaptureStages(props),
+    stagesOf: captureStages.stagesOf,
+    calibrationOf: captureStages.calibrationOf,
   });
 
   createComputed(

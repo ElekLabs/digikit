@@ -6,10 +6,12 @@ import type { PathExploration } from './path-exploration';
 export default function SourceList(props: { path: PathExploration }): JSX.Element {
   let element!: HTMLDivElement;
   function onKeyDown(event: KeyboardEvent) {
-    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
+    const last = props.path.sources().length - 1;
+    const chosen = props.path.chosen();
+    const to = { ArrowDown: chosen + 1, ArrowUp: chosen - 1, Home: 0, End: last }[event.key];
+    if (to === undefined) return;
     event.preventDefault();
-    const next = Math.min(Math.max(props.path.chosen() + step, 0), props.path.sources().length - 1);
+    const next = Math.min(Math.max(to, 0), last);
     props.path.choose(next);
     element.querySelectorAll<HTMLElement>('[role="option"]')[next]?.focus();
   }

@@ -4,8 +4,10 @@
 import type { ElkExtendedEdge, ElkNode, ElkPort } from 'elkjs/lib/elk-api.js';
 import { coursesOf } from './courses.ts';
 
-/** Between the ends of two lines on one side of a box. */
+/** Between the ends of two lines on one side of a box; less where that many do not fit. */
 const GAP = 40;
+/** From the outermost end to the corner of its box. */
+const EDGE = 8;
 const SIDES = [
   ['sources', 'SOUTH'],
   ['targets', 'NORTH'],
@@ -35,10 +37,12 @@ export function withSpine(graph: ElkNode, first: ElkNode, main: ReadonlySet<stri
     list.sort((a, b) => ends.get(`${a.edge.id} ${a.side}`)! - ends.get(`${b.edge.id} ${b.side}`)!);
     const found = list.findIndex(({ edge }) => main.has(edge.id));
     const middle = found < 0 ? (list.length - 1) / 2 : found;
+    const farthest = Math.max(middle, list.length - 1 - middle);
+    const gap = Math.min(GAP, (list[0]!.box.width! / 2 - EDGE) / farthest);
     list.forEach(({ edge, key, side, box }, at) => {
       const port: ElkPort = {
         id: `${edge.id} ${side}`,
-        x: box.width! / 2 + (at - middle) * GAP,
+        x: box.width! / 2 + (at - middle) * gap,
         y: side === 'SOUTH' ? box.height! : 0,
         layoutOptions: { 'elk.port.side': side },
       };

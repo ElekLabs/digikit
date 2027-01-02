@@ -38,7 +38,6 @@
       },
       {
         "from": "track.pan",
-        "open": "the order of the two gains in the voice driver",
         "proof": "manual",
         "to": "track.level"
       },
@@ -149,7 +148,6 @@
       },
       {
         "from": "input.usb",
-        "open": "where the master function adds the USB audio: trace the USB input buffer",
         "proof": "manual",
         "to": "master.output"
       }
@@ -395,7 +393,6 @@
         "id": "input.usb",
         "kind": "usb",
         "name": "From USB",
-        "open": "where the master function adds the USB audio: trace the USB input buffer",
         "owner": "stock",
         "proof": "manual",
         "stage": "master",
@@ -434,20 +431,7 @@
         "master.output"
       ]
     },
-    "readOn": "1.17",
-    "shared": [
-      "input.lr",
-      "send.chorus",
-      "send.delay",
-      "send.reverb",
-      "send.module",
-      "master.mixer",
-      "master.compressor",
-      "master.overdrive",
-      "master.module",
-      "input.usb",
-      "master.output"
-    ]
+    "readOn": "1.17"
   },
   "digitone-ii": {
     "edges": [
@@ -493,7 +477,6 @@
       },
       {
         "from": "track.pan",
-        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
         "proof": "manual",
         "to": "send.chorus"
       },
@@ -504,7 +487,6 @@
       },
       {
         "from": "track.pan",
-        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
         "proof": "manual",
         "to": "send.delay"
       },
@@ -520,7 +502,6 @@
       },
       {
         "from": "track.pan",
-        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
         "proof": "manual",
         "to": "send.reverb"
       },
@@ -541,7 +522,6 @@
       },
       {
         "from": "track.pan",
-        "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
         "proof": "manual",
         "to": "send.module"
       },
@@ -868,19 +848,7 @@
         "master.output"
       ]
     },
-    "readOn": "1.12",
-    "shared": [
-      "input.lr",
-      "send.chorus",
-      "send.delay",
-      "send.reverb",
-      "send.module",
-      "master.mixer",
-      "master.compressor",
-      "master.overdrive",
-      "master.module",
-      "master.output"
-    ]
+    "readOn": "1.12"
   },
   "syntakt": {
     "edges": [
@@ -911,31 +879,26 @@
       },
       {
         "from": "analog.machine",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "analog.overdrive"
       },
       {
         "from": "analog.noise",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "analog.overdrive"
       },
       {
         "from": "analog.overdrive",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "analog.filter"
       },
       {
         "from": "analog.filter",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "analog.amp"
       },
       {
         "from": "analog.amp",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "analog.pan"
       },
@@ -988,43 +951,36 @@
       },
       {
         "from": "track.pan",
-        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "analog.pan",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "send.delay",
-        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "send.reverb",
-        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "input.lr",
-        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "fx.drive"
       },
       {
         "from": "fx.drive",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "fx.filter"
       },
       {
         "from": "fx.filter",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "fx.amp"
       },
@@ -1045,31 +1001,26 @@
       },
       {
         "from": "input.lr",
-        "open": "where the external input joins: a capture with a signal at the input",
         "proof": "manual",
         "to": "master.mixer"
       },
       {
         "from": "master.mixer",
-        "open": "which of MAIN's two mixes enters the analog FX block (finding 267): set ROUT of one track each way and read the converter ring",
         "proof": "manual",
         "to": "master.main"
       },
       {
         "from": "analog.pan",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "master.main"
       },
       {
         "from": "fx.amp",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "master.main"
       },
       {
         "from": "master.main",
-        "open": "a capture or the schematic of the analog board",
         "proof": "manual",
         "to": "master.output"
       }
@@ -1181,7 +1132,6 @@
         "id": "analog.noise",
         "kind": "noise",
         "name": "Noise generator",
-        "open": "which processor makes the noise: trace the analog tracks' noise parameters",
         "owner": "stock",
         "proof": "manual",
         "tracks": [
@@ -1193,7 +1143,6 @@
         "id": "analog.overdrive",
         "kind": "overdrive",
         "name": "Overdrive",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "proof": "manual",
         "tracks": [
@@ -1205,7 +1154,6 @@
         "id": "analog.filter",
         "kind": "filter",
         "name": "Filter",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "part": "analog.filter",
         "proof": "manual",
@@ -1218,7 +1166,6 @@
         "id": "analog.amp",
         "kind": "amp",
         "name": "Amp",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "part": "analog.amp",
         "proof": "manual",
@@ -1231,7 +1178,6 @@
         "id": "analog.pan",
         "kind": "pan",
         "name": "Pan",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "proof": "manual",
         "tracks": [
@@ -1273,7 +1219,6 @@
         "id": "fx.drive",
         "kind": "overdrive",
         "name": "Drive",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "proof": "manual",
         "setBy": "ROUTING: TRACKS + EFFECTS",
@@ -1284,7 +1229,6 @@
         "id": "fx.filter",
         "kind": "filter",
         "name": "Filter",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "proof": "manual",
         "tracks": []
@@ -1294,7 +1238,6 @@
         "id": "fx.amp",
         "kind": "amp",
         "name": "Amp",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "proof": "manual",
         "tracks": []
@@ -1314,7 +1257,6 @@
         "id": "master.main",
         "kind": "mixer",
         "name": "Main mix",
-        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "proof": "manual",
         "tracks": []
@@ -1364,17 +1306,6 @@
         "master.output"
       ]
     },
-    "readOn": "1.42",
-    "shared": [
-      "input.lr",
-      "send.delay",
-      "send.reverb",
-      "fx.drive",
-      "fx.filter",
-      "fx.amp",
-      "master.mixer",
-      "master.main",
-      "master.output"
-    ]
+    "readOn": "1.42"
   }
 }

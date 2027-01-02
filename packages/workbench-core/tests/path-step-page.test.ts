@@ -50,9 +50,12 @@ test('a step lists its own sum and the shared ones, and else says why it has non
     inBoxes: 14.8,
     notInBoxes: 0,
   };
-  expect(stepPage({ ...input, costs }, 'a')?.load).toEqual(['11.8 % for this step', '3.0 % together with Filter']);
-  expect(stepPage({ ...input, targetCounts: false }, 'a')?.noLoad).toBe('Only in the emulator for now.');
-  expect(stepPage({ ...input, targetCounts: true }, 'a')?.noLoad).toBe('Not measured');
+  expect(stepPage({ ...input, costs }, 'a')?.load).toEqual([
+    '11.8 % for this step, all tracks',
+    '3.0 % together with Filter, all tracks',
+  ]);
+  expect(stepPage({ ...input, targetCounts: false }, 'a')?.noLoad).toBe('Not measured on a device yet.');
+  expect(stepPage({ ...input, targetCounts: true }, 'a')?.noLoad).toBe('Not measured.');
 });
 
 test('the sources are the tracks with a path, numbered from 1, and then the inputs', () => {

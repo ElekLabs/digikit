@@ -60,9 +60,10 @@ export function stepPage(input: StepPageInput, id: string): StepPage | undefined
     ].filter((fact): fact is string => !!fact),
     fn: node.fn,
     load: [
-      ...(own === undefined ? [] : [`${percent(own)} for this step`]),
+      ...(own === undefined ? [] : [`${percent(own)} for this step, all tracks`]),
       ...shared.map(
-        (sum) => `${percent(sum.value)} together with ${list(sum.nodes.filter((other) => other !== id).map(nameOf))}`,
+        (sum) =>
+          `${percent(sum.value)} together with ${list(sum.nodes.filter((other) => other !== id).map(nameOf))}, all tracks`,
       ),
     ],
     noLoad: noLoad(input),
@@ -88,5 +89,5 @@ function proofOf({ proof }: TopologyNode, readOn: string) {
 
 function noLoad({ costs, targetCounts }: StepPageInput) {
   if (costs) return 'Not measured on its own.';
-  return targetCounts === false ? 'Only in the emulator for now.' : 'Not measured';
+  return targetCounts === false ? 'Not measured on a device yet.' : 'Not measured.';
 }

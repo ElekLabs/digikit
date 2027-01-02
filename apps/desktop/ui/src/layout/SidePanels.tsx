@@ -1,6 +1,6 @@
 // The selected target’s inspector. Each binding owns its panel reads and calibration run.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import MemoryPanel from '../memory/MemoryPanel';
 import type { SpanRecording } from '../profile/span-recording';
@@ -10,9 +10,9 @@ import ProfilePanel from '../profile/ProfilePanel';
 import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import CalibrationPanel from '../profile/calibration/CalibrationPanel';
 import type { TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
+import type { ActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { createCalibrationHub } from '../profile/calibration/calibration-hub';
 import type { StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
-import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { TAB_LABEL, inspectorNote, shownTab, type InspectorTab } from './inspector-core';
 import type { LayoutOwner } from './layout';
 import { INSPECTOR_MIN_PX, clampInspectorIn, inspectorMax } from './dock-layout';
@@ -25,6 +25,7 @@ export default function SidePanels(props: {
   profiler?: ProfilerLoan;
   /** The files of the stage profile, passed on to the Profile panel. */
   stageFiles: StageFiles;
+  calibrations: ActiveCalibrations;
   captures?: TargetCaptures;
   visible: boolean;
   active?: boolean;
@@ -45,7 +46,7 @@ export default function SidePanels(props: {
 }): JSX.Element {
   const { dock } = props;
   // shared by the Profile and Calibration tabs: a run in progress, and the calibration kept per device
-  const hub = createCalibrationHub(useTransferApp().storage);
+  const hub = createCalibrationHub(untrack(() => props.calibrations));
   const offered = (): InspectorTab[] => ['memory', 'profile', ...(props.host ? (['calibration'] as const) : [])];
   const tab = () => shownTab(dock.inspectorTab(), offered());
   const shown = (t: InspectorTab) => props.visible && dock.inspectorOpen() && tab() === t;

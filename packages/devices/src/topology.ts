@@ -37,7 +37,7 @@ export interface TopologyEdge {
   from: string;
   to: string;
   proof: Proof;
-  /** A line that goes back to an earlier node; the paths skip it. */
+  /** A line that goes back to an earlier node; the paths follow it too. */
   feedback?: boolean;
 }
 

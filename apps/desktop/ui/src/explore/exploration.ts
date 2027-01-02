@@ -50,7 +50,7 @@ export interface ResultView {
   place: { scrollTop: number; cursor: number };
 }
 
-export interface ExploreDeps extends Pick<PathExplorationDeps, 'captures' | 'stagesOf'> {
+export interface ExploreDeps extends Pick<PathExplorationDeps, 'captures' | 'stagesOf' | 'calibrationOf'> {
   host?: FirmwareExploreHost;
   source?: TargetBinding;
   imageRevision?: unknown;
@@ -220,6 +220,7 @@ export function createExploration(deps: ExploreDeps) {
       return deps.captures;
     },
     stagesOf: deps.stagesOf,
+    calibrationOf: deps.calibrationOf,
     open: () => {
       const shown = item();
       return shown?.kind === 'stage' ? shown.id : undefined;

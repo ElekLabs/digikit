@@ -24,13 +24,15 @@ export function loadLine(input: LoadLineInput): LoadLine {
   const checked = input.checkedOn ? [`Checked on OS ${input.checkedOn}.`] : [];
   const { takenAt, costs } = input;
   if (takenAt === undefined) {
-    if (input.targetCounts === false) return { total: 'Load: only in the emulator for now.', facts: checked };
+    if (input.targetCounts === false) return { total: 'Load: not measured on a device yet.', facts: checked };
     const record = input.targetCounts && input.targetRunsRelease ? ['Record a profile to see the load.'] : [];
     return { total: 'Total load: not measured.', facts: [...record, ...checked] };
   }
   const total =
     costs &&
-    (costs.ofBlock ? `Total load: ${percent(costs.inBoxes + costs.notInBoxes)}.` : 'Share of the measured load.');
+    (costs.ofBlock
+      ? `Total load, all tracks: ${percent(costs.inBoxes + costs.notInBoxes)}.`
+      : 'Share of the measured load, all tracks.');
   const elsewhere = costs ? [`${Math.round(costs.notInBoxes)} % elsewhere`] : [];
   return { total, facts: [`From capture, ${clock(takenAt)}.`, ...elsewhere, ...checked] };
 }

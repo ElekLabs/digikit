@@ -163,10 +163,10 @@
   white-space: nowrap;
 }
 /* words and a load together need the room under the icon too */
-.path-facts:has(small:not(:empty)):has(.path-number:not(:empty)) {
+.path-box.full .path-facts {
   margin-left: -22px;
 }
-.path-box:has(small:not(:empty)):has(.path-number:not(:empty)) > svg {
+.path-box.full > svg {
   align-self: flex-start;
   margin-top: 5px;
 }
@@ -196,6 +196,13 @@
   border-color: var(--action);
   background: var(--panel-3);
   outline: 1px solid var(--action);
+}
+/* the keys' ring stands inside the box, apart from the edge that marks the selected one: a module's clipped
+   corner would cut an outline outside */
+.path-box:focus-visible,
+.path-sources button:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -4px;
 }
 .path-lines {
   position: absolute;

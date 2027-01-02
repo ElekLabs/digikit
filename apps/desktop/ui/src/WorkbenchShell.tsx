@@ -83,6 +83,7 @@ import SettingsPage from './settings/SettingsPage';
 import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log/log-follow';
 import { createDkProfLoader } from './dkprof-env';
+import { createActiveCalibrations } from '@digi/workbench-core/profile/calibration-active.ts';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log/log-names-backend';
 import { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import { installDebugModule } from './live/install-debug';
@@ -892,6 +893,8 @@ export default function WorkbenchShell(
   };
   // the runtime logs of the emulator and of the device on the MIDI port chosen last (nothing is read while the emulator is paused)
   const dkprof = createDkProfLoader(props.host);
+  // one for the Calibration tab, the Profile tab and the signal path of Explore
+  const calibrations = createActiveCalibrations(app.storage);
   const logFollow = createLogFollow({
     follow: log.followOn,
     push: logWriter.logInputs,
@@ -1252,7 +1255,7 @@ export default function WorkbenchShell(
                   installDebug={installDebug}
                   captures={targetCaptures}
                   stageFiles={stageFiles}
-                  storage={app.storage}
+                  calibrations={calibrations}
                 />
                 <Show when={page() === 'firmware'}>
                   <FirmwarePage />
@@ -1286,6 +1289,7 @@ export default function WorkbenchShell(
                   host={props.host}
                   profiler={profiler}
                   stageFiles={stageFiles}
+                  calibrations={calibrations}
                   captures={targetCaptures}
                   visible={workspacePage()}
                   liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}

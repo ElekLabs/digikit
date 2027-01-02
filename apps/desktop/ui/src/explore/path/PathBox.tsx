@@ -33,6 +33,8 @@ export default function PathBox(props: {
         small: props.small,
         'one-line': props.at[3] <= ONE_LINE,
         module: !!props.modules.length,
+        // words and a load: the two need the room under the icon too
+        full: !!words() && !!props.load,
         dim: props.dim,
         unproven: props.node.proof === 'none',
       }}

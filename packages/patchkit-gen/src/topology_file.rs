@@ -40,7 +40,6 @@ fn node(n: &Node) -> Value {
         ("setBy", n.set_by()),
         ("orAfter", n.or_after()),
         ("fn", n.function()),
-        ("open", n.open()),
     ] {
         if let Some(value) = value {
             o[key] = value.into();
@@ -53,9 +52,6 @@ fn edge(e: &Edge) -> Value {
     let mut o = json!({ "from": e.from(), "to": e.to(), "proof": e.proof().name() });
     if e.is_feedback() {
         o["feedback"] = true.into();
-    }
-    if let Some(open) = e.open() {
-        o["open"] = open.into();
     }
     o
 }
@@ -85,7 +81,6 @@ fn device(topology: &Topology) -> Value {
         "nodes": topology.nodes().iter().map(node).collect::<Vec<_>>(),
         "edges": topology.edges().iter().map(edge).collect::<Vec<_>>(),
         "paths": paths,
-        "shared": topology.shared().map(Node::id).collect::<Vec<_>>(),
     })
 }
 

@@ -10,6 +10,7 @@ import { loadLine } from '@digi/workbench-core/path/load-line.ts';
 import { pictureOf } from '@digi/workbench-core/path/picture.ts';
 import { stepPage } from '@digi/workbench-core/path/step-page.ts';
 import { sourcesOf } from '@digi/workbench-core/path/sources.ts';
+import type { CalibrationDoc } from '@digi/workbench-core/profile/calibration-view.ts';
 import type { StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import {
   givesSoundChipLoad,
@@ -26,7 +27,9 @@ export interface PathExplorationDeps {
   /** The hash of the image that the selected target runs, once it is identified. */
   targetImage(): string | undefined;
   captures?: TargetCaptures;
-  stagesOf?(capture: TargetCapture): Promise<StageReport>;
+  stagesOf?(capture: TargetCapture, calibration?: CalibrationDoc): Promise<StageReport>;
+  /** The calibration that applies to a capture; a change of it reads the sums again. */
+  calibrationOf?(capture: TargetCapture): CalibrationDoc | undefined;
   /** The id of the box whose page is open. */
   open(): string | undefined;
   /** The page of the DSP function of that name; none when the release's database has none. */
@@ -64,9 +67,13 @@ export function createPathExploration(deps: PathExplorationDeps) {
     const last = target && deps.captures?.last(target);
     return shownRelease(last?.profile.run?.firmware_sha256) ? last : undefined;
   });
-  const [read] = createResource(capture, async (of) => {
+  const costsAsked = () => {
+    const of = capture();
+    return of && { of, calibration: deps.calibrationOf?.(of) };
+  };
+  const [read] = createResource(costsAsked, async ({ of, calibration }) => {
     try {
-      const report = await deps.stagesOf?.(of);
+      const report = await deps.stagesOf?.(of, calibration);
       return { of, costs: report && boxCosts(report) };
     } catch (error) {
       return { of, failure: errorText(error) };
