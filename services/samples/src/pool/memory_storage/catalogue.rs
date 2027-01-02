@@ -83,7 +83,8 @@ impl Catalogue {
         }
     }
 
-    /// As `init_in`, by value, for a host.
+    /// As `init_in`, by value, for a test.
+    #[cfg(test)]
     pub fn new() -> Self {
         let mut out = MaybeUninit::uninit();
         Self::init_in(&mut out);
