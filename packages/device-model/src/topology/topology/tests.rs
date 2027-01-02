@@ -100,6 +100,15 @@ fn the_path_of_a_kind_runs_from_its_sources_to_the_outputs() {
 }
 
 #[test]
+fn an_input_is_a_source_that_no_track_has_and_has_a_path_of_its_own() {
+    let g = made_up();
+    assert_eq!(ids(g.inputs()), ["input"]);
+    assert_eq!(ids(g.path_from("input")), ["input", "mix", "out"]);
+    // and no track passes it
+    assert!(!ids(g.path(Kind::Digital)).contains(&"input"));
+}
+
+#[test]
 fn shared_nodes_are_those_of_no_kind_of_track() {
     assert_eq!(ids(made_up().shared()), ["send", "input", "mix", "out"]);
 }

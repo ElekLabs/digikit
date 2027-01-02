@@ -154,6 +154,23 @@
         "to": "master.output"
       }
     ],
+    "inputPaths": {
+      "input.lr": [
+        "input.lr",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ],
+      "input.usb": [
+        "input.usb",
+        "master.output"
+      ]
+    },
     "nodes": [
       {
         "analog": false,
@@ -584,6 +601,19 @@
         "to": "master.output"
       }
     ],
+    "inputPaths": {
+      "input.lr": [
+        "input.lr",
+        "send.chorus",
+        "send.delay",
+        "send.reverb",
+        "master.mixer",
+        "master.compressor",
+        "master.overdrive",
+        "master.module",
+        "master.output"
+      ]
+    },
     "nodes": [
       {
         "analog": false,
@@ -1044,6 +1074,19 @@
         "to": "master.output"
       }
     ],
+    "inputPaths": {
+      "input.lr": [
+        "input.lr",
+        "send.delay",
+        "send.reverb",
+        "fx.drive",
+        "fx.filter",
+        "fx.amp",
+        "master.mixer",
+        "master.main",
+        "master.output"
+      ]
+    },
     "nodes": [
       {
         "analog": false,

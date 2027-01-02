@@ -205,17 +205,42 @@ impl Topology {
     /// Every node that the sound of a track of the kind `kind` can pass, in signal order: from the track's own sources to the
     /// outputs.
     pub fn path(&self, kind: Kind) -> Vec<&Node> {
-        let mut on: Vec<&str> = Vec::new();
-        for node in &self.nodes {
-            // signal order: every node that flows into this one was already decided
-            let starts = node.is_source() && node.kinds().contains(&kind);
-            let follows = node.serves(kind)
-                && self
-                    .inputs_of(node.id())
-                    .any(|e| !e.is_feedback() && on.contains(&e.from()));
-            if starts || follows {
-                on.push(node.id());
+        self.reached(
+            |n| n.is_source() && n.kinds().contains(&kind),
+            |n| n.serves(kind),
+        )
+    }
+
+    /// The sources that no track has, such as an audio input, in signal order.
+    pub fn inputs(&self) -> impl Iterator<Item = &Node> {
+        self.nodes.iter().filter(|n| n.is_source() && n.is_shared())
+    }
+
+    /// Every node that the sound of the source `id` can pass, in signal order.
+    pub fn path_from(&self, id: &str) -> Vec<&Node> {
+        self.reached(|n| n.id() == id, |_| true)
+    }
+
+    /// The nodes that `starts` picks, and all that a line leads to from them, through nodes that `passes` lets it.
+    fn reached(
+        &self,
+        starts: impl Fn(&Node) -> bool,
+        passes: impl Fn(&Node) -> bool,
+    ) -> Vec<&Node> {
+        let mut on: Vec<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| starts(n))
+            .map(Node::id)
+            .collect();
+        let mut next = 0;
+        while let Some(&from) = on.get(next) {
+            for to in self.edges.iter().filter(|e| e.from() == from).map(Edge::to) {
+                if !on.contains(&to) && self.node(to).is_some_and(&passes) {
+                    on.push(to);
+                }
             }
+            next += 1;
         }
         self.nodes.iter().filter(|n| on.contains(&n.id())).collect()
     }

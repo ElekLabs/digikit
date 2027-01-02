@@ -60,6 +60,10 @@ fn edge(e: &Edge) -> Value {
     o
 }
 
+fn ids<'a>(path: Vec<&'a Node>) -> Vec<&'a str> {
+    path.iter().map(|n| n.id()).collect()
+}
+
 fn device(topology: &Topology) -> Value {
     let mut paths = Map::new();
     for kind in Kind::ALL {
@@ -68,7 +72,15 @@ fn device(topology: &Topology) -> Value {
             paths.insert(kind_name(kind).into(), path.into());
         }
     }
+    let mut input_paths = Map::new();
+    for input in topology.inputs() {
+        input_paths.insert(
+            input.id().into(),
+            ids(topology.path_from(input.id())).into(),
+        );
+    }
     json!({
+        "inputPaths": input_paths,
         "readOn": topology.read_on(),
         "nodes": topology.nodes().iter().map(node).collect::<Vec<_>>(),
         "edges": topology.edges().iter().map(edge).collect::<Vec<_>>(),

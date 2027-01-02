@@ -48,6 +48,8 @@ export interface Topology {
   edges: readonly TopologyEdge[];
   /** The node ids of each kind of track, in the order of the sound. */
   paths: Readonly<Record<string, readonly string[]>>;
+  /** The node ids that the sound of each source that no track has can pass, by the id of the source. */
+  inputPaths: Readonly<Record<string, readonly string[]>>;
 }
 
 /** By the file stem of the device. */
