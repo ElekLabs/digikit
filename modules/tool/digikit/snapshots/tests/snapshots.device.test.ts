@@ -241,13 +241,16 @@ cardRigs(
         if (what === 'MORPH') await shot('menu');
         await pageKey('YES', what);
       };
-      /* one event of an encoder carries at most 30 detents */
-      const turns = async (detents: number, what: string) => {
-        const before = await knob();
-        await rt.ui.turn('ENC A', detents, { until: until(knob, what, (w) => w !== before) });
-      };
       /* A is 100 and B is 20: the raw value at a position of 0 to 127 */
       const at = (position: number) => (100 << 8) - Math.round(((80 << 8) * position) / 127);
+      /* The position of MORPH after each turn: a detent is a step, held at A and B. One event of an encoder carries at most 30 detents.
+         The wait ends on the value of that position: the knob passes others on the way. */
+      let position = 0;
+      const turns = async (detents: number, what: string) => {
+        position = Math.max(0, Math.min(127, position + detents));
+        const value = at(position);
+        await rt.ui.turn('ENC A', detents, { until: until(knob, what, (w) => w === value) });
+      };
       await savePanelProject(rt);
       await viewKey('FLTR', 'the FILTER page');
       await turn(40);
