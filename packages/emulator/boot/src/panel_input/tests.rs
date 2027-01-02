@@ -62,7 +62,11 @@ fn packets_in_a_row_go_in_order() {
     assert!(input.wants_step(40), "the interrupt is still to offer");
     assert_eq!(input.due_in(40), None);
     input.irq_taken();
-    assert_eq!(input.due_in(41), Some(0), "due as soon as it was taken");
+    assert_eq!(
+        input.due_in(41),
+        Some(INTERVAL - 41),
+        "a packet time after the last write"
+    );
 }
 
 #[test]

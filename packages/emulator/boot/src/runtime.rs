@@ -5990,6 +5990,127 @@ mod tests {
         Some(runtime)
     }
 
+    /// A fresh DT2 with the panel's receive path armed by hand: the ring, the stock ISR on its vector at INTC level 3, a callback
+    /// that only returns; `code` at `pc` in DDR.
+    fn with_armed_panel(syx: &[u8], pc: u32, code: &[u16]) -> Emulator {
+        let (ring, stack) = (pc + 0x400, pc + 0x1000);
+        let mut emu = Emulator::new(syx, None).unwrap();
+        emu.bus.board.map_zeroed_ram_page(pc & !0xf_ffff).unwrap();
+        for (i, word) in code.iter().enumerate() {
+            emu.bus.board.write16(pc + 2 * i as u32, *word).unwrap();
+        }
+        let callback = pc + 0x200;
+        emu.bus.board.write16(callback, 0x4e75).unwrap();
+        // The driver's pointers are not in MAIN; `input_state` wants its callback there.
+        let rts = MAIN_LOAD
+            + emu
+                .main
+                .windows(2)
+                .step_by(2)
+                .position(|w| w == [0x4e, 0x75])
+                .unwrap() as u32
+                * 2;
+        let vbr = 0x4000_0000;
+        for (addr, value) in [
+            (emu.uart_ring_ptr, ring),
+            (emu.uart_consume, 0),
+            (emu.uart_callback, rts),
+            (vbr + 4 * u32::from(RX_VECTOR), emu.uart_rx_isr),
+        ] {
+            emu.bus.board.write32(addr, value).unwrap();
+        }
+        emu.bus.board.write32(TCD34_BASE, 0xec07_000c).unwrap();
+        emu.bus.board.write16(TCD34_BASE + 4, 0x0050).unwrap();
+        emu.bus.board.write32(TCD34_BASE + 8, 1).unwrap();
+        emu.bus.board.write32(TCD34_DADDR, ring).unwrap();
+        emu.bus.board.write8(INTC1_BASE + 0x40 + 26, 3).unwrap();
+        emu.cpu.ctrl.vbr = vbr;
+        emu.cpu.pc = pc;
+        emu.cpu.a[7] = stack;
+        emu
+    }
+
+    /// `step_chunk(budget)` against the same count of `step_once` alone.
+    fn batched_and_stepped(build: impl Fn() -> Emulator, budget: u32) -> (Emulator, Emulator) {
+        let (mut fast, mut slow) = (build(), build());
+        fast.step_chunk(budget);
+        for _ in 0..budget {
+            slow.step_once();
+        }
+        slow.refresh_frame();
+        (fast, slow)
+    }
+
+    fn assert_same_machine(fast: &mut Emulator, slow: &mut Emulator, case: &str) {
+        assert_eq!((&fast.error, &slow.error), (&None, &None), "{case}");
+        assert_eq!((fast.input_irqs, slow.input_irqs), (1, 1), "{case}");
+        assert_eq!(fast.cpu, slow.cpu, "{case}");
+        assert_eq!(
+            fast.state_digest_arch().unwrap(),
+            slow.state_digest_arch().unwrap(),
+            "{case}"
+        );
+    }
+
+    /// A packet that waits for the guest's priority mask does not stop the batches, and they end at the instruction that lowers
+    /// the mask (by `move to SR` or `rte`), where the stepped loop takes the interrupt.
+    #[test]
+    fn a_masked_panel_interrupt_is_taken_where_the_mask_drops() {
+        let Ok(syx) = std::fs::read("../../../firmware/Digitakt_II_OS1.17.syx") else {
+            return;
+        };
+        let pc = 0x47e8_b000u32;
+        // nop x 8, the instruction that lowers the mask, then `addq.l #1,d0` x 8 and `bra.s` to itself.
+        let after = [[0x5280u16; 8].as_slice(), &[0x60fe]].concat();
+        for (case, lower) in [
+            ("move to SR", &[0x46fc, 0x2000][..]),
+            ("rte", &[0x4e73][..]),
+        ] {
+            let code = [&[0x4e71u16; 8][..], lower, &after].concat();
+            let resume = pc + 2 * (8 + lower.len() as u32);
+            let (mut fast, mut slow) = batched_and_stepped(
+                || {
+                    let mut emu = with_armed_panel(&syx, pc, &code);
+                    emu.cpu.sr = 0x2700;
+                    // The frame `rte` pops: format 4 and the SR, then the return address.
+                    let sp = emu.cpu.a[7];
+                    emu.bus.board.write32(sp, 0x4000_2000).unwrap();
+                    emu.bus.board.write32(sp + 4, resume).unwrap();
+                    emu.queue_packet(0x20, 1).unwrap();
+                    emu
+                },
+                200,
+            );
+            assert_same_machine(&mut fast, &mut slow, case);
+        }
+    }
+
+    /// The idle skip ends at the tick a queued packet is due: one the guest could not take at first is delivered there.
+    #[test]
+    fn the_idle_skip_ends_where_a_panel_packet_is_due() {
+        let Ok(syx) = std::fs::read("../../../firmware/Digitakt_II_OS1.17.syx") else {
+            return;
+        };
+        let pc = 0x47e8_b000u32;
+        let (mut fast, mut slow) = batched_and_stepped(
+            || {
+                // `bra.s` to itself, with the receive channel not armed at the first try.
+                let mut emu = with_armed_panel(&syx, pc, &[0x60fe]);
+                emu.cpu.sr = 0x2000;
+                emu.idle_spins.insert(pc);
+                emu.rebuild_watch();
+                emu.bus.board.write32(TCD34_BASE, 0).unwrap();
+                emu.queue_packet(0x20, 1).unwrap();
+                emu.step_once();
+                emu.bus.board.write32(TCD34_BASE, 0xec07_000c).unwrap();
+                emu
+            },
+            17_500,
+        );
+        assert!(fast.idle_fast_forwarded_instructions > 16_000);
+        assert_same_machine(&mut fast, &mut slow, "idle");
+    }
+
     /// The panel receive path the emulator drives (the UART's eDMA ring, its vector and ISR) is accepted on every stock image once the firmware has armed it, so queued
     /// key packets reach the ring and the ISR takes them.
     #[test]

@@ -3,7 +3,8 @@
 
 use std::collections::VecDeque;
 
-/// The panel UART's rate (DT2 1.17: `uart8_init(156250)`).
+/// The panel UART's rate, `uart8_init(156250)` as read in each image's only call of it (`move.l #0x2625a` before the `jsr`): DT2 1.17
+/// at 0x400cca7c, DN2 1.12 at 0x400ceeb0, Syntakt 1.42 at 0x40082600.
 const PANEL_BAUD: u64 = 156_250;
 /// One packet on that wire: two bytes of ten bits.
 const PACKET_BITS: u64 = 20;
@@ -16,12 +17,12 @@ const SECTION: &str = "INP2";
 pub(crate) struct PanelInput {
     /// Whole packets, header then value.
     queue: VecDeque<u8>,
-    /// The instruction count from which the next try is due.
+    /// The instruction count from which the next try is due: at least one packet time after the last.
     due: u64,
     /// The ring holds new bytes and the guest has not taken the interrupt for them.
     irq_pending: bool,
-    /// The wait after a try that left packets behind: the time one packet takes on the wire. The firmware empties its whole ring in
-    /// one receive interrupt, so a panel could not offer the next packet any sooner.
+    /// The wait after a try, whatever it wrote: the time one packet takes on the wire. The firmware empties its whole ring in one
+    /// receive interrupt, so a panel could not offer the next packet any sooner.
     interval: u64,
 }
 
@@ -55,13 +56,14 @@ impl PanelInput {
         self.queue.len().saturating_add(packets.saturating_mul(2)) <= CAPACITY
     }
 
-    /// Queue one packet at instruction `now`. The first of an empty queue is due at once; a later one goes with it.
+    /// Queue one packet at instruction `now`. The first of an empty queue is due at once, or one packet time after the last try if
+    /// that is later; a later one goes with it.
     pub(crate) fn push(&mut self, header: u8, value: u8, now: u64) -> Result<(), String> {
         if !self.has_room(1) {
             return Err("panel input queue full".into());
         }
         if self.queue.is_empty() {
-            self.due = now;
+            self.due = self.due.max(now);
         }
         self.queue.extend([header, value]);
         Ok(())
@@ -84,14 +86,12 @@ impl PanelInput {
     }
 
     /// Take the whole packets that fit in `free` bytes of the guest's ring, to write them now. When some were taken their interrupt
-    /// is pending; what stays behind is tried again one packet time after `now`.
+    /// is pending. The next try, for what stays behind or comes later, is one packet time after `now`.
     pub(crate) fn take(&mut self, free: usize, now: u64) -> Vec<u8> {
         let bytes = (free & !1).min(self.queue.len());
         let taken: Vec<u8> = self.queue.drain(..bytes).collect();
         self.irq_pending |= !taken.is_empty();
-        if !self.queue.is_empty() {
-            self.retry(now);
-        }
+        self.retry(now);
         taken
     }
 
