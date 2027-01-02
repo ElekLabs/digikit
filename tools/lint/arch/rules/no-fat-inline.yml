@@ -1,5 +1,5 @@
 # The rule of docs/design/design-system.md "UI layers" (Em, 2026-12-23): anything generic, that the SDK provides or more than one module uses, lives once in the system package and a module
-# calls it as an import. So a header of the UI or the sample view holds no `static` function (inline or not) that is more than one statement, or whose one statement is not a `return` or
+# calls it as an import. So a header of the UI, the sample view or a page holds no `static` function (inline or not) that is more than one statement, or whose one statement is not a `return` or
 # an expression: a constructor or an accessor of one statement may stay in the header; a function with a body (a loop, a branch, a switch, a second statement) is a C file of the package
 # (runtime/apps/ui-components) that the header declares. Comments do not count as statements. No file is exempt: today's offenders, the small layout and widget arithmetic included, are in
 # config/arch-rules-baseline.json and the list only shrinks (docs/design/design-system.md section 16, step 2).
@@ -10,6 +10,7 @@ message: 'Generic code lives once in the system package: move this function body
 files:
   - 'sdk/include/dk/ui/**/*.h'
   - 'sdk/include/dk/sample/**/*.h'
+  - 'sdk/include/dk/page/**/*.h'
 rule:
   kind: function_definition
   all:

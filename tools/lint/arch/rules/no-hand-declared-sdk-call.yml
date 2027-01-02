@@ -1,0 +1,25 @@
+# A module includes the SDK header that declares a call. A copy of the declaration can differ from the real one, and the compiler
+# cannot see it. A `static` forward declaration is a function of the module itself and is allowed.
+id: no-hand-declared-sdk-call
+language: C
+severity: error
+message: 'Include the SDK header that declares this `dk_*` call; do not declare it by hand.'
+files:
+  - 'modules/**/*.c'
+  - 'modules/**/*.h'
+ignores:
+  - '**/tests/**'
+  - '**/build/**'
+rule:
+  kind: declaration
+  has:
+    stopBy: end
+    kind: function_declarator
+    has:
+      field: declarator
+      kind: identifier
+      regex: '^dk_'
+  not:
+    has:
+      kind: storage_class_specifier
+      regex: '^static$'
