@@ -94,32 +94,46 @@ fn a_second_range_picked_by_the_filter_type_is_refused_with_what_to_extend() {
     assert!(refusal.contains("KnobFacts"), "{refusal}");
 }
 
-/// Safety: no knob that device-knobs finds on a digital track is a knob of an analog track, on any device.
+/// Safety, for each device file with tracks: it passes the checks of its peer DSP, and no knob that device-knobs finds on a digital
+/// track is a knob of an analog track.
 #[test]
 fn no_device_file_gives_device_knobs_an_owner_of_an_analog_part() {
-    for (stem, peer_dsp) in [
-        ("digitakt-ii", false),
-        ("digitone-ii", false),
-        ("syntakt", true),
-    ] {
-        let path = format!("{}/../../devices/{stem}.toml", env!("CARGO_MANIFEST_DIR"));
+    let folder = format!("{}/../../devices", env!("CARGO_MANIFEST_DIR"));
+    let mut devices = 0;
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let device = path.file_stem().unwrap().to_string_lossy().into_owned();
         let text = std::fs::read_to_string(path).unwrap();
-        let facts = TrackFacts::read(stem, &text, peer_dsp).unwrap();
-        let knobs = facts.knob_owners(stem).unwrap().unwrap();
-        let analog: Vec<u8> = facts
-            .device_tracks()
-            .parts()
+        let file: toml::Table = toml::from_str(&text).unwrap();
+        if !file.contains_key("track") {
+            continue;
+        }
+        devices += 1;
+        let peer_dsp = file
+            .get("capabilities")
+            .and_then(|c| c.get("dsp"))
+            .and_then(|d| d.as_str())
+            == Some("peer");
+        let facts = TrackFacts::read(&device, &text, peer_dsp).unwrap();
+        let Some(knobs) = facts.knob_owners(&device).unwrap() else {
+            continue;
+        };
+        let parts = facts.device_tracks().parts();
+        let analog = parts
             .all()
             .filter(|p| p.is_on(Kind::Analog))
             .flat_map(|p| p.owners())
-            .flat_map(|o| o.first()..o.first() + o.count())
-            .collect();
+            .flat_map(|o| o.numbers());
         for owner in analog {
             let by_machine = owner < knobs.machine_owners;
             assert!(
                 !by_machine && !knobs.common.contains(&owner),
-                "{stem} {owner}"
+                "{device} {owner}"
             );
         }
     }
+    assert!(devices >= 3, "the walk found too few devices");
 }

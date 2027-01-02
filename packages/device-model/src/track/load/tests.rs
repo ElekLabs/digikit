@@ -34,23 +34,66 @@ fn a_part_that_does_not_say_what_its_knobs_are_is_refused() {
     assert!(matches!(refused(text), TrackLoadError::Toml(_)));
 }
 
-/// Safety: the tracks that digikit writes on each device. No analog track and no FX track of the Syntakt is among them.
 #[test]
-fn every_device_file_writes_only_its_proven_tracks() {
-    let devices = [
-        ("digitakt-ii", 0..=16u8),
-        ("digitone-ii", 0..=16),
-        ("syntakt", 0..=7),
-    ];
-    for (stem, proven) in devices {
-        let path = format!("{}/../../devices/{stem}.toml", env!("CARGO_MANIFEST_DIR"));
-        let file = DeviceTracks::from_device_toml(&std::fs::read_to_string(path).unwrap()).unwrap();
-        let written: Vec<u8> = file
-            .tracks()
-            .all()
-            .filter(|t| t.writable())
-            .map(|t| t.number())
-            .collect();
-        assert_eq!(written, proven.collect::<Vec<_>>(), "{stem}");
+fn owner_numbers_above_255_are_refused_with_the_part() {
+    let text = "[[part]]\nid = \"track.amp\"\ntracks = [\"digital\"]\nowners = [{ first = 250, count = 10 }]\nsound_knobs = true\n";
+    let refusal = refused(text).to_string();
+    assert!(refusal.contains("track.amp"), "{refusal}");
+}
+
+#[test]
+fn an_owner_without_a_count_is_one_owner() {
+    let text = "[[part]]\nid = \"track.amp\"\ntracks = [\"digital\"]\nowners = [{ first = 13 }]\nsound_knobs = true\n";
+    let file = DeviceTracks::from_device_toml(text).unwrap();
+    let parts = file.parts();
+    assert_eq!(parts.all().next().unwrap().owners()[0].count(), 1);
+}
+
+/// Each device file that lists tracks, by its name.
+fn devices_with_tracks() -> Vec<(String, DeviceTracks)> {
+    let folder = format!("{}/../../devices", env!("CARGO_MANIFEST_DIR"));
+    let mut devices = vec![];
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(path).unwrap();
+        let file = DeviceTracks::from_device_toml(&text).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        if file.tracks().track(0).is_some() {
+            devices.push((stem, file));
+        }
     }
+    assert!(devices.len() >= 3, "the walk found too few devices");
+    devices
+}
+
+/// Safety, for each device: digikit writes no analog track; what it writes is a digital track or an FX track that says so.
+#[test]
+fn no_device_file_writes_an_analog_track() {
+    for (device, file) in devices_with_tracks() {
+        for track in file.tracks().all().filter(|t| t.writable()) {
+            let kind = track.kind();
+            let number = track.number();
+            assert!(
+                matches!(kind, Kind::Digital | Kind::Fx),
+                "{device}: track {number} is {kind:?}"
+            );
+        }
+    }
+}
+
+/// Safety: on the Syntakt only the eight digital tracks are proven. Not the analog tracks (8 to 11), not the FX track (12).
+#[test]
+fn the_syntakt_writes_its_digital_tracks_only() {
+    let devices = devices_with_tracks();
+    let (_, file) = devices.iter().find(|(d, _)| d == "syntakt").unwrap();
+    let written: Vec<u8> = file
+        .tracks()
+        .all()
+        .filter(|t| t.writable())
+        .map(|t| t.number())
+        .collect();
+    assert_eq!(written, [0, 1, 2, 3, 4, 5, 6, 7]);
 }

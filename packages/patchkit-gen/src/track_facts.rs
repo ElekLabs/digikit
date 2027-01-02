@@ -128,12 +128,7 @@ impl TrackFacts {
                     return refused("a second range picked by the filter type");
                 }
                 PickedBy::Filter => knobs.filter = Some((first, count)),
-                PickedBy::Always => {
-                    let end = u16::from(first) + u16::from(count);
-                    knobs
-                        .common
-                        .extend((u16::from(first)..end).filter_map(|o| u8::try_from(o).ok()));
-                }
+                PickedBy::Always => knobs.common.extend(owners.numbers()),
             }
         }
         knobs.common.sort_unstable();

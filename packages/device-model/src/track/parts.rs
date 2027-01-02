@@ -31,7 +31,7 @@ impl<'a> Parts<'a> {
         }
         let mut all = [None; MAX_PARTS];
         for (i, p) in parts.iter().enumerate() {
-            if p.owners().is_empty() || p.owners().iter().any(|o| o.count() == 0) {
+            if p.owners().is_empty() {
                 return Err(PartsError::Empty(p.id()));
             }
             if !super::Kind::ALL.iter().any(|k| p.is_on(*k)) {

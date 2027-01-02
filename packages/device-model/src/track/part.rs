@@ -4,6 +4,9 @@ use super::{Kind, OwnerRange};
 
 /// One part of a track: its stable id (`track.amp`), the kinds of track it is a part of, the owners of its knobs, and whether a
 /// track's sound holds their values.
+///
+/// The id is what the profiler and the Workbench's picture join a part by (next; today error texts read it). The parts of the analog
+/// tracks are description (docs/design/device-model.md rule 4): only a safety test reads them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Part<'a> {
     id: &'a str,

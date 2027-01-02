@@ -67,10 +67,23 @@ struct OwnerRangeRow {
     by: Option<String>,
 }
 
+/// A [`TrackGroup`] that owns its name.
 #[derive(Debug)]
-struct OwnedGroup(Kind, u8, String, bool);
+struct OwnedGroup {
+    kind: Kind,
+    count: u8,
+    name: String,
+    writes: bool,
+}
+
+/// A [`Part`] that owns its id and its lists.
 #[derive(Debug)]
-struct OwnedPart(String, Vec<Kind>, Vec<OwnerRange>, bool);
+struct OwnedPart {
+    id: String,
+    kinds: Vec<Kind>,
+    owners: Vec<OwnerRange>,
+    sound_knobs: bool,
+}
 
 fn kind(value: &str) -> Result<Kind, TrackLoadError> {
     Kind::from_name(value).ok_or_else(|| TrackLoadError::Word {
@@ -101,7 +114,13 @@ fn group(row: TrackRow) -> Result<OwnedGroup, TrackLoadError> {
         ));
     }
     let count = row.count.unwrap_or(u8::from(kind == Kind::Fx));
-    Ok(OwnedGroup(kind, count, row.name, writes))
+    let name = row.name;
+    Ok(OwnedGroup {
+        kind,
+        count,
+        name,
+        writes,
+    })
 }
 
 fn part(row: PartRow) -> Result<OwnedPart, TrackLoadError> {
@@ -119,9 +138,21 @@ fn part(row: PartRow) -> Result<OwnedPart, TrackLoadError> {
                 value: by.clone(),
             })?,
         };
-        owners.push(OwnerRange::new(o.first, o.count.unwrap_or(1), pick));
+        let (first, count) = (o.first, o.count.unwrap_or(1));
+        owners.push(OwnerRange::new(first, count, pick).ok_or_else(|| {
+            TrackLoadError::Parts(format!(
+                "{}: first = {first}, count = {count}: a range holds one or more owner numbers, each 0 to 255",
+                row.id
+            ))
+        })?);
     }
-    Ok(OwnedPart(row.id, kinds, owners, row.sound_knobs))
+    let (id, sound_knobs) = (row.id, row.sound_knobs);
+    Ok(OwnedPart {
+        id,
+        kinds,
+        owners,
+        sound_knobs,
+    })
 }
 
 /// The tracks and parts of one device file, read and with their words resolved. A file without the tables describes no track.
@@ -151,10 +182,10 @@ impl DeviceTracks {
         let groups: Vec<TrackGroup<'_>> = self
             .groups
             .iter()
-            .map(|g| match g.0 {
-                Kind::Digital => TrackGroup::digital(g.1, &g.2),
-                Kind::Analog => TrackGroup::analog(g.1, &g.2),
-                Kind::Fx => TrackGroup::fx(&g.2, g.3),
+            .map(|g| match g.kind {
+                Kind::Digital => TrackGroup::digital(g.count, &g.name),
+                Kind::Analog => TrackGroup::analog(g.count, &g.name),
+                Kind::Fx => TrackGroup::fx(&g.name, g.writes),
             })
             .collect();
         Tracks::build(&groups).map_err(|e| TrackLoadError::Tracks(format!("{e:?}")))
@@ -164,7 +195,7 @@ impl DeviceTracks {
         let parts: Vec<Part<'_>> = self
             .parts
             .iter()
-            .map(|p| Part::new(&p.0, &p.1, &p.2, p.3))
+            .map(|p| Part::new(&p.id, &p.kinds, &p.owners, p.sound_knobs))
             .collect();
         Parts::build(&parts).map_err(|e| TrackLoadError::Parts(format!("{e:?}")))
     }

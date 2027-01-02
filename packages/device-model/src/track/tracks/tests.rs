@@ -42,3 +42,17 @@ fn the_fx_track_comes_last() {
     ];
     assert_eq!(Tracks::build(&groups).unwrap_err(), TracksError::FxNotLast);
 }
+
+#[test]
+fn a_group_of_no_track_is_refused() {
+    let groups = [TrackGroup::digital(0, "Track {n}")];
+    assert_eq!(Tracks::build(&groups).unwrap_err(), TracksError::Empty);
+}
+
+#[test]
+fn more_groups_or_tracks_than_a_device_can_hold_are_refused() {
+    let groups = [TrackGroup::digital(1, "Track {n}"); MAX_GROUPS + 1];
+    assert_eq!(Tracks::build(&groups).unwrap_err(), TracksError::TooMany);
+    let tracks = [TrackGroup::digital(200, "Track {n}"); 2];
+    assert_eq!(Tracks::build(&tracks).unwrap_err(), TracksError::TooMany);
+}

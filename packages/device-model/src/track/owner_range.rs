@@ -21,7 +21,7 @@ impl PickedBy {
     }
 }
 
-/// `count` owner numbers from `first`.
+/// `count` owner numbers from `first`: one or more, all of them 0 to 255.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnerRange {
     first: u8,
@@ -30,8 +30,12 @@ pub struct OwnerRange {
 }
 
 impl OwnerRange {
-    pub const fn new(first: u8, count: u8, pick: PickedBy) -> OwnerRange {
-        OwnerRange { first, count, pick }
+    /// `None`: no number, or a number above 255.
+    pub const fn new(first: u8, count: u8, pick: PickedBy) -> Option<OwnerRange> {
+        if count == 0 || first.checked_add(count - 1).is_none() {
+            return None;
+        }
+        Some(OwnerRange { first, count, pick })
     }
 
     pub const fn first(&self) -> u8 {
@@ -46,8 +50,20 @@ impl OwnerRange {
         self.pick
     }
 
+    /// The highest owner number of the range.
+    pub const fn last(&self) -> u8 {
+        self.first + (self.count - 1)
+    }
+
+    /// Every owner number of the range.
+    pub fn numbers(&self) -> impl Iterator<Item = u8> {
+        self.first..=self.last()
+    }
+
     pub const fn overlaps(&self, other: &OwnerRange) -> bool {
-        (self.first as u16) < other.first as u16 + other.count as u16
-            && (other.first as u16) < self.first as u16 + self.count as u16
+        self.first <= other.last() && other.first <= self.last()
     }
 }
+
+#[cfg(test)]
+mod tests;
