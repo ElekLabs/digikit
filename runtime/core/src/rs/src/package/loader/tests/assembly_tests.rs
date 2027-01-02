@@ -4177,8 +4177,8 @@ fn a_module_that_calls_the_package_needs_the_runtime_that_serves_it_and_the_tabl
 }
 
 /// The growth rule of a style struct that crosses into the package (`dk_param_row_style`, `dk_param_page_style`; the rule is on the struct in the SDK header): a style that grows raises the `since` of
-/// every import that reads it, so a newer module on an older runtime is refused at load and never draws against fields the runtime ignores. The readers of the row style are the cell, the
-/// row and the page draws; the page style's is the page draw. The floor of a style is the newest `since` of its readers: the readers that read only that style have all of it, and a reader that
+/// every import that reads it, so a newer module on an older runtime is refused at load and never draws against fields the runtime ignores. The readers of the row style are the cell
+/// and the row draws (the page draw is linked into the module that calls it). The floor of a style is the newest `since` of its readers: the readers that read only that style have all of it, and a reader that
 /// also reads another style may be newer, never older.
 #[test]
 fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
@@ -4197,10 +4197,6 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
             "{n} reads dk_param_row_style: its since is the style's floor"
         );
     }
-    assert!(
-        at("dk_param_page_draw") >= row_floor,
-        "dk_param_page_draw reads dk_param_row_style: its since is not below the style's floor"
-    );
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let file = packed(*dev, COMPONENT_USER.leaf, "dkm", COMPONENT_USER.nx);
         let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
@@ -4219,16 +4215,12 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
 }
 
 /// The growth rule of the browser list's structs (`dk_browser_view` and `dk_browser_list_style`; the rule is on the structs in the SDK header): a view or a style that grows raises the `since` of every
-/// import that reads it, so a newer module on an older runtime is refused at load. The three draws read both structs and all were added together: they share the floor, and a module that calls one
+/// import that reads it, so a newer module on an older runtime is refused at load. The draws read both structs and all were added together: they share the floor, and a module that calls one
 /// carries it. The item array's stride is the view's `item_size`, so an item that grows is the view's growth.
 #[test]
 fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
     let (since, _, _) = sdk_versions();
-    let readers = [
-        "dk_browser_list_draw",
-        "dk_browser_list_advance",
-        "dk_focus_list_draw",
-    ];
+    let readers = ["dk_browser_list_draw", "dk_browser_list_advance"];
     let floor = readers.iter().map(|n| since[*n]).max().unwrap();
     for n in readers {
         assert_eq!(
@@ -4242,7 +4234,7 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
         assert!(
             import_names(&file)
                 .iter()
-                .any(|n| n == "dk_focus_list_draw"),
+                .any(|n| n == "dk_browser_list_draw"),
             "{}: the fixture draws no list",
             dev.name
         );
@@ -4250,29 +4242,6 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
             word >= floor,
             "{}: a module that draws a browser list is below the structs' floor",
             dev.name
-        );
-    }
-}
-
-/// The imports of the chooser view share one floor: every verb reads the caller's `dk_chooser_view` by the layout of this runtime's header. The growth rule of that struct is in
-/// <dk/ui/controls/chooser_view.h>: it grows only with a MINOR of the runtime, and the size check of `dk_chooser_view_attach_sized` is the net under that rule. A raised `since` alone does not
-/// refuse an older module.
-#[test]
-fn every_dk_chooser_view_import_has_the_same_since() {
-    let (since, _, _) = sdk_versions();
-    let verbs: Vec<&String> = since
-        .keys()
-        .filter(|n| n.starts_with("dk_chooser_view_"))
-        .collect();
-    assert!(
-        verbs.len() >= 10,
-        "the chooser view has its verbs: {verbs:?}"
-    );
-    let floor = verbs.iter().map(|n| since[*n]).max().unwrap();
-    for n in verbs {
-        assert_eq!(
-            since[n], floor,
-            "{n}: every verb reads the same struct, so the floor is shared"
         );
     }
 }

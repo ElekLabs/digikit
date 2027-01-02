@@ -77,7 +77,7 @@ static void scroll_page_short(const dk_canvas *c)
     page_frame_of(c, &short_lines, 3, 0);
 }
 
-static void scroll_page_showcase(const dk_canvas *c)
+static void scroll_page_info(const dk_canvas *c)
 {
     page_frame(c, 0, 0);
 }
@@ -100,7 +100,7 @@ static const dk_story scroll_page_stories[] = {
     {"scroll-page-short", scroll_page_short, 0,
      "five short lines that fit the box, three DOWN presses: no scroll bar and the page does not move",
      DK_STORY_SCREEN},
-    {"scroll-page-showcase", scroll_page_showcase, 0,
+    {"scroll-page-info", scroll_page_info, 0,
      "an INFO page taller than the screen: the lines wrapped by the box's width, the first rows, the scroll bar at the right edge",
      DK_STORY_SCREEN},
     {"scroll-page-one-down", scroll_page_one_down, 0,
