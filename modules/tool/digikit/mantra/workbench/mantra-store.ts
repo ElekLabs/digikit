@@ -1,14 +1,15 @@
 import { batch, type Accessor } from 'solid-js';
-import type { LiveHandle, LiveQueries, QueryOutcome } from '@digi/module-ui';
+import type { LiveHandle, LiveQueries, QueryError, QueryOutcome } from '@digi/module-ui';
 import { cell } from './cell';
 import type { Clock } from './clock';
 import { queryErrorText } from './device-text';
 import type { MantraService } from './mantra-service';
 import { ComingPasses, type Coming } from './coming-passes';
-import { readDeclared, readScript, type Declared } from './declared';
+import { readDeclared, readScript, readScriptNamed, type Declared } from './declared';
 import { type Driven, type GetStateReply, type GetTrigsReply, type Track } from './gen/mantra_pb.js';
 import { PRIORITY, RequestQueue } from './request-queue';
 import type { ScriptVm } from './script-editor/interpreter';
+import type { DeviceScripts, ReadingEnd } from './script-editor/script-library';
 import { TrackEdits, type Field, type Notice, type Shown } from './track-edits';
 import { MAX_LENGTH } from './steps';
 
@@ -17,6 +18,10 @@ export type { MantraService };
 
 /** How often the page asks for the state: the steps change with the passes. */
 export const POLL_MS = 250;
+/** A device that does not answer for this long ends a wait for its card. */
+export const SILENT_MS = 10_000;
+/** `GetStateReply.scripts_reading` (mantra.proto). */
+const READING = { untold: 0, runs: 1, failed: 3 } as const;
 /** The next passes the page shows. */
 export const PASSES_SHOWN = 8;
 
@@ -55,13 +60,13 @@ interface Tracks {
  * `TrackEdits` holds the user's edits, which the store shows over the read values.
  * `open` starts it and `close` ends it.
  */
-export class MantraStore {
+export class MantraStore implements DeviceScripts {
   readonly #service: MantraService;
   readonly #queue: RequestQueue;
   readonly #edits: TrackEdits;
 
   readonly #status = cell<Status>('loading');
-  readonly #failure = cell('');
+  readonly #failure = cell<QueryError | undefined>(undefined);
   readonly #lost = cell(false);
   readonly #generators = cell<readonly Declared[]>([]);
   readonly #device = cell<readonly Track[]>([]);
@@ -79,6 +84,10 @@ export class MantraStore {
   #scriptsRevision = 0;
 
   readonly #live: LiveQueries;
+  readonly #clock: Clock;
+  /** Who waits for the end of the card reading. */
+  readonly #waiting = new Set<(end: ReadingEnd) => void>();
+  #stopLimit: (() => void) | undefined;
 
   #closed = false;
   #reads: { device: LiveHandle; state: LiveHandle; trigs: LiveHandle; script: LiveHandle } | undefined;
@@ -87,6 +96,7 @@ export class MantraStore {
     this.#coming = new ComingPasses(deps.interpreter, PASSES_SHOWN);
     this.#service = deps.service;
     this.#live = deps.live;
+    this.#clock = deps.clock;
     this.#queue = new RequestQueue(deps.clock, { retryMs: deps.retryMs });
     this.#edits = new TrackEdits({
       service: deps.service,
@@ -112,7 +122,12 @@ export class MantraStore {
 
   status: Accessor<Status> = () => this.#status.get();
   /** Why the page could not load, in a sentence. */
-  failure: Accessor<string> = () => this.#failure.get();
+  failure: Accessor<string> = () => {
+    const error = this.#failure.get();
+    return error ? queryErrorText(error) : '';
+  };
+  /** The page could not load because no device answers. */
+  unreachable: Accessor<boolean> = () => ['unavailable', 'timeout'].includes(this.#failure.get()?.kind ?? '');
   /** The device stopped answering the poll. */
   lost: Accessor<boolean> = () => this.#lost.get();
   generators: Accessor<readonly Declared[]> = () => this.#generators.get();
@@ -126,6 +141,31 @@ export class MantraStore {
   /** The selected track, or none before the device has answered. */
   track(): TrackView | undefined {
     return this.tracks().find((view) => view.track === this.selected());
+  }
+
+  /** `scripts_revision` of the last state. */
+  scriptsRevision: Accessor<number | undefined> = () => this.#state.get()?.scriptsRevision;
+
+  reload() {
+    return this.#queue.submit(PRIORITY.edit, undefined, () => this.#service.loadScripts({}));
+  }
+
+  tellsReading(): boolean | undefined {
+    const state = this.#state.get();
+    return state && state.scriptsReading !== READING.untold;
+  }
+
+  readingEnd(): Promise<ReadingEnd> {
+    return new Promise((resolve) => {
+      if (!this.#reads) return resolve('silent');
+      this.#waiting.add(resolve);
+      // drops an answer that is on its way, so no state from before this call counts
+      this.#reads.state.refresh();
+    });
+  }
+
+  script(name: string): Promise<QueryOutcome<Uint8Array | undefined>> {
+    return readScriptNamed(this.#service, (run) => this.#queue.submit(PRIORITY.script, undefined, run), name);
   }
 
   generator(name: string): Declared | undefined {
@@ -169,6 +209,7 @@ export class MantraStore {
     if (this.#isClosed()) return;
     this.#stopReads();
     this.#status.set('loading');
+    this.#failure.set(undefined);
     const failure = await this.#load();
     if (this.#isClosed()) return;
     if (failure) {
@@ -269,13 +310,13 @@ export class MantraStore {
 
   // Reading.
 
-  async #load(): Promise<string | undefined> {
+  async #load(): Promise<QueryError | undefined> {
     // the state first: it has the revision that the generators are read at
     const state = await this.#read(() => this.#service.getState({}));
     if (state.ok && !this.#isClosed()) this.#state.set(state.value);
     const device = await this.#readGenerators();
     if (this.#isClosed()) return undefined;
-    if (!device.ok) return queryErrorText(device.error);
+    if (!device.ok) return device.error;
     this.#putGenerators(device.value);
     // Read the trigs too, so the first view has the steps. The live queries handle a failure.
     const trigs = await this.#read(() => this.#service.getTrigs({}));
@@ -355,9 +396,11 @@ export class MantraStore {
       () => this.#queue.submit(PRIORITY.poll, 'state', () => this.#service.getState({})),
       {
         value: (out) => {
-          if (out.ok) this.#state.set(out.value);
+          if (out.ok) this.#takeState(out.value);
+          // an answer that is not a state, from a device that does answer
+          else if (!this.#lost.get()) this.#endReading('silent');
         },
-        lost: (lost) => this.#lost.set(lost),
+        lost: (lost) => this.#takeLost(lost),
       },
       { everyMs: POLL_MS },
     );
@@ -373,6 +416,26 @@ export class MantraStore {
       },
     });
     this.#reads = { device, state, trigs, script };
+  }
+
+  #takeState(state: GetStateReply) {
+    this.#state.set(state);
+    if (state.scriptsReading !== READING.runs) this.#endReading(state.scriptsReading === READING.failed ? 'failed' : 'complete');
+  }
+
+  #takeLost(lost: boolean) {
+    this.#lost.set(lost);
+    if (!lost) {
+      this.#stopLimit?.();
+      this.#stopLimit = undefined;
+    } else if (this.#waiting.size) this.#stopLimit ??= this.#clock.after(SILENT_MS, () => this.#endReading('silent'));
+  }
+
+  #endReading(end: ReadingEnd) {
+    this.#stopLimit?.();
+    this.#stopLimit = undefined;
+    for (const resolve of this.#waiting) resolve(end);
+    this.#waiting.clear();
   }
 
   #scriptsChanged(): boolean {
@@ -392,5 +455,6 @@ export class MantraStore {
     const reads = this.#reads;
     this.#reads = undefined;
     for (const read of Object.values(reads ?? {})) read.stop();
+    this.#endReading('silent');
   }
 }

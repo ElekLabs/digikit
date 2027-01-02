@@ -43,8 +43,8 @@ service Mantra {
   // the bit is clear.
   rpc GetTrigs(GetTrigsRequest) returns (GetTrigsReply);
   // Reads the saved scripts of the card again. The reply comes at once, and the reading takes some
-  // ticks. GetState.scripts_revision changes when the list is another one; then read the generators
-  // again.
+  // ticks: GetState.scripts_reading says when it ends. GetState.scripts_revision changes when the
+  // list is another one; then read the generators again.
   // Safe to repeat.
   rpc LoadScripts(LoadScriptsRequest) returns (LoadScriptsReply) {
     option idempotency_level = IDEMPOTENT;
@@ -191,6 +191,10 @@ message GetStateReply {
   uint32 taken = 3;
   // A hash of the listed scripts when the last reading of the card ended; 0 before that.
   uint32 scripts_revision = 4;
+  // The last requested reading of the card; it runs from the reply of LoadScripts on.
+  // 0: an older mantra, that does not say. 1: it runs. 2: complete.
+  // 3: failed: the listing failed, or the card was busy and files were not read.
+  uint32 scripts_reading = 5;
 }
 
 message GetTrigsRequest {}
