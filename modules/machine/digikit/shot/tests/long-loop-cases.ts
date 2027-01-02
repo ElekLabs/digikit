@@ -71,6 +71,17 @@ function still(frames: number, reverse: boolean, xfd: number, hz = 48000): LongC
   return { name: `${reverse ? 'reverse' : 'forward'}, ${frames} frames, XFD ${xfd}${pitch}`, frames, hz, reverse, steps };
 }
 
+/**
+ * The longest fade that the words give on the longest sample, 10,821,640 frames: a loop and a fade that takes as many frames beside it, a third of the sample each.
+ * The peer voice counts it in units of 256 frames.
+ */
+function longest(reverse: boolean): LongCase {
+  // In reverse an END word whose frame a float32 holds: past 16,777,216 frames the SHARC voice takes a word's frame in float32, the peer voice in integers.
+  const w: Words = reverse ? { end: 21675, loop: 0, xfd: word(127) } : { end: SPAN, loop: 10837, xfd: word(127) };
+  const steps = places(loopOf(LONGEST, w, reverse)).map((seek) => ({ seek, words: w, blocks: 4 }));
+  return { name: `${reverse ? 'reverse' : 'forward'}, the longest fade`, frames: LONGEST, hz: 48000, reverse, steps };
+}
+
 /** Four times the fade: with XFD 127 the loop is half of the sample and the fade a quarter of it. */
 const FADES = [32767, 32768, 65534, 65535, 65536];
 /** Twice the loop. */
@@ -119,7 +130,8 @@ export function longLoopCases(): LongCase[] {
       ...[0, 1, 64].map((xfd) => still(MIDDLE, reverse, xfd)),
       ...[127, 64, 1].map((xfd) => still(LONGEST, reverse, xfd)),
       ...[33075, 62400].flatMap((hz) => [4 * 32768, MIDDLE, LONGEST].map((frames) => still(frames, reverse, 127, hz))),
-      ...moved(reverse),
+      longest(reverse),
+    ...moved(reverse),
   ]);
 }
 

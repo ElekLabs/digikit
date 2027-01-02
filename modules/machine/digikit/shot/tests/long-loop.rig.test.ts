@@ -34,7 +34,8 @@ function writeSample(rig: MachineRig, c: LongCase, ideal: readonly Played[], wri
 
 /**
  * The SHARC voice's bound. It adds two things that are not the length of a sample: the weight of a value may be that of the frame beside its place (3 / fade),
- * and the step of a fade is floor(2^31 / fade) (`_dk_loop_fade_take`), which is short by up to 1 part in 2^31 / fade: 0.5 % in a fade of 10.7 million frames.
+ * and the step of a fade is floor(2^31 / fade) (`_dk_loop_fade_take`),
+ * short by at most 1 part in that number (0.5 % at 10,821,640 frames; the case of the longest fade measures 0.28 % of full scale).
  */
 const boundOf = (fade: number): number => BOUND + (fade ? 3 / fade + (2 * fade) / 2 ** 31 : 0);
 
