@@ -72,7 +72,7 @@ it('wraps a text page so that its rows give back every character, measured with 
 }, 40_000);
 
 it('zooms and scrolls the sample viewport, and says a refused call once for its cause', () => {
-  runHostC('sdk/tests/sample/viewport.c', 'sdk/src/sample/fraction.c');
+  runHostC('sdk/tests/sample/viewport.c', 'sdk/src/sample/fraction.c', 'sdk/src/sample/frame_of_word.c');
 }, 40_000);
 
 it('takes a proportion as the 64-bit product does', () => {
