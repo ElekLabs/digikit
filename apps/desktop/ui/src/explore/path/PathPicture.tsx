@@ -2,8 +2,11 @@
 // what the box is connected with. One stop for Tab; arrows move between the boxes, Enter opens one, Escape
 // closes its page.
 import { For, Show, createEffect, createMemo, type JSX } from 'solid-js';
+import { GROUPS } from '@digi/workbench-core/path/frames.ts';
 import { litBy } from '@digi/workbench-core/path/lit.ts';
 import type { Picture } from '@digi/workbench-core/path/picture.ts';
+import { Icon, NAV_STROKE } from '../../icons';
+import { PATH_ICONS } from '../../path-icons';
 import type { Exploration } from '../exploration';
 import { isDirection, neighbour } from '../neighbour';
 import PathBox from './PathBox';
@@ -22,11 +25,6 @@ export default function PathPicture(props: { exploration: Exploration; picture: 
   const lit = createMemo(() => (selected() ? litBy(props.picture.lines, selected()!) : undefined));
   /** The one box that Tab reaches: the selected one, else the first. */
   const stop = () => selected() ?? props.picture.boxes[0]?.node.id;
-  const valueOf = (id: string) => {
-    const costs = model().costs();
-    if (!costs) return;
-    return costs.boxes.get(id) ?? 'none';
-  };
   const boxes = () => [...element.querySelectorAll<HTMLElement>('[data-node]')];
 
   createEffect(() => {
@@ -58,8 +56,13 @@ export default function PathPicture(props: { exploration: Exploration; picture: 
       <For each={props.picture.frames}>
         {(frame) => (
           <div class="path-group" style={placed(frame.at)} data-frame={frame.id}>
-            <Show when={frame.title}>
-              <h3>{frame.title}</h3>
+            <Show when={frame.group}>
+              {(group) => (
+                <h3>
+                  <Icon d={PATH_ICONS[group()]} width={NAV_STROKE} />
+                  {GROUPS[group()]}
+                </h3>
+              )}
             </Show>
           </div>
         )}
@@ -71,7 +74,7 @@ export default function PathPicture(props: { exploration: Exploration; picture: 
             node={node}
             at={at}
             small={small}
-            value={valueOf(node.id)}
+            value={model().costs()?.boxes.get(node.id)}
             modules={model().modulesAt(node.site)}
             nameOf={(id) => model().node(id)?.name}
             dim={!!lit() && !lit()!.boxes.has(node.id)}

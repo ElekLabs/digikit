@@ -2,12 +2,16 @@
 // all tracks share, which are one block. Both come from the edges and the nodes.
 import type { TopologyEdge, TopologyNode } from '@digi/devices/topology';
 
+/** The names of the frames. */
+export const GROUPS = { sends: 'Sends', analogFx: 'Analog FX block' } as const;
+export type Group = keyof typeof GROUPS;
+
 export interface Frame {
   id: string;
   members: string[];
   /** A chain is entered at its first box and left at its last; else each box is entered and left. */
   chain: boolean;
-  title?: string;
+  group?: Group;
 }
 
 /** The sources of the edges into each of the boxes that come from none of them; with `back`, the targets out. */
@@ -22,10 +26,10 @@ const joined = (ids: string[], edges: readonly TopologyEdge[]) =>
 
 const ofBlock = (node: TopologyNode) => node.analog && !node.tracks.length;
 
-/** The name of a frame: the analog block, or what the ids of all its members say they are. */
-function titleOf(members: string[], chain: boolean): string | undefined {
-  if (chain) return 'Analog FX block';
-  return members.every((id) => id.startsWith('send.')) ? 'Sends' : undefined;
+/** What a frame is: the analog block, or what the ids of all its members say they are. */
+function groupOf(members: string[], chain: boolean): Group | undefined {
+  if (chain) return 'analogFx';
+  return members.every((id) => id.startsWith('send.')) ? 'sends' : undefined;
 }
 
 export function framesOf(path: readonly TopologyNode[], edges: readonly TopologyEdge[]): Frame[] {
@@ -38,7 +42,7 @@ export function framesOf(path: readonly TopologyNode[], edges: readonly Topology
     if (chain) while (end < path.length && ofBlock(path[end]!) && fed(path[end - 1]!, path[end]!)) end += 1;
     else while (end < path.length && !ofBlock(path[end]!) && joined(ids(start, end + 1), edges)) end += 1;
     const members = ids(start, end);
-    if (members.length > 1) out.push({ id: `frame-${members[0]}`, members, chain, title: titleOf(members, chain) });
+    if (members.length > 1) out.push({ id: `frame-${members[0]}`, members, chain, group: groupOf(members, chain) });
     start = end;
   }
   return out;

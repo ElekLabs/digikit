@@ -3,7 +3,8 @@
 import type { TopologyNode } from '@digi/devices/topology';
 import { wordsOf } from './box-words.ts';
 
-const WIDTH = 176;
+/** Room for the icon and the longest name of the data on one line. */
+const WIDTH = 184;
 /** What one line of a name holds, and what it holds beside a number. */
 const LETTERS = 22;
 const BESIDE_NUMBER = 13;

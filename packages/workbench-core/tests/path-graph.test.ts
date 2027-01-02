@@ -29,6 +29,7 @@ test.each(views)('the lines show every edge of the picture and no other: $device
 const node = (id: string, more: Partial<TopologyNode> = {}): TopologyNode => ({
   id,
   name: id,
+  kind: 'filter',
   tracks: id.startsWith('track.') ? ['digital'] : [],
   owner: 'stock',
   analog: false,
@@ -68,9 +69,9 @@ const made: Topology = {
 
 test('steps with shared lines and the shared analog effects stand in frames, each under its name', () => {
   const { frames, nodes } = graphOf(made, 'digital');
-  expect(frames.map(({ title, members, chain }) => [title, members, chain])).toEqual([
-    ['Sends', ['send.delay', 'send.reverb'], false],
-    ['Analog FX block', ['fx.drive', 'fx.amp'], true],
+  expect(frames.map(({ group, members, chain }) => [group, members, chain])).toEqual([
+    ['sends', ['send.delay', 'send.reverb'], false],
+    ['analogFx', ['fx.drive', 'fx.amp'], true],
   ]);
   expect(nodes.at(-1)!.id).toBe('input.lr');
 });

@@ -22,6 +22,11 @@ lines stand in a frame with one line in and one out. A line that goes back (an a
 
 Frames, the main way and the sizes come from the topology's data. Nothing is decided by a device's name or a list of node ids.
 
+Each step and each frame has a line icon beside its name. The chain file says what a step does (`kind` of a
+`[[topology.node]]`, a closed set in `packages/device-model`); `apps/desktop/ui/src/path-icons.ts` has a drawing for each kind,
+and does not compile when one is missing. A box shows a number when a capture has one for it; "Shared" when its function's
+count also holds other steps.
+
 ## Where the layout runs
 
 The topology is fixed data, so the layout runs when it changes, not in the app: `node packages/workbench-core/scripts/path-layout.ts`

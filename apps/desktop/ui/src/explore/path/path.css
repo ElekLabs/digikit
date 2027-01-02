@@ -70,6 +70,9 @@
 .path-load .seg-boxes {
   background: var(--ink-3);
 }
+.path-load .seg-others {
+  background: var(--line-2);
+}
 .path-picture {
   position: relative;
   margin: 0 auto 24px;
@@ -85,6 +88,9 @@
   border-radius: var(--r-s);
 }
 .path-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 6px 10px;
   color: var(--ink-2);
   font-size: var(--t-xs);
@@ -92,11 +98,10 @@
 }
 .path-box {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   overflow: hidden;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-s);
   color: var(--ink);
@@ -106,7 +111,21 @@
   text-align: left;
   cursor: pointer;
 }
-.path-box.one-line {
+.path-box svg,
+.path-group svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+.path-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.path-box.one-line .path-text {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;

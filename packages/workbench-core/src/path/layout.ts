@@ -50,7 +50,7 @@ export async function layOut(graph: Graph, elk: ELK): Promise<Places> {
       ...boxes.filter((box) => !framed.has(box.id)),
       ...graph.frames.map((frame) => ({
         id: frame.id,
-        layoutOptions: { 'elk.padding': frame.title ? PADDING.titled : PADDING.plain },
+        layoutOptions: { 'elk.padding': frame.group ? PADDING.titled : PADDING.plain },
         children: boxes.filter((box) => frame.members.includes(box.id)),
       })),
     ],
