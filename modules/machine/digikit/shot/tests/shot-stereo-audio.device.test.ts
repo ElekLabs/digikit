@@ -5,6 +5,7 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
+import { playOffered } from './play-offered.ts';
 import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, tone, until, type Capture } from './shot-support.ts';
 import { START_FRAMES, START_LEFT, START_RIGHT, startChannel } from './shot-start.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
@@ -188,7 +189,7 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-ste
     const playWord = word(slots[3]!);
     const pitchWord = word(slots[4]!);
     /** PLAY is one stock unit for each value. The knob offers them in this order: REV, REV.L, FWD.L, FWD; its loops are 6 and 7 (src/shot_params.h). */
-    const OFFERED = [0, 6, 7, 3];
+    const OFFERED = playOffered();
     const setPlay = async (mode: number) => {
       const at = async () => OFFERED.indexOf((await playWord()) >> 8);
       for (let i = 0; i < OFFERED.length && (await at()) !== OFFERED.indexOf(mode); i++)

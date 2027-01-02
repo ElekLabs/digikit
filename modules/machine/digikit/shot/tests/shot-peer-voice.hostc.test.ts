@@ -9,6 +9,7 @@ import { PyRandom, noise } from '@digi/sharc-rig-kit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildVoiceHost } from './build-voice-host.ts';
 import { SINE, faultOf, jumpCases } from './jump-cases.ts';
+import { BOUND, faultOf as longFaultOf, idealSteps, longLoopCases, pcm16, playOf } from './long-loop-cases.ts';
 import { LENGTHS, describeCase, sweepCases, type Case, type Knobs } from './sweep-cases.ts';
 
 const module = path.join(import.meta.dirname, '..');
@@ -115,4 +116,36 @@ it('does not jump when markers move again while a short fade runs', () => {
     return fault ? [`${j.name}: ${fault}`] : [];
   });
   expect(faults).toEqual([]);
+});
+
+it('plays long loops and long fades as the ideal signal', () => {
+  const cases = longLoopCases();
+  const lengths = [...new Set(cases.map((c) => c.frames))];
+  const script = lengths.map((frames, at) => {
+    const pcm = path.join(directory, `long-${frames}.bin`);
+    const samples = new Int16Array(frames);
+    for (let n = 0; n < frames; n++) samples[n] = pcm16(n);
+    fs.writeFileSync(pcm, new Uint8Array(samples.buffer));
+    return [at, frames, pcm] as const;
+  });
+  const failures: string[] = [];
+  for (const c of cases) {
+    const [slot, frames, pcm] = script[lengths.indexOf(c.frames)]!;
+    const commands = [`pcm ${slot} ${frames} ${c.hz} 7 ${pcm}`, 'note 60 100'];
+    c.steps.forEach((step, k) => {
+      const { end, loop, xfd } = step.words;
+      commands.push(words({ start: 0, end, loop, xfd, play: playOf(c), pitch: 16384 }, slot));
+      // one block after note-on sets the voice up; then the cursor goes where the case looks
+      if (k === 0) commands.push('trig', 'render 1');
+      if (step.seek !== undefined) commands.push(`seek ${step.seek}`);
+      commands.push(`render ${step.blocks}`);
+    });
+    const blocks = 1 + c.steps.reduce((n, step) => n + step.blocks, 0);
+    const [all] = outputs(run(commands), [{ blocks } as Case]);
+    let from = 32;
+    const got = c.steps.map((step) => all!.slice(from, (from += 32 * step.blocks)));
+    const fault = longFaultOf(c, idealSteps(c, true), got, () => BOUND);
+    if (fault) failures.push(fault);
+  }
+  expect(failures).toEqual([]);
 });

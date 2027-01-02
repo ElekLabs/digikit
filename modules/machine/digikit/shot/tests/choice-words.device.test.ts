@@ -13,6 +13,7 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { MS, encoder, resolveInputs, scheduledTurns } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 import { FINE_GLIDE, blockGlide, glideDifferences, valueDifferences, type Glide } from './choice-glide.ts';
+import { playOffered } from './play-offered.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { NOTE_SECONDS, tapMode, toneWav } from './wave-playhead.ts';
 
@@ -22,11 +23,13 @@ import { NOTE_SECONDS, tapMode, toneWav } from './wave-playhead.ts';
 const shot = 'digikit/shot';
 /** 32 frames at 48 kHz at 132000 instructions a millisecond. */
 const BLOCK = 88_000;
-const [REV, FWD, FWD_LOOP] = [0, 3, 7];
+const [FWD, FWD_LOOP] = [3, 7];
 const SMP_TO = 3;
 const STOCK_TRACK = 2;
 const LOCK_TRACK = 3;
 const LFO_SPEED_CC = 102;
+/** The largest stored word of the stock track's knobs that the Digitakt II turns, by knob position: the play mode (3) and the length (120). */
+const STOCK_KNOB_MAX: Partial<Record<number, number>> = { 1: 3 << 8, 5: 120 << 8 };
 
 type Device = 'dt2' | 'dn2' | 'st';
 type Rt = ReturnType<ReturnType<typeof runtimeRig>['fresh']>['runtime'];
@@ -184,16 +187,14 @@ async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[
     for (const slot of device === 'dt2' ? slots : []) {
       const before = await stored(slot);
       // to the end of the range; a word that is at that end goes to the other
-      for (const detents of before >> 8 > 1 ? [-16, 16] : [16, -16]) {
-        const turns = Array.from({ length: 40 }, (_, i) => ({ at_instr: (i + 1) * 10 * MS, turn: encoder(`ENC ${'ABCDEFGH'[slot]!}`), detents }));
-        for (let was = -1; was !== (await stored(slot)); ) {
-          was = await stored(slot);
-          await session.client.inputSchedule(turns, true);
-          await rest();
-        }
-        if ((await stored(slot)) !== before) break;
+      const end = before >> 8 > 1 ? 0 : STOCK_KNOB_MAX[slot]!;
+      // one event is not enough: from rest the firmware swallows the first event of 16 detents (finding 201), and events far apart move the length by 16 of 0x7800 each
+      const turns = Array.from({ length: 40 }, (_, i) => ({ at_instr: (i + 1) * 10 * MS, turn: encoder(`ENC ${'ABCDEFGH'[slot]!}`), detents: end ? 16 : -16 }));
+      for (let n = 0; n < 5 && (await stored(slot)) !== end; n++) {
+        await session.client.inputSchedule(turns, true);
+        await rest();
       }
-      expect(await stored(slot), `the knob moves the word of knob ${slot} of the stock track`).not.toBe(before);
+      expect(await stored(slot), `the knob takes the word of knob ${slot} of the stock track to its end`).toBe(end);
       out[`knob ${slot}`] = inTurn(await fine(addresses, 2)).map((values) => [...new Set(values)].toSorted((a, b) => a - b));
     }
   });
@@ -273,9 +274,13 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
         expect(block, 'the note reaches the frame').toBeGreaterThanOrEqual(0);
         return { block, slot: s[block]!.velocity.indexOf(velocity << 8) };
       };
-      // the knob offers REV, REV.L, FWD.L and FWD: not the order of the values
-      const ORDER = [REV, 6, FWD_LOOP, FWD];
-      const rank = (index: number, unit: number) => (index === PLAY ? ORDER.indexOf(unit) : unit);
+      // the knob offers its options in an order that is not the order of the values
+      const offered = playOffered();
+      const rank = (index: number, unit: number) => {
+        if (index !== PLAY) return unit;
+        expect(offered, 'PLAY holds a value that it offers').toContain(unit);
+        return offered.indexOf(unit);
+      };
       /** One scheduled turn towards `to`, sampled while it happens. */
       const turnOnce = async (index: number, to: number): Promise<Sample[]> => {
         const detents = rank(index, to) > rank(index, await stored(index)) ? 4 : -4;
