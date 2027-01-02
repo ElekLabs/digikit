@@ -15,7 +15,7 @@ export function functionBodies(source: string): Map<string, string> {
     const open = match.index + match[0].length - 1;
     let end = open + 1;
     for (let depth = 1; depth && end < text.length; end++) depth += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
-    out.set(match[1], text.slice(open, end));
+    out.set(match[1]!, text.slice(open, end));
   }
   return out;
 }
