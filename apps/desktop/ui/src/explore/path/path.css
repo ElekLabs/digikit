@@ -1,4 +1,4 @@
-.path-frame {
+.path-frame-size {
   container-type: inline-size;
   display: flex;
   flex: 1 1 0;
@@ -75,7 +75,7 @@
   display: flex;
   align-items: flex-start;
   gap: 28px;
-  padding-right: 8px;
+  padding: 0 8px 24px 0;
 }
 .path-column {
   flex: 1 1 0;
@@ -154,11 +154,46 @@
 .path-box.low small {
   font-size: 10px;
 }
-.path-column h4 {
+/* a quiet frame: one line goes in and one out for all its boxes */
+.path-column .path-group {
+  margin: 0 -7px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+}
+.path-group h4 {
   margin: 0 0 6px;
   color: var(--ink-3);
   font-size: var(--t-xs);
   font-weight: 400;
+}
+.path-group li[data-next]::before,
+.path-group li[data-next]::after {
+  opacity: 0.5;
+}
+/* the arrows down the track and the master are the main way too */
+.path-column.track li[data-next]::before,
+.path-column.master li[data-next]::before {
+  border-left-color: var(--ink);
+}
+.path-column.track li[data-next]::after,
+.path-column.master li[data-next]::after {
+  border-top-color: var(--ink);
+}
+.path-column li.lit[data-next]::before {
+  border-left-color: var(--action);
+  opacity: 1;
+}
+.path-column li.lit[data-next]::after {
+  border-top-color: var(--action);
+  opacity: 1;
+}
+.path-column li.dim[data-next]::before,
+.path-column li.dim[data-next]::after {
+  opacity: 0.2;
+}
+.path-box.dim {
+  opacity: 0.4;
 }
 .path-name {
   font-weight: 600;
@@ -168,7 +203,7 @@
   font-weight: 400;
 }
 /* a line above the first send, where the straight line to the mixer passes */
-.path-column.sends ol {
+.path-column.sends > ol {
   padding-top: 58px;
 }
 .path-number {
@@ -209,13 +244,29 @@
   stroke: var(--ink-3);
   marker-end: url('#path-arrow');
 }
+/* the main way is the brightest; sends and returns are fainter */
+.path-line.main {
+  stroke: var(--ink);
+}
+.path-line.side {
+  opacity: 0.6;
+}
+.path-line.dim {
+  opacity: 0.2;
+}
+.path-line.lit {
+  stroke: var(--action);
+  marker-end: url('#path-arrow-lit');
+}
 .path-line.unproven {
   stroke-dasharray: 4 3;
 }
 .path-lines marker path {
   fill: var(--ink-3);
 }
-/* a narrow view: the tracks stand above the picture, so that the columns keep their room */
+.path-lines #path-arrow-lit path {
+  fill: var(--action);
+}
 @container (width < 560px) {
   .path-view {
     flex-direction: column;

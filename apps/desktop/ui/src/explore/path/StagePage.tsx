@@ -23,6 +23,12 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
     return setBy && `Moves with ${setBy}.`;
   };
   const back = () => model().feedbackFrom(node()!.id);
+  /** The names of the boxes at the other end of its edges. */
+  const ends = (near: 'from' | 'to') => {
+    const far = near === 'from' ? 'to' : 'from';
+    const edges = (model().path()?.edges ?? []).filter((edge) => edge[near] === node()!.id);
+    return edges.map((edge) => model().node(edge[far])?.name).join(', ');
+  };
   const own = () => {
     const value = model().costs()?.boxes.get(node()!.id);
     return typeof value === 'number' ? percent(value) : undefined;
@@ -34,6 +40,12 @@ export default function StagePage(props: { exploration: Exploration }): JSX.Elem
         <>
           <h2>{shown().name}</h2>
           <p>{what()}</p>
+          <Show when={ends('to')}>
+            <p>From: {ends('to')}</p>
+          </Show>
+          <Show when={ends('from')}>
+            <p>To: {ends('from')}</p>
+          </Show>
           <Show when={where()}>
             <p>{where()}</p>
           </Show>

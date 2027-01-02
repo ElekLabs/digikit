@@ -266,7 +266,7 @@ const explore = async (p, text) => {
   await p.until("document.querySelector('.explore-list')", 'No results');
 };
 
-/** The Path view with a box selected; `--capture FILE` gives the numbers of that recording to the emulator target.
+/** The Path view, at rest unless the scene asks for a box; `--capture FILE` gives the numbers of that recording to the emulator target.
  * `modules`: an effect module runs in each place; `analog`: the first analog track is chosen. */
 const signalPathShot = async (p) => {
   await explore(p);
@@ -284,9 +284,10 @@ const signalPathShot = async (p) => {
   await p.click('Path', '[role=radio]');
   await p.until("document.querySelector('.path-box')", 'No signal path');
   if (await p.eval("location.search.includes('noTarget')")) await p.eval("window.__sim.selectTarget({ kind: 'none' })");
-  if (await p.eval("location.search.includes('analog')")) await p.click(/^Track 9/, '.path-tracks [role=option]');
-  await p.click(/^Filter/, '.path-box');
-  if (await p.eval("location.search.includes('block')")) await p.click(/^Amp/, '[data-node="fx.amp"]');
+  const want = await p.eval('location.search');
+  if (want.includes('analog')) await p.click(/^Track 9/, '.path-tracks [role=option]');
+  if (want.includes('block')) await p.click(/^Amp/, '[data-node="fx.amp"]');
+  if (want.includes('delay')) await p.click(/^Delay/, '.path-box');
   await p.wait(600);
 };
 
@@ -334,6 +335,7 @@ const SCENES = [
   { name: 'path-modules', q: 'page=explore&pathDevice=dt2&modules', size: [1200, 800], steps: signalPathShot },
   { name: 'path-st-analog', q: 'page=explore&pathDevice=st&analog', size: [1200, 800], steps: signalPathShot },
   { name: 'path-st-block', q: 'page=explore&pathDevice=st&block', size: [1200, 800], steps: signalPathShot },
+  { name: 'path-dt2-delay', q: 'page=explore&pathDevice=dt2&delay', size: [1200, 800], steps: signalPathShot },
   { name: 'path-no-target', q: 'page=explore&pathDevice=dt2&noTarget', size: [1200, 800], steps: signalPathShot },
   {
     name: 'performance-emulator',

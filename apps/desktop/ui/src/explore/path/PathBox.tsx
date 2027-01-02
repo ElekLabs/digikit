@@ -11,6 +11,8 @@ export default function PathBox(props: {
   orAfter?: string;
   /** The modules that run in this place. */
   modules: string[];
+  /** The selected box has no edge with this one. */
+  dim: boolean;
   selected: boolean;
   tabbable: boolean;
   open(): void;
@@ -21,17 +23,23 @@ export default function PathBox(props: {
     if (value === 'none') return 'Not measured';
     return value === 'shared' ? 'Shared' : value !== undefined && percent(value);
   };
-  const kind = () => {
-    if (node().analog) return 'Analog';
-    if (props.modules.length) return '◆ Module';
+  /** What it is, and what no line says of it. */
+  const words = () => {
+    if (node().analog) return ['Analog', props.step.note].filter(Boolean).join(', ');
+    if (props.modules.length) return ['◆ Module', props.step.note].filter(Boolean).join(', ');
     if (node().owner === 'modulePlace') return 'Place for a module';
-    return props.step.into ?? (props.orAfter && `or after ${props.orAfter}`);
+    return [props.orAfter && `or after ${props.orAfter}`, props.step.note].filter(Boolean).join(', ');
   };
   return (
     <button
       type="button"
       class="path-box"
-      classList={{ low: props.step.low, module: !!props.modules.length, unproven: node().proof === 'none' }}
+      classList={{
+        low: props.step.low,
+        module: !!props.modules.length,
+        dim: props.dim,
+        unproven: node().proof === 'none',
+      }}
       data-node={node().id}
       aria-pressed={props.selected}
       tabindex={props.tabbable ? 0 : -1}
@@ -41,8 +49,8 @@ export default function PathBox(props: {
       <Show when={number()}>
         <span class="path-number">{number()}</span>
       </Show>
-      <Show when={kind()}>
-        <small>{kind()}</small>
+      <Show when={words()}>
+        <small>{words()}</small>
       </Show>
     </button>
   );

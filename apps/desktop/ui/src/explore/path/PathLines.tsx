@@ -1,24 +1,35 @@
-// The lines between boxes that are not next to each other in a column, drawn from where the boxes are on screen.
+// The lines between boxes and frames, drawn from where they are on screen.
 import { For, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
-import type { TopologyEdge } from '@digi/devices/topology';
-import { routes } from '@digi/workbench-core/path/routes.ts';
+import { routes, type Box } from '@digi/workbench-core/path/routes.ts';
 
-export default function PathLines(props: { picture(): HTMLElement; edges: readonly TopologyEdge[] }): JSX.Element {
-  const [lines, setLines] = createSignal<{ d: string; unproven: boolean }[]>([]);
-  function measure() {
+/** Lines of one look: they are routed together. */
+export interface LineGroup {
+  look: 'main' | 'side' | 'dim' | 'lit';
+  lines: readonly { from: string; to: string; proof: string }[];
+}
+
+export default function PathLines(props: { picture(): HTMLElement; groups: readonly LineGroup[] }): JSX.Element {
+  const [drawn, setDrawn] = createSignal<{ d: string; look: string; unproven: boolean }[]>([]);
+  /** Every box and frame on screen, by its id. */
+  function boxes() {
     const origin = props.picture().getBoundingClientRect();
-    const rects = new Map(
-      [...props.picture().querySelectorAll<HTMLElement>('[data-node]')].map((box) => {
-        const { x, y, width: w, height: h } = box.getBoundingClientRect();
-        return [box.dataset.node!, { x: x - origin.x, y: y - origin.y, w, h }];
+    const columns = [...props.picture().querySelectorAll('section')];
+    return new Map(
+      [...props.picture().querySelectorAll<HTMLElement>('[data-node], [data-frame]')].map((element): [string, Box] => {
+        const { x, y, width: w, height: h } = element.getBoundingClientRect();
+        const column = columns.indexOf(element.closest('section')!);
+        return [element.dataset.node ?? element.dataset.frame!, { x: x - origin.x, y: y - origin.y, w, h, column }];
       }),
     );
-    const courses = routes(props.edges, rects);
-    setLines(
-      props.edges.flatMap((edge, at) => {
-        const points = courses[at]!;
-        return points.length ? [{ d: `M${points.join('L')}`, unproven: edge.proof === 'none' }] : [];
-      }),
+  }
+  function measure() {
+    const at = boxes();
+    setDrawn(
+      props.groups.flatMap(({ look, lines }) =>
+        routes(lines, at).flatMap((points, index) =>
+          points.length ? [{ d: `M${points.join('L')}`, look, unproven: lines[index]!.proof === 'none' }] : [],
+        ),
+      ),
     );
   }
   onMount(() => {
@@ -30,19 +41,23 @@ export default function PathLines(props: { picture(): HTMLElement; edges: readon
   // after the boxes of the new track are in the page
   createEffect(
     on(
-      () => props.edges,
+      () => props.groups,
       () => queueMicrotask(measure),
     ),
   );
   return (
     <svg class="path-lines" aria-hidden="true">
       <defs>
-        <marker id="path-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 0L8 4L0 8z" />
-        </marker>
+        <For each={['path-arrow', 'path-arrow-lit']}>
+          {(id) => (
+            <marker id={id} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 0L8 4L0 8z" />
+            </marker>
+          )}
+        </For>
       </defs>
-      <For each={lines()}>
-        {(line) => <path class="path-line" classList={{ unproven: line.unproven }} d={line.d} />}
+      <For each={drawn()}>
+        {(line) => <path class={`path-line ${line.look}`} classList={{ unproven: line.unproven }} d={line.d} />}
       </For>
     </svg>
   );

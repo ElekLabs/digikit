@@ -45,21 +45,21 @@ const one: Topology = {
 };
 
 test('a track is in the track, sends and master columns, in the order of its path', () => {
-  const { columns, across } = signalPath(one, 'digital');
+  const { columns, lines } = signalPath(one, 'digital');
   expect(columns.map((column) => [column.id, column.steps.map((step) => step.node.id)])).toEqual([
     ['track', path.slice(0, 4)],
     ['sends', ['send.delay']],
     // an input stands at the foot of the column that it enters
     ['master', ['master.mixer', 'master.output', 'input.lr']],
   ]);
-  // the lines inside a column belong to its boxes, and an unchecked one stays unchecked
-  expect(across.map((line) => `${line.from} ${line.to}`)).toEqual([
-    'track.pan send.delay',
-    'track.pan master.mixer',
+  // the edges between neighbours belong to their boxes, the others are lines
+  expect(lines.map((line) => `${line.from} ${line.to}`).toSorted()).toEqual([
     'send.delay master.mixer',
+    'track.pan master.mixer',
+    'track.pan send.delay',
   ]);
   expect(columns[2]!.steps[0]!.next).toMatchObject({ proof: 'none' });
-  expect(columns[2]!.steps[2]!.into).toBe('into master.mixer');
+  expect(columns[2]!.steps[2]!.note).toBe('into master.mixer');
 });
 
 test('the source and the steps that name their part of knobs are tall, the other track steps low', () => {
@@ -79,5 +79,26 @@ test('a source names the targets of its lines, not the column that it stands in'
     paths: { digital: ['track.pan', 'fx.drive', 'master.mixer'] },
   };
   const steps = signalPath(feeding, 'digital').columns.flatMap((column) => column.steps);
-  expect(steps.find((step) => step.into)!.into).toBe('into master.mixer, Analog FX block');
+  expect(steps.find((step) => step.node.id === 'input.lr')!.note).toBe('into master.mixer, Analog FX block');
+});
+
+test('boxes with an input and an output in common stand in one frame, with one line in and one out', () => {
+  const both: Topology = {
+    nodes: [...one.nodes, node('send.reverb')],
+    edges: [
+      ...one.edges,
+      edge('track.pan', 'send.reverb'),
+      edge('send.reverb', 'master.mixer'),
+      edge('send.delay', 'send.reverb'),
+    ],
+    paths: { digital: [...path.slice(0, 5), 'send.reverb', ...path.slice(5)] },
+  };
+  const { frames, lines } = signalPath(both, 'digital');
+  const [sends] = frames;
+  expect(sends!.members).toEqual(['send.delay', 'send.reverb']);
+  expect(lines.map((line) => `${line.from} ${line.to}`).toSorted()).toEqual([
+    `${sends!.id} master.mixer`,
+    `track.pan ${sends!.id}`,
+    'track.pan master.mixer',
+  ]);
 });
