@@ -229,6 +229,8 @@ A live reload of a service with DSP code is refused by the core (`E_BOOT_ONLY`: 
 
 On a core without the flashed part the samples service is refused at its DSP imports (`E_DSP_IMPORT`: "the DSP part needs a newer core ... flash digikit"), and SHOT then as `E_MISSING` [D]. The service ABI is unchanged, so older cores keep running the rest of the package; the new DT2 and DN2 cores are declared `still-runs`.
 
+The other way round, a card whose `samples.dks` is from before this change, on the new core: the core refuses the file with `E_SVC_ABI` ("a service file does not fit this core ... update the system package"), because the file fills the stock adapter's slots and this core has none; SHOT is then refused as `E_MISSING`. What to do: update the system package (`mise run flash` writes it; by hand, `node tools/devtools/wb.mjs --port Digitone transfer update`) [D, an assembly test run of a file with those fills; no `E_FORMAT`].
+
 ### 9.4 Memory
 
 At load the samples service takes 320 KB of the DN2's module arena of 2,097 KB (DT2: 91 KB) [D]. With SHOT, an effect and MIDI MAPPINGS loaded, 1,282 KB stay free on the DN2 and 1,511 KB on the DT2 [D]. Of the 262 KB of bss: overviews 131 KB (64 blocks of 512 columns), card read buffer 65 KB, page buffer 4 KB, pool bookkeeping 15 KB, and 46 KB that the DT2's service has too.
