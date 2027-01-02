@@ -58,12 +58,20 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
    thing that a user sees of it. Reader of stages, sites and step 2. No firmware change.
    - **3a. The topology.** Done. What is connected with what. `[[topology.node]]` of each chain file lists the boxes: the parts of a track, the stages all
      tracks share and the places where a module can sit; `from` lists the audio that flows into one. Each node has its evidence;
-     `checked = false` marks what was not read from the firmware, with what would settle it (`open`). `topology::Topology` answers
-     what flows into a node, what comes next, the path of a kind of track and what all tracks share, and refuses a loop, a line from
+     `proof` says what a node or line rests on: the firmware (the default), the device's manual, or neither, which the picture draws
+     dashed. What was not read from the firmware says what would settle it there (`open`). The manual says what is meant, the firmware
+     what happens: where they differ, the firmware wins and a finding says so ([finding 266](../findings/266-manual-and-firmware-paths.md)).
+     `or_after` on a node says that its routing knob can move it there. `feedback` on a line says that it leads back to a node that the
+     sound already passed; the order of the nodes and the path of a track skip it. `topology::Topology` answers
+     what flows into a node, what comes next, the path of a kind of track and what all tracks share, and refuses a loop without a marked feedback, a line from
      nothing and a track with no way out. `patchkit gen` writes the topologies to `packages/devices/src/gen/topology.json`: the
-     Workbench only draws. It holds no position; the view places boxes by order and column. The cost groups of the stage profile
+     Workbench only draws. It holds no position; the view lays the boxes out from their order and lines. The cost groups of the stage profile
      name their nodes ([stage profile](stage-profile.md)). The order of a voice's chain is
-     [finding 264](../findings/264-voice-chain-order.md).
+     [finding 264](../findings/264-voice-chain-order.md), that of the send effects [finding 265](../findings/265-send-effects-order.md).
+     The loader also refuses a line from a later stage of the chain back to an earlier one, a kind of track with a sound and no node,
+     and a module place that states a stage of its own (it takes the stage of its site) or lies on the analog side.
+     Not built: modulation as a second kind of line. It would be a kind on an edge, which the questions about the path, loops and inputs
+     skip. No answer that the topology gives today would change.
    - **3b. The view.** Open. What sits in a module's place comes from the target, not from the model.
 4. **Routes from the data.** `fx` takes its routes from the chain data instead of its own list, if it costs no memory worth naming.
 
@@ -90,8 +98,7 @@ The sequencer's numbers, long parameter lists, the stock knobs' names (they stay
 
 ## Open
 
-- Topology: the Syntakt's analog order and routes through the board, whether its delay feeds its reverb, and where its external
-  input goes; the Digitone II's pan against its sends; bit reduction on the Digitakt II has no node. Each is `checked = false` or
-  absent in the chain files.
+- Topology: what rests on a manual only is listed in [finding 266](../findings/266-manual-and-firmware-paths.md); each has its
+  `open`.
 - The Syntakt's analog tracks: whether they have the machine, portamento and LFO owners was not read.
 - The owners of finding 259 are read once; a second check against the images is open before [V].

@@ -49,7 +49,12 @@ export function stageView(report: {
 export function stageRows(stages: StageReport): (Counts & { label: string; detail: string })[] {
   const row = (c: Counts, label: string) => ({ ...c, label, detail: stageDetail(c) });
   return [
-    ...stages.rows.map((r) => row(r, `${r.stage} · ${r.part}`)),
+    ...stages.rows.map((r) => {
+      // what the sum covers: the nodes that share it, or why it is in none
+      const covers = r.outside ?? r.nodes?.join(', ');
+      const shown = row(r, `${r.stage} · ${r.part}`);
+      return covers ? { ...shown, detail: `${shown.detail} · ${covers}` } : shown;
+    }),
     row(stages.unassigned, 'unassigned'),
     row(stages.total, 'total'),
   ];

@@ -1,5 +1,5 @@
 use super::*;
-use crate::topology::Owner;
+use crate::topology::{Owner, Proof};
 
 const DEVICE: &str = r#"
 [[track]]
@@ -53,17 +53,16 @@ evidence = "e"
 [[topology.node]]
 id = "master.module"
 name = "Effect"
-stage = "master"
 site = "master"
 evidence = "e"
-from = [{ node = "track.filter", checked = false, open = "a capture" }]
+from = [{ node = "track.filter", proof = "manual", evidence = "m", open = "a capture" }]
 
 [[topology.node]]
 id = "box"
 name = "Box"
 analog = true
 sink = true
-checked = false
+proof = "none"
 open = "a schematic"
 evidence = "e"
 from = [{ node = "master.module" }]
@@ -76,13 +75,13 @@ fn a_node_says_whose_it_is_and_what_is_unproven() {
     assert_eq!(filter.owner(), Owner::Stock);
     assert_eq!(filter.part(), Some("track.filter"));
     assert_eq!(filter.set_by(), Some("Routing"));
-    assert!(filter.is_checked() && !filter.is_analog());
+    assert!(filter.proof() == Proof::Firmware && !filter.is_analog());
     assert_eq!(g.node("master.module").unwrap().owner(), Owner::ModulePlace);
     let b = g.node("box").unwrap();
-    assert!(b.is_analog() && !b.is_checked() && b.stage().is_none());
+    assert!(b.is_analog() && b.proof() == Proof::Neither && b.stage().is_none());
     assert_eq!(b.open(), Some("a schematic"));
     let line = g.inputs_of("master.module").next().unwrap();
-    assert!(!line.is_checked());
+    assert_eq!(line.proof(), Proof::Manual);
     assert_eq!(line.open(), Some("a capture"));
 }
 
@@ -95,6 +94,16 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
             "no stage \"gone\"",
         ),
         ("site = \"master\"", "site = \"gone\"", "no site \"gone\""),
+        (
+            "site = \"master\"",
+            "stage = \"master\"\nsite = \"master\"",
+            "takes its stage from its site",
+        ),
+        (
+            "site = \"master\"",
+            "site = \"master\"\nanalog = true",
+            "on the analog side",
+        ),
         (
             "part = \"track.filter\"",
             "part = \"track.amp\"",
@@ -110,22 +119,28 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
             "tracks = [\"fx\"]\npart",
             "is not on these kinds",
         ),
-        ("analog = true\n", "", "only an analog node has no stage"),
+        (
+            "stage = \"master\"\ntracks",
+            "tracks",
+            "only an analog node",
+        ),
         (
             "evidence = \"e\"\n\n[[topology.node]]\nid = \"master",
             "evidence = \"\"\n\n[[topology.node]]\nid = \"master",
             "needs its evidence",
         ),
         (
-            "checked = false\nopen = \"a schematic\"",
-            "checked = false",
-            "go together",
+            "proof = \"none\"\nopen = \"a schematic\"",
+            "proof = \"none\"",
+            "goes with a proof",
         ),
         (
-            ", checked = false, open = \"a capture\"",
-            ", open = \"a capture\"",
-            "go together",
+            "proof = \"manual\", evidence = \"m\", open = \"a capture\"",
+            "open = \"a capture\"",
+            "goes with a proof",
         ),
+        ("evidence = \"m\", ", "", "needs its evidence"),
+        ("proof = \"none\"", "proof = \"guess\"", "proof is"),
         (
             "node = \"master.module\"",
             "node = \"nowhere\"",
@@ -137,6 +152,38 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
         let error = Topology::from_toml(&text, DEVICE).unwrap_err().to_string();
         assert!(error.contains(said), "{said}: {error}");
     }
+}
+
+#[test]
+fn what_does_not_fit_the_chain_and_the_device_is_refused() {
+    // a second, later stage, and an analog kind of track without a node
+    let late = CHAIN
+        .replace(
+            "[[chain.site]]",
+            "[[chain.stage]]\nid = \"late\"\ncpu = \"sharc\"\n[[chain.site]]",
+        )
+        .replace("stage = \"master\"\ntracks", "stage = \"late\"\ntracks");
+    let two_kinds = DEVICE.replace(
+        "[[track]]\nkind = \"fx\"",
+        "[[track]]\nkind = \"analog\"\ncount = 1\nname = \"A{n}\"\n[[track]]\nkind = \"fx\"",
+    );
+    for (chain, device, said) in [
+        (late.as_str(), DEVICE, "from a later stage"),
+        (
+            CHAIN,
+            two_kinds.as_str(),
+            "no node for a track of the kind Analog",
+        ),
+    ] {
+        let error = Topology::from_toml(chain, device).unwrap_err().to_string();
+        assert!(error.contains(said), "{said}: {error}");
+    }
+}
+
+#[test]
+fn a_module_place_takes_the_stage_of_its_site() {
+    let g = Topology::from_toml(CHAIN, DEVICE).unwrap();
+    assert_eq!(g.node("master.module").unwrap().stage(), Some("master"));
 }
 
 #[test]

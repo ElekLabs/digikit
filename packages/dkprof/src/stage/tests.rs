@@ -76,6 +76,8 @@ fn a_row_names_the_nodes_that_share_its_sum_or_why_it_is_in_none() {
     assert_eq!(r.rows[0].nodes, ["send.chorus", "send.delay"]);
     assert_eq!(r.rows[0].count.self_count, 4);
     assert_eq!(r.rows[1].outside.as_deref(), Some("helpers"));
+    let shown = text(&r);
+    assert!(shown.contains("send.chorus, send.delay") && shown.contains("helpers"));
 }
 
 #[test]

@@ -29,12 +29,13 @@ fn node(n: &Node) -> Value {
         "tracks": n.kinds().iter().map(|k| kind_name(*k)).collect::<Vec<_>>(),
         "owner": owner,
         "analog": n.is_analog(),
-        "checked": n.is_checked(),
+        "proof": n.proof().name(),
     });
     for (key, value) in [
         ("part", n.part()),
         ("site", n.site()),
         ("setBy", n.set_by()),
+        ("orAfter", n.or_after()),
         ("open", n.open()),
     ] {
         if let Some(value) = value {
@@ -45,7 +46,10 @@ fn node(n: &Node) -> Value {
 }
 
 fn edge(e: &Edge) -> Value {
-    let mut o = json!({ "from": e.from(), "to": e.to(), "checked": e.is_checked() });
+    let mut o = json!({ "from": e.from(), "to": e.to(), "proof": e.proof().name() });
+    if e.is_feedback() {
+        o["feedback"] = true.into();
+    }
     if let Some(open) = e.open() {
         o["open"] = open.into();
     }

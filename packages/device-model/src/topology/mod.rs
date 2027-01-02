@@ -6,6 +6,7 @@
 mod edge;
 mod load;
 mod node;
+mod proof;
 #[allow(clippy::module_inception)]
 mod topology;
 
@@ -13,4 +14,5 @@ pub use edge::Edge;
 pub(crate) use load::Table;
 pub use load::TopologyLoadError;
 pub use node::{Node, Owner};
+pub use proof::Proof;
 pub use topology::{Topology, TopologyError};

@@ -2,161 +2,189 @@
   "digitakt-ii": {
     "edges": [
       {
-        "checked": true,
         "from": "track.machine",
+        "proof": "firmware",
+        "to": "track.bit_reduction"
+      },
+      {
+        "from": "track.bit_reduction",
+        "proof": "firmware",
         "to": "track.overdrive"
       },
       {
-        "checked": true,
         "from": "track.overdrive",
+        "proof": "firmware",
         "to": "track.srr"
       },
       {
-        "checked": true,
         "from": "track.srr",
+        "proof": "firmware",
         "to": "track.base_width"
       },
       {
-        "checked": true,
         "from": "track.base_width",
+        "proof": "firmware",
         "to": "track.filter"
       },
       {
-        "checked": true,
         "from": "track.filter",
+        "proof": "firmware",
         "to": "track.amp"
       },
       {
-        "checked": true,
         "from": "track.amp",
+        "proof": "firmware",
         "to": "track.pan"
       },
       {
-        "checked": true,
         "from": "track.pan",
+        "open": "the order of the two gains in the voice driver",
+        "proof": "manual",
+        "to": "track.level"
+      },
+      {
+        "from": "track.level",
+        "proof": "firmware",
         "to": "send.chorus"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "send.chorus"
       },
       {
-        "checked": true,
-        "from": "track.pan",
+        "from": "track.level",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
-        "checked": true,
         "from": "send.chorus",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
-        "checked": true,
-        "from": "track.pan",
+        "from": "track.level",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": true,
         "from": "send.chorus",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": true,
         "from": "send.delay",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": true,
-        "from": "track.pan",
+        "from": "track.level",
+        "proof": "firmware",
         "to": "send.module"
       },
       {
-        "checked": true,
-        "from": "track.pan",
+        "from": "track.level",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.chorus",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.delay",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.reverb",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.module",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "master.mixer",
+        "proof": "firmware",
         "to": "master.compressor"
       },
       {
-        "checked": true,
         "from": "master.compressor",
+        "proof": "firmware",
         "to": "master.overdrive"
       },
       {
-        "checked": false,
         "from": "master.mixer",
-        "open": "that tracks taken off the compressor (COMPRESSOR ROUTING, finding 211) join after it: capture one with the compressor full",
+        "proof": "firmware",
         "to": "master.overdrive"
       },
       {
-        "checked": true,
         "from": "master.overdrive",
+        "proof": "firmware",
         "to": "master.module"
       },
       {
-        "checked": true,
         "from": "master.module",
+        "proof": "firmware",
+        "to": "master.output"
+      },
+      {
+        "from": "input.usb",
+        "open": "where the master function adds the USB audio: trace the USB input buffer",
+        "proof": "manual",
         "to": "master.output"
       }
     ],
     "nodes": [
       {
         "analog": false,
-        "checked": true,
         "id": "track.machine",
         "name": "Machine",
         "owner": "stock",
         "part": "track.machine",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
-        "id": "track.overdrive",
-        "name": "Overdrive",
+        "id": "track.bit_reduction",
+        "name": "Bit reduction",
         "owner": "stock",
         "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.overdrive",
+        "name": "Overdrive",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
         "setBy": "OVR Routing",
         "tracks": [
           "digital"
@@ -164,11 +192,12 @@
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.srr",
         "name": "Sample rate reduction",
+        "orAfter": "track.filter",
         "owner": "stock",
         "part": "track.sends_and_drive",
+        "proof": "firmware",
         "setBy": "SRR Routing",
         "tracks": [
           "digital"
@@ -176,11 +205,12 @@
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.base_width",
         "name": "Base-width filter",
+        "orAfter": "track.filter",
         "owner": "stock",
         "part": "track.filter",
+        "proof": "firmware",
         "setBy": "BW Routing",
         "tracks": [
           "digital"
@@ -188,129 +218,150 @@
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.filter",
         "name": "Filter",
         "owner": "stock",
         "part": "track.filter",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.amp",
         "name": "Amp envelope",
         "owner": "stock",
         "part": "track.amp",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.pan",
-        "name": "Level and pan",
+        "name": "Pan",
         "owner": "stock",
         "part": "track.amp",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
+        "id": "track.level",
+        "name": "Track level",
+        "owner": "stock",
+        "proof": "firmware",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
         "id": "input.lr",
         "name": "Inputs L/R",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.chorus",
         "name": "Chorus",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.delay",
         "name": "Delay",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.reverb",
         "name": "Reverb",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.module",
         "name": "Send effect",
         "owner": "modulePlace",
+        "proof": "firmware",
         "site": "send",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.mixer",
         "name": "Mixer",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.compressor",
         "name": "Compressor",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.overdrive",
         "name": "Overdrive",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.module",
         "name": "Master effect",
         "owner": "modulePlace",
+        "proof": "firmware",
         "site": "master",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
+        "id": "input.usb",
+        "name": "From USB",
+        "open": "where the master function adds the USB audio: trace the USB input buffer",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": []
+      },
+      {
+        "analog": false,
         "id": "master.output",
         "name": "Outputs and USB",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       }
     ],
     "paths": {
       "digital": [
         "track.machine",
+        "track.bit_reduction",
         "track.overdrive",
         "track.srr",
         "track.base_width",
         "track.filter",
         "track.amp",
         "track.pan",
+        "track.level",
         "send.chorus",
         "send.delay",
         "send.reverb",
@@ -332,171 +383,193 @@
       "master.compressor",
       "master.overdrive",
       "master.module",
+      "input.usb",
       "master.output"
     ]
   },
   "digitone-ii": {
     "edges": [
       {
-        "checked": true,
         "from": "track.machine",
+        "proof": "firmware",
+        "to": "track.bit_reduction"
+      },
+      {
+        "from": "track.bit_reduction",
+        "proof": "firmware",
         "to": "track.overdrive"
       },
       {
-        "checked": true,
         "from": "track.overdrive",
+        "proof": "firmware",
+        "to": "track.dc_filter"
+      },
+      {
+        "from": "track.dc_filter",
+        "proof": "firmware",
         "to": "track.srr"
       },
       {
-        "checked": true,
         "from": "track.srr",
+        "proof": "firmware",
         "to": "track.base_width"
       },
       {
-        "checked": true,
         "from": "track.base_width",
+        "proof": "firmware",
         "to": "track.filter"
       },
       {
-        "checked": true,
         "from": "track.filter",
+        "proof": "firmware",
         "to": "track.amp"
       },
       {
-        "checked": true,
         "from": "track.amp",
+        "proof": "firmware",
         "to": "track.pan"
       },
       {
-        "checked": false,
         "from": "track.pan",
         "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "proof": "manual",
         "to": "send.chorus"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "send.chorus"
       },
       {
-        "checked": false,
         "from": "track.pan",
         "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "proof": "manual",
         "to": "send.delay"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
-        "checked": true,
         "from": "send.chorus",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
-        "checked": false,
         "from": "track.pan",
         "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "proof": "manual",
         "to": "send.reverb"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": true,
         "from": "send.chorus",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": true,
         "from": "send.delay",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": false,
         "from": "track.pan",
         "open": "whether the DN2 pans before its sends driver or in the master mix (finding 06): capture a panned track on the send bus",
+        "proof": "manual",
         "to": "send.module"
       },
       {
-        "checked": true,
         "from": "track.pan",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.chorus",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.delay",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.reverb",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.module",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "input.lr",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "master.mixer",
+        "proof": "firmware",
         "to": "master.compressor"
       },
       {
-        "checked": true,
         "from": "master.compressor",
+        "proof": "firmware",
         "to": "master.overdrive"
       },
       {
-        "checked": false,
         "from": "master.mixer",
-        "open": "that tracks taken off the compressor (COMPRESSOR ROUTING, finding 211) join after it: capture one with the compressor full",
+        "proof": "firmware",
         "to": "master.overdrive"
       },
       {
-        "checked": true,
         "from": "master.overdrive",
+        "proof": "firmware",
         "to": "master.module"
       },
       {
-        "checked": true,
         "from": "master.module",
+        "proof": "firmware",
         "to": "master.output"
       }
     ],
     "nodes": [
       {
         "analog": false,
-        "checked": true,
         "id": "track.machine",
         "name": "Machine",
         "owner": "stock",
         "part": "track.machine",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
-        "id": "track.overdrive",
-        "name": "Overdrive",
+        "id": "track.bit_reduction",
+        "name": "Bit reduction",
         "owner": "stock",
         "part": "track.sends_and_drive",
+        "proof": "firmware",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "track.overdrive",
+        "name": "Overdrive",
+        "orAfter": "track.filter",
+        "owner": "stock",
+        "part": "track.sends_and_drive",
+        "proof": "firmware",
         "setBy": "OVR Routing",
         "tracks": [
           "digital"
@@ -504,11 +577,22 @@
       },
       {
         "analog": false,
-        "checked": true,
+        "id": "track.dc_filter",
+        "name": "DC filter",
+        "owner": "stock",
+        "proof": "firmware",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
         "id": "track.srr",
         "name": "Sample rate reduction",
+        "orAfter": "track.filter",
         "owner": "stock",
         "part": "track.sends_and_drive",
+        "proof": "firmware",
         "setBy": "SRR Routing",
         "tracks": [
           "digital"
@@ -516,11 +600,12 @@
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.base_width",
         "name": "Base-width filter",
+        "orAfter": "track.filter",
         "owner": "stock",
         "part": "track.filter",
+        "proof": "firmware",
         "setBy": "BW Routing",
         "tracks": [
           "digital"
@@ -528,124 +613,126 @@
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.filter",
         "name": "Filter",
         "owner": "stock",
         "part": "track.filter",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.amp",
         "name": "Amp envelope",
         "owner": "stock",
         "part": "track.amp",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.pan",
         "name": "Level and pan",
         "owner": "stock",
         "part": "track.amp",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "input.lr",
         "name": "Inputs L/R",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.chorus",
         "name": "Chorus",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.delay",
         "name": "Delay",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.reverb",
         "name": "Reverb",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.module",
         "name": "Send effect",
         "owner": "modulePlace",
+        "proof": "firmware",
         "site": "send",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.mixer",
         "name": "Mixer",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.compressor",
         "name": "Compressor",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.overdrive",
         "name": "Overdrive",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.module",
         "name": "Master effect",
         "owner": "modulePlace",
+        "proof": "firmware",
         "site": "master",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "master.output",
         "name": "Outputs and USB",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       }
     ],
     "paths": {
       "digital": [
         "track.machine",
+        "track.bit_reduction",
         "track.overdrive",
+        "track.dc_filter",
         "track.srr",
         "track.base_width",
         "track.filter",
@@ -678,280 +765,432 @@
   "syntakt": {
     "edges": [
       {
-        "checked": true,
         "from": "track.machine",
+        "proof": "firmware",
         "to": "track.overdrive"
       },
       {
-        "checked": true,
         "from": "track.overdrive",
+        "proof": "firmware",
+        "to": "track.base_width"
+      },
+      {
+        "from": "track.base_width",
+        "proof": "firmware",
         "to": "track.filter"
       },
       {
-        "checked": true,
         "from": "track.filter",
+        "proof": "firmware",
         "to": "track.amp"
       },
       {
-        "checked": true,
         "from": "track.amp",
+        "proof": "firmware",
         "to": "track.pan"
       },
       {
-        "checked": false,
         "from": "analog.machine",
         "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "analog.overdrive"
+      },
+      {
+        "from": "analog.noise",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "analog.overdrive"
+      },
+      {
+        "from": "analog.overdrive",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
         "to": "analog.filter"
       },
       {
-        "checked": false,
         "from": "analog.filter",
         "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
         "to": "analog.amp"
       },
       {
-        "checked": true,
+        "from": "analog.amp",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "analog.pan"
+      },
+      {
         "from": "track.pan",
+        "proof": "firmware",
         "to": "send.delay"
       },
       {
-        "checked": true,
+        "from": "analog.pan",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "send.delay"
+      },
+      {
+        "feedback": true,
+        "from": "fx.amp",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "send.delay"
+      },
+      {
         "from": "track.pan",
+        "proof": "firmware",
         "to": "send.reverb"
       },
       {
-        "checked": false,
         "from": "send.delay",
-        "open": "whether the delay has a send to the reverb: read the owners of the ST parameter table",
+        "open": "the delay's reverb send in the frame that MAIN reads",
+        "proof": "manual",
         "to": "send.reverb"
       },
       {
-        "checked": false,
+        "from": "analog.pan",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "send.reverb"
+      },
+      {
+        "feedback": true,
+        "from": "fx.amp",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "send.reverb"
+      },
+      {
         "from": "track.pan",
-        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
-        "to": "fx.analog"
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.drive"
       },
       {
-        "checked": false,
-        "from": "analog.amp",
-        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
-        "to": "fx.analog"
+        "from": "analog.pan",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.drive"
       },
       {
-        "checked": false,
         "from": "send.delay",
-        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
-        "to": "fx.analog"
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.drive"
       },
       {
-        "checked": false,
         "from": "send.reverb",
-        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
-        "to": "fx.analog"
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.drive"
       },
       {
-        "checked": false,
         "from": "input.lr",
-        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
-        "to": "fx.analog"
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.drive"
       },
       {
-        "checked": true,
+        "from": "fx.drive",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.filter"
+      },
+      {
+        "from": "fx.filter",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "fx.amp"
+      },
+      {
         "from": "track.pan",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.delay",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "send.reverb",
+        "proof": "firmware",
         "to": "master.mixer"
       },
       {
-        "checked": false,
         "from": "input.lr",
         "open": "where the external input joins: a capture with a signal at the input",
+        "proof": "manual",
         "to": "master.mixer"
       },
       {
-        "checked": true,
         "from": "master.mixer",
-        "to": "master.output"
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "master.main"
       },
       {
-        "checked": false,
-        "from": "analog.amp",
+        "from": "analog.pan",
         "open": "a capture or the schematic of the analog board",
-        "to": "master.output"
+        "proof": "manual",
+        "to": "master.main"
       },
       {
-        "checked": false,
-        "from": "fx.analog",
+        "from": "fx.amp",
         "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
+        "to": "master.main"
+      },
+      {
+        "from": "master.main",
+        "open": "a capture or the schematic of the analog board",
+        "proof": "manual",
         "to": "master.output"
       }
     ],
     "nodes": [
       {
         "analog": false,
-        "checked": true,
         "id": "track.machine",
         "name": "Machine",
         "owner": "stock",
         "part": "track.machine",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.overdrive",
         "name": "Overdrive",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
+        "id": "track.base_width",
+        "name": "Base-width filter",
+        "owner": "stock",
+        "part": "track.filter",
+        "proof": "firmware",
+        "tracks": [
+          "digital"
+        ]
+      },
+      {
+        "analog": false,
         "id": "track.filter",
         "name": "Filter",
         "owner": "stock",
         "part": "track.filter",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.amp",
         "name": "Amp envelope",
         "owner": "stock",
         "part": "track.amp_sends",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "track.pan",
         "name": "Level and pan",
         "owner": "stock",
         "part": "track.amp_sends",
+        "proof": "firmware",
         "tracks": [
           "digital"
         ]
       },
       {
         "analog": true,
-        "checked": true,
         "id": "analog.machine",
-        "name": "Analog voice",
+        "name": "Analog sound generator",
         "owner": "stock",
+        "proof": "firmware",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": false,
+        "id": "analog.noise",
+        "name": "Noise generator",
+        "open": "which processor makes the noise: trace the analog tracks' noise parameters",
+        "owner": "stock",
+        "proof": "manual",
         "tracks": [
           "analog"
         ]
       },
       {
         "analog": true,
-        "checked": false,
+        "id": "analog.overdrive",
+        "name": "Overdrive",
+        "open": "a capture or the schematic of the analog board",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
         "id": "analog.filter",
         "name": "Filter",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "part": "analog.filter",
+        "proof": "manual",
         "tracks": [
           "analog"
         ]
       },
       {
         "analog": true,
-        "checked": false,
         "id": "analog.amp",
         "name": "Amp",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
         "part": "analog.amp",
+        "proof": "manual",
+        "tracks": [
+          "analog"
+        ]
+      },
+      {
+        "analog": true,
+        "id": "analog.pan",
+        "name": "Pan",
+        "open": "a capture or the schematic of the analog board",
+        "owner": "stock",
+        "proof": "manual",
         "tracks": [
           "analog"
         ]
       },
       {
         "analog": false,
-        "checked": true,
         "id": "input.lr",
         "name": "External in",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.delay",
         "name": "Delay",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
         "id": "send.reverb",
         "name": "Reverb",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       },
       {
         "analog": true,
-        "checked": false,
-        "id": "fx.analog",
-        "name": "Analog FX block",
-        "open": "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)",
+        "id": "fx.drive",
+        "name": "Drive",
+        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
+        "proof": "manual",
         "setBy": "ROUTING: TRACKS + EFFECTS",
         "tracks": []
       },
       {
-        "analog": false,
-        "checked": true,
-        "id": "master.mixer",
-        "name": "Main mix",
+        "analog": true,
+        "id": "fx.filter",
+        "name": "Filter",
+        "open": "a capture or the schematic of the analog board",
         "owner": "stock",
+        "proof": "manual",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "id": "fx.amp",
+        "name": "Amp",
+        "open": "a capture or the schematic of the analog board",
+        "owner": "stock",
+        "proof": "manual",
         "tracks": []
       },
       {
         "analog": false,
-        "checked": true,
+        "id": "master.mixer",
+        "name": "Digital mix",
+        "owner": "stock",
+        "proof": "firmware",
+        "tracks": []
+      },
+      {
+        "analog": true,
+        "id": "master.main",
+        "name": "Main mix",
+        "open": "a capture or the schematic of the analog board",
+        "owner": "stock",
+        "proof": "manual",
+        "tracks": []
+      },
+      {
+        "analog": false,
         "id": "master.output",
         "name": "Outputs",
         "owner": "stock",
+        "proof": "firmware",
         "tracks": []
       }
     ],
     "paths": {
       "analog": [
         "analog.machine",
+        "analog.noise",
+        "analog.overdrive",
         "analog.filter",
         "analog.amp",
-        "fx.analog",
+        "analog.pan",
+        "send.delay",
+        "send.reverb",
+        "fx.drive",
+        "fx.filter",
+        "fx.amp",
+        "master.mixer",
+        "master.main",
         "master.output"
       ],
       "digital": [
         "track.machine",
         "track.overdrive",
+        "track.base_width",
         "track.filter",
         "track.amp",
         "track.pan",
         "send.delay",
         "send.reverb",
-        "fx.analog",
+        "fx.drive",
+        "fx.filter",
+        "fx.amp",
         "master.mixer",
+        "master.main",
         "master.output"
       ]
     },
@@ -959,8 +1198,11 @@
       "input.lr",
       "send.delay",
       "send.reverb",
-      "fx.analog",
+      "fx.drive",
+      "fx.filter",
+      "fx.amp",
       "master.mixer",
+      "master.main",
       "master.output"
     ]
   }

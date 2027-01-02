@@ -27,10 +27,20 @@ pub enum TopologyError {
     Inputs(String),
     /// A node that is not an output has no way out, or an output has one.
     Outputs(String),
-    /// The lines form a loop through this node.
+    /// The lines form a loop through this node, and none of them is marked as a feedback.
     Cycle(String),
-    /// A track of this kind has no way to an output.
-    NoWayOut(Kind),
+    /// A line marked as a feedback leads to no node that the sound passes again.
+    NoLoop {
+        to: String,
+        from: String,
+    },
+    /// The node that this one can run after is not a later node.
+    OrAfter(String),
+    /// The sound of a track of the kind `kind` ends at this node, which is no output.
+    NoWayOut {
+        node: String,
+        kind: Kind,
+    },
 }
 
 impl fmt::Display for TopologyError {
@@ -49,7 +59,19 @@ impl fmt::Display for TopologyError {
             Inputs(id) => write!(f, "{id}: only a source has no way in, and it has none"),
             Outputs(id) => write!(f, "{id}: only an output has no way out, and it has none"),
             Cycle(id) => write!(f, "{id}: the lines form a loop through this node"),
-            NoWayOut(kind) => write!(f, "a track of the kind {kind:?} reaches no output"),
+            NoLoop { to, from } => {
+                write!(
+                    f,
+                    "{to}: the line from {from} is marked as a feedback and closes no loop"
+                )
+            }
+            OrAfter(id) => write!(f, "{id}: it can only run after a node that comes later"),
+            NoWayOut { node, kind } => {
+                write!(
+                    f,
+                    "{node}: a track of the kind {kind:?} gets no further to an output"
+                )
+            }
         }
     }
 }
@@ -70,14 +92,76 @@ impl Topology {
         check_lines(&nodes, &edges)?;
         let nodes = in_signal_order(nodes, &edges)?;
         let topology = Topology { nodes, edges };
+        topology.check_feedback()?;
+        topology.check_or_after()?;
         for node in &topology.nodes {
-            for kind in node.kinds() {
-                if !topology.path(*kind).iter().any(|n| n.is_sink()) {
-                    return Err(TopologyError::NoWayOut(*kind));
+            for &kind in node.kinds() {
+                if let Some(end) = topology.dead_end(node, kind) {
+                    return Err(TopologyError::NoWayOut {
+                        node: end.into(),
+                        kind,
+                    });
                 }
             }
         }
         Ok(topology)
+    }
+
+    /// A feedback goes from a node to one that the sound passed on its way there.
+    fn check_feedback(&self) -> Result<(), TopologyError> {
+        for back in self.edges.iter().filter(|e| e.is_feedback()) {
+            let mut passed = vec![back.to()];
+            for node in &self.nodes {
+                if self
+                    .forward()
+                    .any(|e| e.to() == node.id() && passed.contains(&e.from()))
+                {
+                    passed.push(node.id());
+                }
+            }
+            if !passed.contains(&back.from()) {
+                return Err(TopologyError::NoLoop {
+                    to: back.to().into(),
+                    from: back.from().into(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn check_or_after(&self) -> Result<(), TopologyError> {
+        let place = |id: &str| self.nodes.iter().position(|n| n.id() == id);
+        for (i, node) in self.nodes.iter().enumerate() {
+            if node
+                .or_after()
+                .is_some_and(|other| place(other).is_none_or(|j| j <= i))
+            {
+                return Err(TopologyError::OrAfter(node.id().into()));
+            }
+        }
+        Ok(())
+    }
+
+    /// The lines that are no feedback: the way the sound goes the first time.
+    fn forward(&self) -> impl Iterator<Item = &Edge> {
+        self.edges.iter().filter(|e| !e.is_feedback())
+    }
+
+    /// Where the sound of the kind `kind` stops on the way from `node`: a node of its path that is no output and has no line to a
+    /// node of this kind, or `node` itself when no source of the kind reaches it.
+    fn dead_end<'a>(&'a self, node: &'a Node, kind: Kind) -> Option<&'a str> {
+        let path = self.path(kind);
+        let end = path.iter().rev().find(|n| {
+            !n.is_sink()
+                && !self
+                    .outputs_of(n.id())
+                    .filter(|e| !e.is_feedback())
+                    .any(|e| self.node(e.to()).is_some_and(|to| to.serves(kind)))
+        });
+        match end {
+            Some(end) => Some(end.id()),
+            None => (!path.iter().any(|n| n.id() == node.id())).then(|| node.id()),
+        }
     }
 
     /// Every node, in signal order.
@@ -110,8 +194,10 @@ impl Topology {
         for node in &self.nodes {
             // signal order: every node that flows into this one was already decided
             let starts = node.is_source() && node.kinds().contains(&kind);
-            let follows =
-                node.serves(kind) && self.inputs_of(node.id()).any(|e| on.contains(&e.from()));
+            let follows = node.serves(kind)
+                && self
+                    .inputs_of(node.id())
+                    .any(|e| !e.is_feedback() && on.contains(&e.from()));
             if starts || follows {
                 on.push(node.id());
             }
@@ -148,7 +234,8 @@ fn check_lines(nodes: &[Node], edges: &[Edge]) -> Result<(), TopologyError> {
         if edges.iter().any(|e| e.to() == n.id()) == n.is_source() {
             return Err(TopologyError::Inputs(n.id().into()));
         }
-        if edges.iter().any(|e| e.from() == n.id()) == n.is_sink() {
+        // a feedback is no way out
+        if edges.iter().any(|e| e.from() == n.id() && !e.is_feedback()) == n.is_sink() {
             return Err(TopologyError::Outputs(n.id().into()));
         }
     }
@@ -162,7 +249,7 @@ fn in_signal_order(mut rest: Vec<Node>, edges: &[Edge]) -> Result<Vec<Node>, Top
         let ready = rest.iter().position(|n| {
             edges
                 .iter()
-                .filter(|e| e.to() == n.id())
+                .filter(|e| e.to() == n.id() && !e.is_feedback())
                 .all(|e| order.iter().any(|o| o.id() == e.from()))
         });
         match ready {
@@ -181,7 +268,7 @@ fn on_a_loop(rest: &[Node], edges: &[Edge]) -> String {
         seen.push(at);
         match edges
             .iter()
-            .find(|e| e.to() == at && rest.iter().any(|n| n.id() == e.from()))
+            .find(|e| e.to() == at && !e.is_feedback() && rest.iter().any(|n| n.id() == e.from()))
         {
             Some(e) => at = e.from(),
             None => break,

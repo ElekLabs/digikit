@@ -1,4 +1,5 @@
 use super::*;
+use crate::topology::Proof;
 
 fn node(id: &str, kinds: &[Kind]) -> Node {
     Node {
@@ -26,7 +27,8 @@ fn line(from: &str, to: &str) -> Edge {
     Edge {
         from: from.into(),
         to: to.into(),
-        checked: true,
+        feedback: false,
+        proof: Proof::Firmware,
         open: None,
     }
 }
@@ -208,5 +210,131 @@ fn a_track_that_reaches_no_output_is_refused() {
             line("a", "out"),
         ],
     );
-    assert_eq!(got.unwrap_err(), TopologyError::NoWayOut(Kind::Analog));
+    // no source of the analog kind reaches "a"
+    assert_eq!(
+        got.unwrap_err(),
+        TopologyError::NoWayOut {
+            node: "a".into(),
+            kind: Kind::Analog
+        }
+    );
+    // the analog sound goes on only into a node of the digital tracks
+    let got = Topology::build(
+        vec![source("s", D), source("a", A), node("d", D), sink("out")],
+        vec![line("s", "d"), line("d", "out"), line("a", "out")],
+    );
+    assert!(got.is_ok());
+    let got = Topology::build(
+        vec![
+            source("s", D),
+            source("a", A),
+            node("mix", &[]),
+            node("d", D),
+            sink("out"),
+        ],
+        vec![
+            line("s", "mix"),
+            line("a", "mix"),
+            line("mix", "d"),
+            line("d", "out"),
+        ],
+    );
+    assert_eq!(
+        got.unwrap_err(),
+        TopologyError::NoWayOut {
+            node: "mix".into(),
+            kind: Kind::Analog
+        }
+    );
+}
+
+fn back(from: &str, to: &str) -> Edge {
+    Edge {
+        feedback: true,
+        ..line(from, to)
+    }
+}
+
+/// A track through a send and a block, and the block's output back into the send.
+fn looped(lines: Vec<Edge>) -> Result<Topology, TopologyError> {
+    let mut edges = vec![
+        line("s", "send"),
+        line("send", "block"),
+        line("block", "out"),
+    ];
+    edges.extend(lines);
+    Topology::build(
+        vec![
+            source("s", D),
+            node("send", &[]),
+            node("block", &[]),
+            sink("out"),
+        ],
+        edges,
+    )
+}
+
+#[test]
+fn a_marked_feedback_makes_no_loop_and_no_step_of_a_path() {
+    let g = looped(vec![back("block", "send")]).unwrap();
+    assert_eq!(ids(g.nodes()), ["s", "send", "block", "out"]);
+    assert_eq!(ids(g.path(Kind::Digital)), ["s", "send", "block", "out"]);
+    assert_eq!(g.inputs_of("send").count(), 2);
+    assert_eq!(
+        looped(vec![line("block", "send")]).unwrap_err(),
+        TopologyError::Cycle("send".into())
+    );
+}
+
+#[test]
+fn a_feedback_that_closes_no_loop_is_refused() {
+    assert_eq!(
+        looped(vec![back("s", "block")]).unwrap_err(),
+        TopologyError::NoLoop {
+            to: "block".into(),
+            from: "s".into()
+        }
+    );
+}
+
+#[test]
+fn a_feedback_is_no_way_out() {
+    let got = Topology::build(
+        vec![source("s", D), node("a", &[]), node("b", &[]), sink("out")],
+        vec![
+            line("s", "a"),
+            line("a", "b"),
+            line("a", "out"),
+            back("b", "a"),
+        ],
+    );
+    assert_eq!(got.unwrap_err(), TopologyError::Outputs("b".into()));
+}
+
+#[test]
+fn a_step_can_only_run_after_a_later_node() {
+    let with = |other: &str| {
+        let drive = Node {
+            or_after: Some(other.into()),
+            ..node("drive", &[])
+        };
+        Topology::build(
+            vec![source("s", D), drive, node("filter", &[]), sink("out")],
+            vec![
+                line("s", "drive"),
+                line("drive", "filter"),
+                line("filter", "out"),
+            ],
+        )
+    };
+    assert_eq!(
+        with("filter").unwrap().node("drive").unwrap().or_after(),
+        Some("filter")
+    );
+    for other in ["s", "drive", "gone"] {
+        assert_eq!(
+            with(other).unwrap_err(),
+            TopologyError::OrAfter("drive".into())
+        );
+    }
 }

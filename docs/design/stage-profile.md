@@ -29,7 +29,8 @@ id = "tracks"
 
 Each group also says what it belongs to: `nodes = [..]`, the nodes of the topology (`[[topology.node]]`, [device model](device-model.md)) that its
 functions run for, or `outside = "reason"` for a group that is no step of the sound. A group with neither is refused. A row of the report carries the
-same, so a view shows a sum that several nodes share with all their names and never divides it. The sends are split into the driver, chorus, delay and
+same, and both views (`wb profile report` and the workbench) show a sum that several nodes share with all their names, or the reason of
+`outside`, and never divide it. The sends are split into the driver, chorus, delay and
 reverb, the master into mix and compressor, and the voice chain into saturator, amp, srr and level (2027-01-02; the groups cover the same functions as
 before, so the sums do not change).
 
