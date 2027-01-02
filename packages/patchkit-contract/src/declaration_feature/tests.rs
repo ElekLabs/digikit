@@ -13,10 +13,10 @@ fn no_feature_needs_no_version() {
 
 #[test]
 fn each_feature_needs_the_versions_that_first_take_it() {
-    // released versions: runtime 0.21.11 refuses or does not see each field from `offered` on
-    let lists = (version(0, 21, 12), version(0, 15, 1));
+    // released versions: the first release of the MINOR takes each field in the runtime, and machines 0.15.1 acts on the lists
+    let lists = (version(0, 22, 0), version(0, 15, 1));
     for (feature, needs) in [
-        (SettingWord, (version(0, 21, 11), 0)),
+        (SettingWord, (version(0, 22, 0), 0)),
         (Offered, lists),
         (Retired, lists),
         (Depends, lists),
@@ -32,6 +32,6 @@ fn two_features_need_the_newer_of_their_versions() {
     let both: DeclarationFeatures = [KeepsLevel, SettingWord].into_iter().collect();
     assert_eq!(
         (both.runtime(), both.machines()),
-        (version(0, 21, 12), version(0, 15, 1))
+        (version(0, 22, 0), version(0, 15, 1))
     );
 }

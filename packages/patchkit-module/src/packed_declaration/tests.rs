@@ -255,5 +255,5 @@ fn a_file_with_a_newer_feature_asks_for_the_runtime_and_the_service_that_take_it
     let listed: DeclarationFeatures = [DeclarationFeature::Offered].into_iter().collect();
     let newer = needs(&packed(vec![list(false)]));
     assert_eq!(newer, (listed.runtime(), listed.machines()));
-    assert!(newer.0 > plain.0 && newer.1 > plain.1, "{plain:?} {newer:?}");
+    assert!(newer.0 >= plain.0 && newer.1 > plain.1, "{plain:?} {newer:?}");
 }

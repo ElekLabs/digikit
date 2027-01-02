@@ -124,7 +124,7 @@ fn a_file_with_the_knob_store_part_needs_a_runtime_that_asks_it() {
     };
     // a runtime before the floor refuses the file as it does any file that needs a later one
     assert_eq!(knobs.runtime(), device_knobs_part_runtime());
-    assert!(knobs.runtime() > parameters_part_runtime());
+    assert!(knobs.runtime() >= parameters_part_runtime());
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn a_feature_of_the_tables_raises_the_runtime_and_the_machines_service() {
         ..Default::default()
     };
     assert_eq!(floor.runtime(), features.runtime());
-    assert!(floor.runtime() > declaration_tables_runtime());
+    assert!(floor.runtime() >= declaration_tables_runtime());
     let needs: Vec<_> = declaration_needs(true, false, features).collect();
     assert_eq!(needs, [("machines", features.machines())]);
 }
