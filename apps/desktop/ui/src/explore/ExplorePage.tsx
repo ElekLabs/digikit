@@ -5,6 +5,10 @@ import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { LiveRun } from '@digi/workbench-core/live/live-run.ts';
+import type { TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
+import type { StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
+import type { KeyValue } from '@digi/workbench-core/storage.ts';
+import { createCaptureStages } from './path/capture-stages';
 import FirmwareCatalog, { type CatalogSelection } from './catalog/FirmwareCatalog';
 import ExploreView from './ExploreView';
 import ReleaseBar from './ReleaseBar';
@@ -33,6 +37,10 @@ export default function ExplorePage(props: {
   databasesChanged?(): void;
   liveRun?: LiveRun;
   installDebug?(): void;
+  /** What the signal path shows numbers from. */
+  captures?: TargetCaptures;
+  stageFiles: StageFiles;
+  storage: KeyValue;
 }): JSX.Element {
   const [view, setView] = createSignal<'explore' | 'catalog'>('explore');
   const [selection, setSelection] = createSignal<CatalogSelection>();
@@ -54,6 +62,10 @@ export default function ExplorePage(props: {
     installDebug: () => props.installDebug?.(),
     databasesChanged: () => props.databasesChanged?.(),
     imageFor: (source) => props.imageFor(source),
+    get captures() {
+      return props.captures;
+    },
+    stagesOf: createCaptureStages(props),
   });
 
   createComputed(

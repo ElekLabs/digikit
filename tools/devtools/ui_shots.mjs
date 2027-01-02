@@ -2,7 +2,7 @@
 // Screenshots of the desktop UI pages in the preview (`mise run wb:preview`), headless Chromium over CDP, no dependencies.
 // Each scene sets a state of the fake device through the address, optionally clicks, waits, and writes a PNG.
 //
-//   node tools/devtools/ui_shots.mjs [--out DIR (default out/runs/ui-shots/STAMP)] [--prefix before] [--url http://127.0.0.1:5199/] [--scale 1] [scene ...]
+//   node tools/devtools/ui_shots.mjs [--out DIR (default out/runs/ui-shots/STAMP)] [--prefix before] [--url http://127.0.0.1:5199/] [--scale 1] [--capture dk.profile.json] [scene ...]
 //   node tools/devtools/ui_shots.mjs --list
 // With no scene names every scene runs. A scene whose step fails still gets its picture (the failure is printed): a missing control is
 // itself what a before/after pair shows.
@@ -16,7 +16,7 @@ const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i < 0 ? fallback : args[i + 1];
 };
-const valueFlags = new Set(['--out', '--prefix', '--url', '--scale', '--chrome', '--port']);
+const valueFlags = new Set(['--out', '--prefix', '--url', '--scale', '--chrome', '--port', '--capture']);
 const names = args.filter((a, i) => !a.startsWith('--') && !valueFlags.has(args[i - 1] ?? ''));
 const base = opt('url', 'http://127.0.0.1:5199/');
 const stamp = new Date()
@@ -266,6 +266,29 @@ const explore = async (p, text) => {
   await p.until("document.querySelector('.explore-list')", 'No results');
 };
 
+/** The Path view with a box selected; `--capture FILE` gives the numbers of that recording to the emulator target.
+ * `modules`: an effect module runs in each place; `analog`: the first analog track is chosen. */
+const signalPathShot = async (p) => {
+  await explore(p);
+  const capture = opt('capture');
+  if (capture) {
+    await p.eval("window.__sim.selectTarget({ kind: 'emulator' })");
+    await p.eval(`window.__capture(${fs.readFileSync(capture, 'utf8')})`);
+  }
+  if (await p.eval("location.search.includes('modules')")) {
+    await p.eval("window.__sim.selectTarget({ kind: 'emulator' })");
+    await p.eval(
+      "window.__sim.sim.effects = [{ name: 'ascend', route: 'send' }, { name: 'freqshift', route: 'master' }]",
+    );
+  }
+  await p.click('Path', '[role=radio]');
+  await p.until("document.querySelector('.path-box')", 'No signal path');
+  if (await p.eval("location.search.includes('noTarget')")) await p.eval("window.__sim.selectTarget({ kind: 'none' })");
+  if (await p.eval("location.search.includes('analog')")) await p.click(/^Track 9/, '.path-tracks [role=option]');
+  await p.click(/^Filter/, '.path-box');
+  await p.wait(600);
+};
+
 const SCENES = [
   ...analyzerScenes,
   { name: 'explore-empty', q: 'page=explore', size: WIDE, steps: (p) => explore(p) },
@@ -296,6 +319,20 @@ const SCENES = [
     size: WIDE,
     steps: (p) => explore(p, 'demo'),
   },
+  ...['dt2', 'dn2', 'st'].flatMap((device) =>
+    [
+      [1200, 800],
+      [800, 900],
+    ].map((size) => ({
+      name: `path-${device}-${size[0]}`,
+      q: `page=explore&pathDevice=${device}`,
+      size,
+      steps: signalPathShot,
+    })),
+  ),
+  { name: 'path-modules', q: 'page=explore&pathDevice=dt2&modules', size: [1200, 800], steps: signalPathShot },
+  { name: 'path-st-analog', q: 'page=explore&pathDevice=st&analog', size: [1200, 800], steps: signalPathShot },
+  { name: 'path-no-target', q: 'page=explore&pathDevice=dt2&noTarget', size: [1200, 800], steps: signalPathShot },
   {
     name: 'performance-emulator',
     q: '',

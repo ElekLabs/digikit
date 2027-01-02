@@ -1,0 +1,219 @@
+.path-frame {
+  container-type: inline-size;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.path-view {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.explore-split.path .explore-page {
+  flex: 0 0 min(30%, 340px);
+  padding: 16px;
+  border-left: 1px solid var(--line);
+}
+.path-tracks {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  list-style: none;
+  border-right: 1px solid var(--line);
+}
+.path-tracks button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.path-tracks button[aria-selected='true'] {
+  border-color: var(--action);
+  background: var(--panel-3);
+}
+.path-tracks small {
+  color: var(--ink-3);
+}
+.path-main {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  overflow: auto;
+}
+.explore-split.path .explore-page p {
+  margin: 8px 0;
+}
+.path-load p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+}
+.path-load .path-shared {
+  display: block;
+}
+.path-load .seg-boxes {
+  background: var(--ink-3);
+}
+.path-picture {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  padding-right: 8px;
+}
+.path-column {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+}
+.path-column h3 {
+  margin: 6px 0 14px;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.path-column ol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.path-column li {
+  position: relative;
+}
+/* the line and the arrow head to the next box of the column */
+.path-column li[data-next]::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: 14px;
+  border-left: 1px solid var(--ink-3);
+}
+.path-column li[data-next]::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 9px);
+  left: calc(50% - 3.5px);
+  border: 4px solid transparent;
+  border-top: 5px solid var(--ink-3);
+  border-bottom: 0;
+}
+.path-column li[data-next='dashed']::before {
+  border-left-style: dashed;
+}
+.path-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 58px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-s);
+  color: var(--ink);
+  background: var(--panel-2);
+  font: inherit;
+  text-align: left;
+}
+/* the small steps: all of one form */
+.path-box.low {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  font-size: var(--t-xs);
+  line-height: 1.15;
+}
+.path-name {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.path-box.low .path-name {
+  font-weight: 400;
+}
+/* a line above the first send, where the straight line to the mixer passes */
+.path-column.sends ol {
+  padding-top: 72px;
+}
+.path-number {
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.path-box small {
+  color: var(--ink-3);
+}
+.path-box.module small {
+  color: var(--action);
+}
+.path-box.module {
+  border-left: 4px solid var(--action);
+  border-top-right-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.path-box.unchecked {
+  border-style: dashed;
+}
+.path-box[aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--panel-3);
+  outline: 1px solid var(--action);
+}
+.path-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.path-line {
+  fill: none;
+  stroke: var(--ink-3);
+  marker-end: url('#path-arrow');
+}
+.path-line.unchecked {
+  stroke-dasharray: 4 3;
+}
+.path-lines marker path {
+  fill: var(--ink-3);
+}
+/* a narrow view: the tracks stand above the picture, so that the columns keep their room */
+@container (width < 560px) {
+  .path-view {
+    flex-direction: column;
+  }
+  .path-view .path-tracks {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .path-view .path-box {
+    padding-inline: 6px;
+  }
+}

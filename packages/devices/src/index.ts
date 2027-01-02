@@ -12,6 +12,7 @@ export type {
   Registry,
   SlotStorage,
   Storage,
+  TrackGroup,
 } from './parse.ts';
 export { normalizeKeyName } from './panel-keys.ts';
 export type { PanelKey, PanelKeys } from './panel-keys.ts';

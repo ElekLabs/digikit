@@ -5,7 +5,7 @@ import './usage-bar.css';
 export interface UsagePart {
   /** The colour class (`seg-<key>`): a store category, `overhead`, `others`, `preview` or `free`. */
   key: string;
-  bytes: number;
+  size: number;
   /** The tooltip of the part on the bar. */
   title: string;
   /** The legend line. */
@@ -22,12 +22,12 @@ export default function UsageBar(props: {
   /** The bar is over its limit. */
   over?: boolean;
 }): JSX.Element {
-  const pct = (bytes: number): string => `${props.base > 0 ? (100 * bytes) / props.base : 0}%`;
+  const pct = (size: number): string => `${props.base > 0 ? (100 * size) / props.base : 0}%`;
   return (
     <div class="usagebox">
       <div class="usage" classList={{ over: props.over }} role="img" aria-label={props.label}>
         <For each={props.parts}>
-          {(x) => <span class={`seg seg-${x.key}`} style={{ 'flex-basis': pct(x.bytes) }} title={x.title} />}
+          {(x) => <span class={`seg seg-${x.key}`} style={{ 'flex-basis': pct(x.size) }} title={x.title} />}
         </For>
       </div>
       <ul class="legend">

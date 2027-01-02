@@ -117,6 +117,7 @@ import ExplorePage, { catalogUnavailable, exploreUnavailable, type ExploreReques
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
 import { stageFiles } from './profile/stage-files';
+import { createTargetCaptures, type TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import TitleBar from './TitleBar';
 import RemotePage from './remote/RemotePage';
 import RemoteAudio from './remote/RemoteAudio';
@@ -155,6 +156,8 @@ export interface WorkbenchShellOptions {
   initialDockHeight?: number;
   /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
   utilizationSeed?: (now: number) => UtilizationPoint[];
+  /** The preview only: captures of the sound chip that the app starts with. */
+  targetCaptures?: TargetCaptures;
   /** The host could not name its edition: the app runs as the user edition and says so in an error notice. */
   editionFailure?: Error;
 }
@@ -205,6 +208,7 @@ export default function WorkbenchShell(
   const setFirmwareError = (text: string, cause?: unknown) =>
     text ? notices.post({ key: 'firmware', tone: 'error', text }, cause) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
+  const targetCaptures = untrack(() => props.targetCaptures) ?? createTargetCaptures();
   // the dock's views with code of their own: the shell holds each load, for the dock moves a view from side to side while it loads
   const PerformancePanel = deferredView(() => import('./profile/PerformancePanel'), 'Opening performance history…');
   const AnalyzerPanel = deferredView(() => import('./analyzer/AnalyzerPanel'), 'Opening analyzer…');
@@ -1246,6 +1250,9 @@ export default function WorkbenchShell(
                   databasesChanged={functionLocator.forget}
                   liveRun={liveRun}
                   installDebug={installDebug}
+                  captures={targetCaptures}
+                  stageFiles={stageFiles}
+                  storage={app.storage}
                 />
                 <Show when={page() === 'firmware'}>
                   <FirmwarePage />
@@ -1279,6 +1286,7 @@ export default function WorkbenchShell(
                   host={props.host}
                   profiler={profiler}
                   stageFiles={stageFiles}
+                  captures={targetCaptures}
                   visible={workspacePage()}
                   liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}
                   savedCapture={savedPerformance.current()}

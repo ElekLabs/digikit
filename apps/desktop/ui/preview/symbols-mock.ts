@@ -2,6 +2,8 @@ import { previewHome } from './preview-home';
 import type { SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createFirmwareSymbols } from '../src/firmware/firmware-symbols';
+import { stockFirmware } from '@digi/devices';
+import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
 
 export const previewSymbolImage = { device: 'dt2', firmware: '1.17', sha256: 'a'.repeat(64) };
@@ -19,8 +21,14 @@ const releases = [
 }));
 
 /** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
-export function createPreviewSymbols(withReleases = false, noMain = false): SymbolsHost {
-  return { ...createSymbols(withReleases), explore: createFakeExplore({ noMain, filler: 1500 }) };
+export function createPreviewSymbols(withReleases = false, noMain = false, pathDevice?: string | null): SymbolsHost {
+  const explore = createFakeExplore({ noMain, filler: 1500 });
+  const device = registry.devices.find((candidate) => candidate.id === pathDevice);
+  const stock = device && stockFirmware(device);
+  // the signal path is of a real release: a capture names the firmware by its hash
+  if (device && stock)
+    explore.releases = async () => [{ device: device.id, firmware: stock.version, sha256: stock.sha256 }];
+  return { ...createSymbols(withReleases), explore };
 }
 
 function createSymbols(withReleases: boolean): SymbolsHost {

@@ -9,6 +9,7 @@ import type { PerformanceCapture } from '@digi/workbench-core/profile/performanc
 import ProfilePanel from '../profile/ProfilePanel';
 import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import CalibrationPanel from '../profile/calibration/CalibrationPanel';
+import type { TargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import { createCalibrationHub } from '../profile/calibration/calibration-hub';
 import type { StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
@@ -24,6 +25,7 @@ export default function SidePanels(props: {
   profiler?: ProfilerLoan;
   /** The files of the stage profile, passed on to the Profile panel. */
   stageFiles: StageFiles;
+  captures?: TargetCaptures;
   visible: boolean;
   active?: boolean;
   /** The emulator's boot is under way (the controller's job, the firmware's load or the workspace's card): the same fact for every tab. */
@@ -249,6 +251,7 @@ export default function SidePanels(props: {
             host={props.host}
             profiler={props.profiler}
             stageFiles={props.stageFiles}
+            captures={props.captures}
             hub={hub}
             tabpanel={tabpanel('profile')}
           />

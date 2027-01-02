@@ -88,6 +88,13 @@ export function stockFirmware(device: Pick<DeviceRecord, 'acceptance' | 'firmwar
   return version ? device.firmware.find((f) => f.version === version) : device.firmware[device.firmware.length - 1];
 }
 
+/** `[[track]]`: tracks of one kind (`digital`, `analog`, `fx`). `name` has `{n}` for the number when there are several. */
+export interface TrackGroup {
+  kind: string;
+  count: number;
+  name: string;
+}
+
 /** `identity`: `[device]` + `[capabilities]`; `patchable`: also `[patch]`; `runtime`: also `[digikit]`. */
 export type Level = 'identity' | 'patchable' | 'runtime';
 
@@ -122,6 +129,8 @@ export interface DeviceRecord {
   /** Parameter kind to raw word mapping, by verified firmware port version. */
   parameterWatches?: Readonly<Record<string, Readonly<Record<string, ParameterWatchEntry>>>>;
   firmware: readonly Firmware[];
+  /** `[[track]]` in file order, which is the order of the track numbers; empty when the file has none. */
+  tracks: readonly TrackGroup[];
   /** `[patch_sets]`: the module ids of each named set (`device`, `emulator`); empty when the file has none. */
   patchSets: Readonly<Record<string, readonly string[]>>;
 }
@@ -392,6 +401,18 @@ function parameterWatches(file: string, v: unknown, firmware: readonly Firmware[
   );
 }
 
+function trackGroups(file: string, v: unknown): TrackGroup[] {
+  if (v === undefined) return [];
+  return need(file, '[[track]]', v, Array.isArray).map((entry: unknown) => {
+    const t = need(file, '[[track]]', entry, isTable);
+    return {
+      kind: need(file, '[[track]] kind', t.kind, isString),
+      count: t.count === undefined ? 1 : need(file, '[[track]] count', t.count, isInt),
+      name: need(file, '[[track]] name', t.name, isString),
+    };
+  });
+}
+
 function panelKeysOf(files: Readonly<Record<string, string>>, file: string): PanelKeys {
   const ledFile = file.replace(/\.toml$/, '-leds.toml');
   return parsePanelKeys(ledFile, files[ledFile]);
@@ -421,6 +442,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       capabilities: caps,
       container: container(file, doc.container, caps),
       firmware: fw,
+      tracks: trackGroups(file, doc.track),
       patchSets: patchSets(file, doc.patch_sets),
       limits: {
         ...limits(file, doc.limits),

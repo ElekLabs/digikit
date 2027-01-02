@@ -26,6 +26,7 @@ import { previewSessions } from './remote-mock';
 import { previewUtilizationSeed } from './emulator-mock';
 import { previewLog } from './runtime-log-mock';
 import { createPreviewNames } from './runtime-names-mock';
+import { createTargetCaptures } from '@digi/workbench-core/profile/target-captures.ts';
 import { PARAMS, SAMPLES_ROOT, bindSimApp, control, sim } from './sim';
 
 export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment> {
@@ -60,7 +61,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     rpc,
     library: fixture.library,
     analyzer: createPreviewAnalyzer(),
-    symbols: createPreviewSymbols(query.has('symbolReleases'), query.has('noMainDb')),
+    symbols: createPreviewSymbols(query.has('symbolReleases'), query.has('noMainDb'), query.get('pathDevice')),
   };
   const storage = localStorageKeyValue();
   if (sim.folder === 'none') storage.remove(SAMPLE_FOLDER_KEY);
@@ -89,12 +90,17 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
   }
   if (query.has('mode')) apps.app.state.setMode(sim.mode);
   (window as unknown as { __sim: typeof control }).__sim = control;
+  // a shot gives the signal path a recorded `dk.profile/1` capture
+  const targetCaptures = createTargetCaptures();
+  (window as unknown as { __capture: (profile: object) => void }).__capture = (profile) =>
+    targetCaptures.keep(apps.app.target.target(), profile);
 
   return {
     host,
     apps: query.has('defmods') ? { ...apps, firmware: previewFirmware(apps) } : apps,
     options: {
       browserPreview: true,
+      targetCaptures,
       moduleChannels: createPreviewChannels(
         previewSettingsSchemas(),
         ({ module, current }) => bindModuleFiles(module.name, apps.app.target.bindSession(), current),

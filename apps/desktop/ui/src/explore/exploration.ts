@@ -9,6 +9,7 @@ import type {
   FirmwareQuery,
   FirmwareRow,
 } from '@digi/workbench-core/host/firmware-index.ts';
+import { loadedEffects } from '@digi/workbench-core/calibration/effects.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { LiveRun } from '@digi/workbench-core/live/live-run.ts';
@@ -17,13 +18,19 @@ import { LatestAnswer } from './latest-answer';
 import { createRunning } from './live/running';
 import { runningRows } from './live/running-rows';
 import { createRunningView } from './live/running-view';
+import { createPathExploration, type PathExplorationDeps } from './path/path-exploration';
 import { createMapExploration } from './map/map-exploration';
 import { ResultPages } from './result-pages';
 import { shownPage, shownResults } from './shown-answer';
 
 /** `via` is the parameter the person came from, whose path the function page draws. */
 export type ExploreItem =
-  { kind: 'function'; cpu: FirmwareCpu; entry: number; via?: string } | { kind: 'parameter'; id: string };
+  | { kind: 'function'; cpu: FirmwareCpu; entry: number; via?: string }
+  | { kind: 'parameter'; id: string }
+  /** A box of the signal path, by its node id. */
+  | { kind: 'stage'; id: string };
+
+export type ExploreMode = 'list' | 'map' | 'path';
 
 /** One question's list on screen. */
 export interface ResultView {
@@ -43,7 +50,7 @@ export interface ResultView {
   place: { scrollTop: number; cursor: number };
 }
 
-export interface ExploreDeps {
+export interface ExploreDeps extends Pick<PathExplorationDeps, 'captures' | 'stagesOf'> {
   host?: FirmwareExploreHost;
   source?: TargetBinding;
   imageRevision?: unknown;
@@ -60,6 +67,7 @@ export type Exploration = ReturnType<typeof createExploration>;
 
 export function createExploration(deps: ExploreDeps) {
   const [visited, setVisited] = createSignal(false);
+  const [mode, setMode] = createSignal<ExploreMode>('list');
   const [chosen, setChosen] = createSignal<string>();
   const [text, setText] = createSignal('');
   const [cpu, setCpu] = createSignal<FirmwareCpu>();
@@ -148,7 +156,8 @@ export function createExploration(deps: ExploreDeps) {
       const sha256 = release();
       const open = item();
       const host = deps.host;
-      return !!host && !!sha256 && !!open && { host, sha256, open, check: checks() };
+      // a box of the path needs no answer of the host
+      return !!host && !!sha256 && !!open && open.kind !== 'stage' && { host, sha256, open, check: checks() };
     },
     async ({ host: from, sha256, open }) => {
       try {
@@ -188,6 +197,7 @@ export function createExploration(deps: ExploreDeps) {
   };
   const close = () => setItem(undefined);
   const map = createMapExploration({
+    mode,
     host: () => deps.host,
     release,
     databases,
@@ -196,6 +206,21 @@ export function createExploration(deps: ExploreDeps) {
     text,
     open,
     close,
+  });
+
+  const path = createPathExploration({
+    release: () => (settled(releases) ?? []).find((entry) => entry.sha256 === release()),
+    target: () => (deps.source?.target.kind === 'none' ? undefined : deps.source?.target),
+    get captures() {
+      return deps.captures;
+    },
+    stagesOf: deps.stagesOf,
+    effects: () => {
+      const source = deps.source;
+      void deps.imageRevision;
+      if (mode() !== 'path' || !source || source.target.kind === 'none') return;
+      return source.session().then(async (session) => loadedEffects(await session.modules()));
+    },
   });
 
   const running = createRunning(
@@ -218,6 +243,9 @@ export function createExploration(deps: ExploreDeps) {
   });
 
   return {
+    mode,
+    setMode,
+    path,
     map,
     running,
     runningList,

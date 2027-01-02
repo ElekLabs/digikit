@@ -3,11 +3,15 @@ import { Match, Show, Switch, type JSX } from 'solid-js';
 import FunctionPage from './FunctionPage';
 import ParameterPage from './ParameterPage';
 import RunningFacts from './live/RunningFacts';
+import StagePage from './path/StagePage';
 import type { Exploration } from './exploration';
 
 export default function DetailPage(props: { exploration: Exploration }): JSX.Element {
   return (
     <Switch>
+      <Match when={props.exploration.item()?.kind === 'stage'}>
+        <StagePage exploration={props.exploration} />
+      </Match>
       <Match when={props.exploration.page()?.function}>
         {(found) => (
           <FunctionPage
