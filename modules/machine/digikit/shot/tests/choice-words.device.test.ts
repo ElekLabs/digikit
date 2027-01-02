@@ -12,6 +12,7 @@ import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { MS, encoder, resolveInputs, scheduledTurns } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
+import { FINE_GLIDE, blockGlide, glideDifferences, valueDifferences, type Glide } from './choice-glide.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { NOTE_SECONDS, tapMode, toneWav } from './wave-playhead.ts';
 
@@ -31,12 +32,17 @@ type Device = 'dt2' | 'dn2' | 'st';
 type Rt = ReturnType<ReturnType<typeof runtimeRig>['fresh']>['runtime'];
 type Events = Awaited<ReturnType<Rt['listen']>>;
 
-/** The firmware's smoothed copy of the tracks' knob words (finding 04, "The smoother"): where track 1 begins, the bytes of a track and the bytes before its words. */
-const ROWS: Record<Device, { smoothed: number; row: number; header: number }> = {
-  dt2: { smoothed: 0x80005b50, row: 0x8e, header: 0x22 },
-  dn2: { smoothed: 0x800068e4, row: 0xca, header: 0x22 },
-  st: { smoothed: 0x80006348, row: 0x8e, header: 0x1c },
+/**
+ * The firmware's smoothed copy of the tracks' knob words and the raw copy that it smooths (finding 04, "The smoother"): where track 1 begins in each, the bytes of a
+ * track and the bytes before its words.
+ */
+const ROWS: Record<Device, { smoothed: number; raw: number; row: number; header: number }> = {
+  dt2: { smoothed: 0x80005b50, raw: 0x80003340, row: 0x8e, header: 0x22 },
+  dn2: { smoothed: 0x800068e4, raw: 0x80003af0, row: 0xca, header: 0x22 },
+  st: { smoothed: 0x80006348, raw: 0x800021b0, row: 0x8e, header: 0x1c },
 };
+/** Reads a block where the words are followed by the values that they take in turn. */
+const FINE = 20;
 
 const hex = (values: number[]) => {
   const runs: [string, number][] = [];
@@ -112,31 +118,18 @@ async function blocks(rt: Rt, addresses: number[], count: number, every = BLOCK)
  */
 const CHOICE_CC: Record<Device, Partial<Record<number, number>>> = { dt2: { 1: 17, 5: 21 }, dn2: { 5: 45 }, st: { 1: 21, 4: 23 } };
 
-/** Values that one boot's reads may miss: the interrupt that a busy firmware runs late is followed by the next one closer than two reads. */
-const MISSED = 2;
-
 /**
- * Do two boots show one word take the same values in the same order? All but `MISSED` values of each list are in the other, in order. A word that the frame builder
- * writes to and fro (two values) is judged by its values, as the first of the two depends on where the reads began.
+ * Every word of the stock track's smoothed row while the words that would be choices on SHOT (`slots`, knob positions) are moved: by the knob, by MIDI and by an LFO
+ * that each note starts again. The words are read `FINE` times a block. For a MIDI byte and a note the emulator is paused while it is sent, so the first read is
+ * before the firmware takes it: a running emulator goes on for some blocks between two calls, and the glide would be read from a later step.
+ * - MIDI: each word once a block, from the block in which the firmware takes the control change, and how many blocks late the first step comes (`late`: the
+ *   smoother steps once a block, so 0 is the first block that it can).
+ * - LFO: the values that each word takes in turn, without the value at rest (the LFO starts from where it stood): the place of a note's LFO in a block depends on how
+ *   busy the firmware is.
+ * - knob: each word at rest, turned to the end of its range (how many counts the firmware takes of a turn depends on how busy it is).
  */
-function sameValues(a: number[], b: number[]): boolean {
-  if (new Set(a).size <= 2 && new Set(b).size <= 2) return [...new Set(a)].toSorted().join() === [...new Set(b)].toSorted().join();
-  const inOrder = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++) inOrder[i]![j] = a[i - 1] === b[j - 1] ? inOrder[i - 1]![j - 1]! + 1 : Math.max(inOrder[i - 1]![j]!, inOrder[i]![j - 1]!);
-  return Math.max(a.length, b.length) - inOrder[a.length]![b.length]! <= MISSED;
-}
-
-/**
- * Every word of the stock track's smoothed row, block by block, while the words that would be choices on SHOT (`slots`, knob positions) are moved: by the knob, by
- * MIDI and by an LFO that each note starts again. The block at which the firmware takes a key or a MIDI byte, and the place in a block of a write, depend on how busy
- * it is, so the words are read many times a block and compared by the values that they take in turn:
- * - MIDI: every value of each word after the new value is sent.
- * - LFO: the same, without the value at rest (the LFO starts from where it stood).
- * - knob: each word at rest, after a turn to the end of its range (how many counts the firmware takes depends on the same).
- */
-async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[]): Promise<Record<string, number[][]>> {
-  const { smoothed, row, header } = ROWS[device];
+async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[]): Promise<{ words: Record<string, number[][]>; glides: Record<string, Glide> }> {
+  const { smoothed, raw, row, header } = ROWS[device];
   // the Digitone II has a row for each voice, not for each track: the stock track's first note takes the first voice
   const trackRow = device === 'dn2' ? 0 : STOCK_TRACK - 1;
   const addresses = Array.from({ length: (row - header) / 2 }, (_, i) => smoothed + row * trackRow + header + 2 * i);
@@ -148,15 +141,29 @@ async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[
   const cc = (n: number, v: number) => send(0xb0, n, v);
   const note = () => send(0x90, 60, 100);
   const stored = async (slot: number) => soundWord(rt, device, STOCK_TRACK, knobIndex(device, slot));
-  // twenty reads a block: the frame builder writes some words twice, a part of a block apart
-  const fine = (read: number[], count: number) => blocks(rt, read, count * 20, BLOCK / 20);
+  // some words are written twice, a part of a block apart
+  const fine = (read: number[], count: number, perBlock = FINE) => blocks(rt, read, count * perBlock, BLOCK / perBlock);
   /** The values that each word takes in turn over `rows`. */
   const inTurn = (rows: number[][]) => rows[0]!.map((_, i) => rows.map((r) => r[i]!).filter((v, n, all) => n === 0 || v !== all[n - 1]));
-  /** `inTurn` over 300 blocks after `act`, the value before it first. */
-  const after = async (act: () => Promise<unknown>, read = addresses) => {
-    const before = await blocks(rt, read, 1);
-    await act();
-    return inTurn([...before, ...(await fine(read, 300))]).map((values) => values.slice(0, 200));
+  /** The reads of `read` over 300 blocks from before the firmware takes `act`. */
+  const whole = async (act: () => Promise<unknown>, read: number[], perBlock = FINE) => {
+    await rpc(session, 'run.mode', { mode: 'paused' });
+    try {
+      await act();
+      return await fine(read, 300, perBlock);
+    } finally {
+      await rpc(session, 'run.mode', { mode: 'free' });
+    }
+  };
+  const glides: Record<string, Glide> = {};
+  /** The glide by control change `n` to `v` of the word of knob `slot`, each word once a block (`blockGlide`). */
+  const glide = async (slot: number, n: number, v: number) => {
+    const word = knobIndex(device, slot);
+    const rows = await whole(() => cc(n, v), [...addresses, raw + row * trackRow + header + 2 * word], FINE_GLIDE);
+    const { words, late, taken, first } = blockGlide(rows, word);
+    console.info(`choice-words ${device}: midi ${slot}: ${first - taken} reads from the control change to the first step, ${FINE_GLIDE} a block`);
+    glides[`midi ${slot}`] = { words, late };
+    return words;
   };
   /** The words at rest: the filter holds the sound. */
   const rest = () => blocks(rt, addresses.slice(0, 1), 3000);
@@ -179,8 +186,11 @@ async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[
       // to the end of the range; a word that is at that end goes to the other
       for (const detents of before >> 8 > 1 ? [-16, 16] : [16, -16]) {
         const turns = Array.from({ length: 40 }, (_, i) => ({ at_instr: (i + 1) * 10 * MS, turn: encoder(`ENC ${'ABCDEFGH'[slot]!}`), detents }));
-        await session.client.inputSchedule(turns, true);
-        await rest();
+        for (let was = -1; was !== (await stored(slot)); ) {
+          was = await stored(slot);
+          await session.client.inputSchedule(turns, true);
+          await rest();
+        }
         if ((await stored(slot)) !== before) break;
       }
       expect(await stored(slot), `the knob moves the word of knob ${slot} of the stock track`).not.toBe(before);
@@ -191,7 +201,7 @@ async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[
     const n = CHOICE_CC[device][slot];
     if (n === undefined) continue;
     const before = await stored(slot);
-    out[`midi ${slot}`] = await after(() => cc(n, before >> 8 > 1 ? 0 : 3));
+    out[`midi ${slot}`] = await glide(slot, n, before >> 8 > 1 ? 0 : 3);
     expect(await stored(slot), `MIDI moves the word of knob ${slot} of the stock track`).not.toBe(before);
     await rest();
   }
@@ -202,12 +212,12 @@ async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[
     for (const [lfo, v] of [[LFO_SPEED_CC, 112], [103, 5], [105, knobIndex(device, slot)], [107, 0], [108, 1], [109, 127]] as const) await cc(lfo, v);
     await send(0x80, 60, 0);
     await rest();
-    out[`lfo ${slot}`] = (await after(note, lfoAddresses)).map((values) => values.slice(1));
+    out[`lfo ${slot}`] = inTurn(await whole(note, lfoAddresses)).map((values) => values.slice(1, 200));
     await cc(109, 64);
     await rest();
   }
   await send(0x80, 60, 0);
-  return out;
+  return { words: out, glides };
 }
 
 for (const device of ['dt2', 'dn2', 'st'] as const) {
@@ -223,7 +233,7 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
     const slots = profile.adapter?.machine?.param_slots ?? profile.modules.knobs.param_slots;
     // the knob positions that SMP and PLAY of SHOT take
     const choiceSlots = [slots[0]!, slots[3]!];
-    let withService: Record<string, number[][]> = {};
+    let withService: Awaited<ReturnType<typeof stockGlide>> = { words: {}, glides: {} };
 
     test(`PLAY and SMP go whole to the voice on the ${device}`, async () => {
       const rt = handle.runtime;
@@ -413,19 +423,21 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
     test(`a stock track glides bit for bit as without the service on the ${device}`, async () => {
       const rt = stockHandle.runtime;
       await expectRuntimeBoot(rt);
-      const without = await stockGlide(device, rt, await rt.listen({ fromBoot: true }), choiceSlots);
+      const { words: without, glides } = await stockGlide(device, rt, await rt.listen({ fromBoot: true }), choiceSlots);
       const still = Object.entries(without).filter(([run, words]) => !run.startsWith('knob') && words.every((values) => new Set(values).size <= 2));
       expect(still.map(([run]) => run), 'in every run a word glides over many values').toEqual([]);
-      expect(Object.keys(withService)).toEqual(Object.keys(without));
+      expect(Object.keys(withService.words)).toEqual(Object.keys(without));
       // on the Digitone II the voice and the LFO's place at a note differ from boot to boot, also with the copy taken out: of an LFO run only that the LFO moves a
       // choice's word, in some voice, can be compared
       const byMove = (run: string) => device === 'dn2' && run.startsWith('lfo');
       const moved = (words: number[][]) => words.some((values) => values.length > 2);
       for (const [run, words] of Object.entries(without)) {
-        const got = withService[run]!;
+        const got = withService.words[run]!;
         const differ = byMove(run)
           ? [moved(words), moved(got)].flatMap((ok, side) => (ok ? [] : [`the LFO moves no choice's word ${side ? 'with' : 'without'} the service`]))
-          : words.flatMap((values, i) => (sameValues(values, got[i]!) ? [] : [`word ${i}: without ${values.slice(0, 12).join(' ')} with ${got[i]!.slice(0, 12).join(' ')}`]));
+          : run.startsWith('midi')
+            ? glideDifferences(glides[run]!, withService.glides[run]!)
+            : valueDifferences(words, got);
         expect.soft(differ, `${run}: every word of the stock track`).toEqual([]);
       }
     }, 900_000);
