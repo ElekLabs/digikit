@@ -1,7 +1,7 @@
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { expect, test } from 'vitest';
 
-import cases from '../gen/track-names.json';
+import cases from '../gen/track-names.json' with { type: 'json' };
 
 test('dk_track_name gives each track the name of the device model, in capitals', () => {
   const harness = buildCHarness({
