@@ -1,6 +1,6 @@
 //! [`Node`]: one box of the topology.
 
-use super::Proof;
+use super::{NodeKind, Proof};
 use crate::track::Kind;
 
 /// Whose a node is.
@@ -17,6 +17,7 @@ pub enum Owner {
 pub struct Node {
     pub(super) id: String,
     pub(super) name: String,
+    pub(super) kind: NodeKind,
     pub(super) stage: Option<String>,
     pub(super) kinds: Vec<Kind>,
     pub(super) part: Option<String>,
@@ -40,6 +41,11 @@ impl Node {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// What the step does.
+    pub fn kind(&self) -> NodeKind {
+        self.kind
     }
 
     /// The chain stage that runs it; `None` for an analog circuit, which no processor runs.

@@ -48,6 +48,7 @@ send = 0
 [[topology.node]]
 id = "track.filter"
 name = "Filter"
+kind = "filter"
 stage = "master"
 tracks = ["digital"]
 part = "track.filter"
@@ -59,6 +60,7 @@ evidence = "e"
 [[topology.node]]
 id = "master.module"
 name = "Effect"
+kind = "filter"
 site = "master"
 evidence = "e"
 from = [{ node = "track.filter", proof = "manual", evidence = "m", open = "a capture" }]
@@ -66,6 +68,7 @@ from = [{ node = "track.filter", proof = "manual", evidence = "m", open = "a cap
 [[topology.node]]
 id = "box"
 name = "Box"
+kind = "filter"
 analog = true
 sink = true
 proof = "none"
@@ -126,6 +129,7 @@ fn a_node_that_says_something_wrong_is_refused_with_its_id() {
             "tracks = [\"analog\"]\npart",
             "no \"analog\" track",
         ),
+        ("kind = \"filter\"\n", "kind = \"wah\"\n", "no kind \"wah\""),
         (
             "tracks = [\"digital\"]\npart",
             "tracks = [\"fx\"]\npart",

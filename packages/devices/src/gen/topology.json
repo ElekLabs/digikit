@@ -158,6 +158,7 @@
       {
         "analog": false,
         "id": "track.machine",
+        "kind": "machine",
         "name": "Machine",
         "owner": "stock",
         "part": "track.machine",
@@ -169,6 +170,7 @@
       {
         "analog": false,
         "id": "track.bit_reduction",
+        "kind": "bit_reduction",
         "name": "Bit reduction",
         "owner": "stock",
         "part": "track.sends_and_drive",
@@ -181,6 +183,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.overdrive",
         "id": "track.overdrive",
+        "kind": "overdrive",
         "name": "Overdrive",
         "orAfter": "track.filter",
         "owner": "stock",
@@ -195,6 +198,7 @@
         "analog": false,
         "fn": "dsp.stage.fn.held_sample",
         "id": "track.srr",
+        "kind": "sample_rate_reduction",
         "name": "Sample rate reduction",
         "orAfter": "track.filter",
         "owner": "stock",
@@ -208,6 +212,7 @@
       {
         "analog": false,
         "id": "track.base_width",
+        "kind": "base_width",
         "name": "Base-width filter",
         "orAfter": "track.filter",
         "owner": "stock",
@@ -221,6 +226,7 @@
       {
         "analog": false,
         "id": "track.filter",
+        "kind": "filter",
         "name": "Filter",
         "owner": "stock",
         "part": "track.filter",
@@ -233,6 +239,7 @@
         "analog": false,
         "fn": "dsp.stage.fn.gain_stage",
         "id": "track.amp",
+        "kind": "amp",
         "name": "Amp envelope",
         "owner": "stock",
         "part": "track.amp",
@@ -244,6 +251,7 @@
       {
         "analog": false,
         "id": "track.pan",
+        "kind": "pan",
         "name": "Pan",
         "owner": "stock",
         "part": "track.amp",
@@ -255,6 +263,7 @@
       {
         "analog": false,
         "id": "track.level",
+        "kind": "level",
         "name": "Track level",
         "owner": "stock",
         "proof": "firmware",
@@ -265,6 +274,7 @@
       {
         "analog": false,
         "id": "input.lr",
+        "kind": "input",
         "name": "Inputs L/R",
         "owner": "stock",
         "proof": "firmware",
@@ -273,6 +283,7 @@
       {
         "analog": false,
         "id": "send.chorus",
+        "kind": "chorus",
         "name": "Chorus",
         "owner": "stock",
         "proof": "firmware",
@@ -281,6 +292,7 @@
       {
         "analog": false,
         "id": "send.delay",
+        "kind": "delay",
         "name": "Delay",
         "owner": "stock",
         "proof": "firmware",
@@ -289,6 +301,7 @@
       {
         "analog": false,
         "id": "send.reverb",
+        "kind": "reverb",
         "name": "Reverb",
         "owner": "stock",
         "proof": "firmware",
@@ -297,6 +310,7 @@
       {
         "analog": false,
         "id": "send.module",
+        "kind": "effect",
         "name": "Send effect",
         "owner": "modulePlace",
         "proof": "firmware",
@@ -306,6 +320,7 @@
       {
         "analog": false,
         "id": "master.mixer",
+        "kind": "mixer",
         "name": "Mixer",
         "owner": "stock",
         "proof": "firmware",
@@ -314,6 +329,7 @@
       {
         "analog": false,
         "id": "master.compressor",
+        "kind": "compressor",
         "name": "Compressor",
         "owner": "stock",
         "proof": "firmware",
@@ -323,6 +339,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.overdrive",
         "id": "master.overdrive",
+        "kind": "overdrive",
         "name": "Overdrive",
         "owner": "stock",
         "proof": "firmware",
@@ -331,6 +348,7 @@
       {
         "analog": false,
         "id": "master.module",
+        "kind": "effect",
         "name": "Master effect",
         "owner": "modulePlace",
         "proof": "firmware",
@@ -340,6 +358,7 @@
       {
         "analog": false,
         "id": "input.usb",
+        "kind": "usb",
         "name": "From USB",
         "open": "where the master function adds the USB audio: trace the USB input buffer",
         "owner": "stock",
@@ -349,6 +368,7 @@
       {
         "analog": false,
         "id": "master.output",
+        "kind": "output",
         "name": "Outputs and USB",
         "owner": "stock",
         "proof": "firmware",
@@ -547,6 +567,7 @@
       {
         "analog": false,
         "id": "track.machine",
+        "kind": "machine",
         "name": "Machine",
         "owner": "stock",
         "part": "track.machine",
@@ -559,6 +580,7 @@
         "analog": false,
         "fn": "dsp.stage.fn.held_sample",
         "id": "track.bit_reduction",
+        "kind": "bit_reduction",
         "name": "Bit reduction",
         "owner": "stock",
         "part": "track.sends_and_drive",
@@ -571,6 +593,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.shaper",
         "id": "track.overdrive",
+        "kind": "overdrive",
         "name": "Overdrive",
         "orAfter": "track.filter",
         "owner": "stock",
@@ -585,6 +608,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.first_order_process",
         "id": "track.dc_filter",
+        "kind": "dc_filter",
         "name": "DC filter",
         "owner": "stock",
         "proof": "firmware",
@@ -596,6 +620,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.held_sample",
         "id": "track.srr",
+        "kind": "sample_rate_reduction",
         "name": "Sample rate reduction",
         "orAfter": "track.filter",
         "owner": "stock",
@@ -610,6 +635,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.uy_process",
         "id": "track.base_width",
+        "kind": "base_width",
         "name": "Base-width filter",
         "orAfter": "track.filter",
         "owner": "stock",
@@ -623,6 +649,7 @@
       {
         "analog": false,
         "id": "track.filter",
+        "kind": "filter",
         "name": "Filter",
         "owner": "stock",
         "part": "track.filter",
@@ -635,6 +662,7 @@
         "analog": false,
         "fn": "dsp.voice.fn.gain_stage",
         "id": "track.amp",
+        "kind": "amp",
         "name": "Amp envelope",
         "owner": "stock",
         "part": "track.amp",
@@ -646,6 +674,7 @@
       {
         "analog": false,
         "id": "track.pan",
+        "kind": "level",
         "name": "Level and pan",
         "owner": "stock",
         "part": "track.amp",
@@ -657,6 +686,7 @@
       {
         "analog": false,
         "id": "input.lr",
+        "kind": "input",
         "name": "Inputs L/R",
         "owner": "stock",
         "proof": "firmware",
@@ -665,6 +695,7 @@
       {
         "analog": false,
         "id": "send.chorus",
+        "kind": "chorus",
         "name": "Chorus",
         "owner": "stock",
         "proof": "firmware",
@@ -673,6 +704,7 @@
       {
         "analog": false,
         "id": "send.delay",
+        "kind": "delay",
         "name": "Delay",
         "owner": "stock",
         "proof": "firmware",
@@ -681,6 +713,7 @@
       {
         "analog": false,
         "id": "send.reverb",
+        "kind": "reverb",
         "name": "Reverb",
         "owner": "stock",
         "proof": "firmware",
@@ -689,6 +722,7 @@
       {
         "analog": false,
         "id": "send.module",
+        "kind": "effect",
         "name": "Send effect",
         "owner": "modulePlace",
         "proof": "firmware",
@@ -698,6 +732,7 @@
       {
         "analog": false,
         "id": "master.mixer",
+        "kind": "mixer",
         "name": "Mixer",
         "owner": "stock",
         "proof": "firmware",
@@ -706,6 +741,7 @@
       {
         "analog": false,
         "id": "master.compressor",
+        "kind": "compressor",
         "name": "Compressor",
         "owner": "stock",
         "proof": "firmware",
@@ -714,6 +750,7 @@
       {
         "analog": false,
         "id": "master.overdrive",
+        "kind": "overdrive",
         "name": "Overdrive",
         "owner": "stock",
         "proof": "firmware",
@@ -722,6 +759,7 @@
       {
         "analog": false,
         "id": "master.module",
+        "kind": "effect",
         "name": "Master effect",
         "owner": "modulePlace",
         "proof": "firmware",
@@ -731,6 +769,7 @@
       {
         "analog": false,
         "id": "master.output",
+        "kind": "output",
         "name": "Outputs and USB",
         "owner": "stock",
         "proof": "firmware",
@@ -963,6 +1002,7 @@
       {
         "analog": false,
         "id": "track.machine",
+        "kind": "machine",
         "name": "Machine",
         "owner": "stock",
         "part": "track.machine",
@@ -974,6 +1014,7 @@
       {
         "analog": false,
         "id": "track.overdrive",
+        "kind": "overdrive",
         "name": "Overdrive",
         "owner": "stock",
         "proof": "firmware",
@@ -984,6 +1025,7 @@
       {
         "analog": false,
         "id": "track.base_width",
+        "kind": "base_width",
         "name": "Base-width filter",
         "owner": "stock",
         "part": "track.filter",
@@ -995,6 +1037,7 @@
       {
         "analog": false,
         "id": "track.filter",
+        "kind": "filter",
         "name": "Filter",
         "owner": "stock",
         "part": "track.filter",
@@ -1006,6 +1049,7 @@
       {
         "analog": false,
         "id": "track.amp",
+        "kind": "amp",
         "name": "Amp envelope",
         "owner": "stock",
         "part": "track.amp_sends",
@@ -1017,6 +1061,7 @@
       {
         "analog": false,
         "id": "track.pan",
+        "kind": "level",
         "name": "Level and pan",
         "owner": "stock",
         "part": "track.amp_sends",
@@ -1028,6 +1073,7 @@
       {
         "analog": true,
         "id": "analog.machine",
+        "kind": "generator",
         "name": "Analog sound generator",
         "owner": "stock",
         "proof": "firmware",
@@ -1038,6 +1084,7 @@
       {
         "analog": false,
         "id": "analog.noise",
+        "kind": "noise",
         "name": "Noise generator",
         "open": "which processor makes the noise: trace the analog tracks' noise parameters",
         "owner": "stock",
@@ -1049,6 +1096,7 @@
       {
         "analog": true,
         "id": "analog.overdrive",
+        "kind": "overdrive",
         "name": "Overdrive",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1060,6 +1108,7 @@
       {
         "analog": true,
         "id": "analog.filter",
+        "kind": "filter",
         "name": "Filter",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1072,6 +1121,7 @@
       {
         "analog": true,
         "id": "analog.amp",
+        "kind": "amp",
         "name": "Amp",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1084,6 +1134,7 @@
       {
         "analog": true,
         "id": "analog.pan",
+        "kind": "pan",
         "name": "Pan",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1095,6 +1146,7 @@
       {
         "analog": false,
         "id": "input.lr",
+        "kind": "input",
         "name": "External in",
         "owner": "stock",
         "proof": "firmware",
@@ -1103,6 +1155,7 @@
       {
         "analog": false,
         "id": "send.delay",
+        "kind": "delay",
         "name": "Delay",
         "owner": "stock",
         "proof": "firmware",
@@ -1111,6 +1164,7 @@
       {
         "analog": false,
         "id": "send.reverb",
+        "kind": "reverb",
         "name": "Reverb",
         "owner": "stock",
         "proof": "firmware",
@@ -1119,6 +1173,7 @@
       {
         "analog": true,
         "id": "fx.drive",
+        "kind": "overdrive",
         "name": "Drive",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1129,6 +1184,7 @@
       {
         "analog": true,
         "id": "fx.filter",
+        "kind": "filter",
         "name": "Filter",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1138,6 +1194,7 @@
       {
         "analog": true,
         "id": "fx.amp",
+        "kind": "amp",
         "name": "Amp",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1147,6 +1204,7 @@
       {
         "analog": false,
         "id": "master.mixer",
+        "kind": "mixer",
         "name": "Digital mix",
         "owner": "stock",
         "proof": "firmware",
@@ -1155,6 +1213,7 @@
       {
         "analog": true,
         "id": "master.main",
+        "kind": "mixer",
         "name": "Main mix",
         "open": "a capture or the schematic of the analog board",
         "owner": "stock",
@@ -1164,6 +1223,7 @@
       {
         "analog": false,
         "id": "master.output",
+        "kind": "output",
         "name": "Outputs",
         "owner": "stock",
         "proof": "firmware",

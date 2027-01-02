@@ -84,7 +84,7 @@ fn a_cost_only_stage_is_not_in_the_chain_but_its_cost_groups_are_read() {
 fn a_cost_group_names_its_nodes_or_says_why_it_has_none() {
     let group = |keys: &str| {
         let text = format!(
-            "{}[[topology.node]]\nid = \"send.delay\"\nname = \"Delay\"\nevidence = \"e\"\n",
+            "{}[[topology.node]]\nid = \"send.delay\"\nname = \"Delay\"\nkind = \"delay\"\nevidence = \"e\"\n",
             chain_with_cost_groups(&format!(
                 "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\n{keys}"
             ))

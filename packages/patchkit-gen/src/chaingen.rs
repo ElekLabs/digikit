@@ -59,6 +59,7 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
     }
     files.push((NUMBERS_OUT.to_string(), numbers));
     files.push(crate::topology_file::file(&topologies)?);
+    files.push(crate::topology_file::kinds_file());
     Ok(files)
 }
 

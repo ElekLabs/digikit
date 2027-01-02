@@ -211,6 +211,7 @@ send = 2
 [[topology.node]]
 id = "track.machine"
 name = "Machine"
+kind = "machine"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.machine"
@@ -220,6 +221,7 @@ evidence = "finding 53: one engine call renders a block of a voice; finding 264:
 [[topology.node]]
 id = "track.bit_reduction"
 name = "Bit reduction"
+kind = "bit_reduction"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
@@ -229,6 +231,7 @@ from = [{ node = "track.machine" }]
 [[topology.node]]
 id = "track.overdrive"
 name = "Overdrive"
+kind = "overdrive"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
@@ -241,6 +244,7 @@ from = [{ node = "track.bit_reduction" }]
 [[topology.node]]
 id = "track.srr"
 name = "Sample rate reduction"
+kind = "sample_rate_reduction"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
@@ -253,6 +257,7 @@ from = [{ node = "track.overdrive" }]
 [[topology.node]]
 id = "track.base_width"
 name = "Base-width filter"
+kind = "base_width"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.filter"
@@ -264,6 +269,7 @@ from = [{ node = "track.srr" }]
 [[topology.node]]
 id = "track.filter"
 name = "Filter"
+kind = "filter"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.filter"
@@ -273,6 +279,7 @@ from = [{ node = "track.base_width" }]
 [[topology.node]]
 id = "track.amp"
 name = "Amp envelope"
+kind = "amp"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.amp"
@@ -283,6 +290,7 @@ from = [{ node = "track.filter" }]
 [[topology.node]]
 id = "track.pan"
 name = "Pan"
+kind = "pan"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.amp"
@@ -292,6 +300,7 @@ from = [{ node = "track.amp" }]
 [[topology.node]]
 id = "track.level"
 name = "Track level"
+kind = "level"
 stage = "tracks"
 tracks = ["digital"]
 evidence = "finding 53: the sends read the track buses after pan and level"
@@ -302,6 +311,7 @@ from = [
 [[topology.node]]
 id = "input.lr"
 name = "Inputs L/R"
+kind = "input"
 stage = "sends"
 source = true
 evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses; finding 265: the sends driver"
@@ -309,6 +319,7 @@ evidence = "parameters Input L Volume and Input R Volume; finding 53: the master
 [[topology.node]]
 id = "send.chorus"
 name = "Chorus"
+kind = "chorus"
 stage = "sends"
 evidence = "finding 265: the sends driver runs the chorus on its send bus; parameters Chorus Send and In Chorus Send"
 from = [{ node = "track.level" }, { node = "input.lr" }]
@@ -316,6 +327,7 @@ from = [{ node = "track.level" }, { node = "input.lr" }]
 [[topology.node]]
 id = "send.delay"
 name = "Delay"
+kind = "delay"
 stage = "sends"
 evidence = "finding 265: the sends driver mixes the chorus output into the delay by Delay Send of the chorus"
 from = [{ node = "track.level" }, { node = "input.lr" }, { node = "send.chorus" }]
@@ -323,6 +335,7 @@ from = [{ node = "track.level" }, { node = "input.lr" }, { node = "send.chorus" 
 [[topology.node]]
 id = "send.reverb"
 name = "Reverb"
+kind = "reverb"
 stage = "sends"
 evidence = "finding 265: the sends driver mixes the chorus and delay outputs into the reverb by their Reverb Send"
 from = [{ node = "track.level" }, { node = "input.lr" }, { node = "send.chorus" }, { node = "send.delay" }]
@@ -330,6 +343,7 @@ from = [{ node = "track.level" }, { node = "input.lr" }, { node = "send.chorus" 
 [[topology.node]]
 id = "send.module"
 name = "Send effect"
+kind = "effect"
 site = "send"
 evidence = "finding 62"
 from = [{ node = "track.level" }]
@@ -337,6 +351,7 @@ from = [{ node = "track.level" }]
 [[topology.node]]
 id = "master.mixer"
 name = "Mixer"
+kind = "mixer"
 stage = "master"
 evidence = "finding 62: the master mixes the track buses and the FX return"
 from = [
@@ -351,6 +366,7 @@ from = [
 [[topology.node]]
 id = "master.compressor"
 name = "Compressor"
+kind = "compressor"
 stage = "master"
 evidence = "finding 53: dynamics in the master function"
 from = [{ node = "master.mixer" }]
@@ -358,6 +374,7 @@ from = [{ node = "master.mixer" }]
 [[topology.node]]
 id = "master.overdrive"
 name = "Overdrive"
+kind = "overdrive"
 stage = "master"
 fn = "dsp.voice.fn.overdrive"
 evidence = "finding 53: clip and overdrive after the dynamics"
@@ -369,6 +386,7 @@ from = [
 [[topology.node]]
 id = "master.module"
 name = "Master effect"
+kind = "effect"
 site = "master"
 evidence = "finding 55: the hook after the master mix, before the USB pack and the converter"
 from = [{ node = "master.overdrive" }]
@@ -376,6 +394,7 @@ from = [{ node = "master.overdrive" }]
 [[topology.node]]
 id = "input.usb"
 name = "From USB"
+kind = "usb"
 stage = "master"
 source = true
 proof = "manual"
@@ -385,6 +404,7 @@ evidence = "Digitakt II manual 4.2: after the master overdrive, before the outpu
 [[topology.node]]
 id = "master.output"
 name = "Outputs and USB"
+kind = "output"
 stage = "master"
 sink = true
 evidence = "finding 55: USB pack and converter"

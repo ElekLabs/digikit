@@ -1,6 +1,6 @@
 //! The loader of the `[[topology.node]]` tables of a chain file, checked against the chain's stages and sites and the device's parts.
 
-use super::{Edge, Node, Proof, Topology, TopologyError};
+use super::{Edge, Node, NodeKind, Proof, Topology, TopologyError};
 use crate::chain::{ChainData, LoadError};
 use crate::track::{DeviceTracks, Kind, TrackLoadError};
 use serde::Deserialize;
@@ -49,6 +49,7 @@ impl Table {
 struct NodeRow {
     id: String,
     name: String,
+    kind: String,
     stage: Option<String>,
     #[serde(default)]
     tracks: Vec<String>,
@@ -136,6 +137,9 @@ impl Topology {
                     _ => return refuse(format!("the device has no \"{word}\" track")),
                 }
             }
+            let Some(kind) = NodeKind::from_name(&row.kind) else {
+                return refuse(format!("no kind \"{}\"", row.kind));
+            };
             let proof = settled(&id, &row.proof, &row.open)?;
             let stage = match (row.stage, &row.site) {
                 (Some(_), Some(_)) => {
@@ -200,6 +204,7 @@ impl Topology {
             nodes.push(Node {
                 id,
                 name: row.name,
+                kind,
                 stage,
                 kinds,
                 part: row.part,

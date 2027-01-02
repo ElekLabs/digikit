@@ -1,12 +1,17 @@
 // The topology of every device with a chain file (what is connected with what), as `patchkit gen` writes it from
 // packages/device-model. This file is the one place that knows the JSON.
+import type { NodeKind } from './gen/node-kinds.ts';
 import file from './gen/topology.json' with { type: 'json' };
+
+export { NODE_KINDS, type NodeKind } from './gen/node-kinds.ts';
 
 export type Proof = 'firmware' | 'manual' | 'none';
 
 export interface TopologyNode {
   id: string;
   name: string;
+  /** What the step does. */
+  kind: NodeKind;
   /** The kinds of track that each have the node; empty for a node that all tracks share. */
   tracks: readonly string[];
   /** `modulePlace`: a place where a module can sit. */

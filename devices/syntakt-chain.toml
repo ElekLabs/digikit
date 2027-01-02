@@ -53,6 +53,7 @@ send = 0
 [[topology.node]]
 id = "track.machine"
 name = "Machine"
+kind = "machine"
 stage = "voice"
 tracks = ["digital"]
 part = "track.machine"
@@ -62,6 +63,7 @@ evidence = "finding 197: the machine stage of the peer audio interrupt"
 [[topology.node]]
 id = "track.overdrive"
 name = "Overdrive"
+kind = "overdrive"
 stage = "voice"
 tracks = ["digital"]
 evidence = "finding 197: a soft saturator after the machine stage, before the filter"
@@ -70,6 +72,7 @@ from = [{ node = "track.machine" }]
 [[topology.node]]
 id = "track.base_width"
 name = "Base-width filter"
+kind = "base_width"
 stage = "voice"
 tracks = ["digital"]
 part = "track.filter"
@@ -79,6 +82,7 @@ from = [{ node = "track.overdrive" }]
 [[topology.node]]
 id = "track.filter"
 name = "Filter"
+kind = "filter"
 stage = "voice"
 tracks = ["digital"]
 part = "track.filter"
@@ -88,6 +92,7 @@ from = [{ node = "track.base_width" }]
 [[topology.node]]
 id = "track.amp"
 name = "Amp envelope"
+kind = "amp"
 stage = "voice"
 tracks = ["digital"]
 part = "track.amp_sends"
@@ -97,6 +102,7 @@ from = [{ node = "track.filter" }]
 [[topology.node]]
 id = "track.pan"
 name = "Level and pan"
+kind = "level"
 stage = "mixer"
 tracks = ["digital"]
 part = "track.amp_sends"
@@ -106,6 +112,7 @@ from = [{ node = "track.amp" }]
 [[topology.node]]
 id = "analog.machine"
 name = "Analog sound generator"
+kind = "generator"
 tracks = ["analog"]
 analog = true
 source = true
@@ -114,6 +121,7 @@ evidence = "finding 143: MAIN sends a control frame to the board"
 [[topology.node]]
 id = "analog.noise"
 name = "Noise generator"
+kind = "noise"
 tracks = ["analog"]
 source = true
 proof = "manual"
@@ -123,6 +131,7 @@ evidence = "Syntakt manual 5.2: a digital noise generator beside the analog one"
 [[topology.node]]
 id = "analog.overdrive"
 name = "Overdrive"
+kind = "overdrive"
 tracks = ["analog"]
 analog = true
 proof = "manual"
@@ -136,6 +145,7 @@ from = [
 [[topology.node]]
 id = "analog.filter"
 name = "Filter"
+kind = "filter"
 tracks = ["analog"]
 part = "analog.filter"
 analog = true
@@ -149,6 +159,7 @@ from = [
 [[topology.node]]
 id = "analog.amp"
 name = "Amp"
+kind = "amp"
 tracks = ["analog"]
 part = "analog.amp"
 analog = true
@@ -162,6 +173,7 @@ from = [
 [[topology.node]]
 id = "analog.pan"
 name = "Pan"
+kind = "pan"
 tracks = ["analog"]
 analog = true
 proof = "manual"
@@ -174,6 +186,7 @@ from = [
 [[topology.node]]
 id = "input.lr"
 name = "External in"
+kind = "input"
 stage = "mixer"
 source = true
 evidence = "SETTINGS > AUDIO ROUTING row EXTERNAL IN"
@@ -181,6 +194,7 @@ evidence = "SETTINGS > AUDIO ROUTING row EXTERNAL IN"
 [[topology.node]]
 id = "send.delay"
 name = "Delay"
+kind = "delay"
 stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Delay Send"
 from = [
@@ -192,6 +206,7 @@ from = [
 [[topology.node]]
 id = "send.reverb"
 name = "Reverb"
+kind = "reverb"
 stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Reverb Send"
 from = [
@@ -204,6 +219,7 @@ from = [
 [[topology.node]]
 id = "fx.drive"
 name = "Drive"
+kind = "overdrive"
 set_by = "ROUTING: TRACKS + EFFECTS"
 analog = true
 proof = "manual"
@@ -220,6 +236,7 @@ from = [
 [[topology.node]]
 id = "fx.filter"
 name = "Filter"
+kind = "filter"
 analog = true
 proof = "manual"
 open = "a capture or the schematic of the analog board"
@@ -231,6 +248,7 @@ from = [
 [[topology.node]]
 id = "fx.amp"
 name = "Amp"
+kind = "amp"
 analog = true
 proof = "manual"
 open = "a capture or the schematic of the analog board"
@@ -242,6 +260,7 @@ from = [
 [[topology.node]]
 id = "master.mixer"
 name = "Digital mix"
+kind = "mixer"
 stage = "mixer"
 evidence = "finding 136: MAIN mixes the voices and effect buses"
 from = [
@@ -254,6 +273,7 @@ from = [
 [[topology.node]]
 id = "master.main"
 name = "Main mix"
+kind = "mixer"
 analog = true
 proof = "manual"
 open = "a capture or the schematic of the analog board"
@@ -267,6 +287,7 @@ from = [
 [[topology.node]]
 id = "master.output"
 name = "Outputs"
+kind = "output"
 stage = "main"
 sink = true
 evidence = "finding 136: the converter ring; Syntakt manual 5.4"
