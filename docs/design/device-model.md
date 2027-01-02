@@ -5,7 +5,7 @@ Status: Em agreed to steps 1 and 2 (2027-01-02); both are built in `packages/dev
 ## What it is
 
 One description of a device as a musician sees it: its tracks, what a track is made of, where the sound goes, and where digikit may
-step in. Every feature asks it. It says what the device **is**. It does not say where that lies in the firmware (`ports/`), nor what
+step in. A feature that needs one of these facts asks it (the readers of each step are below). It says what the device **is**. It does not say where that lies in the firmware (`ports/`), nor what
 is happening now (the services).
 
     DEVICE
@@ -24,7 +24,7 @@ is happening now (the services).
 | which knobs belong to machine, filter, amp, LFO | `[sound_knobs]` has machine, filter and "common" | amp, LFO and sends are a comment |
 | which routes an effect can take | `devices/*-chain.toml` | `services/fx/src/placement.rs` builds its own list |
 
-`packages/chain` has buses, stages and sites for the Digitakt II and the Digitone II. Product code uses only its route decision. The
+The chain part (`packages/device-model`, `chain`) has buses, stages and sites for the Digitakt II and the Digitone II. Product code uses only its route decision. The
 tables that are generated from it (`ports/bindings/chain`) have no reader.
 
 ## Rules
@@ -39,19 +39,40 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
 ## Steps
 
 1. **Tracks.** Done. Each track has a kind (digital, analog, FX) and a name in the device files (`[[track]]`). Analog tracks are never
-   written; the FX track says `writes`. `TrackLimits` is generated from them, and refuses digital tracks that are not first. On a device with a
-   peer DSP it also refuses more than eight digital tracks and a written FX track, so that one changed line cannot make the analog hardware
-   writable. The model gives a track its name; MIDI MAPPINGS, snapshots and mantra's page use it. The C and TypeScript name functions take
-   only the track number, so all devices must agree on a number's name; `sdk/gen/track-names.json` lists the names and tests both forms.
-   TRACK MANAGER writes its own form with two digits ("TRACK 03").
-2. **Parts of a track.** Done. `[[part]]` lists each part with a stable id (`track.amp`), its kinds of track, the owners of its knobs and whether a sound holds their values
-   ([finding 259](../findings/259-parts-of-a-track.md)). `device-knobs` is generated from the parts of a digital track. The new filters
-   are the next reader. A part is not a stage of the chain: a later cost or holder joins them by id.
+   written; the FX track says `writes`. `TrackLimits` and the track counts are generated from them. `patchkit gen` refuses digital tracks
+   that are not first and, on a device with a peer DSP, more than eight digital tracks or a written FX track, so that one changed line
+   cannot make the analog hardware writable.
+
+   The FX track comes after the tracks with a sound, so its number is their count: 16 on the Digitakt II and the Digitone II, 12 on the
+   Syntakt. Code asks for it and does not hold it: `dk_track_name` calls `dk_device_track_count()`, and the MIDI MAPPINGS page gets
+   `fx_track` in its replies. The words ("Track", "FX") are the same in all device files, because one module is built for all devices.
+   `sdk/gen/track-names.json` lists the names of each device and tests the C and the TypeScript forms. MIDI MAPPINGS, snapshots and
+   mantra's page use them. TRACK MANAGER writes its own form with two digits ("TRACK 03"), so that the track names after the number start
+   in one column.
+2. **Parts of a track.** Done. `[[part]]` lists each part with a stable id (`track.amp`), its kinds of track, the owners of its knobs and
+   whether a sound holds their values ([finding 259](../findings/259-parts-of-a-track.md)). A range of owners holds one or more numbers
+   from 0 to 255, and an owner is in one part. The knob facts of `device-knobs` are generated from the parts of a digital track. The new
+   filters are the next reader. The parts of the analog tracks are description (rule 4). A part is not a stage of the chain: a later cost
+   or holder joins them by id.
 3. **The picture in the Workbench.** The signal path of the connected device, what of ours sits where, the knobs of a stage. First
    thing that a user sees of it. Reader of stages, sites and step 2. No firmware change.
 4. **Routes from the data.** `fx` takes its routes from the chain data instead of its own list, if it costs no memory worth naming.
 
 Steps 1 and 2 come before the filter service, because the filters need the answer of step 2. Step 3 comes after the first filter.
+
+## How to add
+
+Edit the files by hand, then run `mise run gen:modules`, which writes the generated files (`ports/bindings/`, `runtime/core/abi/src/`,
+`sdk/include/dk/shared/tracks.h`, `sdk/gen/track-names.json`, `packages/module-ui/src/gen/tracks.ts`). Commit them.
+
+| To add | Edit by hand | The check |
+| --- | --- | --- |
+| A part of a track | `[[part]]` in each `devices/<device>.toml` that has it; a row in [finding 259](../findings/259-parts-of-a-track.md) with the owners read from each image | the loader refuses an unknown key or word, an owner in two parts and a range that does not fit |
+| A fact of a track or a part | the field in `packages/device-model/src/track/` (`track_group.rs` or `part.rs`, and `load.rs`), the device files, and its reader (for generated code `packages/patchkit-gen/src/track_facts.rs` or `devgen.rs`) | a unit test beside the type; a fact that nothing reads does not go in (rule 1) |
+| A device | `devices/<device>.toml` with `[[track]]` and `[[part]]`, beside what [device data](device-data.md) asks for | the tests that walk all device files: no analog track is written |
+
+A new kind of track or a new way to pick an owner also needs its variant in `kind.rs` or `owner_range.rs`, which the compiler then asks
+each `match` to handle.
 
 ## Left out, until something needs it
 

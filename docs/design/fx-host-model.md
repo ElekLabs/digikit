@@ -40,7 +40,7 @@ What moves up into service logic (today it is `fxpage/` and `fxsend/` code that 
 
 - **Value kinds, turn and draw.** A parameter's kind (section 5) decides its curve, its step, its text and its range; the service steps it with `dkcontrols` (`TurnCurve`, `KnobMotion`) exactly as `services/machines/src/controls/knob_turns.rs` does. The stock row only stores the s16 and keeps the kit save, load and (where a device has them) LFO and MIDI CC routes. The raw format stays 0..0x7f00 so saved kits and the DSP words keep their meaning [inferred: `record.rs:86`, `tick.rs:147-158`].
 - **Roles** (section 4): the module declares what a parameter is for; the device data says where that role sits.
-- **Route decisions.** `saved_route`, `routes_of` and the placement already have a model: `packages/chain` (`Route`, `Slots`, `Planner`, plan P3 in `docs/plans/signal-chain-model.md:160-166`). `FxRoutesFacet` is the device side of that plan; this model adds nothing to its nouns and does not replace it.
+- **Route decisions.** `saved_route`, `routes_of` and the placement already have a model: `packages/device-model` (`chain`) (`Route`, `Slots`, `Planner`, plan P3 in `docs/plans/signal-chain-model.md:160-166`). `FxRoutesFacet` is the device side of that plan; this model adds nothing to its nouns and does not replace it.
 
 What stays in the facets: how a value is stored and read (a halfword of the kit array at an index, a Sound-array cell), how a page row is published to the firmware, how a word reaches the effect (SHARC link window 2, a peer lane).
 

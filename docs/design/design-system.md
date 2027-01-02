@@ -512,7 +512,7 @@ Risks to keep in view: the LFO tick and the MIDI task run in interrupt or task c
 
 **Stock glyphs.** Where a generated page shows a stock knob or label, the service calls the firmware's own drawing at run time. Pixels of stock glyphs are never copied into the SDK or the repo.
 
-**Alignment with the signal chain model** (`packages/chain`, `dkchain`, PR #1126): pages and parameters are keyed by chain node plus module; services are templates per node kind; placement goes through the dkchain planner; the device side is generated const tables (size to be measured).
+**Alignment with the signal chain model** (`packages/device-model`, `chain`, PR #1126): pages and parameters are keyed by chain node plus module; services are templates per node kind; placement goes through the chain planner; the device side is generated const tables (size to be measured).
 
 **First work item.** The device proof of the study's six open questions: a trig-held turn on a module knob (lane, replay, save/reload, pattern copy); whether the LFO destination list offers module knobs and how the base is restored; whether a module knob emits CC or NRPN and whether incoming CC reaches a module type; where the RAM CC and NRPN maps are built and whether answering the lookup suffices; which sound slots persist and whether the kit spare bytes are free on DN2; the Syntakt lock-full paths, outgoing CC and kit tail.
 

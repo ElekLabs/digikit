@@ -9,7 +9,7 @@ script (`out/runs/headroom/scratch/stage_sum.py`, not committed).
 `wb profile report --cpu sharc` gives self counts per function and per owner (`packages/dkprof/src/report.rs`: `Func`, `Owner`).
 On stock firmware the functions are mostly unnamed (`0x1cb407`), so the report cannot say how much of a block the voice, the filter,
 the sends or the master take, which is the question that decides where a feature has room. The device files already name the stages
-of the stock path (`[[chain.stage]]`: `tracks`, `sends`, `master`; `packages/chain`), but that table is for placement (buses, sites)
+of the stock path (`[[chain.stage]]`: `tracks`, `sends`, `master`; `packages/device-model` (`chain`)), but that table is for placement (buses, sites)
 and has no link to functions.
 
 ## Design
