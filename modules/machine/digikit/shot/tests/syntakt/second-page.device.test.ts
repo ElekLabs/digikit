@@ -52,7 +52,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
         const at = all.indexOf(k);
         const moved = await turns.turnUntilMoved(enc(ENCODER[k]), async () => (await read())[at]!, turn[k] * 4);
         // `indexOf` gives -1 for a value that PLAY does not offer, which would pass as turned down
-        if (k === 'play') expect(offered, 'PLAY is turned to a value that it offers').toContain(moved.value);
+        expect(k !== 'play' || offered.includes(moved.value), 'PLAY is turned to a value that it offers').toBe(true);
         const rank = (value: number) => (k === 'play' ? offered.indexOf(value) : value);
         expect(Math.sign(rank(moved.value) - rank(before[at]!)), `ENC ${'ABCDEFGH'[ENCODER[k]]} turns ${k.toUpperCase()} ${turn[k] > 0 ? 'up' : 'down'}`).toBe(turn[k]);
         const after = await read();
