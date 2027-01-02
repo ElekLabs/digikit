@@ -1,6 +1,6 @@
 //! The loader of the `[[track]]` and `[[part]]` tables of a device file (std only).
 
-use super::{TrackGroup, Kind, OwnerRange, Part, Parts, PickedBy, Tracks};
+use super::{Kind, OwnerRange, Part, Parts, PickedBy, TrackGroup, Tracks};
 use serde::Deserialize;
 use std::fmt;
 
@@ -56,6 +56,7 @@ struct PartRow {
     id: String,
     tracks: Vec<String>,
     owners: Vec<OwnerRangeRow>,
+    sound_knobs: bool,
 }
 
 #[derive(Deserialize)]
@@ -69,7 +70,7 @@ struct OwnerRangeRow {
 #[derive(Debug)]
 struct OwnedGroup(Kind, u8, String, bool);
 #[derive(Debug)]
-struct OwnedPart(String, Vec<Kind>, Vec<OwnerRange>);
+struct OwnedPart(String, Vec<Kind>, Vec<OwnerRange>, bool);
 
 fn kind(value: &str) -> Result<Kind, TrackLoadError> {
     Kind::from_name(value).ok_or_else(|| TrackLoadError::Word {
@@ -82,19 +83,33 @@ fn group(row: TrackRow) -> Result<OwnedGroup, TrackLoadError> {
     let kind = kind(&row.kind)?;
     let writes = match (kind, row.writes) {
         (Kind::Fx, Some(writes)) => writes,
-        (Kind::Fx, None) => return Err(TrackLoadError::Writes("the FX track says writes = true or false")),
-        (_, Some(_)) => return Err(TrackLoadError::Writes("writes belongs to the FX track only")),
+        (Kind::Fx, None) => {
+            return Err(TrackLoadError::Writes(
+                "the FX track says writes = true or false",
+            ));
+        }
+        (_, Some(_)) => {
+            return Err(TrackLoadError::Writes(
+                "writes belongs to the FX track only",
+            ));
+        }
         (kind, None) => kind == Kind::Digital,
     };
     if kind == Kind::Fx && row.count.is_some() {
-        return Err(TrackLoadError::Tracks("there is one FX track: no count".into()));
+        return Err(TrackLoadError::Tracks(
+            "there is one FX track: no count".into(),
+        ));
     }
     let count = row.count.unwrap_or(u8::from(kind == Kind::Fx));
     Ok(OwnedGroup(kind, count, row.name, writes))
 }
 
 fn part(row: PartRow) -> Result<OwnedPart, TrackLoadError> {
-    let kinds = row.tracks.iter().map(|t| kind(t)).collect::<Result<_, _>>()?;
+    let kinds = row
+        .tracks
+        .iter()
+        .map(|t| kind(t))
+        .collect::<Result<_, _>>()?;
     let mut owners = vec![];
     for o in row.owners {
         let pick = match &o.by {
@@ -106,7 +121,7 @@ fn part(row: PartRow) -> Result<OwnedPart, TrackLoadError> {
         };
         owners.push(OwnerRange::new(o.first, o.count.unwrap_or(1), pick));
     }
-    Ok(OwnedPart(row.id, kinds, owners))
+    Ok(OwnedPart(row.id, kinds, owners, row.sound_knobs))
 }
 
 /// The tracks and parts of one device file, read and with their words resolved. A file without the tables describes no track.
@@ -120,7 +135,11 @@ impl DeviceTracks {
     pub fn from_device_toml(text: &str) -> Result<DeviceTracks, TrackLoadError> {
         let file: File = toml::from_str(text).map_err(|e| TrackLoadError::Toml(e.to_string()))?;
         let data = DeviceTracks {
-            groups: file.track.into_iter().map(group).collect::<Result<_, _>>()?,
+            groups: file
+                .track
+                .into_iter()
+                .map(group)
+                .collect::<Result<_, _>>()?,
             parts: file.part.into_iter().map(part).collect::<Result<_, _>>()?,
         };
         data.build_tracks()?;
@@ -145,7 +164,7 @@ impl DeviceTracks {
         let parts: Vec<Part<'_>> = self
             .parts
             .iter()
-            .map(|p| Part::new(&p.0, &p.1, &p.2))
+            .map(|p| Part::new(&p.0, &p.1, &p.2, p.3))
             .collect();
         Parts::build(&parts).map_err(|e| TrackLoadError::Parts(format!("{e:?}")))
     }

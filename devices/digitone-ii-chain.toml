@@ -27,7 +27,7 @@ id = "tracks"
 cpu = "sharc"
 writes = "tracks"
 
-[[chain.stage.part]] # the frame copy, the per-track unpack and the block head; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the frame copy, the per-track unpack and the block head; fns are anchors of ports/fw/dsp/stage.toml
 id = "frame"
 fns = [
   "dsp.stage.fn.frame_driver",
@@ -35,7 +35,7 @@ fns = [
   "dsp.stage.fn.block_head_link",
 ]
 
-[[chain.stage.part]] # the voice drivers and the machine engines; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the voice drivers and the machine engines; fns are anchors of ports/fw/dsp/stage.toml
 id = "voice"
 fns = [
   "dsp.stage.fn.voice_driver",
@@ -48,14 +48,14 @@ fns = [
   "dsp.stage.fn.fm_decimator",
 ]
 
-[[chain.stage.part]] # the filter coefficients and process; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the filter coefficients and process; fns are anchors of ports/fw/dsp/stage.toml
 id = "filter"
 fns = [
   "dsp.stage.fn.filter_process",
   "dsp.stage.fn.filter_coef",
 ]
 
-[[chain.stage.part]] # the voice chain: saturator, gain, sample-rate reducer, level; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the voice chain: saturator, gain, sample-rate reducer, level; fns are anchors of ports/fw/dsp/stage.toml
 id = "chain"
 fns = [
   "dsp.stage.fn.saturator",
@@ -71,7 +71,7 @@ cpu = "sharc"
 reads = "tracks"
 writes = "return"
 
-[[chain.stage.part]] # the sends driver and the effect trees; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the sends driver and the effect trees; fns are anchors of ports/fw/dsp/stage.toml
 id = "sends"
 fns = [
   "dsp.stage.fn.sends_driver",
@@ -96,7 +96,7 @@ cpu = "sharc"
 reads = "return"
 writes = "master"
 
-[[chain.stage.part]] # the master mix and the master dynamics; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the master mix and the master dynamics; fns are anchors of ports/fw/dsp/stage.toml
 id = "master"
 fns = [
   "dsp.stage.fn.master_mix",
@@ -110,7 +110,7 @@ fns = [
   "dsp.stage.fn.master_part_e",
 ]
 
-[[chain.stage.part]] # the post-master functions and the block tail; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # the post-master functions and the block tail; fns are anchors of ports/fw/dsp/stage.toml
 id = "output"
 fns = [
   "dsp.stage.fn.post_out",
@@ -122,7 +122,7 @@ id = "shared" # cost only: helpers that several stages call, so every row of the
 cpu = "sharc"
 cost_only = true
 
-[[chain.stage.part]] # helpers that several stages call (powf, log, divide, recurrences); never split by a guess; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # helpers that several stages call (powf, log, divide, recurrences); never split by a guess; fns are anchors of ports/fw/dsp/stage.toml
 id = "maths"
 fns = [
   "dsp.stage.fn.powf",

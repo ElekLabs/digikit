@@ -46,10 +46,6 @@ impl OwnerRange {
         self.pick
     }
 
-    pub const fn holds(&self, owner: u8) -> bool {
-        owner >= self.first && owner - self.first < self.count
-    }
-
     pub const fn overlaps(&self, other: &OwnerRange) -> bool {
         (self.first as u16) < other.first as u16 + other.count as u16
             && (other.first as u16) < self.first as u16 + self.count as u16

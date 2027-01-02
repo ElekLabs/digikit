@@ -44,9 +44,10 @@ the addresses of its long name, its group name and its short name.
 | --- | --- | --- | --- | --- |
 | `track.machine` | 0 to 6, by machine | 0 to 3, by machine | 0 to 44, by machine | `SLOT .. LEV` (DT2), `SYN` (DN2), a name per machine (ST) |
 | `track.filter` | 7 to 12 by filter type, and 15 | 5 to 10 by filter type, and 13 | 47 | `Filter`: `FREQ RESO TYPE`; 15 and 13 hold the envelope, `BASE`, `WDTH` |
-| `track.amp` | 13 | 11 | 45 | `Amp`: `DEL ATK HOLD DEC SUS REL` |
+| `track.amp` | 13 | 11 | | `Amp`: `DEL ATK HOLD DEC SUS REL` |
+| `track.amp_sends` | | | 45 | `Amp`: with `DEL REV` |
 | `track.portamento` | 16 | 14 | 48 | `Portamento`: `PTIM PORT` |
-| `track.sends` | 17 | 15 | in `track.amp` | `FX`: `CHR DEL REV`, with `BR SRR OVER`; ST `Amp` holds `DEL REV` |
+| `track.fx` | 17 | 15 | | `FX`: the sends `CHR DEL REV`, and `BR SRR OVER` |
 | `track.lfo1` to `track.lfo3` | 28, 29, 30 | 26, 27, 28 | 59, 60 (no LFO 3) | `LFO1`, `LFO2`, `LFO3` |
 | `analog.filter` | | | 53 | `Filter`: `FREQ RESO TYPE ENV .. FPAN` |
 | `analog.amp` | | | 54 | `Amp`: with `DRIVE` |
@@ -59,5 +60,5 @@ the addresses of its long name, its group name and its short name.
 
 Owners that no part lists yet, by the same read: delay, reverb, chorus, external input and the master section of the FX track (DT2 18 to
 23, DN2 16 to 21, ST 49, 50 and 52), the trig page and the MIDI tracks. To add one: read its owners on each image, add a `[[part]]` with
-the kind of track it is on, and add a row to the table above. A part of a digital track with no `by` becomes a knob that device-knobs
-finds, so check that a sound of a track holds its value.
+the kind of track it is on, and add a row to the table above. `sound_knobs` says whether a sound of a track holds the values of its knobs:
+device-knobs finds the knobs of the digital parts that say `true`, so check it before you write it.

@@ -722,6 +722,7 @@ layout = "single"
 # The tracks of the device and their parts (packages/device-model). Tracks are numbered in the order of the entries; the number is the one the
 # firmware's parameter functions take. `writes`: whether digikit writes the FX track here (a digital track is written, an analog track never).
 # A part's owners are the owner word of the knobs' stock parameter rows (finding 259); `by`: the track's machine or filter type picks one.
+# `sound_knobs`: a track's sound holds the values of the part's knobs (device-knobs gives those of the digital tracks).
 [[track]]
 kind = "digital"
 count = 8
@@ -743,43 +744,51 @@ writes = false
 id = "track.machine"
 tracks = ["digital"]
 owners = [{ first = 0, count = 45, by = "machine" }]
+sound_knobs = true
 
 # one owner for every filter type
 [[part]]
 id = "track.filter"
 tracks = ["digital"]
 owners = [{ first = 47 }]
+sound_knobs = true
 
-# holds the delay and reverb sends: no `track.sends` of its own
+# the stock AMP page: the amplifier, and the delay and reverb sends
 [[part]]
-id = "track.amp"
+id = "track.amp_sends"
 tracks = ["digital"]
 owners = [{ first = 45 }]
+sound_knobs = true
 
 [[part]]
 id = "track.portamento"
 tracks = ["digital"]
 owners = [{ first = 48 }]
+sound_knobs = true
 
 [[part]]
 id = "track.lfo1"
 tracks = ["digital"]
 owners = [{ first = 59 }]
+sound_knobs = true
 
 [[part]]
 id = "track.lfo2"
 tracks = ["digital"]
 owners = [{ first = 60 }]
+sound_knobs = true
 
 [[part]]
 id = "analog.filter"
 tracks = ["analog"]
 owners = [{ first = 53 }]
+sound_knobs = true
 
 [[part]]
 id = "analog.amp"
 tracks = ["analog"]
 owners = [{ first = 54 }]
+sound_knobs = true
 
 # What the device-knobs service reads besides the parts.
 [sound_knobs]

@@ -44,34 +44,34 @@ fn an_unknown_word_is_refused() {
     ));
 }
 
-fn chain_with_parts(parts: &str) -> String {
+fn chain_with_cost_groups(groups: &str) -> String {
     format!(
         "[chain]\nframes = 32\n[chain.slots]\ntotal = 0\nsend = 0\n[[chain.bus]]\nid = \"b\"\nformat = \"f32\"\nlayout = \"planar\"\nchannels = 2\n\
-         [[chain.stage]]\nid = \"s\"\ncpu = \"sharc\"\nwrites = \"b\"\n{parts}"
+         [[chain.stage]]\nid = \"s\"\ncpu = \"sharc\"\nwrites = \"b\"\n{groups}"
     )
 }
 
 #[test]
-fn a_function_in_two_parts_of_the_file_is_refused() {
-    let text = chain_with_parts(
-        "[[chain.stage.part]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage.part]]\nid = \"b\"\nfns = [\"x\"]\n",
+fn a_function_in_two_cost_groups_of_the_file_is_refused() {
+    let text = chain_with_cost_groups(
+        "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage.cost_group]]\nid = \"b\"\nfns = [\"x\"]\n",
     );
     assert!(matches!(
         ChainData::from_chain_toml(&text),
-        Err(LoadError::Parts(_))
+        Err(LoadError::CostGroups(_))
     ));
 }
 
 #[test]
-fn a_cost_only_stage_is_not_in_the_chain_but_its_parts_are_read() {
-    let text = chain_with_parts(
-        "[[chain.stage.part]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage]]\nid = \"shared\"\ncpu = \"sharc\"\ncost_only = true\n[[chain.stage.part]]\nid = \"maths\"\nfns = [\"y\"]\n",
+fn a_cost_only_stage_is_not_in_the_chain_but_its_cost_groups_are_read() {
+    let text = chain_with_cost_groups(
+        "[[chain.stage.cost_group]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage]]\nid = \"shared\"\ncpu = \"sharc\"\ncost_only = true\n[[chain.stage.cost_group]]\nid = \"maths\"\nfns = [\"y\"]\n",
     );
     let data = ChainData::from_chain_toml(&text).unwrap();
     assert_eq!(data.chain().unwrap().stages().len(), 1);
-    let parts = data.parts();
+    let groups = data.cost_groups();
     assert_eq!(
-        parts
+        groups
             .iter()
             .map(|p| (p.stage(), p.id()))
             .collect::<Vec<_>>(),

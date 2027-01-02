@@ -1,12 +1,12 @@
 //! The stage profile: the self counts of a SHARC series added up per part of a stage of the signal path (docs/design/stage-profile.md).
 //!
-//! The parts come from `[[chain.stage.part]]` of the device's chain file (`dkdevice-model`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
+//! The parts come from `[[chain.stage.cost_group]]` of the device's chain file (`dkdevice-model`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
 //! An anchor of that file covers a whole function, so a count at any address inside it belongs to its part. This is the one place that adds
 //! counts up per stage: the CLI and the workbench get the rows from `dkprof.wasm`. The callers pass the text of the chain file and of the
 //! port's `dsp/stage` file; this module reads both (`dkdevice-model`, `dkports`), so no caller parses either format.
 
 use crate::calibrate::Calibration;
-use dkdevice_model::chain::{ChainData, Part, check_parts};
+use dkdevice_model::chain::{ChainData, CostGroup, check_cost_groups};
 use dkports::Anchor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -62,7 +62,7 @@ impl StageInput {
         let anchors =
             dkports::anchors_of(port).map_err(|e| format!("dsp/stage port file of {d}: {e}"))?;
         let parts = data
-            .parts()
+            .cost_groups()
             .iter()
             .map(|p| PartRow {
                 stage: p.stage().to_string(),
@@ -91,12 +91,12 @@ impl StageTable {
     /// Check the parts with the rule of the chain file and resolve each function name to its range. An anchor name the image does not
     /// resolve, or two ranges that overlap, is refused: a part must not name what the profile cannot place.
     pub fn new(input: &StageParts) -> Result<StageTable, String> {
-        let parts: Vec<Part<'_, String>> = input
+        let parts: Vec<CostGroup<'_, String>> = input
             .parts
             .iter()
-            .map(|p| Part::new(&p.stage, &p.id, &p.fns))
+            .map(|p| CostGroup::new(&p.stage, &p.id, &p.fns))
             .collect();
-        check_parts(&parts).map_err(|e| format!("stage parts: {e:?}"))?;
+        check_cost_groups(&parts).map_err(|e| format!("stage parts: {e:?}"))?;
         let by_name: BTreeMap<&str, &Anchor> =
             input.anchors.iter().map(|a| (a.name.as_str(), a)).collect();
         let mut ranges = vec![];

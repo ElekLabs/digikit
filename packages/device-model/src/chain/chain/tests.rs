@@ -1,7 +1,7 @@
-use super::*;
 use super::super::bus::Format;
 use super::super::site::Context;
 use super::super::stage::Cpu;
+use super::*;
 
 const BUSES: [Bus<'static>; 2] = [
     Bus::new("lanes", Format::Q31, Layout::Lanes, 1),

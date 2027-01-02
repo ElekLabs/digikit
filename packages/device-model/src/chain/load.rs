@@ -3,7 +3,7 @@
 use super::build_error::BuildError;
 use super::bus::{Bus, Format, Layout};
 use super::chain::Chain;
-use super::part::{Part, check_parts};
+use super::cost_group::{CostGroup, check_cost_groups};
 use super::route::Route;
 use super::site::{Context, Site};
 use super::slots::Slots;
@@ -22,8 +22,8 @@ pub enum LoadError {
     Build(String),
     /// The file has no `[chain]` table.
     NoChain,
-    /// The cost parts of the stages are not a partition ([`check_parts`]).
-    Parts(String),
+    /// The cost groups of the stages are not a partition ([`check_cost_groups`]).
+    CostGroups(String),
 }
 
 impl fmt::Display for LoadError {
@@ -35,7 +35,7 @@ impl fmt::Display for LoadError {
             }
             LoadError::Build(e) => write!(f, "[chain]: {e}"),
             LoadError::NoChain => write!(f, "no [chain] table"),
-            LoadError::Parts(e) => write!(f, "[chain] parts: {e}"),
+            LoadError::CostGroups(e) => write!(f, "[chain] cost groups: {e}"),
         }
     }
 }
@@ -76,16 +76,16 @@ struct StageRow {
     cpu: String,
     reads: Option<String>,
     writes: Option<String>,
-    /// A stage that only holds cost parts (the stage profile): the planner does not see it.
+    /// A stage that only holds cost groups (the stage profile): the planner does not see it.
     #[serde(default)]
     cost_only: bool,
     #[serde(default)]
-    part: Vec<PartRow>,
+    cost_group: Vec<CostGroupRow>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PartRow {
+struct CostGroupRow {
     id: String,
     fns: Vec<String>,
 }
@@ -128,7 +128,7 @@ pub struct ChainData {
     stages: Vec<OwnedStage>,
     sites: Vec<OwnedSite>,
     slots: Slots,
-    parts: Vec<OwnedPart>,
+    cost_groups: Vec<OwnedCostGroup>,
 }
 
 #[derive(Debug)]
@@ -136,7 +136,7 @@ struct OwnedBus(String, Format, Layout, u8);
 #[derive(Debug)]
 struct OwnedStage(String, Cpu, Option<String>, Option<String>);
 #[derive(Debug)]
-struct OwnedPart(String, String, Vec<String>);
+struct OwnedCostGroup(String, String, Vec<String>);
 #[derive(Debug)]
 struct OwnedSite(String, String, String, Route, Context, String, Option<u32>);
 
@@ -157,10 +157,10 @@ impl ChainData {
             ));
         }
         let mut stages = vec![];
-        let mut parts = vec![];
+        let mut cost_groups = vec![];
         for s in t.stage {
-            for p in s.part {
-                parts.push(OwnedPart(s.id.clone(), p.id, p.fns));
+            for g in s.cost_group {
+                cost_groups.push(OwnedCostGroup(s.id.clone(), g.id, g.fns));
             }
             if s.cost_only {
                 continue;
@@ -190,18 +190,19 @@ impl ChainData {
             stages,
             sites,
             slots: Slots::new(t.slots.total, t.slots.send),
-            parts,
+            cost_groups,
         };
-        check_parts(&data.parts()).map_err(|e| LoadError::Parts(format!("{e:?}")))?;
+        check_cost_groups(&data.cost_groups())
+            .map_err(|e| LoadError::CostGroups(format!("{e:?}")))?;
         data.chain()?;
         Ok(data)
     }
 
-    /// The cost parts of the stages, in file order (the stage profile, docs/design/stage-profile.md). The planner does not read them.
-    pub fn parts(&self) -> Vec<Part<'_, String>> {
-        self.parts
+    /// The cost groups of the stages, in file order (the stage profile, docs/design/stage-profile.md). The planner does not read them.
+    pub fn cost_groups(&self) -> Vec<CostGroup<'_, String>> {
+        self.cost_groups
             .iter()
-            .map(|p| Part::new(&p.0, &p.1, &p.2))
+            .map(|g| CostGroup::new(&g.0, &g.1, &g.2))
             .collect()
     }
 

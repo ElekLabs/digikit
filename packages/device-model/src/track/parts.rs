@@ -5,7 +5,7 @@ use super::Part;
 /// The most parts a device lists.
 pub const MAX_PARTS: usize = 32;
 
-/// Why a list of parts cannot answer for each knob which part it belongs to.
+/// Why a list of parts does not give each knob one part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartsError<'a> {
     /// More than [`MAX_PARTS`] parts.
@@ -64,12 +64,6 @@ impl<'a> Parts<'a> {
 
     pub fn all(&self) -> impl Iterator<Item = &Part<'a>> {
         self.parts.iter().flatten()
-    }
-
-    /// The part that the knobs of the rows of `owner` belong to.
-    pub fn part_of(&self, owner: u8) -> Option<&Part<'a>> {
-        self.all()
-            .find(|p| p.owners().iter().any(|o| o.holds(owner)))
     }
 }
 

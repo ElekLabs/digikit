@@ -741,6 +741,7 @@ ring_r_base = 0x904b1000
 # The tracks of the device and their parts (packages/device-model). Tracks are numbered in the order of the entries; the number is the one the
 # firmware's parameter functions take. `writes`: whether digikit writes the FX track here (a digital track is written, an analog track never).
 # A part's owners are the owner word of the knobs' stock parameter rows (finding 259); `by`: the track's machine or filter type picks one.
+# `sound_knobs`: a track's sound holds the values of the part's knobs (device-knobs gives those of the digital tracks).
 [[track]]
 kind = "digital"
 count = 16
@@ -755,42 +756,50 @@ writes = true  # finding 238 section 7.3
 id = "track.machine"
 tracks = ["digital"]
 owners = [{ first = 0, count = 4, by = "machine" }]
+sound_knobs = true
 
 [[part]]
 id = "track.filter"
 tracks = ["digital"]
 owners = [{ first = 5, count = 6, by = "filter" }, { first = 13 }]
+sound_knobs = true
 
 [[part]]
 id = "track.amp"
 tracks = ["digital"]
 owners = [{ first = 11 }]
+sound_knobs = true
 
 [[part]]
 id = "track.portamento"
 tracks = ["digital"]
 owners = [{ first = 14 }]
+sound_knobs = true
 
 # the stock FX page of a track: the send amounts, and the overdrive, bit and sample rate reduction
 [[part]]
-id = "track.sends"
+id = "track.fx"
 tracks = ["digital"]
 owners = [{ first = 15 }]
+sound_knobs = true
 
 [[part]]
 id = "track.lfo1"
 tracks = ["digital"]
 owners = [{ first = 26 }]
+sound_knobs = true
 
 [[part]]
 id = "track.lfo2"
 tracks = ["digital"]
 owners = [{ first = 27 }]
+sound_knobs = true
 
 [[part]]
 id = "track.lfo3"
 tracks = ["digital"]
 owners = [{ first = 28 }]
+sound_knobs = true
 
 # What the device-knobs service reads besides the parts.
 [sound_knobs]

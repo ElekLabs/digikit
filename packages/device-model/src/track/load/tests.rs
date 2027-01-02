@@ -24,33 +24,33 @@ fn an_unknown_kind_of_track_is_refused() {
 
 #[test]
 fn a_part_of_no_track_is_refused() {
-    let text = "[[part]]\nid = \"track.amp\"\ntracks = []\nowners = [{ first = 13 }]\n";
+    let text = "[[part]]\nid = \"track.amp\"\ntracks = []\nowners = [{ first = 13 }]\nsound_knobs = true\n";
     assert!(matches!(refused(text), TrackLoadError::Parts(_)));
 }
 
-/// The one check that the three device files and the model agree: what each answers for its tracks and for one knob.
 #[test]
-fn every_device_file_answers_for_its_tracks_and_parts() {
-    // file, tracks with a sound, of them written, FX track, FX written, an owner and its part
+fn a_part_that_does_not_say_what_its_knobs_are_is_refused() {
+    let text = "[[part]]\nid = \"track.amp\"\ntracks = [\"digital\"]\nowners = [{ first = 13 }]\n";
+    assert!(matches!(refused(text), TrackLoadError::Toml(_)));
+}
+
+/// Safety: the tracks that digikit writes on each device. No analog track and no FX track of the Syntakt is among them.
+#[test]
+fn every_device_file_writes_only_its_proven_tracks() {
     let devices = [
-        ("digitakt-ii", 16, 16, 16, true, 13, "track.amp"),
-        ("digitone-ii", 16, 16, 16, true, 5, "track.filter"),
-        ("syntakt", 12, 8, 12, false, 53, "analog.filter"),
+        ("digitakt-ii", 0..=16u8),
+        ("digitone-ii", 0..=16),
+        ("syntakt", 0..=7),
     ];
-    for (stem, sound, written, fx, fx_written, owner, part) in devices {
+    for (stem, proven) in devices {
         let path = format!("{}/../../devices/{stem}.toml", env!("CARGO_MANIFEST_DIR"));
         let file = DeviceTracks::from_device_toml(&std::fs::read_to_string(path).unwrap()).unwrap();
-        let tracks = file.tracks();
-        assert_eq!(
-            (
-                tracks.sound_tracks(),
-                tracks.written_sound_tracks(),
-                tracks.fx_track(),
-                tracks.writable(fx),
-                file.parts().part_of(owner).map(Part::id),
-            ),
-            (sound, Some(written), Some(fx), fx_written, Some(part)),
-            "{stem}"
-        );
+        let written: Vec<u8> = file
+            .tracks()
+            .all()
+            .filter(|t| t.writable())
+            .map(|t| t.number())
+            .collect();
+        assert_eq!(written, proven.collect::<Vec<_>>(), "{stem}");
     }
 }

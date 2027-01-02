@@ -1,6 +1,6 @@
 //! [`Track`]: one track of a device.
 
-use super::{TrackGroup, Kind};
+use super::{Kind, TrackGroup};
 use core::fmt;
 
 /// One track. `Display` writes its name.

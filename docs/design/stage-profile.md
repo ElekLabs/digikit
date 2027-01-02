@@ -15,26 +15,26 @@ and has no link to functions.
 ## Design
 
 **One new owner of the fact "this function belongs to this stage": the stage table of the device file, extended.** Each
-`[[chain.stage]]` gets an ordered list of cost parts, and each part lists firmware function anchors (names of `ports/fw/dsp/*.toml`,
+`[[chain.stage]]` gets an ordered list of cost groups (a "part" in the report), and each group lists firmware function anchors (names of `ports/fw/dsp/*.toml`,
 resolved by hash per image, so one list serves DT2 1.16/1.17 and DN2 1.11/1.12 whose DSP blobs are byte-identical, finding 53):
 
 ```toml
 [[chain.stage]]
 id = "tracks"
 ...
-  [[chain.stage.part]]            # a cost part: a name in the report, the functions that belong to it
+  [[chain.stage.cost_group]]      # a cost group: a name in the report, the functions that belong to it
   id = "filter"
   fns = ["dsp.filter.fn.coef.svf", "dsp.filter.fn.process.svf"]   # anchors, not addresses
 ```
 
-Placement keeps reading `id`, `reads`, `writes` and ignores `part`. The parts that no stage owns (the frame copy, the maths
+Placement keeps reading `id`, `reads`, `writes` and ignores `cost_group`. The parts that no stage owns (the frame copy, the maths
 helpers that several stages call) are declared the same way under a stage `shared` (cost only, no buses) so that every row of the
 report has an owner and a name. A function with no part lands in `unassigned`, shown with its share.
 
 **dkprof computes, nothing else does.** A new `packages/dkprof/src/stage.rs` (`StageTable` from the loaded device file,
 `StageReport` per series and CPU) takes the resolved function rows that `report::build_with` already has and adds their `self_count`
 per part. The sum of the parts, `shared` and `unassigned` equals the series total by construction (a debug assertion and a unit test over
-made-up rows, not a safeguard against bad input). The loader is the one of `[chain]` (`packages/chain`, `ChainData`), and the anchors are read
+made-up rows, not a safeguard against bad input). The loader is the one of `[chain]` (`packages/device-model`, `ChainData`), and the anchors are read
 by `dkports::anchors_of`: `wasm.rs` takes the *text* of the chain file and of the port's `dsp/stage` file, so neither format is parsed in
 TypeScript. The stage section is its own result in the report: a stage failure (no chain file, no `dsp/stage` port file, an anchor the image does
 not resolve, an unknown device) leaves the functions and loops intact and sets `stages_unavailable` to the reason, which `wb profile report`

@@ -1,9 +1,9 @@
-use super::*;
 use super::super::bus::{Bus, Format, Layout};
 use super::super::reach::Reach;
 use super::super::site::{Context, Site};
 use super::super::slots::Slots;
 use super::super::stage::{Cpu, Stage};
+use super::*;
 
 const BUSES: [Bus<'static>; 2] = [
     Bus::new("lanes", Format::Q31, Layout::Lanes, 1),

@@ -1,6 +1,6 @@
 //! [`Tracks`]: the tracks of a device, numbered in the order of their groups.
 
-use super::{TrackGroup, Kind, Track};
+use super::{Kind, Track, TrackGroup};
 
 /// The most groups of tracks a device has.
 pub const MAX_GROUPS: usize = 4;
@@ -46,7 +46,7 @@ impl<'a> Tracks<'a> {
         self.groups.iter().flatten()
     }
 
-    /// The track with the number `n`.
+    /// The track with the number `n`. Numbers count from 0, as the firmware's functions take them; the name of a track counts from 1.
     pub fn track(&self, n: u8) -> Option<Track<'a>> {
         let mut first = 0u8;
         for g in self.groups() {
@@ -63,39 +63,12 @@ impl<'a> Tracks<'a> {
         (0..=u8::MAX).map_while(|n| self.track(n))
     }
 
-    /// Whether digikit may write track `n`: a reader that wants to write asks this.
-    pub fn writable(&self, n: u8) -> bool {
-        self.track(n).is_some_and(|t| t.writable())
-    }
-
-    /// How many tracks have a sound of their own.
-    pub fn sound_tracks(&self) -> u8 {
-        self.groups()
-            .filter(|g| g.kind().has_sound())
-            .map(TrackGroup::count)
-            .sum()
-    }
-
     /// How many tracks are of the kind `kind`.
     pub fn count_of(&self, kind: Kind) -> u8 {
         self.groups()
             .filter(|g| g.kind() == kind)
             .map(TrackGroup::count)
             .sum()
-    }
-
-    /// The number of the FX track, whether digikit writes it or not.
-    pub fn fx_track(&self) -> Option<u8> {
-        self.all().find(|t| t.kind() == Kind::Fx).map(|t| t.number())
-    }
-
-    /// `n`, when the tracks with a sound that digikit writes are the tracks `0 .. n`; `None` when another track comes between them. The
-    /// firmware side holds this limit as a count.
-    pub fn written_sound_tracks(&self) -> Option<u8> {
-        let written = |t: &Track<'_>| t.kind().has_sound() && t.writable();
-        let first = self.all().take_while(written).count();
-        let total = self.all().filter(written).count();
-        u8::try_from(first).ok().filter(|_| first == total)
     }
 }
 

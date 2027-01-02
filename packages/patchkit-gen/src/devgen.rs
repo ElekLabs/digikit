@@ -24,9 +24,9 @@
 //! The files carry no firmware bytes, only numbers of the device files.
 
 use crate::error::*;
-use crate::track_facts::TrackFacts;
 use crate::module::Library;
 pub use crate::module::check_needed_when;
+use crate::track_facts::TrackFacts;
 use patchkit_contract::resource::DeviceLimits;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -1036,9 +1036,9 @@ impl Facts {
                 .map(|k| k.param_slots.clone())
                 .unwrap_or_default();
             let frame = d.modules.and_then(|m| m.frame);
-            let tracks = TrackFacts::read(&short, t)?;
+            let tracks = TrackFacts::read(&short, t, cap.dsp == "peer")?;
             let peer_layout = peer_layout.map(|mut p| {
-                p.digital_tracks = tracks.digital();
+                p.digital_tracks = tracks.digital_count();
                 p.frame = frame.clone();
                 p.param_slots = param_slots;
                 p
@@ -2144,10 +2144,14 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             k.sample_path_max,
             "[digikit] sample_path_max",
         ),
-        c("TRACKS", e.tracks.sound_tracks(), "the [[track]] tracks with a sound (0: none)"),
+        c(
+            "TRACKS",
+            e.tracks.sound_count(),
+            "the [[track]] tracks with a sound (0: none)",
+        ),
         c(
             "MACHINE_TRACKS",
-            e.tracks.written_sound_tracks(),
+            e.tracks.machine_tracks(),
             "the [[track]] tracks from 0 that digikit writes: those that can hold a run-time machine",
         ),
         c(
@@ -3153,7 +3157,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             v("DYN_TYPE_FIRST")?,
             v("DYN_TYPES")?,
             v("TRACKS")?,
-            e.tracks.written_sound_tracks(),
+            e.tracks.machine_tracks(),
             v("KEY_FLAG_PRESS")?,
             v("KEY_FLAG_FUNC")?,
             v("KEY_FLAG_REPEAT")?,
@@ -3250,13 +3254,13 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
 /// (`services/fx/src/image/device_facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
 /// The machines service's own device table (the shared device profile has no such fields): for each device the click id of encoder A (`[input.click]`; 0: none) and
-/// how many tracks can hold one of our machines (`Entry::machine_tracks`). A device that gives neither has no entry.
+/// how many tracks can hold one of our machines (`TrackFacts::machine_tracks`). A device that gives neither has no entry.
 fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;
     for dev in devs {
         let e = &facts.docs[*dev];
-        let tracks = e.tracks.written_sound_tracks();
+        let tracks = e.tracks.machine_tracks();
         if e.click_first == 0 && tracks == 0 {
             continue;
         }
@@ -3287,7 +3291,9 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
             .knob_owners(dev)?
             .ok_or_else(|| err!("{dev}: [sound_knobs] needs the [[part]] of a digital track"))?;
         if owners.filter.is_some() && k.filter_type_off == 0 {
-            return Err(err!("{dev}: filter types need [sound_knobs] filter_type_off"));
+            return Err(err!(
+                "{dev}: filter types need [sound_knobs] filter_type_off"
+            ));
         }
         let (first, filter_types) = match owners.filter {
             Some((first, count)) => (format!("Some({first})"), count),

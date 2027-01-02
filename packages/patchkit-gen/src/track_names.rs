@@ -1,14 +1,20 @@
 //! The names of the tracks for code that cannot read a device file: the C header of the modules and the TypeScript of the Workbench
-//! (`patchkit gen`). One module is built for every device, so the devices must agree on what they name.
+//! (`patchkit gen`). The names are the model's (`Track`'s `Display`). One module is built for every device and its name function takes
+//! only the track number, so a number must have one name on all devices. The table of those names is the case list that the C and the
+//! TypeScript forms are tested against.
 
 use crate::devgen::GenFile;
 use crate::error::*;
 use crate::track_facts::TrackFacts;
+use dkdevice_model::track::Kind;
+use std::collections::BTreeMap;
+use std::fmt::Write;
 
 pub const HEADER_OUT: &str = "sdk/include/dk/shared/tracks.h";
 pub const TS_OUT: &str = "packages/module-ui/src/gen/tracks.ts";
+pub const CASES_OUT: &str = "sdk/gen/track-names.json";
 
-/// What every device file says the same about track names.
+/// What the device files say about track names.
 #[derive(Debug, PartialEq, Eq)]
 struct Names {
     /// The name of a track with a sound; ends in `{n}`.
@@ -16,6 +22,8 @@ struct Names {
     fx: String,
     /// The number of the FX track on the devices that write it.
     fx_track: u8,
+    /// The name of each track that digikit shows: those with a sound, and a written FX track.
+    by_number: BTreeMap<u8, String>,
 }
 
 fn same<T: PartialEq + Clone + std::fmt::Debug>(
@@ -37,22 +45,35 @@ fn same<T: PartialEq + Clone + std::fmt::Debug>(
 
 fn names<'a>(devices: impl IntoIterator<Item = (&'a str, &'a TrackFacts)>) -> Result<Names> {
     let (mut sound, mut fx, mut fx_track) = (None, None, None);
+    let mut by_number = BTreeMap::new();
     for (device, facts) in devices {
         let tracks = facts.device_tracks().tracks();
-        for group in tracks.groups() {
-            let name = group.name().to_string();
-            if group.kind().has_sound() {
-                if !name.ends_with("{n}") {
-                    return Err(err!("{device}: [[track]]: the name of a track with a sound ends in {{n}}"));
-                }
-                same(&mut sound, name, "the name of a track", device)?;
-            } else {
-                same(&mut fx, name, "the name of the FX track", device)?;
+        for track in tracks
+            .all()
+            .filter(|t| t.kind().has_sound() || t.writable())
+        {
+            let name = track.to_string();
+            if let Some(have) = by_number.insert(track.number(), name.clone())
+                && have != name
+            {
+                return Err(err!(
+                    "{device}: [[track]]: track number {} is \"{name}\", another device file says \"{have}\": one module is built for all devices and `dk_track_name` (<dk/core/track_name.h>) and `trackName` (module-ui) take only the number. Give both the device's FX track (C: dk_device_track_count(); a module page: a field of its reply)",
+                    track.number()
+                ));
+            }
+            if track.kind() == Kind::Fx {
+                fx = Some(name);
+                fx_track = Some(track.number());
             }
         }
-        if let Some(n) = facts.written_fx_track() {
-            let n = u8::try_from(n).map_err(|_| err!("{device}: [[track]]: the FX track"))?;
-            same(&mut fx_track, n, "the number of the FX track", device)?;
+        for group in tracks.groups().filter(|g| g.kind().has_sound()) {
+            let name = group.name();
+            if !name.ends_with("{n}") {
+                return Err(err!(
+                    "{device}: [[track]]: the name of a track with a sound ends in {{n}}"
+                ));
+            }
+            same(&mut sound, name.to_string(), "the name of a track", device)?;
         }
     }
     match (sound, fx, fx_track) {
@@ -60,14 +81,25 @@ fn names<'a>(devices: impl IntoIterator<Item = (&'a str, &'a TrackFacts)>) -> Re
             sound,
             fx,
             fx_track,
+            by_number,
         }),
         _ => Err(err!(
-            "[[track]]: the device files name no track, no FX track, or none that is written"
+            "[[track]]: the device files name no track with a sound, or no FX track that is written"
         )),
     }
 }
 
-/// The two files of the names. A device shows capitals.
+/// One `[number, name]` on each line.
+fn cases(by_number: &BTreeMap<u8, String>) -> String {
+    let mut out = String::new();
+    for (number, name) in by_number {
+        let sep = if out.is_empty() { "" } else { ",\n" };
+        let _ = write!(out, "{sep}  [{number}, {}]", serde_json::json!(name));
+    }
+    format!("[\n{out}\n]\n")
+}
+
+/// The files of the names. A device shows capitals.
 pub fn files<'a>(
     devices: impl IntoIterator<Item = (&'a str, &'a TrackFacts)>,
 ) -> Result<Vec<GenFile>> {
@@ -85,6 +117,7 @@ pub fn files<'a>(
     Ok(vec![
         (HEADER_OUT.to_string(), header),
         (TS_OUT.to_string(), ts),
+        (CASES_OUT.to_string(), cases(&n.by_number)),
     ])
 }
 

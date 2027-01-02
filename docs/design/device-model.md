@@ -39,9 +39,12 @@ tables that are generated from it (`ports/bindings/chain`) have no reader.
 ## Steps
 
 1. **Tracks.** Done. Each track has a kind (digital, analog, FX) and a name in the device files (`[[track]]`). Analog tracks are never
-   written; the FX track says `writes`. `TrackLimits` is generated from them, and refuses digital tracks that are not first. The names in
-   MIDI MAPPINGS (device and Workbench side) and snapshots come from the same entries.
-2. **Parts of a track.** Done. `[[part]]` lists each part with a stable id (`track.amp`), its kinds of track and the owners of its knobs
+   written; the FX track says `writes`. `TrackLimits` is generated from them, and refuses digital tracks that are not first. On a device with a
+   peer DSP it also refuses more than eight digital tracks and a written FX track, so that one changed line cannot make the analog hardware
+   writable. The model gives a track its name; MIDI MAPPINGS, snapshots and mantra's page use it. The C and TypeScript name functions take
+   only the track number, so all devices must agree on a number's name; `sdk/gen/track-names.json` lists the names and tests both forms.
+   TRACK MANAGER writes its own form with two digits ("TRACK 03").
+2. **Parts of a track.** Done. `[[part]]` lists each part with a stable id (`track.amp`), its kinds of track, the owners of its knobs and whether a sound holds their values
    ([finding 259](../findings/259-parts-of-a-track.md)). `device-knobs` is generated from the parts of a digital track. The new filters
    are the next reader. A part is not a stage of the chain: a later cost or holder joins them by id.
 3. **The picture in the Workbench.** The signal path of the connected device, what of ours sits where, the knobs of a stage. First
