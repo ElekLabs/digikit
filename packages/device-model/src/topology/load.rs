@@ -1,6 +1,6 @@
 //! The loader of the `[[topology.node]]` tables of a chain file, checked against the chain's stages and sites and the device's parts.
 
-use super::{Edge, Node, Topology, TopologyError};
+use super::{Edge, Node, Proof, Topology, TopologyError};
 use crate::chain::{ChainData, LoadError};
 use crate::track::{DeviceTracks, Kind, TrackLoadError};
 use serde::Deserialize;
@@ -61,7 +61,8 @@ struct NodeRow {
     source: bool,
     #[serde(default)]
     sink: bool,
-    checked: Option<bool>,
+    or_after: Option<String>,
+    proof: Option<String>,
     evidence: String,
     open: Option<String>,
     #[serde(default)]
@@ -72,7 +73,11 @@ struct NodeRow {
 #[serde(deny_unknown_fields)]
 struct FromRow {
     node: String,
-    checked: Option<bool>,
+    #[serde(default)]
+    feedback: bool,
+    proof: Option<String>,
+    /// A line read from the firmware needs none of its own: the evidence of its two nodes holds it.
+    evidence: Option<String>,
     open: Option<String>,
 }
 
@@ -82,19 +87,26 @@ struct File {
     topology: Table,
 }
 
-/// An unproven fact says what would settle it, and a proven one has nothing open.
+/// A fact that was not read from the firmware says what would settle it there, and one that was has nothing open.
 fn settled(
     id: &str,
-    checked: Option<bool>,
+    word: &Option<String>,
     open: &Option<String>,
-) -> Result<bool, TopologyLoadError> {
-    let checked = checked.unwrap_or(true);
-    if checked == open.is_some() {
-        return Err(TopologyLoadError::Node(format!(
-            "{id}: checked = false and open = \"what would settle it\" go together"
-        )));
+) -> Result<Proof, TopologyLoadError> {
+    let refuse = |why: &str| Err(TopologyLoadError::Node(format!("{id}: {why}")));
+    let proof = match word {
+        None => Proof::Firmware,
+        Some(word) => match Proof::from_name(word) {
+            Some(proof) => proof,
+            None => return refuse("proof is \"firmware\", \"manual\" or \"none\""),
+        },
+    };
+    if (proof == Proof::Firmware) == open.is_some() {
+        return refuse(
+            "open = \"what would settle it\" goes with a proof that is not the firmware",
+        );
     }
-    Ok(checked)
+    Ok(proof)
 }
 
 impl Topology {
@@ -117,6 +129,7 @@ impl Topology {
                     _ => return refuse(format!("the device has no \"{word}\" track")),
                 }
             }
+            let proof = settled(&id, &row.proof, &row.open)?;
             let stage = match (row.stage, &row.site) {
                 (Some(_), Some(_)) => {
                     return refuse("a module place takes its stage from its site".into());
@@ -131,8 +144,11 @@ impl Topology {
                 (Some(s), None) if stages.stage(&s).is_none() => {
                     return refuse(format!("the chain has no stage \"{s}\""));
                 }
-                (None, None) if !row.analog => {
-                    return refuse("only an analog node has no stage".into());
+                (None, None) if !row.analog && proof == Proof::Firmware => {
+                    return refuse(
+                        "only an analog node, or one not read from the firmware, has no stage"
+                            .into(),
+                    );
                 }
                 (stage, None) => stage,
             };
@@ -149,11 +165,19 @@ impl Topology {
             if row.evidence.is_empty() {
                 return refuse("a fact needs its evidence".into());
             }
-            let checked = settled(&id, row.checked, &row.open)?;
             for f in row.from {
                 let line = format!("{} -> {id}", f.node);
+                let proof = settled(&line, &f.proof, &f.open)?;
+                if (f.feedback || proof != Proof::Firmware)
+                    && f.evidence.as_deref().is_none_or(str::is_empty)
+                {
+                    return Err(TopologyLoadError::Node(format!(
+                        "{line}: a line of the manual or of a feedback needs its evidence"
+                    )));
+                }
                 edges.push(Edge {
-                    checked: settled(&line, f.checked, &f.open)?,
+                    feedback: f.feedback,
+                    proof,
                     from: f.node,
                     to: id.clone(),
                     open: f.open,
@@ -170,7 +194,8 @@ impl Topology {
                 analog: row.analog,
                 source: row.source,
                 sink: row.sink,
-                checked,
+                or_after: row.or_after,
+                proof,
                 evidence: row.evidence,
                 open: row.open,
             });
@@ -180,7 +205,7 @@ impl Topology {
             let stage = nodes.iter().find(|n| n.id == id)?.stage.as_deref()?;
             stages.stages().iter().position(|s| s.id() == stage)
         };
-        for e in &edges {
+        for e in edges.iter().filter(|e| !e.feedback) {
             if let (Some(from), Some(to)) = (order(&e.from), order(&e.to))
                 && from > to
             {

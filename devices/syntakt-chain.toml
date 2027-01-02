@@ -46,8 +46,9 @@ total = 0
 send = 0
 
 # The topology, what is connected with what (docs/design/device-model.md step 3a): the boxes are parts of a track and the stages all tracks share, `from` lists the audio that
-# flows into one. `tracks`: each track of these kinds has the node of its own. `site`: a place where a module can sit. `checked = false`: not read from
-# the firmware, drawn as unproven; `open` says what would settle it. Nodes come in signal order; positions are the view's.
+# flows into one. `tracks`: each track of these kinds has the node of its own. `site`: a place where a module can sit. `proof`: what a node or line rests on, "firmware" (the
+# default), "manual" or "none" (drawn as unproven); `open` says what would settle in the firmware what was not read from it. `or_after`: the routing knob
+# can move the step there. `feedback`: the line leads back to a node that the sound already passed. Nodes come in signal order; positions are the view's.
 
 [[topology.node]]
 id = "track.machine"
@@ -67,13 +68,22 @@ evidence = "finding 197: a soft saturator after the machine stage, before the fi
 from = [{ node = "track.machine" }]
 
 [[topology.node]]
+id = "track.base_width"
+name = "Base-width filter"
+stage = "voice"
+tracks = ["digital"]
+part = "track.filter"
+evidence = "finding 266: the pair stage between the saturator and the filter; Syntakt manual 5.1"
+from = [{ node = "track.overdrive" }]
+
+[[topology.node]]
 id = "track.filter"
 name = "Filter"
 stage = "voice"
 tracks = ["digital"]
 part = "track.filter"
 evidence = "finding 197: the filter loop"
-from = [{ node = "track.overdrive" }]
+from = [{ node = "track.base_width" }]
 
 [[topology.node]]
 id = "track.amp"
@@ -95,11 +105,33 @@ from = [{ node = "track.amp" }]
 
 [[topology.node]]
 id = "analog.machine"
-name = "Analog voice"
+name = "Analog sound generator"
 tracks = ["analog"]
 analog = true
 source = true
 evidence = "finding 143: MAIN sends a control frame to the board"
+
+[[topology.node]]
+id = "analog.noise"
+name = "Noise generator"
+tracks = ["analog"]
+source = true
+proof = "manual"
+open = "which processor makes the noise: trace the analog tracks' noise parameters"
+evidence = "Syntakt manual 5.2: a digital noise generator beside the analog one"
+
+[[topology.node]]
+id = "analog.overdrive"
+name = "Overdrive"
+tracks = ["analog"]
+analog = true
+proof = "manual"
+open = "a capture or the schematic of the analog board"
+evidence = "Syntakt manual 5.2"
+from = [
+    { node = "analog.machine", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+    { node = "analog.noise", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+]
 
 [[topology.node]]
 id = "analog.filter"
@@ -107,10 +139,12 @@ name = "Filter"
 tracks = ["analog"]
 part = "analog.filter"
 analog = true
-checked = false
+proof = "manual"
 open = "a capture or the schematic of the analog board"
-evidence = "parameter owners of finding 259"
-from = [{ node = "analog.machine", checked = false, open = "a capture or the schematic of the analog board" }]
+evidence = "Syntakt manual 5.2; parameter owners of finding 259"
+from = [
+    { node = "analog.overdrive", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+]
 
 [[topology.node]]
 id = "analog.amp"
@@ -118,10 +152,24 @@ name = "Amp"
 tracks = ["analog"]
 part = "analog.amp"
 analog = true
-checked = false
+proof = "manual"
 open = "a capture or the schematic of the analog board"
-evidence = "parameter owners of finding 259"
-from = [{ node = "analog.filter", checked = false, open = "a capture or the schematic of the analog board" }]
+evidence = "Syntakt manual 5.2; parameter owners of finding 259"
+from = [
+    { node = "analog.filter", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+]
+
+[[topology.node]]
+id = "analog.pan"
+name = "Pan"
+tracks = ["analog"]
+analog = true
+proof = "manual"
+open = "a capture or the schematic of the analog board"
+evidence = "Syntakt manual 5.2"
+from = [
+    { node = "analog.amp", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+]
 
 [[topology.node]]
 id = "input.lr"
@@ -135,7 +183,11 @@ id = "send.delay"
 name = "Delay"
 stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Delay Send"
-from = [{ node = "track.pan" }]
+from = [
+    { node = "track.pan" },
+    { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+    { node = "fx.amp", feedback = true, proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+]
 
 [[topology.node]]
 id = "send.reverb"
@@ -144,35 +196,72 @@ stage = "mixer"
 evidence = "finding 136: MAIN runs the effect buses; parameter Reverb Send"
 from = [
     { node = "track.pan" },
-    { node = "send.delay", checked = false, open = "whether the delay has a send to the reverb: read the owners of the ST parameter table" },
+    { node = "send.delay", proof = "manual", evidence = "Syntakt manual 5.3", open = "the delay's reverb send in the frame that MAIN reads" },
+    { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.2", open = "a capture or the schematic of the analog board" },
+    { node = "fx.amp", feedback = true, proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
 ]
 
 [[topology.node]]
-id = "fx.analog"
-name = "Analog FX block"
+id = "fx.drive"
+name = "Drive"
 set_by = "ROUTING: TRACKS + EFFECTS"
 analog = true
-checked = false
-open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)"
-evidence = "finding 143: drive, filter and amp of the FX track; the menu ANALOG FX BLOCK"
+proof = "manual"
+open = "a capture or the schematic of the analog board"
+evidence = "Syntakt manual 5.4; finding 143: drive, filter and amp of the FX track; the menu ANALOG FX BLOCK"
 from = [
-    { node = "track.pan", checked = false, open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)" },
-    { node = "analog.amp", checked = false, open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)" },
-    { node = "send.delay", checked = false, open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)" },
-    { node = "send.reverb", checked = false, open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)" },
-    { node = "input.lr", checked = false, open = "the path through the board: capture a track routed to the FX block (menu ROUTING: TRACKS + EFFECTS)" },
+    { node = "track.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "send.delay", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "send.reverb", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "input.lr", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+]
+
+[[topology.node]]
+id = "fx.filter"
+name = "Filter"
+analog = true
+proof = "manual"
+open = "a capture or the schematic of the analog board"
+evidence = "Syntakt manual 5.4"
+from = [
+    { node = "fx.drive", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+]
+
+[[topology.node]]
+id = "fx.amp"
+name = "Amp"
+analog = true
+proof = "manual"
+open = "a capture or the schematic of the analog board"
+evidence = "Syntakt manual 5.4"
+from = [
+    { node = "fx.filter", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
 ]
 
 [[topology.node]]
 id = "master.mixer"
-name = "Main mix"
+name = "Digital mix"
 stage = "mixer"
 evidence = "finding 136: MAIN mixes the voices and effect buses"
 from = [
     { node = "track.pan" },
     { node = "send.delay" },
     { node = "send.reverb" },
-    { node = "input.lr", checked = false, open = "where the external input joins: a capture with a signal at the input" },
+    { node = "input.lr", proof = "manual", evidence = "Syntakt manual 5.4", open = "where the external input joins: a capture with a signal at the input" },
+]
+
+[[topology.node]]
+id = "master.main"
+name = "Main mix"
+analog = true
+proof = "manual"
+open = "a capture or the schematic of the analog board"
+evidence = "Syntakt manual 5.4"
+from = [
+    { node = "master.mixer", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "analog.pan", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
+    { node = "fx.amp", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
 ]
 
 [[topology.node]]
@@ -180,9 +269,7 @@ id = "master.output"
 name = "Outputs"
 stage = "main"
 sink = true
-evidence = "finding 136: the converter ring"
+evidence = "finding 136: the converter ring; Syntakt manual 5.4"
 from = [
-    { node = "master.mixer" },
-    { node = "analog.amp", checked = false, open = "a capture or the schematic of the analog board" },
-    { node = "fx.analog", checked = false, open = "a capture or the schematic of the analog board" },
+    { node = "master.main", proof = "manual", evidence = "Syntakt manual 5.4", open = "a capture or the schematic of the analog board" },
 ]

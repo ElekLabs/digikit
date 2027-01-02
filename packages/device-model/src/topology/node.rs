@@ -1,5 +1,6 @@
 //! [`Node`]: one box of the topology.
 
+use super::Proof;
 use crate::track::Kind;
 
 /// Whose a node is.
@@ -24,7 +25,8 @@ pub struct Node {
     pub(super) analog: bool,
     pub(super) source: bool,
     pub(super) sink: bool,
-    pub(super) checked: bool,
+    pub(super) or_after: Option<String>,
+    pub(super) proof: Proof,
     pub(super) evidence: String,
     pub(super) open: Option<String>,
 }
@@ -80,6 +82,11 @@ impl Node {
         self.set_by.as_deref()
     }
 
+    /// The node after which this step can run instead, by its routing knob.
+    pub fn or_after(&self) -> Option<&str> {
+        self.or_after.as_deref()
+    }
+
     /// An analog circuit: digikit never writes it.
     pub fn is_analog(&self) -> bool {
         self.analog
@@ -93,9 +100,9 @@ impl Node {
         self.sink
     }
 
-    /// Whether the node was read from the firmware. A node that was not is drawn as unproven.
-    pub fn is_checked(&self) -> bool {
-        self.checked
+    /// What the node rests on.
+    pub fn proof(&self) -> Proof {
+        self.proof
     }
 
     /// Where the fact comes from.
@@ -103,7 +110,7 @@ impl Node {
         &self.evidence
     }
 
-    /// What would settle an unproven node.
+    /// What would settle in the firmware a node that was not read from it.
     pub fn open(&self) -> Option<&str> {
         self.open.as_deref()
     }

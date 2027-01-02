@@ -204,8 +204,9 @@ total = 3
 send = 2
 
 # The topology, what is connected with what (docs/design/device-model.md step 3a): the boxes are parts of a track and the stages all tracks share, `from` lists the audio that
-# flows into one. `tracks`: each track of these kinds has the node of its own. `site`: a place where a module can sit. `checked = false`: not read from
-# the firmware, drawn as unproven; `open` says what would settle it. Nodes come in signal order; positions are the view's.
+# flows into one. `tracks`: each track of these kinds has the node of its own. `site`: a place where a module can sit. `proof`: what a node or line rests on, "firmware" (the
+# default), "manual" or "none" (drawn as unproven); `open` says what would settle in the firmware what was not read from it. `or_after`: the routing knob
+# can move the step there. `feedback`: the line leads back to a node that the sound already passed. Nodes come in signal order; positions are the view's.
 
 [[topology.node]]
 id = "track.machine"
@@ -217,14 +218,24 @@ source = true
 evidence = "finding 53: one engine call renders a block of a voice; finding 264: the gain on it before the overdrive"
 
 [[topology.node]]
+id = "track.bit_reduction"
+name = "Bit reduction"
+stage = "tracks"
+tracks = ["digital"]
+part = "track.sends_and_drive"
+evidence = "finding 266: a quantizer on the machine's block, before the overdrive; Digitakt II manual 4.1"
+from = [{ node = "track.machine" }]
+
+[[topology.node]]
 id = "track.overdrive"
 name = "Overdrive"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "OVR Routing"
+or_after = "track.filter"
 evidence = "finding 264: saturator, before the filter at routing 0, after it at 1; the knob to the call"
-from = [{ node = "track.machine" }]
+from = [{ node = "track.bit_reduction" }]
 
 [[topology.node]]
 id = "track.srr"
@@ -233,6 +244,7 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "SRR Routing"
+or_after = "track.filter"
 evidence = "finding 264: held sample stage, same two places; the knob to the call"
 from = [{ node = "track.overdrive" }]
 
@@ -243,6 +255,7 @@ stage = "tracks"
 tracks = ["digital"]
 part = "track.filter"
 set_by = "BW Routing"
+or_after = "track.filter"
 evidence = "finding 264: block biquad, same two places; the knob to the call"
 from = [{ node = "track.srr" }]
 
@@ -266,47 +279,57 @@ from = [{ node = "track.filter" }]
 
 [[topology.node]]
 id = "track.pan"
-name = "Level and pan"
+name = "Pan"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.amp"
-evidence = "finding 53: pan into the track bus"
+evidence = "finding 53: pan into the track bus; Digitakt II manual 4.1"
 from = [{ node = "track.amp" }]
+
+[[topology.node]]
+id = "track.level"
+name = "Track level"
+stage = "tracks"
+tracks = ["digital"]
+evidence = "finding 53: the sends read the track buses after pan and level"
+from = [
+    { node = "track.pan", proof = "manual", evidence = "Digitakt II manual 4.1: pan, then the track level", open = "the order of the two gains in the voice driver" },
+]
 
 [[topology.node]]
 id = "input.lr"
 name = "Inputs L/R"
 stage = "sends"
 source = true
-evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses"
+evidence = "parameters Input L Volume and Input R Volume; finding 53: the master reads the input buses; finding 265: the sends driver"
 
 [[topology.node]]
 id = "send.chorus"
 name = "Chorus"
 stage = "sends"
 evidence = "finding 265: the sends driver runs the chorus on its send bus; parameters Chorus Send and In Chorus Send"
-from = [{ node = "track.pan" }, { node = "input.lr" }]
+from = [{ node = "track.level" }, { node = "input.lr" }]
 
 [[topology.node]]
 id = "send.delay"
 name = "Delay"
 stage = "sends"
 evidence = "finding 265: the sends driver mixes the chorus output into the delay by Delay Send of the chorus"
-from = [{ node = "track.pan" }, { node = "input.lr" }, { node = "send.chorus" }]
+from = [{ node = "track.level" }, { node = "input.lr" }, { node = "send.chorus" }]
 
 [[topology.node]]
 id = "send.reverb"
 name = "Reverb"
 stage = "sends"
 evidence = "finding 265: the sends driver mixes the chorus and delay outputs into the reverb by their Reverb Send"
-from = [{ node = "track.pan" }, { node = "input.lr" }, { node = "send.chorus" }, { node = "send.delay" }]
+from = [{ node = "track.level" }, { node = "input.lr" }, { node = "send.chorus" }, { node = "send.delay" }]
 
 [[topology.node]]
 id = "send.module"
 name = "Send effect"
 site = "send"
 evidence = "finding 62"
-from = [{ node = "track.pan" }]
+from = [{ node = "track.level" }]
 
 [[topology.node]]
 id = "master.mixer"
@@ -314,7 +337,7 @@ name = "Mixer"
 stage = "master"
 evidence = "finding 62: the master mixes the track buses and the FX return"
 from = [
-    { node = "track.pan" },
+    { node = "track.level" },
     { node = "send.chorus" },
     { node = "send.delay" },
     { node = "send.reverb" },
@@ -336,7 +359,7 @@ stage = "master"
 evidence = "finding 53: clip and overdrive after the dynamics"
 from = [
     { node = "master.compressor" },
-    { node = "master.mixer", checked = false, open = "that tracks taken off the compressor (COMPRESSOR ROUTING, finding 211) join after it: capture one with the compressor full" },
+    { node = "master.mixer", evidence = "finding 266: COMPRESSOR ROUTING takes tracks, inputs and returns past it; Digitakt II manual 4.2" },
 ]
 
 [[topology.node]]
@@ -347,9 +370,21 @@ evidence = "finding 55: the hook after the master mix, before the USB pack and t
 from = [{ node = "master.overdrive" }]
 
 [[topology.node]]
+id = "input.usb"
+name = "From USB"
+stage = "master"
+source = true
+proof = "manual"
+open = "where the master function adds the USB audio: trace the USB input buffer"
+evidence = "Digitakt II manual 4.2: after the master overdrive, before the outputs"
+
+[[topology.node]]
 id = "master.output"
 name = "Outputs and USB"
 stage = "master"
 sink = true
 evidence = "finding 55: USB pack and converter"
-from = [{ node = "master.module" }]
+from = [
+    { node = "master.module" },
+    { node = "input.usb", proof = "manual", evidence = "Digitakt II manual 4.2", open = "where the master function adds the USB audio: trace the USB input buffer" },
+]

@@ -9,6 +9,7 @@ Both voice drivers (`FUN_1c642a` on DT2, `FUN_1c8ef1` on DN2, with their out-of-
 
 | Step | DT2 call | DN2 call | Runs for a voice |
 | --- | --- | --- | --- |
+| bit reduction (finding 266) | `0x1c6b21` -> `0x1cdd8b` | `0x1c9459` -> `0xb8251b` | its amount is above 0 |
 | saturator (overdrive) before the filter | `0x1c6c59` -> `0x1cb3d8` | `0x1c95c9` -> `0x1cdb56` | its routing word is 0 |
 | first-order high-pass (DC filter) | no call | `0x1c94fd` -> `0xb80c39` | every voice |
 | held sample (sample rate reduction) before | `0x1c6c44` -> `0x1cdecb` | `0x1c95b4` -> `0xb8265b` | its routing word is 0 |
@@ -50,4 +51,3 @@ routing 1 changes the sound of overdrive and SRR on the Digitakt II.
 
 - **[C]** Finding 06 ("Per-voice hook on DN2") and finding 53 call `0xb80c39` the amplitude envelope, before the filter. The envelope record (finding
   115) is played by `0xb80345`, after the filter.
-- **[O]** Where bit reduction runs on DT2. It has no node of its own.

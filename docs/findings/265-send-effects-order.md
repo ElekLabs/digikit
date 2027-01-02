@@ -16,3 +16,7 @@ input of a later one **[D]**:
 
 The gains come from the frame unpack (`FUN_1c2b24` on DT2, `FUN_1c2712` on DN2), which reads Delay Send and Reverb Send of the chorus and Reverb Send
 of the delay at the frame offsets of their parameter descriptors (DT2 1762, 1764, 1780; DN2 2562, 2564, 2580). The driver squares each gain.
+
+The external inputs enter the same driver: on DT2 the unpack makes a gain from each of the six In Send knobs (`0x255fee` to `0x255ff8`), and the
+driver reads gains from that block (`0x2526f8` to `0x252714`, from `0x1c1a26`) before the chorus **[D]**. **[O]** Each gain was not followed to its
+input and send bus, and the DN2 side of this was not traced; there the three lines from the input rest on the knobs' names.
