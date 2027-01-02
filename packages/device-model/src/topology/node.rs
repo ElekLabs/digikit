@@ -25,6 +25,7 @@ pub struct Node {
     pub(super) analog: bool,
     pub(super) source: bool,
     pub(super) sink: bool,
+    pub(super) function: Option<String>,
     pub(super) or_after: Option<String>,
     pub(super) proof: Proof,
     pub(super) evidence: String,
@@ -80,6 +81,12 @@ impl Node {
     /// The knob that moves this node in the path. The topology has it at its place at the knob's default.
     pub fn set_by(&self) -> Option<&str> {
         self.set_by.as_deref()
+    }
+
+    /// The anchor (a name of `ports/fw`) of the function that does this step. Other steps can call it too: whose cost its count is,
+    /// the cost groups of the chain file say.
+    pub fn function(&self) -> Option<&str> {
+        self.function.as_deref()
     }
 
     /// The node after which this step can run instead, by its routing knob.

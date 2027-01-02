@@ -6,6 +6,7 @@ use crate::devgen::GenFile;
 use crate::error::*;
 use dkdevice_model::chain::{ChainData, Route};
 use dkdevice_model::topology::Topology;
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -41,7 +42,9 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
         let device = dir.join(format!("{stem}.toml"));
         let device =
             std::fs::read_to_string(&device).map_err(|e| err!("{}: {e}", device.display()))?;
-        let topology = Topology::from_toml(&text, &device).map_err(|e| err!("{file}: {e}"))?;
+        let anchors = device_anchors(root, &device).map_err(|e| err!("{file}: {e}"))?;
+        let topology = Topology::from_toml(&text, &device, &|name| anchors.contains(name))
+            .map_err(|e| err!("{file}: {e}"))?;
         topologies.insert(stem.clone(), topology);
         files.push((
             format!("{OUT_DIR}/{stem}.rs"),
@@ -57,6 +60,28 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
     files.push((NUMBERS_OUT.to_string(), numbers));
     files.push(crate::topology_file::file(&topologies)?);
     Ok(files)
+}
+
+/// The names of the anchors that a port of this device resolves (`ports/<short>-<version>/`).
+fn device_anchors(root: &Path, device: &str) -> Result<BTreeSet<String>> {
+    let table: toml::Table = toml::from_str(device).map_err(|e| err!("the device file: {e}"))?;
+    let short = table
+        .get("device")
+        .and_then(|d| d.get("short")?.as_str())
+        .ok_or_else(|| err!("the device file has no [device] short"))?;
+    let mut names = BTreeSet::new();
+    for port in dkports::port_dirs(&root.join("ports")).map_err(|e| err!("{}", e.0))? {
+        let of_device = port
+            .file_name()
+            .and_then(|n| n.to_str()?.strip_prefix(short)?.strip_prefix('-'))
+            .is_some();
+        if of_device {
+            let text = dkports::port_text(&port).map_err(|e| err!("{}", e.0))?;
+            let anchors = dkports::anchors_of(&text).map_err(|e| err!("{}", e.0))?;
+            names.extend(anchors.into_iter().map(|a| a.name));
+        }
+    }
+    Ok(names)
 }
 
 /// The route constants of `sdk/decl/` (`DK_ROUTE_*`) are the mask bits of `dkdevice_model::chain::Route`. The SDK lists the routes it exposes: `Track` is

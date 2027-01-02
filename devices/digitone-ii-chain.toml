@@ -70,9 +70,9 @@ fns = [
   "dsp.stage.fn.filter_coef",
 ]
 
-[[chain.stage.cost_group]] # overdrive of the voices and of the master, one function; fns are anchors of ports/fw/dsp/stage.toml
+[[chain.stage.cost_group]] # overdrive of the voices (the master calls another function); fns are anchors of ports/fw/dsp/stage.toml
 id = "saturator"
-nodes = ["track.overdrive", "master.overdrive"]
+nodes = ["track.overdrive"]
 fns = [
   "dsp.stage.fn.saturator",
 ]
@@ -236,6 +236,7 @@ name = "Bit reduction"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.sends_and_drive"
+fn = "dsp.stage.fn.held_sample"
 evidence = "finding 266: a quantizer on the machine's block, before the overdrive; Digitone II manual 4.1"
 from = [{ node = "track.machine" }]
 
@@ -247,6 +248,7 @@ tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "OVR Routing"
 or_after = "track.filter"
+fn = "dsp.voice.fn.shaper"
 evidence = "finding 264: saturator, before the filter at routing 0, after it at 1; the knob to the call"
 from = [{ node = "track.bit_reduction" }]
 
@@ -255,6 +257,7 @@ id = "track.dc_filter"
 name = "DC filter"
 stage = "tracks"
 tracks = ["digital"]
+fn = "dsp.voice.fn.first_order_process"
 evidence = "finding 264: a first-order high-pass that every voice passes; finding 16: its cutoff is 5 Hz"
 from = [{ node = "track.overdrive" }]
 
@@ -266,6 +269,7 @@ tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "SRR Routing"
 or_after = "track.filter"
+fn = "dsp.voice.fn.held_sample"
 evidence = "finding 264: held sample stage, same two places; the knob to the call"
 from = [{ node = "track.dc_filter" }]
 
@@ -277,6 +281,7 @@ tracks = ["digital"]
 part = "track.filter"
 set_by = "BW Routing"
 or_after = "track.filter"
+fn = "dsp.voice.fn.uy_process"
 evidence = "finding 264: block biquad, same two places; the knob to the call"
 from = [{ node = "track.srr" }]
 
@@ -295,6 +300,7 @@ name = "Amp envelope"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.amp"
+fn = "dsp.voice.fn.gain_stage"
 evidence = "finding 264: the envelope player runs on the voice buffer after the filter"
 from = [{ node = "track.filter" }]
 

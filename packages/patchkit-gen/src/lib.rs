@@ -6,6 +6,7 @@ extern crate patchkit_firmware;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod budget_cli;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod chaingen;
 pub mod devgen;
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,6 +20,7 @@ pub mod modgen;
 mod peer_wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
+#[cfg(not(target_arch = "wasm32"))]
 mod topology_file;
 mod track_facts;
 mod track_names;
@@ -26,6 +28,7 @@ mod track_names;
 pub mod versiongen;
 pub(crate) use patchkit_contract::sdkgen;
 pub(crate) use patchkit_contract::stock_keys;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use patchkit_firmware::chain_numbers;
 pub(crate) use patchkit_firmware::devdata;
 pub(crate) use patchkit_firmware::error;

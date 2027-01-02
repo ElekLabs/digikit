@@ -234,6 +234,7 @@ tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "OVR Routing"
 or_after = "track.filter"
+fn = "dsp.voice.fn.overdrive"
 evidence = "finding 264: saturator, before the filter at routing 0, after it at 1; the knob to the call"
 from = [{ node = "track.bit_reduction" }]
 
@@ -245,6 +246,7 @@ tracks = ["digital"]
 part = "track.sends_and_drive"
 set_by = "SRR Routing"
 or_after = "track.filter"
+fn = "dsp.stage.fn.held_sample"
 evidence = "finding 264: held sample stage, same two places; the knob to the call"
 from = [{ node = "track.overdrive" }]
 
@@ -274,6 +276,7 @@ name = "Amp envelope"
 stage = "tracks"
 tracks = ["digital"]
 part = "track.amp"
+fn = "dsp.stage.fn.gain_stage"
 evidence = "finding 264: the envelope player runs on the voice buffer after the filter"
 from = [{ node = "track.filter" }]
 
@@ -356,6 +359,7 @@ from = [{ node = "master.mixer" }]
 id = "master.overdrive"
 name = "Overdrive"
 stage = "master"
+fn = "dsp.voice.fn.overdrive"
 evidence = "finding 53: clip and overdrive after the dynamics"
 from = [
     { node = "master.compressor" },
