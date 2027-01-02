@@ -199,7 +199,7 @@ Before this work SHOT played samples on a Digitone II only in the emulator: `cor
 
 Everything else is in the samples service (`services/samples`, DN2 object with the feature `ddr-pool`): allocator, load job, LP0 sender, peaks, and the DSP receiver. The DT2 keeps its flashed adapter and stock pool.
 
-Sizes [D]: with the pool in the DN2 `device` set, +1,882 B of image and +4,708 B of bss over the same build without it (limits 236,544 and 585,728). The two DSP buffers are reserved, not carried in the image; the receiver zeroes the driver state before it opens the port. The samples service file is 74 KB (58 KB before).
+Sizes [D]: with the pool in the DN2 `device` set, +1,890 B of image and +4,708 B of bss over the same build without it (limits 236,544 and 585,728). The two DSP buffers are reserved, not carried in the image; the receiver zeroes the driver state before it opens the port. The samples service file is 74 KB (58 KB before).
 
 ### 9.2 The wire
 
