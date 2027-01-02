@@ -1,0 +1,41 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss",
+   "size": 9600
+  }
+ ],
+ "symbols": [
+  {
+   "global": true,
+   "name": "mf_ram_a",
+   "section": ".bss",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "mf_ram_b",
+   "section": ".bss",
+   "value": 3200
+  },
+  {
+   "global": true,
+   "name": "mf_ram_c",
+   "section": ".bss",
+   "value": 6400
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "0",
+  "isa_check": "ea68c67068b1bc62e4304967c03b9d3e5a41fdf6357d9bedf34f033e6996ecad",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

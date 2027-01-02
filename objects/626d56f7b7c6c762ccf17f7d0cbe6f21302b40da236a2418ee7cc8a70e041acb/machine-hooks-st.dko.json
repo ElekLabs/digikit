@@ -1,0 +1,190 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text",
+   "symbol": "_gn_stock",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".text",
+   "symbol": "_ts_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text",
+   "symbol": "_ts_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".text",
+   "symbol": "_gn_tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 46,
+   "section": ".text",
+   "symbol": "_ts_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
+   "section": ".text",
+   "symbol": "_ks_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 102,
+   "section": ".text",
+   "symbol": "_ps_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 110,
+   "section": ".text",
+   "symbol": "_pu_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 128,
+   "section": ".text",
+   "symbol": "_copy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 142,
+   "section": ".text",
+   "symbol": "_default_sound",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "0c8000000000650270004ef90000000010110c8200000008650c488048c00c80000000006c041180280020024ef9000000000c81000000086510732800a20c81000000006d0472014e7572004e752f042f034e942043220261d8670270004ef9000000004879000000006006487900000000206f0008222e000c61b666064ef9000000002f2e000c2f2f00084eb900000000508f4e75",
+   "kind": "text",
+   "name": ".text",
+   "size": 150
+  }
+ ],
+ "symbols": [
+  {
+   "global": true,
+   "name": "_copy",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_default_sound",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_gn_stock",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_gn_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_ks_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_ps_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pu_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_ts_first",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_ts_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "mf_barred",
+   "section": ".text",
+   "value": 50
+  },
+  {
+   "global": true,
+   "name": "mf_gain_index",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "mf_kit_sound",
+   "section": ".text",
+   "value": 78
+  },
+  {
+   "global": true,
+   "name": "mf_paste_sound",
+   "section": ".text",
+   "value": 100
+  },
+  {
+   "global": true,
+   "name": "mf_paste_sound_undo",
+   "section": ".text",
+   "value": 108
+  },
+  {
+   "global": false,
+   "name": "mf_sound_copy",
+   "section": ".text",
+   "value": 114
+  },
+  {
+   "global": true,
+   "name": "mf_track_type_store",
+   "section": ".text",
+   "value": 16
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "45",
+  "isa_check": "9171f1cf05ca21f69a656088de8584e3ca7bd5d1a5823fccf5c97a3ac9642405",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}
